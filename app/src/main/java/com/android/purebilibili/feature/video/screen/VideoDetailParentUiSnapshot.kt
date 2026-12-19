@@ -5,7 +5,6 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.snapshotFlow
 import com.android.purebilibili.core.ui.transition.VideoCardTransitionBackgroundPhase
 import com.android.purebilibili.data.model.response.RelatedVideo
-import com.android.purebilibili.feature.common.resolveIndexedVideoLazyKey
 import com.android.purebilibili.feature.video.ui.components.RELATED_VIDEO_GRID_COLUMNS
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collect
@@ -37,7 +36,7 @@ internal data class RelatedRowAnchor(
     val listIndex: Int,
     val offsetPx: Int,
 ) {
-    fun indexAfterReorder(videos: List<RelatedVideo>): Int? {
+    fun indexAfterReorder(videos: List<RelatedVideo>, firstRowIndex: Int = listIndex - row): Int? {
         var closest: Int? = null
         var distance = Int.MAX_VALUE
         for ((index, video) in videos.withIndex()) {
@@ -45,7 +44,7 @@ internal data class RelatedRowAnchor(
             val currentRow = index / RELATED_VIDEO_GRID_COLUMNS
             val delta = kotlin.math.abs(currentRow - row)
             if (delta < distance) {
-                closest = listIndex - row + currentRow
+                closest = firstRowIndex + currentRow
                 distance = delta
                 if (delta == 0) break
             }
@@ -65,9 +64,7 @@ private fun captureRelatedRow(
         if (video.bvid != targetBvid || (targetCid > 0L && video.cid != targetCid)) continue
         val row = index / RELATED_VIDEO_GRID_COLUMNS
         val first = videos[row * RELATED_VIDEO_GRID_COLUMNS]
-        val key = resolveIndexedVideoLazyKey(
-            namespace = "video_related_row", index = row, bvid = first.bvid, aid = first.aid, cid = first.cid,
-        )
+        val key = RelatedListHost.Intro.rowKey(row, first)
         val item = state.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key } ?: continue
         return RelatedRowAnchor(video.bvid, video.cid, row, item.index, item.offset)
     }

@@ -252,4 +252,125 @@ class DanmakuSurfacePolicyTest {
         assertEquals(60f, rate(DanmakuRenderLoad.IDLE, DanmakuRefreshPreference.POWER_SAVING))
         assertEquals(120f, rate(DanmakuRenderLoad.IDLE, DanmakuRefreshPreference.SMOOTH))
     }
+
+    @Test
+    fun `display mode lock holds briefly across pause and releases immediately on hard boundaries`() {
+        val active120 = DanmakuFrameRateLockTarget(
+            targetFrameRateHz = 120f,
+            pinnedDisplayRefreshRateHz = 120f,
+        )
+        // Normal pause or brief idle gap retains the existing lock and schedules delayed release
+        val pauseDecision = resolveDanmakuFrameRateLockUpdate(
+            previous = active120,
+            requestedTargetFrameRateHz = 0f,
+            requestedPinnedDisplayRefreshRateHz = 0f,
+            releaseImmediately = false,
+        )
+        assertEquals(active120, pauseDecision.immediateTarget)
+        assertTrue(pauseDecision.shouldDelayRelease)
+
+        // Resuming inside the hold window keeps the lock without releasing or re-locking
+        val resumeDecision = resolveDanmakuFrameRateLockUpdate(
+            previous = active120,
+            requestedTargetFrameRateHz = 120f,
+            requestedPinnedDisplayRefreshRateHz = 120f,
+            releaseImmediately = false,
+        )
+        assertEquals(active120, resumeDecision.immediateTarget)
+        assertFalse(resumeDecision.shouldDelayRelease)
+
+        // Switching to power saving or thermal cap applies immediately without waiting
+        val capDecision = resolveDanmakuFrameRateLockUpdate(
+            previous = active120,
+            requestedTargetFrameRateHz = 60f,
+            requestedPinnedDisplayRefreshRateHz = 120f,
+            releaseImmediately = false,
+        )
+        assertEquals(DanmakuFrameRateLockTarget(60f, 120f), capDecision.immediateTarget)
+        assertFalse(capDecision.shouldDelayRelease)
+
+        // Leaving an already-inactive lock stays released with no delay timer
+        val idleDecision = resolveDanmakuFrameRateLockUpdate(
+            previous = DanmakuFrameRateLockTarget(),
+            requestedTargetFrameRateHz = 0f,
+            requestedPinnedDisplayRefreshRateHz = 0f,
+            releaseImmediately = false,
+        )
+        assertFalse(idleDecision.immediateTarget.isActive)
+        assertFalse(idleDecision.shouldDelayRelease)
+
+        // Backgrounding, user lock, missing player/settings, or ended/idle state release immediately
+        val hardRelease = resolveDanmakuFrameRateLockUpdate(
+            previous = active120,
+            requestedTargetFrameRateHz = 120f,
+            requestedPinnedDisplayRefreshRateHz = 120f,
+            releaseImmediately = true,
+        )
+        assertFalse(hardRelease.immediateTarget.isActive)
+        assertFalse(hardRelease.shouldDelayRelease)
+
+        assertFalse(
+            shouldReleaseDanmakuFrameRateLockImmediately(
+                hasPlayer = true,
+                settingsLoaded = true,
+                effectiveUserLock = 0,
+                hostStarted = true,
+                playbackState = androidx.media3.common.Player.STATE_READY,
+            )
+        )
+        assertTrue(
+            shouldReleaseDanmakuFrameRateLockImmediately(
+                hasPlayer = false,
+                settingsLoaded = true,
+                effectiveUserLock = 0,
+                hostStarted = true,
+                playbackState = androidx.media3.common.Player.STATE_READY,
+            )
+        )
+        assertTrue(
+            shouldReleaseDanmakuFrameRateLockImmediately(
+                hasPlayer = true,
+                settingsLoaded = false,
+                effectiveUserLock = 0,
+                hostStarted = true,
+                playbackState = androidx.media3.common.Player.STATE_READY,
+            )
+        )
+        assertTrue(
+            shouldReleaseDanmakuFrameRateLockImmediately(
+                hasPlayer = true,
+                settingsLoaded = true,
+                effectiveUserLock = 2,
+                hostStarted = true,
+                playbackState = androidx.media3.common.Player.STATE_READY,
+            )
+        )
+        assertTrue(
+            shouldReleaseDanmakuFrameRateLockImmediately(
+                hasPlayer = true,
+                settingsLoaded = true,
+                effectiveUserLock = 0,
+                hostStarted = false,
+                playbackState = androidx.media3.common.Player.STATE_READY,
+            )
+        )
+        assertTrue(
+            shouldReleaseDanmakuFrameRateLockImmediately(
+                hasPlayer = true,
+                settingsLoaded = true,
+                effectiveUserLock = 0,
+                hostStarted = true,
+                playbackState = androidx.media3.common.Player.STATE_ENDED,
+            )
+        )
+        assertTrue(
+            shouldReleaseDanmakuFrameRateLockImmediately(
+                hasPlayer = true,
+                settingsLoaded = true,
+                effectiveUserLock = 0,
+                hostStarted = true,
+                playbackState = androidx.media3.common.Player.STATE_IDLE,
+            )
+        )
+    }
 }

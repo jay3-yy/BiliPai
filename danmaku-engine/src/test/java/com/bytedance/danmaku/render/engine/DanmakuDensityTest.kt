@@ -26,12 +26,16 @@ class DanmakuDensityTest {
     }
 
     @Test
-    fun `last draw releases long gaps and the scheduled wake restores motion before text arrives`() {
+    fun `last draw releases long gaps and wakes early for short gaps without disturbing sparse mode`() {
         val density = DanmakuDensity()
         val load = density.renderLoad
         assertEquals(DanmakuRenderLoad.IDLE, load.value)
-        density.update(0, 0, nextFrameDelayMs = 500)
+        density.update(0, 0, nextFrameDelayMs = 5000)
         assertEquals(DanmakuRenderLoad.IDLE, load.value)
+        density.update(0, 0, nextFrameDelayMs = 3000)
+        assertEquals(DanmakuRenderLoad.IDLE, load.value)
+        density.update(0, 0, nextFrameDelayMs = 500)
+        assertEquals(DanmakuRenderLoad.ACTIVE, load.value)
         density.update(8, 500)
         density.update(0, 600, nextFrameDelayMs = 400)
         assertEquals(DanmakuRenderLoad.ACTIVE, load.value)
@@ -40,7 +44,11 @@ class DanmakuDensityTest {
         density.update(0, 6000, nextFrameDelayMs = 0)
         assertEquals(DanmakuRenderLoad.ACTIVE, load.value)
         density.update(1, 6100)
-        density.update(0, 9000, nextFrameDelayMs = -1)
+        density.update(1, 9200)
+        assertEquals(DanmakuRenderLoad.SPARSE, load.value)
+        density.update(0, 9300, nextFrameDelayMs = 400)
+        assertEquals(DanmakuRenderLoad.SPARSE, load.value)
+        density.update(0, 9500, nextFrameDelayMs = -1)
         assertEquals(DanmakuRenderLoad.IDLE, load.value)
         density.update(1, 15000)
         assertEquals(DanmakuRenderLoad.ACTIVE, load.value)

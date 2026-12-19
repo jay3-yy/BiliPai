@@ -1682,7 +1682,13 @@ internal fun TabletSecondaryContent(
                 TabletSecondaryTab.RELATED -> {
                     val visibleRelatedVideos = success.related
                     val relatedVideoCardLayout = rememberRelatedVideoCardLayout()
-                    val relatedListState = rememberLazyListState()
+                    val relatedListState = key(success.info.bvid) { rememberLazyListState() }
+                    val relatedRows = remember(visibleRelatedVideos) {
+                        chunkRelatedVideosForHomeStyleGrid(visibleRelatedVideos)
+                    }
+                    if (success.relatedLoadState != VideoPlaybackUiState.RelatedLoadState.LOADING) {
+                        RelatedReadingPositionEffect(RelatedListHost.Tablet, relatedListState, visibleRelatedVideos)
+                    }
                     val relatedReveal = androidx.compose.runtime.key(success.info.bvid) {
                         rememberVideoDetailLateContentReveal(
                             animateOnMount = false,
@@ -1696,7 +1702,6 @@ internal fun TabletSecondaryContent(
                         state = relatedListState,
                         contentPadding = PaddingValues(8.dp)
                     ) { cardPresentation ->
-                            val relatedRows = chunkRelatedVideosForHomeStyleGrid(visibleRelatedVideos)
                             if (success.relatedLoadState == VideoPlaybackUiState.RelatedLoadState.LOADING) {
                                 item(key = "tablet_related_loading") {
                                     Column {
@@ -1719,16 +1724,8 @@ internal fun TabletSecondaryContent(
 
                             itemsIndexed(
                                 items = relatedRows,
-                                key = { rowIndex, row ->
-                                    val first = row.firstOrNull()
-                                    resolveIndexedVideoLazyKey(
-                                        namespace = "tablet_related_row",
-                                        index = rowIndex,
-                                        bvid = first?.bvid.orEmpty(),
-                                        aid = first?.aid ?: 0L,
-                                        cid = first?.cid ?: 0L
-                                    )
-                                }
+                                key = { rowIndex, row -> RelatedListHost.Tablet.rowKey(rowIndex, row.first()) },
+                                contentType = { _, _ -> "tablet_related_row" },
                             ) { _, row ->
                                 CompositionLocalProvider(
                                     LocalVideoCardSharedElementSourceRoute provides
@@ -1972,11 +1969,27 @@ private fun ScrollableVideoInfoSection(
     LaunchedEffect(info.bvid) {
         entranceVisible = true
     }
-    val supportingInfoExpansion = key(info.bvid) { rememberSaveable { mutableStateOf<Boolean?>(null) } }
-    val supportingInfoExpanded = supportingInfoExpansion.value ?: headerSettings.defaultExpanded
+    val readingPosition = LocalIntroReadingPosition.current
+    val supportingInfoExpansion = readingPosition?.expansion
+        ?: key(info.bvid) { rememberSaveable { mutableStateOf<Boolean?>(null) } }
+    val supportingInfoExpanded = supportingInfoExpansion.value ?: if (showSupportingInfo) {
+        headerSettings.defaultExpanded
+    } else {
+        com.android.purebilibili.feature.video.ui.section.resolveVideoInfoInitialExpandedState(
+            info.desc.isNotBlank(), videoTags.isNotEmpty(), headerSettings.defaultExpanded,
+        )
+    }
+    val changeExpansion: (Boolean) -> Unit = {
+        supportingInfoExpansion.value = it
+        readingPosition?.tabletIntroSelected = true
+    }
     var showAiSummarySheet by remember(info.bvid) { mutableStateOf(false) }
     var showNoteListSheet by remember(info.bvid) { mutableStateOf(false) }
-    val introListState = rememberLazyListState()
+    val introListState = key(info.bvid) { rememberLazyListState() }
+    val readingLayout = rememberIntroTextLayout(
+        if (showSupportingInfo) IntroHost.TabletPreview else IntroHost.TabletTitle,
+        introListState, supportingInfoExpanded,
+    )
     StatusBarScrollableContent(
         introListState,
         enabled = statusBarScrollEnabled && !showAiSummarySheet && !showNoteListSheet,
@@ -2017,15 +2030,15 @@ private fun ScrollableVideoInfoSection(
                 visible = entranceVisible,
                 index = 1,
                 spec = entranceSpec,
+                modifier = if (showSupportingInfo) Modifier else readingLayout.itemModifier,
             ) {
                 VideoTitleWithDesc(
                     headerSettings = headerSettings,
                     info = info,
                     showDescriptionAndTags = !showSupportingInfo,
-                    expandedOverride = if (showSupportingInfo) supportingInfoExpanded else null,
-                    onExpandedChange = if (showSupportingInfo) {
-                        { value: Boolean -> supportingInfoExpansion.value = value }
-                    } else null,
+                    readingLayout = readingLayout,
+                    expandedOverride = supportingInfoExpanded,
+                    onExpandedChange = changeExpansion,
                     videoTags = videoTags,
                     bgmList = com.android.purebilibili.feature.video.ui.section.resolveDisplayBgmList(
                         bgmInfo = bgmInfo,
@@ -2083,14 +2096,14 @@ private fun ScrollableVideoInfoSection(
 
         if (showSupportingInfo && (info.desc.isNotBlank() || videoTags.isNotEmpty())) {
             item(key = "tablet_intro_description_preview") {
-                Column(Modifier.fillMaxWidth().padding(top = 20.dp)) {
+                Column(readingLayout.itemModifier.fillMaxWidth().padding(top = 20.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         AppText(stringResource(R.string.w10v_video_description), style = MaterialTheme.typography.titleSmall)
-                        AppTextButton(onClick = { supportingInfoExpansion.value = !supportingInfoExpanded }) {
+                        AppTextButton(onClick = { changeExpansion(!supportingInfoExpanded) }) {
                             AppText(stringResource(if (supportingInfoExpanded) R.string.w10v_collapse else R.string.w10v_expand))
                         }
                     }
@@ -2099,6 +2112,7 @@ private fun ScrollableVideoInfoSection(
                         info = info,
                         videoTags = videoTags,
                         expanded = supportingInfoExpanded,
+                        readingLayout = readingLayout,
                         showCollapsedPreview = true,
                         onDescriptionUrlClick = onOpenBilibiliLink,
                         onBgmClick = onBgmClick,

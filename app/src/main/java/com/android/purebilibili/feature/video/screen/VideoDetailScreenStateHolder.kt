@@ -875,9 +875,31 @@ internal fun VideoDetailScreenStateHolder(
         cid = playbackTargetCid,
         pageActive = isVisible && !keepLoadedContentForBackPreview && !isPipMode && !isPortraitFullscreen,
     )
-    val commentListState = rememberSaveable(currentBvid, saver = LazyListState.Saver) {
-        LazyListState()
-    }
+    // 📐 大屏与分离式折叠姿态使用分栏；紧凑高度强制回退单栏。
+    val windowSizeClass = com.android.purebilibili.core.util.LocalWindowSizeClass.current
+    val appWindowAdaptiveInfo =
+        com.android.purebilibili.core.util.LocalAppWindowAdaptiveInfo.current
+    val displayContext = appWindowAdaptiveInfo.displayContext
+    val effectiveLayoutWidthDp = windowSizeClass.widthDp.value.takeIf { it > 0f }
+        ?: configuration.screenWidthDp.toFloat()
+    val effectiveLayoutHeightDp = windowSizeClass.heightDp.value.takeIf { it > 0f }
+        ?: configuration.screenHeightDp.toFloat()
+    val appOrientationPolicy = com.android.purebilibili.core.util.LocalAppOrientationPolicy.current
+    val effectiveHorizontalAdaptation =
+        com.android.purebilibili.core.util.resolveEffectiveHorizontalAdaptationEnabled(
+            horizontalAdaptationEnabled = horizontalAdaptationEnabled.value,
+            appOrientationPolicy = appOrientationPolicy,
+        )
+    val useTabletLayout = appWindowAdaptiveInfo.shouldAvoidHinge || (
+        effectiveHorizontalAdaptation && shouldUseLargeScreenVideoLayout(
+            windowWidthDp = effectiveLayoutWidthDp,
+            windowHeightDp = effectiveLayoutHeightDp,
+            horizontalAdaptationEnabled = true,
+            isFoldableCoverWindow = displayContext.isFoldableCoverWindow,
+        )
+    )
+
+    val commentListState = rememberDetailCommentListState(currentBvid, useTabletLayout)
     // 横屏评论面板必须用独立列表状态：与竖屏共用时，转全屏途中横屏列表被销毁
     // 会让共享 state 的滚动互斥锁卡死，回竖屏后评论区划不动。
     val landscapeCommentListState = rememberSaveable(currentBvid, saver = LazyListState.Saver) {
@@ -1293,11 +1315,6 @@ internal fun VideoDetailScreenStateHolder(
 
     val interactiveChoicePanelHandle = viewModel.interactiveChoicePanel.collectAsStateWithLifecycle()
 
-    // 📐 大屏与分离式折叠姿态使用分栏；紧凑高度强制回退单栏。
-    val windowSizeClass = com.android.purebilibili.core.util.LocalWindowSizeClass.current
-    val appWindowAdaptiveInfo =
-        com.android.purebilibili.core.util.LocalAppWindowAdaptiveInfo.current
-    val displayContext = appWindowAdaptiveInfo.displayContext
     val immersiveVideoPageStatusBar by remember(context) {
         com.android.purebilibili.core.store.SettingsManager.getHideVideoPageStatusBar(context)
     }.collectAsStateWithLifecycle(
@@ -1308,25 +1325,6 @@ internal fun VideoDetailScreenStateHolder(
     val landscapeBackShowsCommentsState = remember(context) {
         com.android.purebilibili.core.store.SettingsManager.getLandscapeBackShowsComments(context)
     }.collectAsStateWithLifecycle(initialValue = false, lifecycle = lifecycleOwner.lifecycle)
-    val effectiveLayoutWidthDp = windowSizeClass.widthDp.value.takeIf { it > 0f }
-        ?: configuration.screenWidthDp.toFloat()
-    val effectiveLayoutHeightDp = windowSizeClass.heightDp.value.takeIf { it > 0f }
-        ?: configuration.screenHeightDp.toFloat()
-    val appOrientationPolicy = com.android.purebilibili.core.util.LocalAppOrientationPolicy.current
-    val effectiveHorizontalAdaptation =
-        com.android.purebilibili.core.util.resolveEffectiveHorizontalAdaptationEnabled(
-            horizontalAdaptationEnabled = horizontalAdaptationEnabled.value,
-            appOrientationPolicy = appOrientationPolicy,
-        )
-    val useTabletLayout = appWindowAdaptiveInfo.shouldAvoidHinge || (
-        effectiveHorizontalAdaptation && shouldUseLargeScreenVideoLayout(
-            windowWidthDp = effectiveLayoutWidthDp,
-            windowHeightDp = effectiveLayoutHeightDp,
-            horizontalAdaptationEnabled = true,
-            isFoldableCoverWindow = displayContext.isFoldableCoverWindow,
-        )
-    )
-
     val activity = remember { context.findActivity() }
     val isActivityInMultiWindowMode = activity?.let {
         isActivityInMultiWindowOrFloatingMode(
@@ -3887,8 +3885,11 @@ internal fun VideoDetailScreenStateHolder(
         }
     }
     VideoDetailPipPermissionDialog(playerHandlesAndQueue.showPipPermissionDialog)
+    val relatedReadingPosition = remember(currentBvid) { RelatedReadingPosition() }
     VideoDetailRelatedCardLayoutProvider(homeSettingsState = detailSettingsState.homeSettingsHandle) {
     androidx.compose.runtime.CompositionLocalProvider(
+        LocalIntroReadingPosition provides rememberIntroReadingPosition(currentBvid),
+        LocalRelatedReadingPosition provides relatedReadingPosition,
         LocalPlaybackResumeFeedback provides playbackEventState,
         com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed provides
             detailBackdropRecordingAllowed,

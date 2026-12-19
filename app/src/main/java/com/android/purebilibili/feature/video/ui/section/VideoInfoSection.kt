@@ -110,6 +110,7 @@ import com.android.purebilibili.data.model.response.AiSummaryData
 import com.android.purebilibili.data.model.response.Owner
 import com.android.purebilibili.data.model.response.Stat
 import com.android.purebilibili.data.model.response.VideoItem
+import com.android.purebilibili.feature.video.screen.IntroTextLayout
 import com.android.purebilibili.feature.video.screen.buildVideoNavigationOptions
 import com.android.purebilibili.feature.video.ui.FollowButtonTone
 import com.android.purebilibili.feature.video.ui.FollowTextTone
@@ -540,6 +541,7 @@ internal fun VideoTitleWithDesc(
     // PiliPlus 式标题前缀徽标（赞助/恰饭等），空串不展示
     sponsorLabel: String = "",
     showDescriptionAndTags: Boolean = true,
+    readingLayout: IntroTextLayout? = null,
     expandedOverride: Boolean? = null,
     onExpandedChange: ((Boolean) -> Unit)? = null,
     // 信息行末尾的紧凑入口插槽（AI 总结 / 视频笔记图标）
@@ -598,7 +600,7 @@ internal fun VideoTitleWithDesc(
     // 路线 A：视频详情与来源卡的一镜到底由 SettingsSharedContainerTransition 确定性图层容器唯一接管，
     // 不再订阅空置的 SharedTransitionScope / AnimatedVisibilityScope，也不再挂载未生效的 metadata sharedBounds。
     Column(
-        modifier = Modifier
+        modifier = (readingLayout?.titleModifier ?: Modifier)
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.surface)
             .padding(horizontal = horizontalPadding, vertical = if (isMaterial3) 4.dp else 3.dp)
@@ -836,6 +838,7 @@ internal fun VideoTitleWithDesc(
 
         if (showDescriptionAndTags) {
             VideoDescriptionAndTags(
+                readingLayout = readingLayout,
                 headerSettings = headerSettings,
                 info = info,
                 videoTags = videoTags,
@@ -858,12 +861,16 @@ internal fun VideoDescriptionAndTags(
     videoTags: List<VideoTag>,
     expanded: Boolean,
     modifier: Modifier = Modifier,
+    readingLayout: IntroTextLayout? = null,
     showCollapsedPreview: Boolean = false,
     animateLayout: Boolean = true,
     onDescriptionUrlClick: ((String) -> Unit)? = null,
     onBgmClick: (BgmInfo) -> Unit = {},
     onTagClick: (String) -> Unit = {},
 ) {
+    DisposableEffect(readingLayout) {
+        onDispose { readingLayout?.releaseItem() }
+    }
     val descriptionUrlHandler = key(info.bvid, info.cid) {
         rememberSponsorVideoLinkHandler(info, onDescriptionUrlClick)
     }
@@ -959,8 +966,12 @@ internal fun VideoDescriptionAndTags(
                             overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.bodySmall,
                             color = AppContentColors.secondaryText(),
-                            onTextLayout = onPreviewTextLayout,
+                            onTextLayout = { result ->
+                                onPreviewTextLayout(result)
+                                readingLayout?.measured(result)
+                            },
                             modifier = descriptionModifier.then(previewModifier)
+                                .then(readingLayout?.textModifier ?: Modifier)
                         )
                     }
                 }

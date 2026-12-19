@@ -91,7 +91,6 @@ import com.android.purebilibili.data.model.response.ReplyVoteCard
 import com.android.purebilibili.data.model.response.VideoTag
 import com.android.purebilibili.data.model.response.ViewInfo
 import com.android.purebilibili.data.model.response.BgmInfo
-import com.android.purebilibili.feature.common.resolveIndexedVideoLazyKey
 import com.android.purebilibili.feature.video.ui.section.VideoTitleWithDesc
 import com.android.purebilibili.feature.video.ui.section.UpInfoSection
 import com.android.purebilibili.feature.video.ui.section.ActionButtonsRow
@@ -1534,6 +1533,12 @@ private fun VideoIntroTab(
     } else {
         emptyList()
     }
+    val expansion = LocalIntroReadingPosition.current?.expansion
+    val expanded = expansion?.value ?: com.android.purebilibili.feature.video.ui.section.resolveVideoInfoInitialExpandedState(
+        info.desc.isNotBlank(), videoTags.isNotEmpty(), headerSettings.defaultExpanded,
+    )
+    val readingLayout = rememberIntroTextLayout(IntroHost.Inline, listState, expanded)
+    RelatedReadingPositionEffect(RelatedListHost.Intro, listState, visibleRelatedVideos)
     val relatedRows = remember(visibleRelatedVideos) {
         chunkRelatedVideosForHomeStyleGrid(visibleRelatedVideos)
     }
@@ -1554,6 +1559,8 @@ private fun VideoIntroTab(
         // 1. 移入的 Header 区域
         item(key = "video_intro_header", contentType = "video_intro_header") {
             VideoHeaderContent(
+                readingLayout = readingLayout,
+                expanded = expanded,
                 info = info,
                 videoTags = videoTags,
                 currentPageIndex = currentPageIndex,
@@ -1637,16 +1644,7 @@ private fun VideoIntroTab(
 
         itemsIndexed(
             items = relatedRows,
-            key = { rowIndex, row ->
-                val first = row.firstOrNull()
-                resolveIndexedVideoLazyKey(
-                    namespace = "video_related_row",
-                    index = rowIndex,
-                    bvid = first?.bvid.orEmpty(),
-                    aid = first?.aid ?: 0L,
-                    cid = first?.cid ?: 0L
-                )
-            },
+            key = { rowIndex, row -> RelatedListHost.Intro.rowKey(rowIndex, row.first()) },
             contentType = { _, _ -> "video_related_row" },
         ) { _, row ->
             if (!relatedContentReady) {
@@ -2274,6 +2272,8 @@ internal fun LandscapeCommentPanel(
 
 @Composable
 private fun VideoHeaderContent(
+    readingLayout: IntroTextLayout,
+    expanded: Boolean,
     info: ViewInfo,
     videoTags: List<VideoTag>,
     currentPageIndex: Int,
@@ -2329,8 +2329,9 @@ private fun VideoHeaderContent(
 ) {
     val uiStyle = LocalAppUiStyle.current
     val sectionSpacing = 4.dp
+    val expansion = LocalIntroReadingPosition.current?.expansion
     Column(
-        modifier = Modifier
+        modifier = readingLayout.itemModifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.surface) // 🎨 [修复] 与 TabBar 统一使用容器背景色，消除割裂感
             .onGloballyPositioned { coordinates ->
@@ -2356,6 +2357,9 @@ private fun VideoHeaderContent(
         )
 
         VideoTitleWithDesc(
+            readingLayout = readingLayout,
+            expandedOverride = expanded.takeIf { expansion != null },
+            onExpandedChange = { expansion?.value = it },
             headerSettings = headerSettings,
             info = info,
             videoTags = videoTags,
