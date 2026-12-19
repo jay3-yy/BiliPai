@@ -1426,79 +1426,15 @@ private fun AnimationSettingsContent(
         }
     }
 
-    val importSession = pendingLiquidGlassImport
-    if (importSession != null) {
-        val importCount = remember(importSession) {
-            flattenSettingsShareSections(importSession.profile.sections).size
-        }
-        AppAlertDialog(
-            onDismissRequest = {
-                if (!isLiquidGlassImporting) pendingLiquidGlassImport = null
-            },
-            title = {
-                AppText(
-                    text = stringResource(R.string.animation_import_title),
-                    fontWeight = FontWeight.Bold,
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AppText(
-                        text = stringResource(R.string.animation_import_profile, importSession.profile.profileName),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    AppText(
-                        text = stringResource(R.string.animation_import_details, importCount),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    AppText(
-                        text = stringResource(R.string.animation_import_unchanged),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = AppContentColors.link(),
-                    )
-                }
-            },
-            confirmButton = {
-                AppDialogAction(
-                    onClick = {
-                        if (isLiquidGlassImporting) return@AppDialogAction
-                        scope.launch {
-                            isLiquidGlassImporting = true
-                            try {
-                                liquidGlassShareService.applyLiquidGlassImport(importSession)
-                                    .onSuccess { result ->
-                                        pendingLiquidGlassImport = null
-                                        AppStatusPillBus.showOrToast(
-                                            context,
-                                            context.getString(R.string.animation_import_success, result.appliedKeys.size),
-                                        )
-                                    }
-                                    .onFailure { error ->
-                                        AppStatusPillBus.showOrToast(
-                                            context,
-                                            error.message ?: context.getString(R.string.animation_glass_import_failed),
-                                        )
-                                    }
-                            } finally {
-                                isLiquidGlassImporting = false
-                            }
-                        }
-                    },
-                ) {
-                    AppText(if (isLiquidGlassImporting) stringResource(R.string.animation_import_applying) else stringResource(R.string.animation_import_confirm))
-                }
-            },
-            dismissButton = {
-                AppDialogAction(
-                    onClick = {
-                        if (!isLiquidGlassImporting) pendingLiquidGlassImport = null
-                    },
-                ) {
-                    AppText(stringResource(R.string.common_cancel))
-                }
-            },
-        )
-    }
+    AnimationSettingsImportDialog(
+        pendingImport = pendingLiquidGlassImport,
+        isImporting = isLiquidGlassImporting,
+        shareService = liquidGlassShareService,
+        scope = scope,
+        onImportingChange = { isLiquidGlassImporting = it },
+        onDismissRequest = { if (!isLiquidGlassImporting) pendingLiquidGlassImport = null },
+        onImported = { pendingLiquidGlassImport = null },
+    )
 
     if (showFoldableDiagnosticsSheet) {
         FoldableUnfoldDiagnosticsSheet(
@@ -1519,6 +1455,87 @@ private fun AnimationSettingsContent(
         )
     }
 }
+
+@Composable
+private fun AnimationSettingsImportDialog(
+    pendingImport: SettingsShareImportSession?,
+    isImporting: Boolean,
+    shareService: SettingsShareService,
+    scope: kotlinx.coroutines.CoroutineScope,
+    onImportingChange: (Boolean) -> Unit,
+    onDismissRequest: () -> Unit,
+    onImported: () -> Unit,
+) {
+    val importSession = pendingImport ?: return
+    val context = LocalContext.current
+    val importCount = remember(importSession) {
+        flattenSettingsShareSections(importSession.profile.sections).size
+    }
+    AppAlertDialog(
+        onDismissRequest = onDismissRequest,
+        title = {
+            AppText(
+                text = stringResource(R.string.animation_import_title),
+                fontWeight = FontWeight.Bold,
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                AppText(
+                    text = stringResource(R.string.animation_import_profile, importSession.profile.profileName),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                AppText(
+                    text = stringResource(R.string.animation_import_details, importCount),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                AppText(
+                    text = stringResource(R.string.animation_import_unchanged),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AppContentColors.link(),
+                )
+            }
+        },
+        confirmButton = {
+            AppDialogAction(
+                onClick = {
+                    if (isImporting) return@AppDialogAction
+                    scope.launch {
+                        onImportingChange(true)
+                        try {
+                            shareService.applyLiquidGlassImport(importSession)
+                                .onSuccess { result ->
+                                    onImported()
+                                    AppStatusPillBus.showOrToast(
+                                        context,
+                                        context.getString(R.string.animation_import_success, result.appliedKeys.size),
+                                    )
+                                }
+                                .onFailure { error ->
+                                    AppStatusPillBus.showOrToast(
+                                        context,
+                                        error.message ?: context.getString(R.string.animation_glass_import_failed),
+                                    )
+                                }
+                        } finally {
+                            onImportingChange(false)
+                        }
+                    }
+                },
+            ) {
+                AppText(if (isImporting) stringResource(R.string.animation_import_applying) else stringResource(R.string.animation_import_confirm))
+            }
+        },
+        dismissButton = {
+            AppDialogAction(
+                onClick = onDismissRequest,
+            ) {
+                AppText(stringResource(R.string.common_cancel))
+            }
+        },
+    )
+}
+
 
 @Composable
 private fun rememberGlassPreviewImagePicker(viewModel: SettingsViewModel): () -> Unit {

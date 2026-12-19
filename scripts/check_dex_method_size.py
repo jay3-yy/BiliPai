@@ -29,7 +29,15 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Optional, Set, Tuple
 
-APP_PACKAGE_PREFIX = "com.android.purebilibili."
+APP_PACKAGE_PREFIXES = ("com.android.purebilibili.", "com.android.bilipai.tv.")
+
+
+def match_app_prefix(name: str):
+    """Longest matching app-owned package prefix (phone or TV app)."""
+    for prefix in sorted(APP_PACKAGE_PREFIXES, key=len, reverse=True):
+        if name.startswith(prefix):
+            return prefix
+    return None
 
 
 @dataclass(frozen=True)
@@ -178,7 +186,7 @@ def deobfuscate_targets(
                 if "." not in orig_method and cur_orig_cls:
                     orig_method = f"{cur_orig_cls}.{orig_method}"
 
-                if orig_method.startswith(APP_PACKAGE_PREFIX):
+                if match_app_prefix(orig_method) is not None:
                     app_frames.setdefault(key, Counter())[orig_method] += 1
 
                 if (
@@ -198,8 +206,9 @@ def deobfuscate_targets(
 def normalize_method_key(outermost_name: str, app_counter: Counter) -> Tuple[str, str, bool]:
     """Produce a stable canonical name resilient to R8 horizontal class merging."""
     # If outermost already has app package prefix, use it directly.
-    if outermost_name.startswith(APP_PACKAGE_PREFIX):
-        short = outermost_name[len(APP_PACKAGE_PREFIX):]
+    prefix = match_app_prefix(outermost_name)
+    if prefix is not None:
+        short = outermost_name[len(prefix):]
         # Strip Compose hash suffix like -iQbnorg / -h8g0kxA / -Ke9iBy8 for stability across refactors
         canonical = re.sub(r"-[A-Za-z0-9_]{7}\b", "", short)
         return canonical, outermost_name, True
@@ -212,7 +221,8 @@ def normalize_method_key(outermost_name: str, app_counter: Counter) -> Tuple[str
         # Try to find an app_counter entry whose simple method name matches method_part
         for full_name, _ in app_counter.most_common():
             if full_name.rsplit(".", 1)[-1] == method_part:
-                short = full_name[len(APP_PACKAGE_PREFIX):]
+                full_prefix = match_app_prefix(full_name)
+                short = full_name[len(full_prefix):] if full_prefix else full_name
                 canonical = re.sub(r"-[A-Za-z0-9_]{7}\b", "", short)
                 return canonical, full_name, True
         # Otherwise use the merged simple method name (stripping unstable R8 merged host class)

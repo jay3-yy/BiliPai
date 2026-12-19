@@ -4,19 +4,19 @@
 
 # BiliPai
 
-**原生、纯净、可扩展的第三方 BiliBili Android 客户端**
+**原生、纯净、可扩展的第三方 BiliBili Android TV 客户端 · 目标系统 Android 11（API 30）**
 
 [简体中文](README.md) · [English](README_EN.md)
 
 <img src="https://img.shields.io/badge/Source-0.14.5%20%28686%29-007AFF?style=flat-square" alt="Source 0.14.5 (686)" />
-<img src="https://img.shields.io/badge/Android-8.0%2B-34C759?style=flat-square" alt="Android 8.0+" />
+<img src="https://img.shields.io/badge/Android%20TV-8.0%2B%20%C2%B7%20target%20API%2030-34C759?style=flat-square" alt="Android TV 8.0+ · target API 30" />
 <img src="https://img.shields.io/badge/License-GPLv3-FF3B30?style=flat-square" alt="GPLv3" />
 
 [下载](#下载与安装) · [Wiki](https://github.com/jay3-yy/BiliPai/wiki) · [Telegram 频道](https://t.me/bilipai666) · [Telegram 交流群](https://t.me/bilipai888/1)
 
 </div>
 
-基于 Kotlin 与 Jetpack Compose 打造，支持视频、番剧、直播、动态、消息与离线缓存，适配手机、平板与折叠屏。
+基于 Kotlin 与 Jetpack Compose 打造，支持视频、番剧、直播、动态、消息与离线缓存；TV 版以遥控器 / D-pad 驱动的大屏界面呈现，适配 Android TV 与 Google TV 设备。
 
 ## 主要功能
 
@@ -55,9 +55,18 @@
 
 ## 下载与安装
 
-从 [Telegram 频道](https://t.me/bilipai666) 获取安装包与发布说明，交流反馈可加入 [Telegram 群组](https://t.me/bilipai888/1)。
+**首选：GitHub Actions 制品。** 每次推送到本仓库都会触发 `Build` 工作流，产出
+`BiliPai-TV` 制品（内含 `BiliPai-TV-<版本>.apk`、SHA256 与构建元数据），并附带
+Android 11（API 30）Android TV 模拟器的安装 / 启动冒烟证据：
 
-- 系统要求：Android 8.0+
+- 工作流运行记录：`Actions → Build`
+- 制品下载：运行记录页 → `Artifacts → BiliPai-TV`
+- 桌面只应出现一个图标：TV 版仅声明 `LEANBACK_LAUNCHER`；若电视上曾安装过手机版
+  `com.android.purebilibili`，请先卸载，仅保留 `com.android.bilipai.tv`。
+
+从 [Telegram 频道](https://t.me/bilipai666) 亦可获取安装包与发布说明，交流反馈可加入 [Telegram 群组](https://t.me/bilipai888/1)。
+
+- 系统要求：Android 8.0+ 的 TV 设备；以 Android 11（API 30）TV 系统为构建与验证目标
 - 登录方式：TV 扫码、密码、短信验证码或 Cookie 导入
 - 安装 APK 时需允许对应来源安装应用
 
@@ -92,10 +101,14 @@
 ```bash
 git clone https://github.com/jay3-yy/BiliPai.git
 cd BiliPai
-./gradlew :app:assembleDev
+./gradlew :app-tv:assembleRelease
 ```
 
-Miuix 依赖从 GitHub Packages 获取，需在本机 `~/.gradle/gradle.properties` 配置 `gpr.user`、`gpr.key`（或设置 `GITHUB_ACTOR`、`GITHUB_TOKEN`）。APK 输出至 `app/build/outputs/bilipai/dev/`。`app/google-services.json` 为可选配置，缺失时跳过 Firebase。
+TV APK 输出至 `app-tv/build/outputs/apk/release/`（未注入 `BILI_TV_*` 签名变量时回退 debug 签名，产物仍可安装）。
+CI 完整链路见 `.github/workflows/Build.yml`：单元测试 → R8 release → 签名 →
+TV 合规机器门（`scripts/ci_tv_package_check.py`：单图标 / targetSdk 30 / banner / leanback）→
+DEX 方法天花板检查 → 制品上传 → Android 11 TV 模拟器冒烟。
+Miuix 依赖从 GitHub Packages 获取，需在本机 `~/.gradle/gradle.properties` 配置 `gpr.user`、`gpr.key`（或设置 `GITHUB_ACTOR`、`GITHUB_TOKEN`）。`app/google-services.json` 为可选配置，缺失时跳过 Firebase。
 
 ## 参与贡献
 
