@@ -275,13 +275,13 @@ jobs:
           # 双门① 桌面单图标（设备侧）：不得存在裸 LAUNCHER 入口
           LAUNCHER_N=$(timeout 60 "$ADB" shell pm resolve-activity -c android.intent.category.LAUNCHER -a android.intent.action.MAIN com.android.bilipai.tv 2>/dev/null | tr -d '\r' || true)
           echo "LAUNCHER resolve: ${LAUNCHER_N:-<empty>}"
-          if echo "$LAUNCHER_N" | grep -q "com.android.bilipai.tv/"; then
+          if echo "$LAUNCHER_N" | grep -q "name=com.android.bilipai.tv"; then
             echo "FAIL: phone-style LAUNCHER entry found"; exit 1
           fi
           # 双门② LEANBACK 入口必须解析到本应用
           LB_N=$(timeout 60 "$ADB" shell pm resolve-activity -c android.intent.category.LEANBACK_LAUNCHER -a android.intent.action.MAIN com.android.bilipai.tv 2>/dev/null | tr -d '\r' || true)
           echo "LEANBACK resolve: ${LB_N:-<empty>}"
-          echo "$LB_N" | grep -q "com.android.bilipai.tv/" || { echo "FAIL: LEANBACK_LAUNCHER entry missing"; exit 1; }
+          echo "$LB_N" | grep -qE "name=com.android.bilipai.tv[./]TvActivity" || { echo "FAIL: LEANBACK_LAUNCHER entry missing"; exit 1; }
           # 启动并验证进程存活 + 无 FATAL
           timeout 60 "$ADB" shell monkey -p com.android.bilipai.tv -c android.intent.category.LEANBACK_LAUNCHER 1 | tee "$EV/smoke-monkey.txt"
           grep -No "No activities found" "$EV/smoke-monkey.txt" && { echo "FAIL: monkey found no activities"; exit 1; } || true
