@@ -3,6 +3,9 @@ package com.android.purebilibili.core.plugin.bpx
 import com.android.purebilibili.R
 import com.android.purebilibili.core.util.localizedString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonObject
 import java.io.ByteArrayOutputStream
 import java.net.URI
 import java.net.URLDecoder
@@ -23,12 +26,16 @@ object BpxOfflineCodec {
         "feed.pipe",
         "detail.companion",
         "player.track",
+        "player.control",
         "home.lens",
+        "channel.feed",
+        "search.source",
         "community.craft",
         "comment.composer",
         "theme.skin",
         "action.menu",
     )
+    private val localDomains = setOf("local", "lan", "internal", "home.arpa")
     private val idRegex = Regex("^[a-z0-9]+(\\.[a-z0-9_]+){1,4}$")
 
     fun isOfflinePreviewUri(raw: String): Boolean {
@@ -117,12 +124,16 @@ object BpxOfflineCodec {
 
         val isJson = trimmed.startsWith("{")
         val format = if (isJson) "json" else "js"
-        val manifest = if (isJson) {
-            json.decodeFromString(BpxManifest.serializer(), trimmed)
-        } else {
-            val manifestJson = extractManifestJsonFromJs(trimmed)
-            json.decodeFromString(BpxManifest.serializer(), manifestJson)
+        val manifestJson = if (isJson) trimmed else extractManifestJsonFromJs(trimmed)
+        val fields = json.parseToJsonElement(manifestJson).jsonObject
+        for (key in listOf("bpxVersion", "minAppVersionCode")) {
+            fields[key]?.let { value ->
+                require(value is JsonPrimitive && !value.isString && value.intOrNull != null) {
+                    "$key 必须是整数"
+                }
+            }
         }
+        val manifest = json.decodeFromJsonElement(BpxManifest.serializer(), fields)
         validateManifest(manifest, trimmed, format)
         BpxPreviewPackage(
             manifest = manifest,
@@ -137,8 +148,10 @@ object BpxOfflineCodec {
     }
 
     private fun validateManifest(manifest: BpxManifest, source: String, format: String) {
-        require(manifest.bpxVersion in 1..2) {
-            localizedString(R.string.w17_bpx_bad_ver_fmt, "不支持的 bpxVersion: ${manifest.bpxVersion}", manifest.bpxVersion)
+        BpxCompatibility.requireSupported(manifest)
+        require(BpxCompatibility.validRelease(manifest.version)) { "扩展版本号无效，请使用 1.0.0 等语义化版本" }
+        require(manifest.permissions.videoContext.all { it in BpxCompatibility.contextScopes }) {
+            "不支持的 videoContext 权限，请检查扩展或更新 BiliPai"
         }
         require(idRegex.matches(manifest.id) && manifest.id.length <= 64) {
             localizedString(R.string.w17_bpx_bad_id_fmt, "扩展 ID 格式无效: ${manifest.id}", manifest.id)
@@ -148,6 +161,22 @@ object BpxOfflineCodec {
         require(manifest.mounts.isNotEmpty()) { localizedString(R.string.w17_bpx_no_mounts, "扩展未声明任何宿主挂载插槽 (mounts)") }
         require(manifest.mounts.distinctBy { it.slot to it.id }.size == manifest.mounts.size) { "挂载 ID 重复" }
         manifest.mounts.forEach { mount ->
+            require(mount.slot != "home.lens" || mount.mode == null || mount.mode == "rerank") { "home.lens 仅支持候选重排" }
+            if (mount.slot == "feed.pipe") {
+                require(manifest.rules.all { rule ->
+                    rule.toCondition() != null && when (rule.action) {
+                        "badge" -> !rule.text.isNullOrBlank()
+                        "rewriteTitle" -> !rule.pattern.isNullOrBlank()
+                        "hide", "fold" -> true
+                        else -> false
+                    }
+                }) { "请检查信息流规则的条件和动作" }
+            }
+            if (mount.slot == "theme.skin") {
+                val skin = requireNotNull(manifest.skin) { "theme.skin 需要声明 skin" }
+                require(manifest.licenseNote.orEmpty().trim().length >= 4) { "请补充主题授权说明 licenseNote" }
+                skin.tokens.liquidGlass?.tintOpacity?.let { require(it in 0.08f..0.45f) { "透明度需在 0.08..0.45 之间" } }
+            }
             if (mount.slot == "action.menu") {
                 val target = requireNotNull(BpxActionTarget.resolve(mount.target)) { "未知的快捷动作位置" }
                 require(target == BpxActionTarget.DETAIL || manifest.bpxVersion == 2) { "此动作位置需要 BPX v2" }
@@ -162,7 +191,14 @@ object BpxOfflineCodec {
         val events = manifest.permissions.events
         if (events.isNotEmpty()) {
             require(format == "js" && manifest.bpxVersion == 2) { "仅 BPX v2 脚本可订阅事件" }
-            require(events.distinct().size == events.size && events.all { it in bpxEventNames }) { "事件名重复或不支持" }
+            val supportedEvents = bpxEventNames + bpxPlayerEventNames
+            require(events.distinct().size == events.size && events.all { it in supportedEvents }) { "事件名重复或不支持" }
+        }
+        val v2OnlySlots = setOf("channel.feed", "search.source", "player.control")
+        manifest.mounts.forEach { mount ->
+            if (mount.slot in v2OnlySlots) {
+                require(format == "js" && manifest.bpxVersion == 2) { "${mount.slot} 仅支持 BPX v2 脚本扩展" }
+            }
         }
         require(manifest.permissions.networkDomains.size <= 64)
         require(manifest.mounts.all { it.entry.orEmpty().length <= 128 && it.slot.length <= 64 })
@@ -170,7 +206,10 @@ object BpxOfflineCodec {
             require(domain.length <= 253 && domain.matches(Regex("[A-Za-z0-9.-]+"))) {
                 localizedString(R.string.w17_bpx_exact_domain_fmt, "联网白名单必须为精确域名（禁止通配符）: $domain", domain)
             }
-            require(!BpxNetworkGuard.isBlockedHostName(domain)) {
+            require(
+                !domain.all { it.isDigit() || it == '.' } &&
+                    domain.trimEnd('.').lowercase() !in localDomains && !BpxNetworkGuard.isBlockedHostName(domain)
+            ) {
                 "联网白名单禁止声明内网或本地主机: $domain"
             }
         }
@@ -180,8 +219,8 @@ object BpxOfflineCodec {
             require(field.type in BpxSettingsPolicy.supportedFieldTypes) {
                 "不支持的设置控件类型: ${field.type}"
             }
+            require(field.key.isNotBlank()) { "设置项缺少 key" }
             if (BpxSettingsPolicy.isEditableField(field)) {
-                require(field.key.isNotBlank()) { "设置项缺少 key" }
                 require(seenKeys.add(field.key)) { "存在重复的设置项 key: ${field.key}" }
             }
             if (field.type == "slider") {
@@ -196,7 +235,7 @@ object BpxOfflineCodec {
         BpxComposerPolicy.validate(manifest, format)
         if (format == "js") {
             val codeWithoutLiterals = stripCommentsAndStrings(source)
-            require(!Regex("\\b(eval|XMLHttpRequest|localStorage)\\b").containsMatchIn(codeWithoutLiterals)) {
+            require(!Regex("""\b(eval|XMLHttpRequest|localStorage|WebSocket|BiliPai\.ws)\b|\bfetch\s*\(|\b(window|document)\.""").containsMatchIn(codeWithoutLiterals)) {
                 localizedString(R.string.w17_bpx_disallowed_global, "脚本包含沙盒禁用的全局接口")
             }
         }

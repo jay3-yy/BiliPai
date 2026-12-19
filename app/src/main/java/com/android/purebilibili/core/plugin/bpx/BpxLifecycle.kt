@@ -25,6 +25,14 @@ internal val bpxEventNames = setOf(
     PluginChange.RESTORED, PluginChange.ACCOUNT, PluginChange.RESUMED,
 ).mapTo(linkedSetOf()) { it.wireName }
 
+internal val bpxPlayerEventNames = linkedSetOf(
+    "player.started",
+    "player.position",
+    "player.paused",
+    "player.ended",
+    "player.rateChanged",
+)
+
 internal fun bpxChanges(
     old: InstalledBpxRecord?, next: InstalledBpxRecord?, installed: Boolean = false,
 ): List<PluginChange> = buildList {

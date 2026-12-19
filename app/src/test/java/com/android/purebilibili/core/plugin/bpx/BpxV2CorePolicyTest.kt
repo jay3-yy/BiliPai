@@ -860,4 +860,238 @@ class BpxV2CorePolicyTest {
         )
         assertFailsWith<IllegalArgumentException> { BpxPermissions().checkSheet(oversized) }
     }
+
+    @Test
+    fun registryCachePolicy_restoresFiltersAndEvictsOnlyRemovedOrSecurityFailedEntries() {
+        val officialUrl = OFFICIAL_STARTER_REGISTRY_URL
+        val customUrl = "https://example.com/registry.json"
+        val removedUrl = "https://removed.example.com/registry.json"
+        val officialManifestV1 = BpxRegistryManifest(name = "Official v1")
+        val officialManifestV2 = BpxRegistryManifest(name = "Official v2")
+        val customManifest = BpxRegistryManifest(name = "Custom")
+        val removedManifest = BpxRegistryManifest(name = "Removed")
+
+        val cached = listOf(
+            CachedBpxRegistryEntry(customUrl, customManifest),
+            CachedBpxRegistryEntry(removedUrl, removedManifest),
+            CachedBpxRegistryEntry(officialUrl, officialManifestV1),
+        )
+        val subscribed = listOf(officialUrl, customUrl)
+
+        val restored = BpxRegistryCachePolicy.restoreForSubscribedUrls(cached, subscribed)
+        assertEquals(listOf(officialUrl, customUrl), restored.map { it.sourceUrl })
+        assertEquals("Official v1", restored[0].manifest?.name)
+        assertEquals("Custom", restored[1].manifest?.name)
+
+        val filtered = BpxRegistryCachePolicy.filterForSubscribedUrls(
+            listOf(
+                LoadedBpxRegistry(officialUrl, officialManifestV1),
+                LoadedBpxRegistry(removedUrl, removedManifest),
+            ),
+            subscribed,
+        )
+        assertEquals(listOf(officialUrl), filtered.map { it.sourceUrl })
+
+        // Transient failure preserves custom cache, success updates official cache.
+        val mergedAfterTransientError = BpxRegistryCachePolicy.mergeForDiskCache(
+            previousCached = cached,
+            fetched = listOf(
+                LoadedBpxRegistry(officialUrl, officialManifestV2),
+                LoadedBpxRegistry(customUrl, manifest = null, error = "timeout"),
+            ),
+            subscribedUrls = subscribed,
+        )
+        assertEquals(listOf(officialUrl, customUrl), mergedAfterTransientError.map { it.sourceUrl })
+        assertEquals("Official v2", mergedAfterTransientError[0].manifest.name)
+        assertEquals("Custom", mergedAfterTransientError[1].manifest.name)
+
+        // Security failure evicts the untrusted source from disk cache.
+        val mergedAfterSecurityError = BpxRegistryCachePolicy.mergeForDiskCache(
+            previousCached = mergedAfterTransientError,
+            fetched = listOf(
+                LoadedBpxRegistry(officialUrl, officialManifestV2),
+                LoadedBpxRegistry(customUrl, manifest = null, error = "key changed"),
+            ),
+            subscribedUrls = subscribed,
+            securityFailedUrls = setOf(customUrl),
+        )
+        assertEquals(listOf(officialUrl), mergedAfterSecurityError.map { it.sourceUrl })
+    }
+
+    @Test
+    fun builtinCatalog_excludesRemovedKeyboardExtension() {
+        assertTrue(BpxBuiltinCatalog.entries.none { it.id == "demo.composer.quick_keyboard" })
+        assertTrue(BpxBuiltinCatalog.entries.any { it.id == "demo.composer.comment_formatter" })
+    }
+
+    @Test
+    fun p1SheetBlocks_validateFormListImageCardAndNavigationSecurity() {
+        val perms = BpxPermissions(networkDomains = listOf("cdn.example.com"), openExternalLink = true)
+        val valid = BpxSheetDocument(
+            title = "详情页 2",
+            pageId = "page_2",
+            navigation = "push",
+            blocks = listOf(
+                BpxSheetBlock(
+                    type = "form",
+                    title = "筛选",
+                    callbackAction = "apply_filter",
+                    formFields = listOf(
+                        BpxFormField(key = "kw", type = "text", label = "关键词", required = true),
+                        BpxFormField(key = "mode", type = "select", label = "模式", options = listOf(BpxSettingOption("全部", "all"))),
+                    ),
+                ),
+                BpxSheetBlock(
+                    type = "list",
+                    listItems = listOf(
+                        BpxListItem(title = "章节 1", seekSec = 30.0, badge = "重点"),
+                        BpxListItem(title = "返回", navigate = "pop"),
+                    ),
+                ),
+                BpxSheetBlock(
+                    type = "imageCard",
+                    cards = listOf(
+                        BpxImageCardItem(
+                            title = "精选卡片",
+                            imageUrl = "https://cdn.example.com/cover.png",
+                            openUri = "https://cdn.example.com/detail",
+                        )
+                    ),
+                ),
+            ),
+        )
+        perms.checkSheet(valid)
+
+        // Undeclared image domain must be rejected.
+        val badImage = valid.copy(
+            blocks = listOf(
+                BpxSheetBlock(
+                    type = "imageCard",
+                    cards = listOf(BpxImageCardItem(title = "x", imageUrl = "https://evil.example.org/a.png")),
+                )
+            )
+        )
+        assertFailsWith<SecurityException> { perms.checkSheet(badImage) }
+
+        // Select form field without options must be rejected.
+        val badForm = valid.copy(
+            blocks = listOf(
+                BpxSheetBlock(
+                    type = "form",
+                    formFields = listOf(BpxFormField(key = "mode", type = "select", label = "模式")),
+                )
+            )
+        )
+        assertFailsWith<IllegalArgumentException> { perms.checkSheet(badForm) }
+    }
+
+    @Test
+    fun p1ChannelAndSearchSlots_parseAndValidateFeedItems() {
+        val channelSrc = """
+            globalThis.BPX = {
+              manifest: {
+                bpxVersion: 2,
+                id: "community.demo.channel",
+                name: "示例频道",
+                version: "1.0.0",
+                author: { name: "Tester" },
+                mounts: [
+                  { slot: "channel.feed", id: "main", title: "频道" },
+                  { slot: "search.source", id: "search", title: "聚合搜索" }
+                ],
+                permissions: { networkDomains: ["cdn.example.com"], openExternalLink: true }
+              },
+              handlers: {
+                loadChannelFeed() { return { items: [] }; },
+                search() { return { items: [] }; }
+              }
+            };
+        """.trimIndent()
+        val parsed = BpxOfflineCodec.parseBpxSource(channelSrc).getOrThrow()
+        assertEquals(2, parsed.manifest.mounts.size)
+
+        parsed.manifest.permissions.checkFeedItems(
+            listOf(
+                BpxFeedItem(
+                    title = "B站视频",
+                    bvid = "BV1xx411c7mD",
+                    coverUrl = "https://cdn.example.com/1.jpg",
+                ),
+                BpxFeedItem(
+                    title = "外站文章",
+                    openUri = "https://cdn.example.com/post",
+                ),
+            )
+        )
+        assertFailsWith<IllegalArgumentException> {
+            parsed.manifest.permissions.checkFeedItems(listOf(BpxFeedItem(title = "坏BV", bvid = "not_a_bvid")))
+        }
+        assertFailsWith<SecurityException> {
+            parsed.manifest.permissions.checkFeedItems(
+                listOf(BpxFeedItem(title = "未授权封面", coverUrl = "https://evil.example.org/1.jpg"))
+            )
+        }
+    }
+
+    @Test
+    fun p1PlayerControlPolicy_enforcesPermissionRateClampAndCooldown() {
+        val denied = BpxPermissions(playerControl = false)
+        val granted = BpxPermissions(playerControl = true)
+
+        assertFailsWith<IllegalArgumentException> {
+            BpxPlayerControlPolicy.sanitizeAndValidate(denied, BpxPlayerControlResult(action = "seek", seekSec = 30.0), 120L)
+        }
+        // Passive toast works without playerControl permission.
+        val toast = BpxPlayerControlPolicy.sanitizeAndValidate(denied, BpxPlayerControlResult(action = "toast", toast = "提示"), 120L)
+        assertEquals("toast", toast.action)
+
+        // Rate clamped to 0.25..3.0, seek clamped to video duration.
+        val clampedRate = BpxPlayerControlPolicy.sanitizeAndValidate(granted, BpxPlayerControlResult(action = "setRate", playbackRate = 8f), 120L)
+        assertEquals(3.0f, clampedRate.playbackRate)
+        val clampedSeek = BpxPlayerControlPolicy.sanitizeAndValidate(granted, BpxPlayerControlResult(action = "seek", seekSec = 999.0), 120L)
+        assertEquals(120.0, clampedSeek.seekSec)
+
+        // Anti-loop cooldown and seek dedupe.
+        assertFalse(BpxPlayerControlPolicy.shouldAllowAction(1000L, 1500L, null, 0L, clampedRate))
+        assertTrue(BpxPlayerControlPolicy.shouldAllowAction(1000L, 3000L, null, 0L, clampedRate))
+        assertFalse(BpxPlayerControlPolicy.shouldAllowAction(1000L, 3000L, 120.0, 2000L, clampedSeek))
+    }
+
+    @Test
+    fun runtimeLogStore_recordsRedactedTracesAndClearsByExtension() {
+        val extId = "test.debug.trace_panel"
+        BpxRuntimeLogStore.clear(extId)
+        BpxRuntimeLogStore.recordTrace(
+            extensionId = extId,
+            slot = "detail.companion",
+            entryFunction = "onOpenSheet",
+            durationMs = 42L,
+            ok = true,
+            inputSummary = """{"bvid":"BV1xx411c7mD"}""",
+            outputPreview = """{"blocks":[]}""",
+            redacted = false,
+        )
+        BpxRuntimeLogStore.recordTrace(
+            extensionId = extId,
+            slot = "detail.companion",
+            entryFunction = "onOpenSheet",
+            durationMs = 19L,
+            ok = false,
+            inputSummary = """{"secret":"should-not-appear"}""",
+            outputPreview = """{"token":"should-not-appear"}""",
+            errorMessage = "timeout",
+            redacted = true,
+        )
+        val traces = BpxRuntimeLogStore.tracesFor(extId)
+        assertEquals(2, traces.size)
+        assertEquals(42L, traces[0].durationMs)
+        assertTrue(traces[0].ok)
+        assertFalse(traces[1].ok)
+        assertTrue(traces[1].redacted)
+        assertFalse(traces[1].inputSummary.contains("should-not-appear"))
+        assertFalse(traces[1].outputPreview.contains("should-not-appear"))
+
+        BpxRuntimeLogStore.clear(extId)
+        assertTrue(BpxRuntimeLogStore.tracesFor(extId).isEmpty())
+    }
 }

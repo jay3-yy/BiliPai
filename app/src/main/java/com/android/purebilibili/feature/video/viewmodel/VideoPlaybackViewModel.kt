@@ -793,6 +793,8 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         val revision: Long = com.android.purebilibili.core.plugin.bpx.BpxSandboxRuntime.trackRevision,
     )
     private val bpxExternalSubtitleCuesByVideo = java.util.concurrent.ConcurrentHashMap<BpxSubtitleKey, List<SubtitleCue>>()
+    private val bpxPlayerControlHost = com.android.purebilibili.feature.plugin.bpx.BpxPlayerControlHost()
+    private var bpxPlayerPositionJob: Job? = null
     private val _pbpProgressData = MutableStateFlow<PbpProgressData?>(null)
     val pbpProgressData = _pbpProgressData.asStateFlow()
     /** 本地弹幕密度兜底的进行中任务与已构建 cid 记录。 */
@@ -1649,6 +1651,9 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 cancelPlaybackStallRecovery()
             }
             if (playbackState == Player.STATE_ENDED) {
+                dispatchBpxPlayerEvent("player.ended")
+                bpxPlayerPositionJob?.cancel()
+                bpxPlayerPositionJob = null
                 playbackTransitionMonitorJob?.cancel()
                 playbackTransitionMonitorJob = null
                 _uiState.update { state ->
@@ -1789,8 +1794,13 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 hasUserStartedPlayback = true
                 scheduleSponsorCidReplacement()
                 scheduleNextContinuationPrewarm()
+                dispatchBpxPlayerEvent("player.started")
+                startBpxPlayerPositionPollingIfNeeded()
             } else {
                 cancelNextContinuationPrewarm()
+                bpxPlayerPositionJob?.cancel()
+                bpxPlayerPositionJob = null
+                dispatchBpxPlayerEvent("player.paused")
             }
         }
 
@@ -1801,6 +1811,10 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
             } else if (exoPlayer?.playbackState == Player.STATE_BUFFERING) {
                 schedulePlaybackStallRecovery()
             }
+        }
+
+        override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) {
+            dispatchBpxPlayerEvent("player.rateChanged")
         }
 
         override fun onRenderedFirstFrame() {
@@ -6515,6 +6529,52 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 )
             } else {
                 current
+            }
+        }
+    }
+
+    private fun dispatchBpxPlayerEvent(eventName: String) {
+        if (!bpxPlayerControlHost.hasEnabledControllers()) return
+        val context = appContext ?: return
+        val player = exoPlayer ?: return
+        val info = (_uiState.value as? VideoPlaybackUiState.Success)?.info ?: return
+        val expectedBvid = info.bvid
+        val expectedCid = info.cid
+        val expectedToken = currentLoadRequestToken
+        val durationSec = (info.pages.firstOrNull { it.cid == expectedCid }?.duration ?: 0).toLong()
+        val posMs = player.currentPosition.coerceAtLeast(0L)
+        val rate = player.playbackParameters.speed
+        val playing = player.isPlaying
+        viewModelScope.launch {
+            bpxPlayerControlHost.dispatch(
+                context = context,
+                eventName = eventName,
+                bvid = expectedBvid,
+                aid = info.aid,
+                cid = expectedCid,
+                durationSec = durationSec,
+                positionMs = posMs,
+                rate = rate,
+                isPlaying = playing,
+                isStillCurrent = {
+                    currentLoadRequestToken == expectedToken &&
+                        currentBvid == expectedBvid &&
+                        currentCid == expectedCid
+                },
+                onSeekMs = { targetMs -> exoPlayer?.seekTo(targetMs) },
+                onSetRate = { targetRate -> exoPlayer?.setPlaybackSpeed(targetRate) },
+                onPause = { exoPlayer?.pause() },
+            )
+        }
+    }
+
+    private fun startBpxPlayerPositionPollingIfNeeded() {
+        if (!bpxPlayerControlHost.hasEnabledControllers()) return
+        bpxPlayerPositionJob?.cancel()
+        bpxPlayerPositionJob = viewModelScope.launch {
+            while (exoPlayer?.isPlaying == true && bpxPlayerControlHost.hasEnabledControllers()) {
+                kotlinx.coroutines.delay(com.android.purebilibili.core.plugin.bpx.BpxPlayerControlPolicy.POSITION_EVENT_INTERVAL_MS)
+                dispatchBpxPlayerEvent("player.position")
             }
         }
     }

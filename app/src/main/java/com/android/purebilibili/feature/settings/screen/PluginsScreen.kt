@@ -422,13 +422,16 @@ fun PluginsContent(
     LaunchedEffect(context) {
         com.android.purebilibili.core.plugin.json.JsonPluginManager.initialize(context)
         com.android.purebilibili.core.plugin.bpx.BpxInstaller.ensureLoaded(context)
+        com.android.purebilibili.core.plugin.bpx.BpxRegistryManager.ensureLoaded(context)
     }
     val installedBpxExtensions by com.android.purebilibili.core.plugin.bpx.BpxInstaller.extensionsFlow
         .collectAsStateWithLifecycle()
-    var loadedBpxRegistries by remember {
-        mutableStateOf<List<com.android.purebilibili.core.plugin.bpx.LoadedBpxRegistry>>(emptyList())
-    }
-    var isLoadingBpxRegistries by remember { mutableStateOf(false) }
+    val loadedBpxRegistries by com.android.purebilibili.core.plugin.bpx.BpxRegistryManager.loadedRegistriesFlow
+        .collectAsStateWithLifecycle()
+    val subscribedRegistryUrls by com.android.purebilibili.core.plugin.bpx.BpxRegistryManager.subscribedUrlsFlow
+        .collectAsStateWithLifecycle()
+    val isLoadingBpxRegistries by com.android.purebilibili.core.plugin.bpx.BpxRegistryManager.isSyncingFlow
+        .collectAsStateWithLifecycle()
     var downloadingRegistryExtensionId by remember { mutableStateOf<String?>(null) }
     var showBpxRegistrySourceDialog by remember { mutableStateOf(false) }
     var showBpxPasteImportDialog by remember { mutableStateOf(false) }
@@ -442,6 +445,12 @@ fun PluginsContent(
     }
     var bpxSourceAuditTarget by remember {
         mutableStateOf<Triple<String, String, String>?>(null)
+    }
+    var bpxChannelFeedTarget by remember {
+        mutableStateOf<com.android.purebilibili.core.plugin.bpx.InstalledBpxRecord?>(null)
+    }
+    var bpxSearchSourceTarget by remember {
+        mutableStateOf<com.android.purebilibili.core.plugin.bpx.InstalledBpxRecord?>(null)
     }
     val trippedBpxExtensions = remember(installedBpxExtensions) {
         installedBpxExtensions.filter { it.isTripped }
@@ -920,11 +929,8 @@ fun PluginsContent(
                                 stringResource(R.string.plug_bpx_loaded_count, loadedBpxRegistries.size, totalExt)
                             },
                             onClick = if (isLoadingBpxRegistries) null else ({
-                                isLoadingBpxRegistries = true
                                 scope.launch {
                                     val fetched = BpxRegistryManager.fetchAllSubscribedRegistries(context)
-                                    loadedBpxRegistries = fetched
-                                    isLoadingBpxRegistries = false
                                     val revokedIds = fetched.flatMap { it.revokedInstalledIds }.distinct()
                                     if (revokedIds.isNotEmpty()) {
                                         showToast("已自动停用被订阅源吊销的扩展：${revokedIds.joinToString("、")}")
@@ -936,14 +942,14 @@ fun PluginsContent(
                         AppPreference(
                             icon = rememberSettingsVector(R.drawable.ph_file_arrow_up_24, R.drawable.ms_upload_file_fill_24),
                             title = "从本地导入扩展 (.bpx.js / .bpx.json)",
-                            subtitle = "零执行静态解析与源码审计，基于 QuickJS 轻量沙盒运行",
+                            subtitle = "仅做静态检查与源码查看，确认前不运行脚本（QuickJS 沙盒）",
                             onClick = { bpxFilePicker.launch("*/*") },
                         )
                         AppPreferenceDivider()
                         AppPreference(
                             icon = rememberSettingsVector(R.drawable.ph_file_arrow_up_24, R.drawable.ms_upload_file_fill_24),
                             title = "导入本地表情包 (.zip)",
-                            subtitle = "解压 PNG / JPEG / GIF / WebP 到私有目录，零联网直接作为评论图片发送",
+                            subtitle = "解压 PNG / JPEG / GIF / WebP 到私有目录，评论时可直接作为图片发送",
                             onClick = { localStickerZipPicker.launch("application/zip") },
                         )
                         com.android.purebilibili.core.plugin.bpx.BpxBuiltinCatalog.entries.forEach { builtin ->
@@ -967,14 +973,14 @@ fun PluginsContent(
                         AppPreference(
                             icon = rememberSettingsVector(R.drawable.ph_file_text_24, R.drawable.ms_text_snippet_24),
                             title = "粘贴源码或预览链接导入",
-                            subtitle = "直接粘贴 .bpx 源码或 bilipai://ext/preview 链接，免文件传输快速试装",
+                            subtitle = "支持 .bpx 源码、AI 生成代码块或 bilipai://ext/preview 链接",
                             onClick = { showBpxPasteImportDialog = true },
                         )
                         AppPreferenceDivider()
                         AppPreference(
                             icon = rememberSettingsVector(R.drawable.ph_link_24, R.drawable.ms_link_24),
                             title = stringResource(R.string.plug_bpx_manage_sources),
-                            subtitle = stringResource(R.string.plug_bpx_subscribed_count, BpxRegistryManager.getSubscribedUrls(context).size),
+                            subtitle = stringResource(R.string.plug_bpx_subscribed_count, subscribedRegistryUrls.size),
                             onClick = {
                                 customRegistryError = null
                                 showBpxRegistrySourceDialog = true
@@ -983,7 +989,7 @@ fun PluginsContent(
                         AppPreferenceDivider()
                         AppPreference(
                             title = if (scriptsPaused) "恢复外部脚本" else "暂停全部外部脚本",
-                            subtitle = if (scriptsPaused) "安全模式已开启。可先停用异常扩展，再恢复其他脚本。" else "同时暂停 BPX 和传统 JS，保留设置与已安装扩展",
+                            subtitle = if (scriptsPaused) "已暂停所有脚本；可先停用异常扩展，再恢复运行" else "立即停止运行 BPX 和 JS 脚本，保留已安装内容与设置",
                             onClick = {
                                 changeExtension {
                                     if (!PluginSafety.setPaused(context, !scriptsPaused)) showToast("无法保存安全模式设置")
@@ -1104,6 +1110,8 @@ fun PluginsContent(
                             }
                         },
                         onOpenDiagnostics = { record -> bpxDiagnosticsTarget = record },
+                        onOpenChannel = { record -> bpxChannelFeedTarget = record },
+                        onOpenSearch = { record -> bpxSearchSourceTarget = record },
                         onUninstall = { record ->
                             changeExtension {
                                 BpxInstaller.uninstall(context, record.manifest.id)
@@ -2285,9 +2293,7 @@ fun PluginsContent(
     }
 
     if (showBpxRegistrySourceDialog) {
-        val currentUrls = remember(showBpxRegistrySourceDialog, customRegistryUrlInput) {
-            com.android.purebilibili.core.plugin.bpx.BpxRegistryManager.getSubscribedUrls(context)
-        }
+        val currentUrls = subscribedRegistryUrls
         AppAlertDialog(
             onDismissRequest = { showBpxRegistrySourceDialog = false },
             icon = {
@@ -2330,12 +2336,9 @@ fun PluginsContent(
                                             onClick = {
                                                 com.android.purebilibili.core.plugin.bpx.BpxRegistryManager
                                                     .clearPinnedKey(context, url)
-                                                isLoadingBpxRegistries = true
                                                 scope.launch {
                                                     val fetched = com.android.purebilibili.core.plugin.bpx.BpxRegistryManager
-                                                        .fetchAllSubscribedRegistries(context)
-                                                    loadedBpxRegistries = fetched
-                                                    isLoadingBpxRegistries = false
+                                                        .fetchAllSubscribedRegistries(context, forceNew = true)
                                                     val revokedIds = fetched.flatMap { it.revokedInstalledIds }.distinct()
                                                     if (revokedIds.isNotEmpty()) {
                                                         showToast("已自动停用被订阅源吊销的扩展：${revokedIds.joinToString("、")}")
@@ -2356,7 +2359,6 @@ fun PluginsContent(
                                             onClick = {
                                                 com.android.purebilibili.core.plugin.bpx.BpxRegistryManager
                                                     .removeSubscribedUrl(context, url)
-                                                customRegistryUrlInput = customRegistryUrlInput.trim()
                                             }
                                         ) {
                                             AppText(
@@ -2402,12 +2404,9 @@ fun PluginsContent(
                             .onSuccess {
                                 customRegistryUrlInput = ""
                                 showBpxRegistrySourceDialog = false
-                                isLoadingBpxRegistries = true
                                 scope.launch {
                                     val fetched = com.android.purebilibili.core.plugin.bpx.BpxRegistryManager
-                                        .fetchAllSubscribedRegistries(context)
-                                    loadedBpxRegistries = fetched
-                                    isLoadingBpxRegistries = false
+                                        .fetchAllSubscribedRegistries(context, forceNew = true)
                                     val revokedIds = fetched.flatMap { it.revokedInstalledIds }.distinct()
                                     if (revokedIds.isNotEmpty()) {
                                         showToast("已自动停用被订阅源吊销的扩展：${revokedIds.joinToString("、")}")
@@ -2442,6 +2441,54 @@ fun PluginsContent(
                 }
             },
         )
+    }
+
+    bpxChannelFeedTarget?.let { target ->
+        val mount = target.manifest.mounts.firstOrNull { it.slot == "channel.feed" }
+        if (mount != null) {
+            com.android.purebilibili.feature.plugin.bpx.BpxChannelFeedSheet(
+                record = target,
+                mount = mount,
+                onDismiss = { bpxChannelFeedTarget = null },
+                onOpenVideo = { bvid ->
+                    bpxChannelFeedTarget = null
+                    runCatching {
+                        context.startActivity(
+                            android.content.Intent(
+                                android.content.Intent.ACTION_VIEW,
+                                android.net.Uri.parse("https://www.bilibili.com/video/$bvid"),
+                            ).setPackage(context.packageName)
+                        )
+                    }.onFailure {
+                        showToast(context.getString(R.string.bpx_link_failed))
+                    }
+                },
+            )
+        }
+    }
+
+    bpxSearchSourceTarget?.let { target ->
+        val mount = target.manifest.mounts.firstOrNull { it.slot == "search.source" }
+        if (mount != null) {
+            com.android.purebilibili.feature.plugin.bpx.BpxSearchSourceSheet(
+                record = target,
+                mount = mount,
+                onDismiss = { bpxSearchSourceTarget = null },
+                onOpenVideo = { bvid ->
+                    bpxSearchSourceTarget = null
+                    runCatching {
+                        context.startActivity(
+                            android.content.Intent(
+                                android.content.Intent.ACTION_VIEW,
+                                android.net.Uri.parse("https://www.bilibili.com/video/$bvid"),
+                            ).setPackage(context.packageName)
+                        )
+                    }.onFailure {
+                        showToast(context.getString(R.string.bpx_link_failed))
+                    }
+                },
+            )
+        }
     }
 
     bpxDiagnosticsTarget?.let { target ->

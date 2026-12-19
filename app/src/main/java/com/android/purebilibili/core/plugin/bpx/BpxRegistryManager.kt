@@ -1,10 +1,13 @@
 package com.android.purebilibili.core.plugin.bpx
 
 import android.content.Context
+import android.util.AtomicFile
 import com.android.purebilibili.R
+import com.android.purebilibili.core.coroutines.AppScope
 import com.android.purebilibili.core.network.GithubMirrorInterceptor
 import com.android.purebilibili.core.network.NetworkModule
 import com.android.purebilibili.core.util.localizedString
+import java.io.File
 import java.security.KeyFactory
 import java.security.PublicKey
 import java.security.Signature
@@ -12,8 +15,18 @@ import java.security.spec.X509EncodedKeySpec
 import java.util.Base64
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import okhttp3.CookieJar
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -23,6 +36,8 @@ import okhttp3.Request
 private const val PREFS_BPX_REGISTRIES = "bpx_registries"
 private const val KEY_REGISTRY_URLS = "subscribed_urls"
 private const val KEY_REGISTRY_PIN_PREFIX = "key_pin_"
+private const val REGISTRY_CACHE_DIR = "bpx_registries"
+private const val REGISTRY_CACHE_FILE = "registry_cache.json"
 const val OFFICIAL_STARTER_REGISTRY_URL =
     "https://jay3-yy.github.io/BiliPai-Plugins/registry.json"
 
@@ -170,8 +185,86 @@ internal object BpxRegistryRevocationPolicy {
     }
 }
 
+@Serializable
+internal data class CachedBpxRegistryEntry(
+    val sourceUrl: String,
+    val manifest: BpxRegistryManifest,
+)
+
+internal object BpxRegistryCachePolicy {
+    fun restoreForSubscribedUrls(
+        cached: List<CachedBpxRegistryEntry>,
+        subscribedUrls: List<String>,
+    ): List<LoadedBpxRegistry> {
+        if (cached.isEmpty() || subscribedUrls.isEmpty()) return emptyList()
+        val byUrl = cached.associateBy { it.sourceUrl.trim() }
+        return subscribedUrls.mapNotNull { url ->
+            val entry = byUrl[url.trim()] ?: return@mapNotNull null
+            if (entry.manifest.registryVersion != BpxCompatibility.REGISTRY) return@mapNotNull null
+            LoadedBpxRegistry(sourceUrl = url, manifest = entry.manifest)
+        }
+    }
+
+    fun filterForSubscribedUrls(
+        current: List<LoadedBpxRegistry>,
+        subscribedUrls: List<String>,
+    ): List<LoadedBpxRegistry> {
+        val allowed = subscribedUrls.map { it.trim() }.toSet()
+        return current.filter { it.sourceUrl.trim() in allowed }
+    }
+
+    fun mergeForDiskCache(
+        previousCached: List<CachedBpxRegistryEntry>,
+        fetched: List<LoadedBpxRegistry>,
+        subscribedUrls: List<String>,
+        securityFailedUrls: Set<String> = emptySet(),
+    ): List<CachedBpxRegistryEntry> {
+        val allowed = subscribedUrls.map { it.trim() }.toSet()
+        val blocked = securityFailedUrls.map { it.trim() }.toSet()
+        val previousByUrl = previousCached
+            .filter { it.sourceUrl.trim() in allowed && it.sourceUrl.trim() !in blocked }
+            .associateBy { it.sourceUrl.trim() }
+        val fetchedByUrl = fetched.associateBy { it.sourceUrl.trim() }
+        return subscribedUrls.mapNotNull { url ->
+            val key = url.trim()
+            if (key in blocked) return@mapNotNull null
+            val fresh = fetchedByUrl[key]
+            when {
+                fresh?.manifest != null && fresh.error == null ->
+                    CachedBpxRegistryEntry(sourceUrl = url, manifest = fresh.manifest)
+                else -> previousByUrl[key]
+            }
+        }
+    }
+}
+
 object BpxRegistryManager {
     private val json = Json { ignoreUnknownKeys = true }
+    private val _subscribedUrlsFlow = MutableStateFlow(listOf(OFFICIAL_STARTER_REGISTRY_URL))
+    val subscribedUrlsFlow: StateFlow<List<String>> = _subscribedUrlsFlow.asStateFlow()
+
+    private val _loadedRegistriesFlow = MutableStateFlow<List<LoadedBpxRegistry>>(emptyList())
+    val loadedRegistriesFlow: StateFlow<List<LoadedBpxRegistry>> = _loadedRegistriesFlow.asStateFlow()
+
+    private val _isSyncingFlow = MutableStateFlow(false)
+    val isSyncingFlow: StateFlow<Boolean> = _isSyncingFlow.asStateFlow()
+
+    @Volatile
+    private var cacheLoaded = false
+    private val cacheLoadMutex = Mutex()
+    private val cacheWriteMutex = Mutex()
+    private val syncLock = Any()
+    private var stateGeneration = 0L
+    private var lastAppliedGeneration = 0L
+    private var activeSyncCount = 0
+    private var inFlightSync: InFlightRegistrySync? = null
+
+    private data class InFlightRegistrySync(
+        val generation: Long,
+        val urlSnapshot: List<String>,
+        val deferred: Deferred<List<LoadedBpxRegistry>>,
+    )
+
     private val httpClient by lazy {
         BpxNetworkGuard.restrict(OkHttpClient.Builder().addInterceptor(GithubMirrorInterceptor()))
             .cookieJar(CookieJar.NO_COOKIES)
@@ -188,6 +281,31 @@ object BpxRegistryManager {
             require(!response.body.source().request(2L * 1024 * 1024 + 1)) { "插件文件超过 2 MiB" }
             response.body.string()
         }
+
+    suspend fun ensureLoaded(context: Context) {
+        if (cacheLoaded) return
+        val appContext = context.applicationContext
+        withContext(Dispatchers.IO) {
+            cacheLoadMutex.withLock {
+                if (cacheLoaded) return@withLock
+                val genAtStart = synchronized(syncLock) { stateGeneration }
+                val urls = getSubscribedUrls(appContext)
+                val cached = readRegistryCache(appContext)
+                val restored = BpxRegistryCachePolicy.restoreForSubscribedUrls(cached, urls)
+                synchronized(syncLock) {
+                    if (stateGeneration == genAtStart) {
+                        _subscribedUrlsFlow.value = urls
+                        if (_loadedRegistriesFlow.value.isEmpty() && restored.isNotEmpty()) {
+                            _loadedRegistriesFlow.value = restored
+                        }
+                    } else {
+                        _subscribedUrlsFlow.value = getSubscribedUrls(appContext)
+                    }
+                    cacheLoaded = true
+                }
+            }
+        }
+    }
 
     fun getSubscribedUrls(context: Context): List<String> {
         val prefs = context.applicationContext.getSharedPreferences(PREFS_BPX_REGISTRIES, Context.MODE_PRIVATE)
@@ -207,11 +325,16 @@ object BpxRegistryManager {
     }
 
     fun addSubscribedUrl(context: Context, rawUrl: String): Result<List<String>> = runCatching {
+        val appContext = context.applicationContext
         val url = validateHttpsPublicUrl(rawUrl, "订阅源")
-        val prefs = context.applicationContext.getSharedPreferences(PREFS_BPX_REGISTRIES, Context.MODE_PRIVATE)
-        val next = (getSubscribedUrls(context) + url).toSet()
-        prefs.edit().putStringSet(KEY_REGISTRY_URLS, next).apply()
-        next.toList()
+        val prefs = appContext.getSharedPreferences(PREFS_BPX_REGISTRIES, Context.MODE_PRIVATE)
+        val next = (getSubscribedUrls(appContext) + url).distinct()
+        prefs.edit().putStringSet(KEY_REGISTRY_URLS, next.toSet()).apply()
+        synchronized(syncLock) {
+            stateGeneration += 1
+            _subscribedUrlsFlow.value = next
+        }
+        next
     }
 
     private fun pinPrefKey(sourceUrl: String): String =
@@ -239,71 +362,197 @@ object BpxRegistryManager {
     }
 
     fun removeSubscribedUrl(context: Context, url: String): List<String> {
-        val prefs = context.applicationContext.getSharedPreferences(PREFS_BPX_REGISTRIES, Context.MODE_PRIVATE)
-        val next = (getSubscribedUrls(context) - url).filter { it != OFFICIAL_STARTER_REGISTRY_URL }.toSet()
+        val appContext = context.applicationContext
+        val prefs = appContext.getSharedPreferences(PREFS_BPX_REGISTRIES, Context.MODE_PRIVATE)
+        val next = (getSubscribedUrls(appContext) - url).filter { it != OFFICIAL_STARTER_REGISTRY_URL }.toSet()
         prefs.edit()
             .putStringSet(KEY_REGISTRY_URLS, next)
             .remove(pinPrefKey(url))
             .apply()
-        return getSubscribedUrls(context)
+        val updated = getSubscribedUrls(appContext)
+        synchronized(syncLock) {
+            stateGeneration += 1
+            _subscribedUrlsFlow.value = updated
+            _loadedRegistriesFlow.value = BpxRegistryCachePolicy.filterForSubscribedUrls(
+                _loadedRegistriesFlow.value,
+                updated,
+            )
+        }
+        AppScope.ioScope.launch {
+            cacheWriteMutex.withLock {
+                val latestUrls = getSubscribedUrls(appContext)
+                val kept = readRegistryCache(appContext).filter { entry ->
+                    latestUrls.any { it.trim() == entry.sourceUrl.trim() }
+                }
+                writeRegistryCache(appContext, kept)
+            }
+        }
+        return updated
     }
 
-    suspend fun fetchAllSubscribedRegistries(context: Context): List<LoadedBpxRegistry> =
-        withContext(Dispatchers.IO) {
-            getSubscribedUrls(context).map { url ->
-                runCatching {
-                    val req = Request.Builder()
-                        .url(url)
-                        .header("User-Agent", "BiliPai-BPX-Registry/2.0")
-                        .get()
-                        .build()
-                    httpClient.newCall(req).execute().use { resp ->
-                        if (!resp.isSuccessful) throw IllegalStateException("HTTP ${resp.code}")
-                        require(!resp.body.source().request(2L * 1024 * 1024 + 1)) { "仓库清单超过 2 MiB" }
-                        val manifest = json.decodeFromString(BpxRegistryManifest.serializer(), resp.body.string())
-                        val isOfficial = url.trim() == OFFICIAL_STARTER_REGISTRY_URL
-                        val pinnedFingerprint = if (isOfficial) {
-                            OFFICIAL_STARTER_REGISTRY_KEY_FINGERPRINT
-                        } else {
-                            readPinnedFingerprint(context, url)
-                        }
-                        when (val decision = BpxRegistryKeyPinPolicy.evaluate(pinnedFingerprint, manifest.publicKeyPem)) {
-                            is BpxRegistryPinDecision.Trusted -> {
-                                if (!isOfficial && decision.newlyPinned && decision.fingerprint != null) {
-                                    writePinnedFingerprint(context, url, decision.fingerprint)
-                                }
-                            }
-                            is BpxRegistryPinDecision.KeyChanged -> {
-                                val reason = when {
-                                    isOfficial -> "官方扩展源签名公钥校验未通过，已拦截信任；请确认网络环境或升级应用"
-                                    decision.actualFingerprint.isEmpty() ->
-                                        "订阅源移除了已钉扎的签名公钥，请确认来源安全后移除并重新添加"
-                                    else -> "订阅源签名公钥已变化，已拦截静默信任；确认安全后请移除并重新添加"
-                                }
-                                throw SecurityException(reason)
+    suspend fun fetchAllSubscribedRegistries(
+        context: Context,
+        forceNew: Boolean = false,
+    ): List<LoadedBpxRegistry> {
+        val appContext = context.applicationContext
+        val deferred = synchronized(syncLock) {
+            val urls = getSubscribedUrls(appContext)
+            _subscribedUrlsFlow.value = urls
+            val existing = inFlightSync
+            if (!forceNew && existing != null && existing.deferred.isActive && existing.urlSnapshot == urls) {
+                existing.deferred
+            } else {
+                val myGen = ++stateGeneration
+                activeSyncCount += 1
+                _isSyncingFlow.value = true
+                AppScope.ioScope.async {
+                    try {
+                        val securityFailedUrls = mutableSetOf<String>()
+                        val fetched = urls.map { url ->
+                            fetchSingleRegistry(appContext, url) { isSecurityFailure ->
+                                if (isSecurityFailure) securityFailedUrls += url
                             }
                         }
-                        val revokedInstalledIds = enforceRevocations(
-                            context = context,
-                            sourceUrl = url,
-                            revokedIds = manifest.revokedIds.toSet(),
-                        )
-                        LoadedBpxRegistry(
-                            sourceUrl = url,
-                            manifest = manifest,
-                            revokedInstalledIds = revokedInstalledIds,
-                        )
+                        val latestUrls = getSubscribedUrls(appContext)
+                        val visibleResults = BpxRegistryCachePolicy.filterForSubscribedUrls(fetched, latestUrls)
+                        val shouldApply = synchronized(syncLock) {
+                            if (myGen >= lastAppliedGeneration) {
+                                lastAppliedGeneration = myGen
+                                _subscribedUrlsFlow.value = latestUrls
+                                _loadedRegistriesFlow.value = visibleResults
+                                cacheLoaded = true
+                                true
+                            } else {
+                                false
+                            }
+                        }
+                        if (shouldApply) {
+                            cacheWriteMutex.withLock {
+                                val currentUrls = getSubscribedUrls(appContext)
+                                val previous = readRegistryCache(appContext)
+                                val merged = BpxRegistryCachePolicy.mergeForDiskCache(
+                                    previousCached = previous,
+                                    fetched = visibleResults,
+                                    subscribedUrls = currentUrls,
+                                    securityFailedUrls = securityFailedUrls,
+                                )
+                                writeRegistryCache(appContext, merged)
+                            }
+                        }
+                        visibleResults
+                    } finally {
+                        synchronized(syncLock) {
+                            if (inFlightSync?.generation == myGen) {
+                                inFlightSync = null
+                            }
+                            activeSyncCount = (activeSyncCount - 1).coerceAtLeast(0)
+                            _isSyncingFlow.value = activeSyncCount > 0
+                        }
                     }
-                }.getOrElse { err ->
-                    if (err is CancellationException) throw err
-                    LoadedBpxRegistry(
-                        sourceUrl = url,
-                        manifest = null,
-                        error = err.message ?: localizedString(R.string.w11_load_failed, "加载失败"),
+                }.also { created ->
+                    inFlightSync = InFlightRegistrySync(
+                        generation = myGen,
+                        urlSnapshot = urls,
+                        deferred = created,
                     )
                 }
             }
         }
+        return deferred.await()
+    }
+
+    private suspend fun fetchSingleRegistry(
+        context: Context,
+        url: String,
+        onErrorKind: (isSecurityFailure: Boolean) -> Unit,
+    ): LoadedBpxRegistry = runCatching {
+        val req = Request.Builder()
+            .url(url)
+            .header("User-Agent", "BiliPai-BPX-Registry/2.0")
+            .get()
+            .build()
+        httpClient.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) throw IllegalStateException("HTTP ${resp.code}")
+            require(!resp.body.source().request(2L * 1024 * 1024 + 1)) { "仓库清单超过 2 MiB" }
+            val manifest = json.decodeFromString(BpxRegistryManifest.serializer(), resp.body.string())
+            require(manifest.registryVersion == BpxCompatibility.REGISTRY) {
+                "不支持订阅源格式 v" + manifest.registryVersion + "，请检查订阅源或更新 BiliPai"
+            }
+            val isOfficial = url.trim() == OFFICIAL_STARTER_REGISTRY_URL
+            val pinnedFingerprint = if (isOfficial) {
+                OFFICIAL_STARTER_REGISTRY_KEY_FINGERPRINT
+            } else {
+                readPinnedFingerprint(context, url)
+            }
+            when (val decision = BpxRegistryKeyPinPolicy.evaluate(pinnedFingerprint, manifest.publicKeyPem)) {
+                is BpxRegistryPinDecision.Trusted -> {
+                    if (!isOfficial && decision.newlyPinned && decision.fingerprint != null) {
+                        writePinnedFingerprint(context, url, decision.fingerprint)
+                    }
+                }
+                is BpxRegistryPinDecision.KeyChanged -> {
+                    val reason = when {
+                        isOfficial -> "官方扩展源签名公钥校验未通过，已拦截信任；请确认网络环境或升级应用"
+                        decision.actualFingerprint.isEmpty() ->
+                            "订阅源移除了已钉扎的签名公钥，请确认来源安全后移除并重新添加"
+                        else -> "订阅源签名公钥已变化，已拦截静默信任；确认安全后请移除并重新添加"
+                    }
+                    throw SecurityException(reason)
+                }
+            }
+            val revokedInstalledIds = enforceRevocations(
+                context = context,
+                sourceUrl = url,
+                revokedIds = manifest.revokedIds.toSet(),
+            )
+            LoadedBpxRegistry(
+                sourceUrl = url,
+                manifest = manifest,
+                revokedInstalledIds = revokedInstalledIds,
+            )
+        }
+    }.getOrElse { err ->
+        if (err is CancellationException) throw err
+        onErrorKind(err is SecurityException)
+        LoadedBpxRegistry(
+            sourceUrl = url,
+            manifest = null,
+            error = err.message ?: localizedString(R.string.w11_load_failed, "加载失败"),
+        )
+    }
+
+    private fun registryCacheFile(context: Context): AtomicFile =
+        AtomicFile(File(File(context.applicationContext.filesDir, REGISTRY_CACHE_DIR), REGISTRY_CACHE_FILE))
+
+    private fun readRegistryCache(context: Context): List<CachedBpxRegistryEntry> {
+        val atomicFile = registryCacheFile(context)
+        if (!atomicFile.baseFile.exists()) return emptyList()
+        return runCatching {
+            atomicFile.openRead().bufferedReader(Charsets.UTF_8).use { reader ->
+                json.decodeFromString<List<CachedBpxRegistryEntry>>(reader.readText())
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun writeRegistryCache(context: Context, entries: List<CachedBpxRegistryEntry>) {
+        val atomicFile = registryCacheFile(context)
+        if (entries.isEmpty()) {
+            atomicFile.delete()
+            return
+        }
+        atomicFile.baseFile.parentFile?.mkdirs()
+        val stream = atomicFile.startWrite()
+        try {
+            stream.writer(Charsets.UTF_8).use { writer ->
+                writer.write(json.encodeToString(entries))
+                writer.flush()
+            }
+            atomicFile.finishWrite(stream)
+        } catch (error: Exception) {
+            atomicFile.failWrite(stream)
+            throw error
+        }
+    }
 
     suspend fun downloadExtensionPreview(
         entry: BpxRegistryExtensionEntry,
@@ -316,6 +565,7 @@ object BpxRegistryManager {
                 if (entry.id in revokedIds) {
                     throw SecurityException("该扩展已被订阅源吊销，已拦截安装")
                 }
+                BpxCompatibility.reason(entry)?.let { throw IllegalArgumentException(it) }
                 val downloadUrl = validateHttpsPublicUrl(entry.downloadUrl, "扩展下载")
                 val req = Request.Builder()
                     .url(downloadUrl)
@@ -354,9 +604,6 @@ object BpxRegistryManager {
                 require(entry.id == parsed.manifest.id && entry.version == parsed.manifest.version) {
                     "仓库条目与扩展身份或版本不一致"
                 }
-                require(entry.minAppVersionCode <= com.android.purebilibili.BuildConfig.VERSION_CODE) {
-                    "此扩展需要更新版本的应用"
-                }
                 val fingerprint = if (!entry.signature.isNullOrBlank() && !registryPublicKeyPem.isNullOrBlank()) {
                     BpxOfflineCodec.sha256Hex(registryPublicKeyPem.trim().toByteArray())
                 } else null
@@ -387,22 +634,6 @@ object BpxRegistryManager {
         return disabledIds
     }
 
-    fun hasNewerVersion(remoteVersion: String, installedVersion: String?): Boolean {
-        if (installedVersion.isNullOrBlank()) return false
-        val r = parseSemVerTriplet(remoteVersion) ?: return remoteVersion != installedVersion
-        val i = parseSemVerTriplet(installedVersion) ?: return remoteVersion != installedVersion
-        if (r.first != i.first) return r.first > i.first
-        if (r.second != i.second) return r.second > i.second
-        return r.third > i.third
-    }
-
-    private fun parseSemVerTriplet(v: String): Triple<Int, Int, Int>? {
-        val core = v.trim().removePrefix("v").substringBefore('-')
-        val parts = core.split('.')
-        if (parts.size < 3) return null
-        val major = parts[0].toIntOrNull() ?: return null
-        val minor = parts[1].toIntOrNull() ?: return null
-        val patch = parts[2].toIntOrNull() ?: return null
-        return Triple(major, minor, patch)
-    }
+    fun hasNewerVersion(remoteVersion: String, installedVersion: String?): Boolean =
+        BpxCompatibility.isNewer(remoteVersion, installedVersion)
 }

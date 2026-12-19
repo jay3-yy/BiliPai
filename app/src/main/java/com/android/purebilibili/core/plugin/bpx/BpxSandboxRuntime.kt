@@ -103,6 +103,15 @@ object BpxSandboxRuntime {
                 }
             }
             "player.track" -> json.decodeFromString(BpxPlayerTrackResult.serializer(), raw)
+            "channel.feed" -> json.decodeFromString(BpxChannelFeedResult.serializer(), raw).also {
+                record.manifest.permissions.checkFeedItems(it.items)
+            }
+            "search.source" -> json.decodeFromString(BpxSearchSourceResult.serializer(), raw).also {
+                record.manifest.permissions.checkFeedItems(it.items)
+            }
+            "player.control" -> json.decodeFromString(BpxPlayerControlResult.serializer(), raw).also {
+                BpxPlayerControlPolicy.sanitizeAndValidate(record.manifest.permissions, it, durationSec = 0L)
+            }
             else -> error("不支持的脚本插槽")
         }
     }
@@ -115,6 +124,7 @@ object BpxSandboxRuntime {
         val expected = session(slot)
         runCatching {
             if (PluginSafety.isPaused(context)) throw PluginsPaused()
+            BpxCompatibility.requireSupported(record.manifest)
             check(record.format == "js" && (record.enabled || dry) && mount in record.manifest.mounts) { "扩展未启用或挂载已变化" }
             check(current(record, slot, expected)) { "扩展状态已变化" }
             if (slot == "action.menu") {
@@ -123,7 +133,8 @@ object BpxSandboxRuntime {
             }
             val args = record.manifest.permissions.filterContext(input).toString()
             val ttl = if (dry) 0L else when (slot) {
-                "home.lens" -> 60_000L
+                "home.lens", "channel.feed" -> 60_000L
+                "search.source" -> 30_000L
                 "community.craft" -> 120_000L
                 "player.track" -> 300_000L
                 else -> 0L
@@ -164,16 +175,19 @@ object BpxSandboxRuntime {
             val script = BpxInstaller.readScriptSource(context, record)
                 ?: error(localizedString(R.string.w17_bpx_src_not_found, "找不到扩展源码文件或校验不一致"))
             check(current(record, slot, expected))
+            val entryName = entryOverride?.trim()?.takeIf { it.isNotBlank() } ?: mount.handler()
             val raw = WebSandboxClient.runBpx(
                 context = context, extensionId = id, storageDirPath = storage.absolutePath,
                 valid = { current(record, slot, expected) },
-                allowedDomains = if (dry) emptySet() else permissions.networkDomains.toSet(),
+                allowedDomains = if (dry || slot == "player.control") emptySet() else permissions.networkDomains.toSet(),
                 allowStorage = !dry && permissions.storage, slot = diagnosticSlot, script = script,
-                entryFunction = entryOverride?.takeIf { it.isNotBlank() } ?: mount.handler(), arg1Json = args, arg2Json = settings.toString(),
+                entryFunction = entryName, arg1Json = args, arg2Json = settings.toString(),
                 timeoutMs = if (dry) 6_000L else when (slot) {
                     "detail.companion" -> 25_000L
+                    "channel.feed" -> 15_000L
                     "player.track" -> 12_000L
-                    "action.menu", "comment.composer" -> 10_000L
+                    "action.menu", "comment.composer", "search.source" -> 10_000L
+                    "player.control" -> 2_000L
                     else -> 2_500L
                 },
                 onLog = if (hasSecrets) null else { line ->
@@ -185,7 +199,18 @@ object BpxSandboxRuntime {
             check(current(record, slot, expected)) { "扩展会话已变化" }
             validateOutput(record, slot, raw)
             if (!dry) BpxInstaller.recordExecutionSuccess(context, record)
-            BpxRuntimeLogStore.append(id, diagnosticSlot, BpxLogLevel.INFO, "执行完成", (System.nanoTime() - started) / 1_000_000)
+            val durationMs = (System.nanoTime() - started) / 1_000_000
+            BpxRuntimeLogStore.append(id, diagnosticSlot, BpxLogLevel.INFO, "执行完成", durationMs)
+            BpxRuntimeLogStore.recordTrace(
+                extensionId = id,
+                slot = diagnosticSlot,
+                entryFunction = entryName,
+                durationMs = durationMs,
+                ok = true,
+                inputSummary = args,
+                outputPreview = raw,
+                redacted = hasSecrets,
+            )
             return raw
         } catch (cancel: CancellationException) {
             throw cancel
@@ -193,19 +218,33 @@ object BpxSandboxRuntime {
             val rawMessage = failure.message?.take(400) ?: "扩展执行失败"
             val isTransientNetwork = rawMessage.contains(BPX_NETWORK_ERROR_PREFIX)
             val message = if (hasSecrets) "扩展执行失败，已隐藏敏感配置相关信息" else rawMessage
+            val durationMs = (System.nanoTime() - started) / 1_000_000
             if (current(record, slot, expected) && failure !is PluginsPaused) {
-                BpxRuntimeLogStore.append(id, diagnosticSlot, BpxLogLevel.ERROR, message)
+                BpxRuntimeLogStore.append(id, diagnosticSlot, BpxLogLevel.ERROR, message, durationMs)
+                BpxRuntimeLogStore.recordTrace(
+                    extensionId = id,
+                    slot = diagnosticSlot,
+                    entryFunction = entryOverride?.trim()?.takeIf { it.isNotBlank() } ?: mount.handler(),
+                    durationMs = durationMs,
+                    ok = false,
+                    inputSummary = args,
+                    errorMessage = message,
+                    redacted = hasSecrets,
+                )
                 if (!dry) BpxInstaller.recordCircuitBreakerFailure(context, record, message, countTowardTrip = !isTransientNetwork)
             }
             throw IllegalStateException(message)
         }
     }
 
-    private fun BpxMount.handler() = entry?.takeIf { it.isNotBlank() } ?: when (slot) {
+    private fun BpxMount.handler() = entry?.trim()?.takeIf { it.isNotBlank() } ?: when (slot) {
         "detail.companion" -> "onOpenSheet"
         "community.craft" -> "enhanceComments"
         "home.lens" -> "rerankCandidates"
         "player.track" -> "loadTracks"
+        "player.control" -> "onPlayerEvent"
+        "channel.feed" -> "loadChannelFeed"
+        "search.source" -> "search"
         "action.menu" -> "onAction"
         "comment.composer" -> "onComposerAction"
         else -> error("没有可执行的脚本插槽")
@@ -413,25 +452,127 @@ object BpxSandboxRuntime {
             json.decodeFromString(BpxComposerTransformResult.serializer(), raw)
         }
 
+    suspend fun runChannelFeed(
+        context: Context,
+        record: InstalledBpxRecord,
+        mount: BpxMount,
+        page: Int = 1,
+        pageSize: Int = 20,
+        cursor: String? = null,
+        filter: String? = null,
+    ): Result<BpxChannelFeedResult> {
+        val req = buildJsonObject {
+            put("channelId", JsonPrimitive(mount.id))
+            put("page", JsonPrimitive(page.coerceAtLeast(1)))
+            put("pageSize", JsonPrimitive(pageSize.coerceIn(1, 50)))
+            cursor?.takeIf { it.isNotBlank() }?.let { put("cursor", JsonPrimitive(it)) }
+            filter?.takeIf { it.isNotBlank() }?.let { put("filter", JsonPrimitive(it)) }
+        }
+        return invoke(context, record, mount, req).mapCatching { raw ->
+            json.decodeFromString(BpxChannelFeedResult.serializer(), raw).also {
+                record.manifest.permissions.checkFeedItems(it.items)
+            }
+        }
+    }
+
+    suspend fun runSearchSource(
+        context: Context,
+        record: InstalledBpxRecord,
+        mount: BpxMount,
+        query: String,
+        page: Int = 1,
+        pageSize: Int = 20,
+    ): Result<BpxSearchSourceResult> {
+        val req = buildJsonObject {
+            put("query", JsonPrimitive(query.trim()))
+            put("page", JsonPrimitive(page.coerceAtLeast(1)))
+            put("pageSize", JsonPrimitive(pageSize.coerceIn(1, 50)))
+        }
+        return invoke(context, record, mount, req).mapCatching { raw ->
+            json.decodeFromString(BpxSearchSourceResult.serializer(), raw).also {
+                record.manifest.permissions.checkFeedItems(it.items)
+            }
+        }
+    }
+
+    suspend fun runAggregatedSearch(
+        context: Context,
+        query: String,
+        page: Int = 1,
+        pageSize: Int = 20,
+    ): List<Pair<InstalledBpxRecord, Result<BpxSearchSourceResult>>> = withContext(Dispatchers.IO) {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty() || PluginSafety.isPaused(context)) return@withContext emptyList()
+        BpxInstaller.ensureLoaded(context)
+        val targets = BpxInstaller.extensionsFlow.value.mapNotNull { rec ->
+            if (!rec.enabled || rec.format != "js" || rec.manifest.bpxVersion != 2) return@mapNotNull null
+            val mount = rec.manifest.mounts.firstOrNull { it.slot == "search.source" } ?: return@mapNotNull null
+            rec to mount
+        }
+        targets.map { (rec, mount) ->
+            rec to runSearchSource(context, rec, mount, trimmed, page, pageSize)
+        }
+    }
+
+    suspend fun runPlayerControl(
+        context: Context,
+        eventName: String,
+        bvid: String,
+        aid: Long,
+        cid: Long,
+        durationSec: Long,
+        positionMs: Long,
+        rate: Float = 1f,
+        isPlaying: Boolean = true,
+    ): List<Pair<InstalledBpxRecord, BpxPlayerControlResult>> = withContext(Dispatchers.Default) {
+        if (eventName !in bpxPlayerEventNames || PluginSafety.isPaused(context)) return@withContext emptyList()
+        BpxInstaller.ensureLoaded(context)
+        val controllers = BpxInstaller.extensionsFlow.value.mapNotNull { rec ->
+            if (!rec.enabled || rec.format != "js" || rec.manifest.bpxVersion != 2) return@mapNotNull null
+            if (rec.manifest.permissions.events.isNotEmpty() && eventName !in rec.manifest.permissions.events) return@mapNotNull null
+            val mount = rec.manifest.mounts.firstOrNull { it.slot == "player.control" } ?: return@mapNotNull null
+            rec to mount
+        }
+        if (controllers.isEmpty()) return@withContext emptyList()
+        val req = buildJsonObject {
+            put("event", JsonPrimitive(eventName))
+            put("bvid", JsonPrimitive(bvid))
+            put("aid", JsonPrimitive(aid))
+            put("cid", JsonPrimitive(cid))
+            put("durationSec", JsonPrimitive(durationSec))
+            put("positionMs", JsonPrimitive(positionMs.coerceAtLeast(0L)))
+            put("rate", JsonPrimitive(rate))
+            put("isPlaying", JsonPrimitive(isPlaying))
+        }
+        controllers.mapNotNull { (rec, mount) ->
+            val res = invoke(context, rec, mount, req).mapCatching { raw ->
+                val parsed = json.decodeFromString(BpxPlayerControlResult.serializer(), raw)
+                BpxPlayerControlPolicy.sanitizeAndValidate(rec.manifest.permissions, parsed, durationSec)
+            }.getOrNull() ?: return@mapNotNull null
+            if (res.action == "none") null else rec to res
+        }
+    }
+
     suspend fun runDryRun(context: Context, record: InstalledBpxRecord): Result<BpxDryRunReport> {
         if (record.format != "js") {
             return Result.failure(IllegalStateException("声明式扩展无需脚本试运行"))
         }
         val mount = record.manifest.mounts.firstOrNull { it.slot != "theme.skin" && it.slot != "feed.pipe" }
             ?: return Result.failure(IllegalStateException("没有可执行的脚本插槽"))
-        val entryOverride = if (mount.slot == "comment.composer") {
+        val key = if (mount.slot == "comment.composer") {
             record.manifest.composer?.tabs?.asSequence()
                 ?.flatMap { it.keys.asSequence() }
-                ?.firstOrNull { it.action == "script" && !it.entry.isNullOrBlank() }
-                ?.entry
+                ?.firstOrNull { it.action == "script" }
+                ?: return Result.failure(IllegalStateException("当前键盘没有可试运行的脚本按键"))
         } else null
+        val entryOverride = key?.entry?.trim()
         val started = System.nanoTime()
         var emitted = 0
-        return invoke(context, record, mount, buildDryRunSampleContext(mount), dry = true, entryOverride = entryOverride) { emitted++ }
+        return invoke(context, record, mount, buildDryRunSampleContext(mount, key?.label), dry = true, entryOverride = entryOverride) { emitted++ }
             .map { raw -> BpxDryRunReport(mount.slot, entryOverride ?: mount.handler(), (System.nanoTime() - started) / 1_000_000, raw, emitted) }
     }
 
-    private fun buildDryRunSampleContext(mount: BpxMount): JsonObject = when (mount.slot) {
+    private fun buildDryRunSampleContext(mount: BpxMount, keyLabel: String?): JsonObject = when (mount.slot) {
         "action.menu" -> {
             val target = requireNotNull(BpxActionTarget.resolve(mount.target))
             if (target == BpxActionTarget.COMMENT) buildJsonObject {
@@ -458,11 +599,31 @@ object BpxSandboxRuntime {
             put("consumedBvids", buildJsonArray {})
         }
         "comment.composer" -> buildJsonObject {
-            put("keyLabel", JsonPrimitive("时间轴排版"))
+            put("keyLabel", JsonPrimitive(requireNotNull(keyLabel)))
             put("draft", JsonPrimitive("1:20 开头 3:05 反转 7:40 总结"))
             put("selection", JsonPrimitive(""))
             put("positionMs", JsonPrimitive(80_000L))
             put("replyTo", JsonPrimitive("示例用户"))
+        }
+        "channel.feed" -> buildJsonObject {
+            put("channelId", JsonPrimitive(mount.id))
+            put("page", JsonPrimitive(1))
+            put("pageSize", JsonPrimitive(10))
+        }
+        "search.source" -> buildJsonObject {
+            put("query", JsonPrimitive("BiliPai"))
+            put("page", JsonPrimitive(1))
+            put("pageSize", JsonPrimitive(10))
+        }
+        "player.control" -> buildJsonObject {
+            put("event", JsonPrimitive("player.position"))
+            put("bvid", JsonPrimitive("BV1xx411c7mD"))
+            put("aid", JsonPrimitive(170001L))
+            put("cid", JsonPrimitive(279786L))
+            put("durationSec", JsonPrimitive(480))
+            put("positionMs", JsonPrimitive(32_000L))
+            put("rate", JsonPrimitive(1.0))
+            put("isPlaying", JsonPrimitive(true))
         }
         "community.craft" -> buildJsonObject {
             put("bvid", JsonPrimitive("BV1xx411c7mD"))

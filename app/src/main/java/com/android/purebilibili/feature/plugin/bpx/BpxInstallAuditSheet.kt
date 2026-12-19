@@ -247,7 +247,7 @@ fun BpxInstallAuditSheet(
                                 color = AppContentColors.primaryText(),
                             )
                             AppText(
-                                text = "静态解析已完成（尚未执行任何脚本），安装前可逐行核查代码",
+                                text = "安装前未运行任何脚本，可逐行核查源代码与权限声明",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = AppContentColors.secondaryText(),
                             )
@@ -419,27 +419,27 @@ private fun BpxInstallHeader(
 internal fun BpxTrustBadge(trustStatus: BpxTrustStatus) {
     val (label, bg, fg) = when (trustStatus) {
         BpxTrustStatus.OFFICIAL_REGISTRY -> Triple(
-            "官方源",
+            "官方已验签",
             MaterialTheme.colorScheme.primaryContainer,
             MaterialTheme.colorScheme.onPrimaryContainer,
         )
         BpxTrustStatus.SIGNATURE_VERIFIED -> Triple(
-            "仓库签名匹配",
+            "签名已校验",
             MaterialTheme.colorScheme.tertiaryContainer,
             MaterialTheme.colorScheme.onTertiaryContainer,
         )
         BpxTrustStatus.COMMUNITY_UNVERIFIED -> Triple(
-            "社区未验签",
+            "第三方未验签",
             MaterialTheme.colorScheme.secondaryContainer,
             MaterialTheme.colorScheme.onSecondaryContainer,
         )
         BpxTrustStatus.LOCAL_UNVERIFIED -> Triple(
-            "本地来源",
+            "本地导入",
             MaterialTheme.colorScheme.surfaceContainerHighest,
             AppContentColors.secondaryText(),
         )
         BpxTrustStatus.SIGNATURE_INVALID -> Triple(
-            "签名异常",
+            "签名校验失败",
             MaterialTheme.colorScheme.errorContainer,
             MaterialTheme.colorScheme.onErrorContainer,
         )
@@ -471,7 +471,7 @@ private fun BpxPermissionAuditCard(preview: BpxPreviewPackage) {
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             AppText(
-                text = "挂载插槽与沙盒权限",
+                text = "生效位置与权限范围",
                 style = appSectionLabelTextStyle(),
                 fontWeight = FontWeight.SemiBold,
                 color = AppContentColors.primaryText(),
@@ -487,24 +487,28 @@ private fun BpxPermissionAuditCard(preview: BpxPreviewPackage) {
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                BpxAuditPill("物理无 B 站 Cookie", emphasized = false)
+                BpxAuditPill("不携带 B 站登录凭证", emphasized = false)
                 if (perms.networkDomains.isEmpty()) {
-                    BpxAuditPill("脚本无联网权限", emphasized = false)
+                    BpxAuditPill("不联网", emphasized = false)
                 } else {
                     perms.networkDomains.forEach { domain ->
-                        BpxAuditPill("联网: $domain", emphasized = true)
+                        BpxAuditPill("允许联网: $domain", emphasized = true)
                     }
                 }
                 if (perms.events.isNotEmpty()) {
                     for (change in PluginChange.entries) {
-                        if (change.wireName in perms.events) BpxAuditPill("onEvent · " + stringResource(change.label()), emphasized = true)
+                        if (change.wireName in perms.events) BpxAuditPill("监听事件 · " + stringResource(change.label()), emphasized = true)
+                    }
+                    perms.events.filter { it.startsWith("player.") }.forEach { ev ->
+                        BpxAuditPill("播放器事件 · $ev", emphasized = true)
                     }
                 }
-                if (perms.draftRead) BpxAuditPill("读取评论草稿（仅主动点击）", emphasized = true)
+                if (perms.playerControl) BpxAuditPill(stringResource(R.string.bpx_player_control_permission), emphasized = true)
+                if (perms.draftRead) BpxAuditPill("读取评论草稿（仅主动点按时）", emphasized = true)
                 if (perms.clipboardWrite) BpxAuditPill("写入剪贴板", emphasized = true)
                 if (perms.openExternalLink) BpxAuditPill("打开外部 HTTPS 链接", emphasized = true)
                 if (perms.storage) {
-                    BpxAuditPill("独立持久化存储", emphasized = true)
+                    BpxAuditPill("本机独立存储", emphasized = true)
                 }
                 if ("playbackPosition" in perms.videoContext) {
                     BpxAuditPill(stringResource(R.string.bpx_position_permission), emphasized = true)
@@ -513,7 +517,7 @@ private fun BpxPermissionAuditCard(preview: BpxPreviewPackage) {
                     BpxAuditPill(stringResource(R.string.bpx_comment_permission), emphasized = true)
                 }
                 if (perms.videoContext.isNotEmpty()) {
-                    BpxAuditPill("读取上下文: ${perms.videoContext.joinToString("/")}", emphasized = false)
+                    BpxAuditPill("可读取视频信息: ${perms.videoContext.joinToString(" / ")}", emphasized = false)
                 }
             }
         }

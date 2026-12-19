@@ -20,13 +20,6 @@ data class BpxBuiltinExtensionEntry(
 object BpxBuiltinCatalog {
     val entries: List<BpxBuiltinExtensionEntry> = listOf(
         BpxBuiltinExtensionEntry(
-            id = "demo.composer.quick_keyboard",
-            name = "评论指路与排版小键盘",
-            description = "纯本地零联网：指路时间戳、括号/符号长按变体、{{replyTo}}/{{date}} 及可自定义常用语 Tab",
-            assetPath = "bpx_builtin/comment-keyboard.bpx.json",
-            format = "json",
-        ),
-        BpxBuiltinExtensionEntry(
             id = "demo.composer.comment_formatter",
             name = "评论排版与防剧透助手",
             description = "纯本地零联网脚本：时间轴换行排版、加剧透预警、清理多余标点，均需预览确认",

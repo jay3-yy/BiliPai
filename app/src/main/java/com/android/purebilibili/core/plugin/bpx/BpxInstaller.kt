@@ -142,6 +142,7 @@ object BpxInstaller {
         existing: InstalledBpxRecord? = null,
         afterWriteHook: suspend (InstalledBpxRecord?, InstalledBpxRecord?) -> Unit = { _, _ -> },
     ): Result<InstalledBpxRecord> = runCatching {
+        BpxCompatibility.requireSupported(preview.manifest)
         root.mkdirs()
         val id = preview.manifest.id
         val settings = BpxSettingsPolicy.resolveEffectiveValues(
@@ -177,6 +178,7 @@ object BpxInstaller {
         val app = context.applicationContext
         runCatching {
             ensureLoaded(app)
+            BpxCompatibility.requireSupported(preview.manifest)
             if (preview.format == "js") BpxSandboxRuntime.verifySyntax(app, preview.rawSource)
             mutations.withLock {
                 val id = preview.manifest.id
@@ -244,6 +246,7 @@ object BpxInstaller {
     suspend fun setEnabled(context: Context, extensionId: String, enabled: Boolean) =
         change(context, extensionId) { record ->
             if (enabled) {
+                BpxCompatibility.requireSupported(record.manifest)
                 val errors = BpxSettingsPolicy.validate(record.manifest.settings, record.settingValues)
                 check(errors.isEmpty()) { errors.values.first() }
             }
@@ -358,7 +361,10 @@ object BpxInstaller {
         val id = record.manifest.id
         require(id.matches(Regex("[a-z0-9]+(\\.[a-z0-9_]+){1,4}")) && file.name == "$id.meta.json" && record.format in setOf("json", "js") &&
             record.sourceFileName == "$id.bpx.${record.format}" && record.storageNamespace.matches(Regex("[a-zA-Z0-9-]*")))
-        return BpxSecrets.open(record)
+        val opened = BpxSecrets.open(record)
+        val reason = BpxCompatibility.reason(record.manifest) ?: return opened
+        // Keep the saved choice and settings intact across a temporary host downgrade.
+        return opened.copy(enabled = false, lastError = reason)
     }
 
     fun listInstalledSync(context: Context): List<InstalledBpxRecord> = listInstalledFromDirectory(root(context))
@@ -374,7 +380,7 @@ object BpxInstaller {
     private fun installSkinFromBpx(context: Context, bpx: BpxManifest) {
         val spec = bpx.skin ?: return
         val surfaces = spec.surfaces.mapNotNullTo(linkedSetOf()) { name ->
-            UiSkinSurface.entries.find { it.name == name }
+            if (name == "PLAYER_CHROME") UiSkinSurface.PLAYER_PROGRESS else UiSkinSurface.entries.find { it.name == name }
         }.ifEmpty { setOf(UiSkinSurface.HOME_TOP_CHROME, UiSkinSurface.HOME_BOTTOM_BAR) }
 
         val light = spec.tokens.light

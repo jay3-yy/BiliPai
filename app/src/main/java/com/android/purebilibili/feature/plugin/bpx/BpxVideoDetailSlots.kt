@@ -491,6 +491,76 @@ internal fun BpxResultSheet(
 ) {
     val context = LocalContext.current
     val maxSheetHeight = LocalConfiguration.current.screenHeightDp.dp * 0.72f
+    var pageStack by remember(record.manifest.id, mount.id) { mutableStateOf<List<BpxSheetDocument>>(emptyList()) }
+    var lastSeenDoc by remember(record.manifest.id, mount.id) { mutableStateOf<BpxSheetDocument?>(null) }
+    var poppedDoc by remember(record.manifest.id, mount.id) { mutableStateOf<BpxSheetDocument?>(null) }
+    LaunchedEffect(sheetDoc) {
+        val incoming = sheetDoc ?: return@LaunchedEffect
+        val previous = lastSeenDoc
+        when (incoming.navigation) {
+            "pop" -> {
+                if (pageStack.isNotEmpty()) {
+                    poppedDoc = pageStack.last()
+                    pageStack = pageStack.dropLast(1)
+                } else {
+                    poppedDoc = null
+                }
+            }
+            "push" -> {
+                if (previous != null && previous !== incoming && pageStack.size < 8) {
+                    pageStack = pageStack + previous
+                }
+                poppedDoc = null
+            }
+            else -> poppedDoc = null
+        }
+        lastSeenDoc = incoming
+    }
+    val displayedDoc = poppedDoc ?: sheetDoc
+
+    val handleButtonAction: (com.android.purebilibili.core.plugin.bpx.BpxActionButton) -> Unit = { btn ->
+        if (BpxInstaller.isCurrent(record) && !PluginSafety.paused.value) {
+            val isCallbackAction = !btn.callbackAction.isNullOrBlank() && onCallbackClick != null
+            val isSeekAction = btn.seekSec != null && btn.seekSec.isFinite() && btn.seekSec >= 0.0 && onTimestampClick != null
+            val isCopyAction = !btn.copyText.isNullOrBlank()
+            when {
+                btn.navigate == "pop" && pageStack.isNotEmpty() -> {
+                    poppedDoc = pageStack.last()
+                    pageStack = pageStack.dropLast(1)
+                }
+                isCallbackAction -> if (!sheetLoading) {
+                    onCallbackClick?.invoke(btn.callbackAction!!, btn.callbackPayload)
+                }
+                isSeekAction -> {
+                    onTimestampClick?.invoke((btn.seekSec!! * 1000.0).toLong().coerceAtLeast(0L))
+                    onDismiss()
+                }
+                isCopyAction -> {
+                    val canCopy = runCatching {
+                        record.manifest.permissions.checkAction(BpxActionMenuResult(copyText = btn.copyText))
+                    }.isSuccess
+                    if (!canCopy) {
+                        AppStatusPillBus.showOrToast(context, context.getString(R.string.w15_bpx_exec_err))
+                    } else {
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        cm.setPrimaryClip(ClipData.newPlainText(btn.label, btn.copyText))
+                        AppStatusPillBus.showOrToast(context, context.getString(R.string.w15_bpx_copied_fmt, btn.label))
+                    }
+                }
+                !btn.openUri.isNullOrBlank() -> {
+                    val canOpen = runCatching {
+                        record.manifest.permissions.checkAction(BpxActionMenuResult(openUri = btn.openUri))
+                    }.isSuccess
+                    if (!canOpen) {
+                        AppStatusPillBus.showOrToast(context, context.getString(R.string.bpx_link_failed))
+                    } else {
+                        openBpxLink(context, btn.openUri)
+                    }
+                }
+            }
+        }
+    }
+
     AppModalBottomSheet(
         onDismissRequest = onDismiss,
     ) {
@@ -508,8 +578,19 @@ internal fun BpxResultSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
+                    if (pageStack.isNotEmpty()) {
+                        AppTextButton(
+                            onClick = {
+                                poppedDoc = pageStack.last()
+                                pageStack = pageStack.dropLast(1)
+                            },
+                            contentPadding = PaddingValues(horizontal = 0.dp, vertical = 2.dp),
+                        ) {
+                            AppText("← 返回上一页", style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
                     AppText(
-                        text = mount.title.ifBlank { record.manifest.name },
+                        text = displayedDoc?.title?.takeIf { it.isNotBlank() } ?: mount.title.ifBlank { record.manifest.name },
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = AppContentColors.primaryText(),
@@ -540,7 +621,7 @@ internal fun BpxResultSheet(
                 }
             }
 
-            sheetDoc?.blocks?.forEach { block ->
+            displayedDoc?.blocks?.forEach { block ->
                 when (block.type) {
                     "timestamps" -> if (block.items.isNotEmpty()) {
                         FlowRow(
@@ -619,6 +700,17 @@ internal fun BpxResultSheet(
                     }
                     "callout" -> BpxCalloutBlock(block)
                     "table" -> BpxTableBlock(block)
+                    "form" -> BpxFormBlock(
+                        block = block,
+                        loading = sheetLoading,
+                        onSubmit = { action, payload ->
+                            if (BpxInstaller.isCurrent(record) && !PluginSafety.paused.value && !sheetLoading) {
+                                onCallbackClick?.invoke(action, payload)
+                            }
+                        },
+                    )
+                    "list" -> BpxListBlock(block = block, onAction = handleButtonAction)
+                    "imageCard" -> BpxImageCardsBlock(block = block, onAction = handleButtonAction)
                     "actions" -> if (block.buttons.isNotEmpty()) {
                         FlowRow(
                             modifier = Modifier.fillMaxWidth(),
@@ -630,36 +722,7 @@ internal fun BpxResultSheet(
                                 val isSeekAction = btn.seekSec != null && btn.seekSec.isFinite() && btn.seekSec >= 0.0 && onTimestampClick != null
                                 val isCopyAction = !btn.copyText.isNullOrBlank()
                                 AppSurface(
-                                    onClick = {
-                                        if (!BpxInstaller.isCurrent(record) || PluginSafety.paused.value) return@AppSurface
-                                        if (isCallbackAction) {
-                                            if (sheetLoading) return@AppSurface
-                                            onCallbackClick?.invoke(btn.callbackAction!!, btn.callbackPayload)
-                                        } else if (isSeekAction) {
-                                            onTimestampClick?.invoke((btn.seekSec!! * 1000.0).toLong().coerceAtLeast(0L))
-                                            onDismiss()
-                                        } else if (isCopyAction) {
-                                            val canCopy = runCatching {
-                                                record.manifest.permissions.checkAction(BpxActionMenuResult(copyText = btn.copyText))
-                                            }.isSuccess
-                                            if (!canCopy) {
-                                                AppStatusPillBus.showOrToast(context, context.getString(R.string.w15_bpx_exec_err))
-                                                return@AppSurface
-                                            }
-                                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                            cm.setPrimaryClip(ClipData.newPlainText(btn.label, btn.copyText))
-                                            AppStatusPillBus.showOrToast(context, context.getString(R.string.w15_bpx_copied_fmt, btn.label))
-                                        } else if (!btn.openUri.isNullOrBlank()) {
-                                            val canOpen = runCatching {
-                                                record.manifest.permissions.checkAction(BpxActionMenuResult(openUri = btn.openUri))
-                                            }.isSuccess
-                                            if (!canOpen) {
-                                                AppStatusPillBus.showOrToast(context, context.getString(R.string.bpx_link_failed))
-                                                return@AppSurface
-                                            }
-                                            openBpxLink(context, btn.openUri)
-                                        }
-                                    },
+                                    onClick = { handleButtonAction(btn) },
                                     shape = RoundedCornerShape(999.dp),
                                     color = if (isCallbackAction || isSeekAction || isCopyAction) {
                                         MaterialTheme.colorScheme.primaryContainer

@@ -45,6 +45,7 @@ data class BpxPermissions(
     val clipboardWrite: Boolean = false,
     val openExternalLink: Boolean = false,
     val draftRead: Boolean = false,
+    val playerControl: Boolean = false,
     val events: List<String> = emptyList(),
 )
 
@@ -186,6 +187,7 @@ data class BpxManifest(
     val rules: List<Rule> = emptyList(),
     val skin: BpxSkinSpec? = null,
     val composer: BpxComposerSpec? = null,
+    val minAppVersionCode: Int = 1,
 )
 
 @Serializable
@@ -233,13 +235,16 @@ data class BpxPreviewPackage(
 ) {
     fun slotDisplayLabels(): List<String> = manifest.mounts.map { mount ->
         val slotLabel = when (mount.slot) {
-            "feed.pipe" -> localizedString(R.string.w17_bpx_mount_feed, "首页推荐/搜索卡片管线")
-            "detail.companion" -> localizedString(R.string.w17_bpx_mount_detail, "视频详情页伴侣胶囊与半屏面板")
-            "player.track" -> localizedString(R.string.w17_bpx_mount_player, "播放器进度条区间与外挂弹幕/字幕轨")
-            "home.lens" -> localizedString(R.string.w17_bpx_mount_top, "首页顶栏算法透镜/频道 Tab")
-            "community.craft" -> localizedString(R.string.w17_bpx_mount_cmt, "视频评论区置顶提炼与净化")
-            "comment.composer" -> "评论输入扩展键盘与表情包"
-            "theme.skin" -> localizedString(R.string.w17_bpx_mount_skin, "三材质（MD3 / Miuix / 液态玻璃）光学主题")
+            "feed.pipe" -> localizedString(R.string.w17_bpx_mount_feed, "信息流过滤规则（feed.pipe）")
+            "detail.companion" -> localizedString(R.string.w17_bpx_mount_detail, "视频详情伴侣面板（detail.companion）")
+            "player.track" -> localizedString(R.string.w17_bpx_mount_player, "播放器章节/字幕/弹幕轨（player.track）")
+            "player.control" -> "播放器事件与受控操作（player.control）"
+            "home.lens" -> localizedString(R.string.w17_bpx_mount_top, "首页推荐重排（home.lens）")
+            "channel.feed" -> "独立频道内容源（channel.feed）"
+            "search.source" -> "聚合搜索源（search.source）"
+            "community.craft" -> localizedString(R.string.w17_bpx_mount_cmt, "评论区摘要与折叠（community.craft）")
+            "comment.composer" -> "评论输入扩展键盘与表情包（comment.composer）"
+            "theme.skin" -> localizedString(R.string.w17_bpx_mount_skin, "界面三材质配色主题（theme.skin）")
             "action.menu" -> when (BpxActionTarget.resolve(mount.target)) {
                 BpxActionTarget.CARD -> localizedString(R.string.bpx_video_card, "视频卡片")
                 BpxActionTarget.RELATED -> localizedString(R.string.bpx_related_video, "相关推荐")
@@ -277,6 +282,49 @@ data class BpxActionButton(
     val seekSec: Double? = null,
     val callbackAction: String? = null,
     val callbackPayload: String? = null,
+    val navigate: String? = null,
+)
+
+@Serializable
+data class BpxFormField(
+    val key: String = "",
+    val type: String = "text", // "text" | "textarea" | "switch" | "select"
+    val label: String = "",
+    val placeholder: String? = null,
+    val default: String? = null,
+    val required: Boolean = false,
+    val options: List<BpxSettingOption> = emptyList(),
+)
+
+@Serializable
+data class BpxListItem(
+    val id: String = "",
+    val title: String = "",
+    val subtitle: String? = null,
+    val badge: String? = null,
+    val meta: String? = null,
+    val seekSec: Double? = null,
+    val copyText: String? = null,
+    val openUri: String? = null,
+    val callbackAction: String? = null,
+    val callbackPayload: String? = null,
+    val navigate: String? = null,
+)
+
+@Serializable
+data class BpxImageCardItem(
+    val id: String = "",
+    val title: String = "",
+    val subtitle: String? = null,
+    val imageUrl: String? = null,
+    val badge: String? = null,
+    val meta: String? = null,
+    val seekSec: Double? = null,
+    val copyText: String? = null,
+    val openUri: String? = null,
+    val callbackAction: String? = null,
+    val callbackPayload: String? = null,
+    val navigate: String? = null,
 )
 
 @Serializable
@@ -289,11 +337,59 @@ data class BpxSheetBlock(
     val buttons: List<BpxActionButton> = emptyList(),
     val headers: List<String> = emptyList(),
     val tableRows: List<List<String>> = emptyList(),
+    val formFields: List<BpxFormField> = emptyList(),
+    val submitLabel: String? = null,
+    val callbackAction: String? = null,
+    val listItems: List<BpxListItem> = emptyList(),
+    val cards: List<BpxImageCardItem> = emptyList(),
 )
 
 @Serializable
 data class BpxSheetDocument(
     val blocks: List<BpxSheetBlock> = emptyList(),
+    val title: String? = null,
+    val pageId: String? = null,
+    val navigation: String? = null, // "replace" | "push" | "pop"
+)
+
+// ============ P1 Channel Feed, Search Source & Controlled Player Control ============
+
+@Serializable
+data class BpxFeedItem(
+    val id: String = "",
+    val title: String = "",
+    val subtitle: String? = null,
+    val authorName: String? = null,
+    val coverUrl: String? = null,
+    val openUri: String? = null,
+    val bvid: String? = null,
+    val durationSec: Long? = null,
+    val badge: String? = null,
+    val publishedAt: String? = null,
+)
+
+@Serializable
+data class BpxChannelFeedResult(
+    val items: List<BpxFeedItem> = emptyList(),
+    val hasMore: Boolean = false,
+    val nextCursor: String? = null,
+    val emptyHint: String? = null,
+)
+
+@Serializable
+data class BpxSearchSourceResult(
+    val items: List<BpxFeedItem> = emptyList(),
+    val hasMore: Boolean = false,
+    val total: Int? = null,
+)
+
+@Serializable
+data class BpxPlayerControlResult(
+    val action: String = "none", // "none" | "seek" | "setRate" | "pause" | "toast"
+    val seekSec: Double? = null,
+    val playbackRate: Float? = null,
+    val toast: String? = null,
+    val reason: String? = null,
 )
 
 @Serializable

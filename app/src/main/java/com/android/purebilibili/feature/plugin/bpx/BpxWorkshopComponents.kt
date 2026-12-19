@@ -31,6 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.android.purebilibili.R
+import com.android.purebilibili.core.plugin.bpx.BpxCompatibility
 import com.android.purebilibili.core.plugin.bpx.BpxOfflineCodec
 import com.android.purebilibili.core.plugin.bpx.BpxPreviewPackage
 import com.android.purebilibili.core.plugin.bpx.BpxRegistryExtensionEntry
@@ -58,11 +59,14 @@ private val SLOT_FILTER_OPTIONS = listOf(
     "detail.companion" to "详情伴侣",
     "action.menu" to "快捷菜单",
     "player.track" to "播放器轨道",
-    "home.lens" to "首页透镜",
-    "community.craft" to "评论净化",
-    "comment.composer" to "评论键盘",
-    "feed.pipe" to "内容管线",
-    "theme.skin" to "光学主题",
+    "player.control" to "播放控制",
+    "home.lens" to "推荐重排",
+    "channel.feed" to "独立频道",
+    "search.source" to "聚合搜索",
+    "community.craft" to "评论增强",
+    "comment.composer" to "评论扩展键盘",
+    "feed.pipe" to "内容过滤",
+    "theme.skin" to "界面主题",
 )
 
 private val SLOT_LABELS = SLOT_FILTER_OPTIONS.toMap()
@@ -129,6 +133,8 @@ fun BpxInstalledExtensionsCard(
     onInspectSource: (InstalledBpxRecord) -> Unit,
     onOpenDiagnostics: (InstalledBpxRecord) -> Unit,
     onUninstall: (InstalledBpxRecord) -> Unit,
+    onOpenChannel: ((InstalledBpxRecord) -> Unit)? = null,
+    onOpenSearch: ((InstalledBpxRecord) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     AppSurface(
@@ -147,6 +153,8 @@ fun BpxInstalledExtensionsCard(
                     onInspectSource = { onInspectSource(record) },
                     onOpenDiagnostics = { onOpenDiagnostics(record) },
                     onUninstall = { onUninstall(record) },
+                    onOpenChannel = onOpenChannel?.let { cb -> { cb(record) } },
+                    onOpenSearch = onOpenSearch?.let { cb -> { cb(record) } },
                 )
                 if (index < extensions.lastIndex) {
                     AppPreferenceDivider()
@@ -185,6 +193,8 @@ private fun BpxInstalledExtensionRow(
     onInspectSource: () -> Unit,
     onOpenDiagnostics: () -> Unit,
     onUninstall: () -> Unit,
+    onOpenChannel: (() -> Unit)? = null,
+    onOpenSearch: (() -> Unit)? = null,
 ) {
     val slotSummary = remember(record.manifest.mounts) {
         formatSlotLabels(record.manifest.mounts.map { it.slot })
@@ -256,6 +266,22 @@ private fun BpxInstalledExtensionRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
+            if (record.enabled && onOpenChannel != null && record.manifest.mounts.any { it.slot == "channel.feed" }) {
+                BpxActionPillButton(
+                    label = "浏览频道",
+                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    onClick = onOpenChannel,
+                )
+            }
+            if (record.enabled && onOpenSearch != null && record.manifest.mounts.any { it.slot == "search.source" }) {
+                BpxActionPillButton(
+                    label = "试搜",
+                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    onClick = onOpenSearch,
+                )
+            }
             if (record.manifest.settings.isNotEmpty()) {
                 BpxActionPillButton(
                     label = "配置",
@@ -523,7 +549,8 @@ private fun BpxRegistryEntryRow(
     isFetching: Boolean,
     onDownload: () -> Unit,
 ) {
-    val hasUpdate = BpxRegistryManager.hasNewerVersion(entry.version, installed?.manifest?.version)
+    val blocked = BpxCompatibility.reason(entry)
+    val hasUpdate = blocked == null && BpxRegistryManager.hasNewerVersion(entry.version, installed?.manifest?.version)
     val slotLabels = remember(entry.slots) { formatSlotLabels(entry.slots) }
     Row(
         modifier = Modifier
@@ -565,7 +592,9 @@ private fun BpxRegistryEntryRow(
                     )
                 }
             }
-            if (entry.description.isNotBlank()) {
+            if (blocked != null) {
+                AppText(text = blocked, style = MaterialTheme.typography.bodySmall, color = AppContentColors.primaryText())
+            } else if (entry.description.isNotBlank()) {
                 AppText(
                     text = entry.description,
                     style = MaterialTheme.typography.bodySmall,
@@ -584,6 +613,7 @@ private fun BpxRegistryEntryRow(
         }
         BpxActionPillButton(
             label = when {
+                blocked != null -> "不兼容"
                 isFetching -> "拉取中…"
                 hasUpdate -> "更新"
                 installed != null -> "重装"
@@ -599,7 +629,7 @@ private fun BpxRegistryEntryRow(
             } else {
                 AppContentColors.primaryText()
             },
-            enabled = !isFetching,
+            enabled = blocked == null && !isFetching,
             onClick = onDownload,
         )
     }
