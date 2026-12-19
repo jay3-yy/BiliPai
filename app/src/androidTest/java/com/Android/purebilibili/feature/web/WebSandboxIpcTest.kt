@@ -33,6 +33,8 @@ class WebSandboxIpcTest {
                 extensionId = "bpx-ipc-test",
                 allowedDomains = emptySet(),
                 storageDirPath = storage.absolutePath,
+                allowStorage = false,
+                slot = "detail.companion",
                 script = script,
                 entryFunction = "open",
                 arg1Json = "{}",

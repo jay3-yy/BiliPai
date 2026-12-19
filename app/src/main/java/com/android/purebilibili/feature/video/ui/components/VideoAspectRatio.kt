@@ -393,6 +393,7 @@ private class PlayerViewportRefreshController(
             val req = requested
             if (req != null && playerView.isAttachedToWindow) {
                 completed = null
+                cancelPending()
                 enqueue(req, retry = false)
             } else {
                 surfaceSyncCoordinator.requestSync()
@@ -437,7 +438,16 @@ private class PlayerViewportRefreshController(
         force: Boolean = false,
     ) {
         attachSurfaceObserverIfNeeded()
-        val request = Request(mode, width, height, videoWidth, videoHeight, playerView.player)
+        // 输出重绑只要求重测，不能用旧的原生外框覆盖当前宿主已提交的目标尺寸。
+        // 宿主切换时 cancel() 会清掉旧目标；普通布局请求仍可主动切回原生尺寸。
+        val previous = requested?.takeIf {
+            force && width == 0 && height == 0 && it.player === playerView.player &&
+                it.resizeMode == mode
+        }
+        val request = Request(
+            mode, previous?.width ?: width, previous?.height ?: height,
+            videoWidth, videoHeight, playerView.player,
+        )
         if (!force && requested == request && (pending != null || pendingPreDraw != null)) return
         // Pager callers may omit expected dimensions: do not cache those as a known
         // completed viewport, since their next request can represent a new View size.
@@ -549,6 +559,7 @@ private class PlayerViewportRefreshController(
         attachSurfaceObserverIfNeeded()
         requested?.let {
             completed = null
+            cancelPending()
             enqueue(it, retry = false)
         }
     }

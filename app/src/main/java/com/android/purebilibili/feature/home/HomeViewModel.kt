@@ -2050,6 +2050,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
         JsonPluginManager.initialize(context)
         val feedback = withContext(Dispatchers.IO) { TodayWatchFeedbackStore.getSnapshot(context) }
+        val consumedSnapshot = todayConsumedBvids.toSet()
         val visible = withContext(Dispatchers.Default) {
             prepareHomeFeedVideos(
                 videos = cached,
@@ -2061,6 +2062,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 },
                 appContext = context,
+                consumedBvids = consumedSnapshot,
             ).filteredVideos.let { fillHomeRecommendationAvatars(it) }.toImmutableList()
         }
         if (visible.isEmpty() ||
@@ -2172,6 +2174,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         // Keep local rules off the UI dispatcher; tag metadata is resolved after the feed is visible.
+        val consumedSnapshot = todayConsumedBvids.toSet()
         val preparedHomeFeed = videoResult.getOrNull()?.let { videos ->
             withContext(Dispatchers.Default) {
                 prepareHomeFeedVideos(
@@ -2180,6 +2183,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                     feedKind = currentCategory.toFeedKind(popularSubCategory),
                     feedbackFilter = ::filterHomeFeedbackVideos,
                     appContext = getApplication(),
+                    consumedBvids = consumedSnapshot,
                 )
             }
         }

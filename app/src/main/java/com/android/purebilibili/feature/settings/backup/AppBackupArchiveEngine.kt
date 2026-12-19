@@ -5,6 +5,9 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.PreferencesFileSerializer
 import com.android.purebilibili.BuildConfig
 import com.android.purebilibili.core.plugin.bpx.InstalledBpxRecord
+import com.android.purebilibili.core.plugin.bpx.forExport
+import com.android.purebilibili.core.plugin.bpx.BpxInstaller
+import com.android.purebilibili.core.plugin.bpx.BpxOfflineCodec
 import com.android.purebilibili.core.plugin.js.InstalledBiliPaiJsPlugin
 import com.android.purebilibili.core.plugin.js.validateBiliPaiJsPluginManifest
 import com.android.purebilibili.core.store.settingsDataStore
@@ -202,10 +205,12 @@ internal class AppBackupArchiveEngine(
         restoreSettings = { preferences -> context.settingsDataStore.updateData { preferences } },
     )
 
-    fun createArchive(
+    suspend fun createArchive(
         scopes: Set<AppBackupScope> = AppBackupScope.entries.toSet(),
         nowEpochMs: Long = System.currentTimeMillis(),
-    ): ByteArray {
+    ): ByteArray = BpxInstaller.mutations.withLock { createArchiveLocked(scopes, nowEpochMs) }
+
+    private fun createArchiveLocked(scopes: Set<AppBackupScope>, nowEpochMs: Long): ByteArray {
         val activeScopes = scopes.ifEmpty { AppBackupScope.entries.toSet() }
         val sources = collectSourceEntries(activeScopes)
         val totalRawBytes = sources.sumOf { it.second.length() }
@@ -229,7 +234,10 @@ internal class AppBackupArchiveEngine(
             for ((entryName, file) in sources) {
                 if (!file.exists() || !file.isFile) continue
                 zip.putNextEntry(ZipEntry(entryName))
-                file.inputStream().use { input -> input.copyTo(zip) }
+                if (entryName.startsWith(DIR_BPX_EXTENSIONS) && entryName.endsWith(".meta.json")) {
+                    val record = backupManifestJson.decodeFromString(InstalledBpxRecord.serializer(), file.readText())
+                    zip.write(backupManifestJson.encodeToString(InstalledBpxRecord.serializer(), record.forExport()).toByteArray())
+                } else file.inputStream().use { input -> input.copyTo(zip) }
                 zip.closeEntry()
             }
         }
@@ -277,6 +285,10 @@ internal class AppBackupArchiveEngine(
         zipBytes: ByteArray,
         allowedScopes: Set<AppBackupScope> = AppBackupScope.entries.toSet(),
     ): AppBackupRestoreReport = restoreLock.withLock {
+        BpxInstaller.mutations.withLock { restoreLocked(zipBytes, allowedScopes) }
+    }
+
+    private suspend fun restoreLocked(zipBytes: ByteArray, allowedScopes: Set<AppBackupScope>): AppBackupRestoreReport {
         val activeScopes = allowedScopes.ifEmpty { AppBackupScope.entries.toSet() }
         var manifest: AppBackupManifest? = null
         var skippedCount = 0
@@ -326,6 +338,7 @@ internal class AppBackupArchiveEngine(
             }
             check(staged.keys.containsAll(expectedEntries)) { localizedString(R.string.w16a_bak_missing_manifest, "备份缺少清单中选定的文件") }
             check(staged.keys.containsAll(requiredPluginFiles)) { localizedString(R.string.w16a_bak_missing_plg_file, "备份中的插件缺少安装文件") }
+            sanitizeBpxRestore(staged)
             val settingsFile = if (restoreSettings != null) staged[ENTRY_DATASTORE_SETTINGS] else null
             val settings = settingsFile?.pending?.inputStream()?.use { PreferencesFileSerializer.readFrom(it) }
             // 整包校验完以后再保存旧文件并提交，以便任一替换失败时回滚。
@@ -356,7 +369,8 @@ internal class AppBackupArchiveEngine(
             if (!rollbackFailed) stagingDir.deleteRecursively()
         }
 
-        AppBackupRestoreReport(
+        if (staged.keys.any { it.startsWith(DIR_BPX_EXTENSIONS) }) BpxInstaller.invalidateAfterRestore()
+        return AppBackupRestoreReport(
             restoredCount = staged.size,
             skippedCount = skippedCount,
             restoredScopes = restoredScopes,
@@ -366,6 +380,41 @@ internal class AppBackupArchiveEngine(
     }
 
     private data class StagedRestoreFile(val target: File, val pending: File, val previous: File)
+
+    private fun sanitizeBpxRestore(staged: Map<String, StagedRestoreFile>) {
+        for ((name, entry) in staged) {
+            if (!name.startsWith(DIR_BPX_EXTENSIONS) || !name.endsWith(".meta.json")) continue
+            val record = backupManifestJson.decodeFromString(InstalledBpxRecord.serializer(), entry.pending.readText())
+            val source = staged.getValue(DIR_BPX_EXTENSIONS + record.sourceFileName).pending
+            val parsed = BpxOfflineCodec.parseBpxSource(source.readText()).getOrThrow()
+            require(parsed.sha256 == record.sha256 && parsed.manifest.id == record.manifest.id &&
+                parsed.format == record.format) { "备份扩展的源码与清单不一致" }
+            val existing = if (entry.target.isFile) {
+                backupManifestJson.decodeFromString(InstalledBpxRecord.serializer(), entry.target.readText())
+            } else null
+            require(existing == null || existing.sha256 == parsed.sha256) {
+                "已安装的 ${record.manifest.id} 与备份版本不同，请先在插件中心确认替换"
+            }
+            val clean = record.copy(manifest = parsed.manifest).forExport()
+            val restored = clean.copy(
+                enabled = existing?.enabled ?: false,
+                storageNamespace = existing?.storageNamespace ?: java.util.UUID.randomUUID().toString(),
+                activationId = java.util.UUID.randomUUID().toString(),
+                sealedSecrets = existing?.sealedSecrets,
+                sourceOrigin = existing?.sourceOrigin ?: clean.sourceOrigin,
+                signerFingerprint = existing?.signerFingerprint,
+                trustStatus = existing?.trustStatus ?: clean.trustStatus,
+            )
+            source.writeText(parsed.rawSource)
+            entry.pending.writeText(backupManifestJson.encodeToString(InstalledBpxRecord.serializer(), restored))
+        }
+        staged.keys.filter { it.startsWith(DIR_BPX_EXTENSIONS) && !it.endsWith(".meta.json") }.forEach { name ->
+            val meta = staged[name.substringBeforeLast(".bpx.") + ".meta.json"]
+            require(meta != null && backupManifestJson.decodeFromString(
+                InstalledBpxRecord.serializer(), meta.pending.readText()
+            ).sourceFileName == name.removePrefix(DIR_BPX_EXTENSIONS)) { "备份扩展缺少匹配的清单" }
+        }
+    }
 
     private fun requiredPluginFile(name: String, bytes: ByteArray): String? = when {
         name.startsWith(DIR_BPX_EXTENSIONS) && name.endsWith(".meta.json") -> {

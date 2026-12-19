@@ -894,6 +894,7 @@ https://meta.appinn.net/t/topic/85526</string>
     <string name="w15_tw_relax_summary">優先短時長、低刺激、近期更新與輕鬆主題；降低硬核學習與高刺激內容。</string>
     <string name="w15_tw_learn_summary">優先教學、科普、技術、復盤與中長時長內容；降低短平快娛樂內容。</string>
     <string name="w15_bpx_exec_err">擴充執行失敗</string>
+    <string name="w15_bpx_callback_limit_fmt">已達到單次互動輪次上限（%1$d）</string>
     <string name="w15_bpx_sandbox_fmt">%1$s · Beta 擴充沙盒</string>
     <string name="w15_bpx_copied_fmt">已複製：%1$s</string>
     <string name="w15_bpx_extract_title">擴充提煉</string>
@@ -1456,7 +1457,7 @@ https://meta.appinn.net/t/topic/85526</string>
     <string name="w15_scr_preview_cd">截圖預覽</string>
     <string name="w15_scr_watermark_share">帶 BiliPai 浮水印分享</string>
     <string name="w15_scr_attach_fmt">附帶：%1$s</string>
-    <string name="w15_scr_auto_header">自動拼接頂部用戶端識別</string>
+    <string name="w15_scr_auto_header">自動疊加頂部靈動島品牌膠囊</string>
     <string name="w15_generating_dots">產生中...</string>
     <string name="w15_wgt_quote_1">慢慢看，喜歡的作品值得留一點安靜的時間。</string>
     <string name="w15_wgt_quote_2">挑一支下飯視訊，或接著聽完昨晚沒聽完的那一集。</string>

@@ -92,6 +92,7 @@ class NavigationControlMotionGroupUiTest {
             override val isTop: Boolean get() = top.value
             override val isRunning: Boolean get() = running.value
             override val isRemoving = false
+            override val gestureActive = false
             override val relativeDepth: Float get() = if (top.value) 0f else 1f
         }
         rule.setContent {

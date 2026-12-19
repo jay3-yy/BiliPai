@@ -262,10 +262,12 @@
     <string name="profile_triple_unlock_vip">解锁大会员</string>
     <string name="profile_triple_unlock_4k">4K 画质</string>
     <string name="annual_report_title">2026 年度报告</string>
+    <string name="annual_report_badge">限时开放至 2027.01.31</string>
     <string name="annual_report_subtitle">限时查看你的哔哩哔哩官方报告</string>
-    <string name="annual_report_invitation">要查看你的哔哩哔哩年度报告吗？1 月底前也可以从个人主页打开。</string>
+    <string name="annual_report_invitation">回顾你这一年在哔哩哔哩的观影足迹、常看分区与年度瞬间。</string>
+    <string name="annual_report_hint">将在内置隔离窗口打开哔哩哔哩官方页面；暂不查看也可随时从「我的 → 2026 年度报告」进入。</string>
     <string name="annual_report_view">立即查看</string>
-    <string name="annual_report_skip">暂不查看</string>
+    <string name="annual_report_skip">稍后再看</string>
     <string name="annual_report_replay">重新观看</string>
     <string name="annual_report_error">报告加载失败，请重试或在哔哩哔哩中打开。</string>
     <string name="annual_report_changed">账号已变更，请重新打开年度报告。</string>

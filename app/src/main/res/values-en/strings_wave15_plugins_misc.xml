@@ -894,6 +894,7 @@ https://meta.appinn.net/t/topic/85526</string>
     <string name="w15_tw_relax_summary">Prioritizes shorter, calmer, light content; lowers dense tutorials.</string>
     <string name="w15_tw_learn_summary">Prioritizes tutorials, science, tech, &amp; deep dives.</string>
     <string name="w15_bpx_exec_err">Extension failed</string>
+    <string name="w15_bpx_callback_limit_fmt">Reached single-session interaction limit (%1$d)</string>
     <string name="w15_bpx_sandbox_fmt">%1$s · Beta Extension</string>
     <string name="w15_bpx_copied_fmt">Copied: %1$s</string>
     <string name="w15_bpx_extract_title">Extension Digest</string>
@@ -1454,7 +1455,7 @@ Source: Aicu (not real-time, may be incomplete)</string>
     <string name="w15_scr_preview_cd">Screenshot preview</string>
     <string name="w15_scr_watermark_share">Share with BiliPai Watermark</string>
     <string name="w15_scr_attach_fmt">Includes: %1$s</string>
-    <string name="w15_scr_auto_header">Attaches client header banner</string>
+    <string name="w15_scr_auto_header">Overlays top Dynamic Island brand pill</string>
     <string name="w15_generating_dots">Generating...</string>
     <string name="w15_wgt_quote_1">Take your time—great stories deserve quiet moments.</string>
     <string name="w15_wgt_quote_2">Pick a mealtime video or finish last night\'s podcast.</string>

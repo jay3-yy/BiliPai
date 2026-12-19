@@ -1792,4 +1792,25 @@
     <string name="nav_back_label_article">Post</string>
     <string name="nav_back_label_dynamic">Feed</string>
     <string name="nav_back_label_web">Web</string>
+    <string name="live_already_fastest">Already on the fastest route</string>
+    <string name="live_connect_failed">Connection failed</string>
+    <string name="live_cooling">Cooling down</string>
+    <string name="live_discard_exit">Discard &amp; exit</string>
+    <string name="live_discard_tags">Discard changes to saved tags and exit?</string>
+    <string name="live_fastest">Fastest (%1$dms)</string>
+    <string name="live_follow_failed">Failed to update follow status, please retry</string>
+    <string name="live_no_route">No available route detected yet</string>
+    <string name="live_open_room_number">Open live room %1$d</string>
+    <string name="live_probe">Speed test</string>
+    <string name="live_probing">Testing…</string>
+    <string name="live_quality_failed">Failed to switch quality, please retry</string>
+    <string name="live_switch_fastest">Switch to fastest (%1$dms)</string>
+    <string name="live_switched_route">Switched to the fastest live route</string>
+    <string name="live_unread_count">%1$d new messages, scroll to bottom</string>
+    <string name="playback_network_doh_active_subtitle_fmt">%1$s enabled; proxy and local hosts bypass automatically</string>
+    <string name="playback_network_doh_custom_empty_subtitle">No custom DoH URL set yet; falling back to system DNS</string>
+    <string name="playback_network_doh_custom_url_hint">Enter an RFC 8484 HTTPS URL (e.g. https://dns.quad9.net/dns-query)</string>
+    <string name="playback_network_doh_custom_url_title">Custom DoH URL</string>
+    <string name="playback_network_doh_system_subtitle">Follow system DNS and Private DNS (proxied hosts bypass automatically)</string>
+    <string name="playback_network_doh_title">In-app DoH</string>
 </resources>

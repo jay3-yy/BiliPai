@@ -290,6 +290,7 @@ import com.android.purebilibili.data.model.response.SpaceCheeseItem
 import com.android.purebilibili.core.ui.skeleton.ContentSkeletonBlock
 import com.android.purebilibili.core.ui.skeleton.rememberStaticSkeletonBlockColor
 import com.android.purebilibili.data.model.response.SpaceAudioItem
+import com.android.purebilibili.data.model.response.DynamicItem
 import com.android.purebilibili.data.model.response.SpaceDynamicItem
 import com.android.purebilibili.data.model.response.SpaceTopArcData
 import com.android.purebilibili.data.model.response.SpaceUserInfo
@@ -463,7 +464,7 @@ fun SpaceScreen(
     var topPhotoBannerUrl by remember(mid) { mutableStateOf<String?>(null) }
     var avatarSourceRect by remember(mid) { mutableStateOf<Rect?>(null) }
     var showAvatarPreview by remember(mid) { mutableStateOf(false) }
-    var repostDynamicId by remember { mutableStateOf<String?>(null) }
+    var repostSource by remember(mid, fanIdentity) { mutableStateOf<DynamicItem?>(null) }
     val spaceThemeConfig = LocalAppThemeConfig.current
     // 交互以用户开关为边界，不跟随模糊性能降级切换，避免滚动过程中改变吸顶规则。
     // 顶栏磨砂、渐进模糊与纯色渐变共用连续滚动布局；全部关闭时保留原有折叠路径。
@@ -1098,7 +1099,7 @@ fun SpaceScreen(
                             likeOverrides = dynamicLikeOverrides,
                             forwardCountDeltas = forwardCountDeltas,
                             onSpaceDynamicCommentClick = dynamicInteractionViewModel::openCommentSheet,
-                            onSpaceDynamicRepostClick = { repostDynamicId = it },
+                            onSpaceDynamicRepostClick = { repostSource = it },
                             onSpaceDynamicLikeClick = { dynamicId, isLiked ->
                                 dynamicInteractionViewModel.likeDynamic(dynamicId, isLiked) { _, message ->
                                     showSpaceFeedback(message)
@@ -1210,16 +1211,19 @@ fun SpaceScreen(
         )
     }
 
-    repostDynamicId?.let { dynamicId ->
+    repostSource?.let { source ->
+        val dynamicId = source.id_str
         RepostDialog(
             contentKey = dynamicId,
-            onDismiss = { repostDynamicId = null },
+            onDismiss = { repostSource = null },
             onRepost = { content, alsoComment, richContents, topic, onComplete ->
-                dynamicInteractionViewModel.repostDynamic(dynamicId, content, alsoComment, richContents, topic) { success, message ->
+                dynamicInteractionViewModel.repostDynamic(
+                    dynamicId, content, alsoComment, richContents, topic, sourceItem = source,
+                ) { success, message ->
                     showSpaceFeedback(message)
                     if (success) {
                         forwardCountDeltas[dynamicId] = (forwardCountDeltas[dynamicId] ?: 0) + 1
-                        repostDynamicId = null
+                        repostSource = null
                     }
                     onComplete(success)
                 }
@@ -1615,7 +1619,7 @@ private fun SpaceContent(
     likeOverrides: Map<String, Boolean>,
     forwardCountDeltas: Map<String, Int>,
     onSpaceDynamicCommentClick: (com.android.purebilibili.data.model.response.DynamicItem) -> Unit,
-    onSpaceDynamicRepostClick: (String) -> Unit,
+    onSpaceDynamicRepostClick: (DynamicItem) -> Unit,
     onSpaceDynamicLikeClick: (String, Boolean) -> Unit,
     onSpaceDynamicReserveClick: (
         com.android.purebilibili.feature.dynamic.components.DynamicReserveAction,
@@ -2931,7 +2935,7 @@ private fun SpaceContent(
                                 ),
                                 interaction = DynamicCardInteractionActions(
                                     onCommentClick = { onDynamicDetailClick(dynamic.id_str) },
-                                    onRepostClick = onSpaceDynamicRepostClick,
+                                    onRepostClick = { onSpaceDynamicRepostClick(dynamic) },
                                     onLikeClickWithState = { dynamicId, isLiked ->
                                         onSpaceDynamicLikeClick(dynamicId, isLiked)
                                     },

@@ -3371,9 +3371,15 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
         alsoComment: Boolean = false,
         richContents: List<com.android.purebilibili.core.network.DynamicRepostContentItem> = emptyList(),
         topic: com.android.purebilibili.data.model.response.DynamicCreateTopic? = null,
+        sourceItem: DynamicItem? = null,
         onResult: (Boolean, String) -> Unit,
     ) {
         val identity = activeAccountIdentity
+        // 空间卡片不一定存在于动态流。转发前固定原动态评论区，避免等待期间刷新或切页丢失目标。
+        val syncComment = alsoComment && content.isNotBlank()
+        val commentTarget = if (syncComment) {
+            resolveRepostCommentTarget(dynamicId, sourceItem, ::findDynamicById)
+        } else null
         launchAccount {
             try {
                 if (dynamicId.isBlank()) {
@@ -3410,8 +3416,8 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
                         )
                     }
                     var message = w11DynStr(R.string.w11_repost_success, "转发成功")
-                    if (alsoComment && content.isNotBlank()) {
-                        val commentOk = postSourceDynamicComment(dynamicId, content)
+                    if (syncComment) {
+                        val commentOk = commentTarget != null && postSourceDynamicComment(dynamicId, commentTarget, content)
                         message = if (commentOk) w11DynStr(R.string.w11_repost_with_comment_ok, "转发成功，已同步评论") else w11DynStr(R.string.w11_repost_comment_fail, "转发成功，评论同步失败")
                     }
                     if (identity != TokenManager.accountIdentity.value) return@launchAccount
@@ -3434,10 +3440,12 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
     }
 
     /** 转发时同步在原动态下发一条评论，失败不阻塞转发结果。 */
-    private suspend fun postSourceDynamicComment(dynamicId: String, message: String): Boolean {
+    private suspend fun postSourceDynamicComment(
+        dynamicId: String,
+        target: DynamicCommentTarget,
+        message: String,
+    ): Boolean {
         return try {
-            val item = findDynamicById(dynamicId) ?: return false
-            val target = resolveDynamicCommentTargets(item).firstOrNull() ?: return false
             val subjectSession = commentSubjectSession
             val accountIdentity = activeAccountIdentity
             val response = CommentRepository.addCommentForSubject(

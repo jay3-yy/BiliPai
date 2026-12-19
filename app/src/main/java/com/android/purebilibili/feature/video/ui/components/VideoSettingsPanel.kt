@@ -390,6 +390,7 @@ internal fun VideoSettingsPanel(
     bottomControlOverflowEntries: Set<FullscreenMoreMenuEntry> = emptySet(),
     onOpenMovedQualityMenu: (() -> Unit)? = null,
     onOpenMovedSpeedMenu: (() -> Unit)? = null,
+    onBpxActions: (() -> Unit)? = null,
     // 关闭面板
     onDismiss: () -> Unit
 ) {
@@ -759,6 +760,11 @@ internal fun VideoSettingsPanel(
                     item {
                         mainRows.values.forEach { row -> row() }
                         PlayerSettingsRow(stringResource(R.string.w9v_gesture_guide_title), stringResource(R.string.w9v_gesture_guide_subtitle)) { page = "gestureGuide" }
+                    }
+                }
+                if (onBpxActions != null) {
+                    item(key = "bpx_actions", contentType = "bpx_actions") {
+                        PlayerSettingsRow(stringResource(R.string.bpx_actions), onClick = onBpxActions)
                     }
                 }
             } else if (page == "playbackSettings") {

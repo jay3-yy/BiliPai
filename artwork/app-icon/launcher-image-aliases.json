@@ -60,16 +60,6 @@
     "sha256": "084de1e2c5bb6792e7bf176cce1d4b204db5ab855fe6e6d985f9013150f13874"
   },
   {
-    "original": "app/src/main/res/mipmap-xxxhdpi/ic_launcher_retro.png",
-    "target": "app/src/main/res/mipmap-xxxhdpi/ic_launcher_shared_0ab378dbfc46fd91.png",
-    "sha256": "0ab378dbfc46fd915c2a8a2c4d46cda008b578b0babc7a6dc7649da210931b3a"
-  },
-  {
-    "original": "app/src/main/res/mipmap-xxxhdpi/ic_launcher_retro_round.png",
-    "target": "app/src/main/res/mipmap-xxxhdpi/ic_launcher_shared_0ab378dbfc46fd91.png",
-    "sha256": "0ab378dbfc46fd915c2a8a2c4d46cda008b578b0babc7a6dc7649da210931b3a"
-  },
-  {
     "original": "app/src/main/res/mipmap-xxxhdpi/ic_launcher_bilipai_pink.png",
     "target": "app/src/main/res/mipmap-xxxhdpi/ic_launcher_shared_0c52db4a0b1a7981.png",
     "sha256": "0c52db4a0b1a7981b56434db0a1c8d909af98111cec7a631fab095b877ce69c6"
@@ -98,16 +88,6 @@
     "original": "app/src/main/res/mipmap-xxxhdpi/ic_launcher_blue_snow_maid_dark_round.png",
     "target": "app/src/main/res/mipmap-xxxhdpi/ic_launcher_frameless_tilt_dark_round.png",
     "sha256": "20e8c9f4a5e627b0024a5ab3fad5c68f2866e872faf8d2171dae112709bfa75d"
-  },
-  {
-    "original": "app/src/main/res/mipmap-hdpi/ic_launcher_retro.png",
-    "target": "app/src/main/res/mipmap-hdpi/ic_launcher_shared_1830beed3c69e8df.png",
-    "sha256": "1830beed3c69e8df2141978a0ee3b45821597ee5686dd999b48a6803475a316a"
-  },
-  {
-    "original": "app/src/main/res/mipmap-hdpi/ic_launcher_retro_round.png",
-    "target": "app/src/main/res/mipmap-hdpi/ic_launcher_shared_1830beed3c69e8df.png",
-    "sha256": "1830beed3c69e8df2141978a0ee3b45821597ee5686dd999b48a6803475a316a"
   },
   {
     "original": "app/src/main/res/mipmap-hdpi/ic_launcher_3d.png",
@@ -188,16 +168,6 @@
     "original": "app/src/main/res/mipmap-xxhdpi/ic_launcher_3d_round.png",
     "target": "app/src/main/res/mipmap-xxhdpi/ic_launcher_play_window_round_legacy.png",
     "sha256": "f3c2108142d120fbc80cb9865676b3aa930e7d4886af8e0fad2ae791c09d4089"
-  },
-  {
-    "original": "app/src/main/res/mipmap-xhdpi/ic_launcher_foreground.png",
-    "target": "app/src/main/res/mipmap-xhdpi/ic_launcher_shared_28f0a3f5aa784c94.png",
-    "sha256": "28f0a3f5aa784c942833b8d8579aa32fbdd9ecfcfd3b3f57f76ef0eb41c9fcf1"
-  },
-  {
-    "original": "app/src/main/res/mipmap-xhdpi/ic_launcher_yuki_foreground.png",
-    "target": "app/src/main/res/mipmap-xhdpi/ic_launcher_shared_28f0a3f5aa784c94.png",
-    "sha256": "28f0a3f5aa784c942833b8d8579aa32fbdd9ecfcfd3b3f57f76ef0eb41c9fcf1"
   },
   {
     "original": "app/src/main/res/mipmap-xxxhdpi/ic_launcher_blue_snow_maid_dark_foreground.png",
@@ -288,16 +258,6 @@
     "original": "app/src/main/res/mipmap-hdpi/ic_launcher_bilipai_pink_round.png",
     "target": "app/src/main/res/mipmap-hdpi/ic_launcher_shared_51dd5500e7c5cd58.png",
     "sha256": "51dd5500e7c5cd58f01ea6e25c6d32258c86e3a042b2f28de533b86c3abae649"
-  },
-  {
-    "original": "app/src/main/res/mipmap-xhdpi/ic_launcher_retro.png",
-    "target": "app/src/main/res/mipmap-xhdpi/ic_launcher_shared_59e6fa00f28aa1d3.png",
-    "sha256": "59e6fa00f28aa1d3a7456f9a1da552d5c612e329bb05663a41777bd4147414dd"
-  },
-  {
-    "original": "app/src/main/res/mipmap-xhdpi/ic_launcher_retro_round.png",
-    "target": "app/src/main/res/mipmap-xhdpi/ic_launcher_shared_59e6fa00f28aa1d3.png",
-    "sha256": "59e6fa00f28aa1d3a7456f9a1da552d5c612e329bb05663a41777bd4147414dd"
   },
   {
     "original": "app/src/main/res/mipmap-night-xxhdpi/ic_launcher_blue_snow_maid_announcement_foreground.png",
@@ -430,16 +390,6 @@
     "sha256": "8b3c3edfeff7824c1e7a15060e73213715485f31c4c1058285c9fe6483f8df63"
   },
   {
-    "original": "app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png",
-    "target": "app/src/main/res/mipmap-xxxhdpi/ic_launcher_shared_7fbe65544fa52253.png",
-    "sha256": "7fbe65544fa52253c06cd887ec01a3f91fe0ae947cdb993d0295b9f6ed9aa407"
-  },
-  {
-    "original": "app/src/main/res/mipmap-xxxhdpi/ic_launcher_yuki_foreground.png",
-    "target": "app/src/main/res/mipmap-xxxhdpi/ic_launcher_shared_7fbe65544fa52253.png",
-    "sha256": "7fbe65544fa52253c06cd887ec01a3f91fe0ae947cdb993d0295b9f6ed9aa407"
-  },
-  {
     "original": "app/src/main/res/mipmap-mdpi/ic_launcher_bilipai.png",
     "target": "app/src/main/res/mipmap-mdpi/ic_launcher_shared_8e3c20393d70f2fc.png",
     "sha256": "8e3c20393d70f2fc5c1fb82658e816fcddb6da8315895b2ed67887ad5e3a03c2"
@@ -468,16 +418,6 @@
     "original": "app/src/main/res/mipmap-hdpi/ic_launcher_blue_snow_maid_round.png",
     "target": "app/src/main/res/mipmap-hdpi/ic_launcher_frameless_tilt_light_round.png",
     "sha256": "1603a3ddc80a9514c9910b8dfcda74c88521ca803d41087b34674e30db072164"
-  },
-  {
-    "original": "app/src/main/res/mipmap-xxhdpi/ic_launcher_foreground.png",
-    "target": "app/src/main/res/mipmap-xxhdpi/ic_launcher_shared_9225a95317069a6c.png",
-    "sha256": "9225a95317069a6c81de8a8ec57edfa9765364a507ab69c636ca672be3b58a5a"
-  },
-  {
-    "original": "app/src/main/res/mipmap-xxhdpi/ic_launcher_yuki_foreground.png",
-    "target": "app/src/main/res/mipmap-xxhdpi/ic_launcher_shared_9225a95317069a6c.png",
-    "sha256": "9225a95317069a6c81de8a8ec57edfa9765364a507ab69c636ca672be3b58a5a"
   },
   {
     "original": "app/src/main/res/mipmap-night-xxhdpi/ic_launcher_blue_snow_maid_announcement.png",
@@ -550,16 +490,6 @@
     "sha256": "976797da7712241f9d8ad66fc11931a9312a0e7394c78a1b733b02efbaf3130b"
   },
   {
-    "original": "app/src/main/res/mipmap-xxhdpi/ic_launcher_retro.png",
-    "target": "app/src/main/res/mipmap-xxhdpi/ic_launcher_shared_9c2a5147efa89455.png",
-    "sha256": "9c2a5147efa894558819a1154d15c2d320dff064e62b23681ac64e517556135f"
-  },
-  {
-    "original": "app/src/main/res/mipmap-xxhdpi/ic_launcher_retro_round.png",
-    "target": "app/src/main/res/mipmap-xxhdpi/ic_launcher_shared_9c2a5147efa89455.png",
-    "sha256": "9c2a5147efa894558819a1154d15c2d320dff064e62b23681ac64e517556135f"
-  },
-  {
     "original": "app/src/main/res/mipmap-xhdpi/ic_launcher_blue_snow_maid.png",
     "target": "app/src/main/res/mipmap-xhdpi/ic_launcher_frameless_tilt_light_legacy.png",
     "sha256": "6ce038ea132070c0cef142a5ac7c2d6df9b2e26676482ed65966af7843483a97"
@@ -568,16 +498,6 @@
     "original": "app/src/main/res/mipmap-xhdpi/ic_launcher_blue_snow_maid_round.png",
     "target": "app/src/main/res/mipmap-xhdpi/ic_launcher_frameless_tilt_light_round.png",
     "sha256": "7920bcf88aab75e71b427b8192d607ba415c57dc4905717d79ac556c5d22a5c8"
-  },
-  {
-    "original": "app/src/main/res/mipmap-hdpi/ic_launcher_foreground.png",
-    "target": "app/src/main/res/mipmap-hdpi/ic_launcher_shared_9fdecb42f756e2fd.png",
-    "sha256": "9fdecb42f756e2fd6f0f553a8c3483907039d07d888645d548b85d1142b98592"
-  },
-  {
-    "original": "app/src/main/res/mipmap-hdpi/ic_launcher_yuki_foreground.png",
-    "target": "app/src/main/res/mipmap-hdpi/ic_launcher_shared_9fdecb42f756e2fd.png",
-    "sha256": "9fdecb42f756e2fd6f0f553a8c3483907039d07d888645d548b85d1142b98592"
   },
   {
     "original": "app/src/main/res/mipmap-xxxhdpi/ic_launcher_blue_snow_maid_front.png",
@@ -670,16 +590,6 @@
     "sha256": "25cccdf55f408ab70db8d8e5ecaef4ceb5026fe459a5096b53113807963584c5"
   },
   {
-    "original": "app/src/main/res/mipmap-mdpi/ic_launcher_retro.png",
-    "target": "app/src/main/res/mipmap-mdpi/ic_launcher_shared_c8039288a25659d5.png",
-    "sha256": "c8039288a25659d591313f8d7ba0984b649683758a2331881d2b581d61116457"
-  },
-  {
-    "original": "app/src/main/res/mipmap-mdpi/ic_launcher_retro_round.png",
-    "target": "app/src/main/res/mipmap-mdpi/ic_launcher_shared_c8039288a25659d5.png",
-    "sha256": "c8039288a25659d591313f8d7ba0984b649683758a2331881d2b581d61116457"
-  },
-  {
     "original": "app/src/main/res/mipmap-xxxhdpi/ic_launcher_blue_snow_maid_light_foreground.png",
     "target": "brand-motion/src/main/res/mipmap-xxxhdpi/ic_launcher_shared_3487e0e91fdf6a8c.png",
     "sha256": "3487e0e91fdf6a8c8a082522c7f2bfdbbf1048bb4b1205b8b525b0829d70ca28"
@@ -768,16 +678,6 @@
     "original": "app/src/main/res/mipmap-xxxhdpi/ic_launcher_blue_snow_maid_announcement_light_foreground.png",
     "target": "app/src/main/res/mipmap-xxxhdpi/ic_launcher_shared_ec2cb38cd907ff92.png",
     "sha256": "ec2cb38cd907ff92881f70c40c21bdacca4b770eaf2a0c30041c505c7f111516"
-  },
-  {
-    "original": "app/src/main/res/mipmap-mdpi/ic_launcher_foreground.png",
-    "target": "app/src/main/res/mipmap-mdpi/ic_launcher_shared_f005f2e0dcb7cfa0.png",
-    "sha256": "f005f2e0dcb7cfa07e03771ce017c6e7a896a73b9feb202bbf9643426f850c78"
-  },
-  {
-    "original": "app/src/main/res/mipmap-mdpi/ic_launcher_yuki_foreground.png",
-    "target": "app/src/main/res/mipmap-mdpi/ic_launcher_shared_f005f2e0dcb7cfa0.png",
-    "sha256": "f005f2e0dcb7cfa07e03771ce017c6e7a896a73b9feb202bbf9643426f850c78"
   },
   {
     "original": "app/src/main/res/mipmap-night-xhdpi/ic_launcher_blue_snow_maid_front.png",

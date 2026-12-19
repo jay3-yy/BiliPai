@@ -164,8 +164,8 @@ android {
         targetSdk = 37
         // 版本名按发行计划确定；versionCode 每次发布单调 +1
         // 规范：docs/wiki/VERSIONING.md · 更新日志：CHANGELOG.md
-        versionCode = 685
-        versionName = "0.14.4"
+        versionCode = 686
+        versionName = "0.14.5"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -565,6 +565,8 @@ dependencies {
     // Offline article extraction; no WebView or website JavaScript execution.
     implementation("net.dankito.readability4j:readability4j:1.0.8")
     implementation("org.jsoup:jsoup:1.23.2")
+    // Sandboxed lightweight QuickJS runtime for BPX v2 external extensions.
+    implementation("io.github.dokar3:quickjs-kt:1.1.3")
     
     // --- 4. Player (视频播放器 Media3) ---
     implementation("androidx.media3:media3-exoplayer:$media3Version")
@@ -689,6 +691,16 @@ dependencies {
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     androidTestImplementation("androidx.window:window-testing:1.5.1")
+}
+
+configurations.configureEach {
+    if (name.contains("UnitTest", ignoreCase = true)) {
+        resolutionStrategy.dependencySubstitution {
+            substitute(module("io.github.dokar3:quickjs-kt-android"))
+                .using(module("io.github.dokar3:quickjs-kt-jvm:1.1.3"))
+                .because("Host JVM unit tests require desktop QuickJS native binaries instead of Android .so.")
+        }
+    }
 }
 
 tasks.register("assembleFast") {

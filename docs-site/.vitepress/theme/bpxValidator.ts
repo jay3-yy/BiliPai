@@ -15,13 +15,34 @@ export interface ParsedBpxSummary {
 const ALLOWED_SLOTS = new Set([
   'feed.pipe',
   'detail.companion',
+  'action.menu',
   'player.track',
   'home.lens',
   'community.craft',
   'theme.skin'
 ])
 
+const ALLOWED_ACTION_TARGETS = new Set([
+  'video_detail',
+  'video_card',
+  'related_video',
+  'comment',
+  'player_more'
+])
+
+const ALLOWED_EVENTS = new Set([
+  'installed',
+  'updated',
+  'enabled',
+  'settingsChanged',
+  'restored',
+  'accountChanged',
+  'resumed'
+])
+
 const ALLOWED_SETTING_TYPES = new Set([
+  'header',
+  'divider',
   'switch',
   'segment',
   'select',
@@ -43,6 +64,49 @@ const FORBIDDEN_GLOBALS: Array<{ pattern: RegExp; name: string; replacement: str
   { pattern: /\beval\s*\(/, name: 'eval()', replacement: '沙盒严禁动态执行不可信代码字符串' },
   { pattern: /\b_0x[0-9a-fA-F]{3,}\b/, name: '混淆标识符 (_0x...)', replacement: '官方精选仓严禁提交混淆压缩代码，请提供明文源码' }
 ]
+
+function stripCommentsAndStrings(source: string): string {
+  let out = ''
+  let i = 0
+  const n = source.length
+  while (i < n) {
+    const ch = source[i]
+    const next = source[i + 1]
+    if (ch === '/' && next === '/') {
+      i += 2
+      while (i < n && source[i] !== '\n') i++
+      out += '\n'
+    } else if (ch === '/' && next === '*') {
+      i += 2
+      while (i + 1 < n && !(source[i] === '*' && source[i + 1] === '/')) {
+        if (source[i] === '\n') out += '\n'
+        i++
+      }
+      i += 2
+      out += ' '
+    } else if (ch === '"' || ch === "'" || ch === '`') {
+      const quote = ch
+      i++
+      while (i < n) {
+        if (source[i] === '\\') {
+          i += 2
+          continue
+        }
+        if (source[i] === quote) {
+          i++
+          break
+        }
+        if (source[i] === '\n') out += '\n'
+        i++
+      }
+      out += ' '
+    } else {
+      out += ch
+      i++
+    }
+  }
+  return out
+}
 
 function extractBalancedBlock(source: string, startIdx: number): string | null {
   let depth = 0
@@ -214,8 +278,9 @@ export function validateBpxSource(rawSource: string): ParsedBpxSummary {
       return { format, manifest: null, issues, rawBytes }
     }
   } else {
+    const codeWithoutLiterals = stripCommentsAndStrings(trimmed)
     for (const rule of FORBIDDEN_GLOBALS) {
-      if (rule.pattern.test(trimmed)) {
+      if (rule.pattern.test(codeWithoutLiterals)) {
         issues.push({
           severity: 'error',
           code: 'FORBIDDEN_GLOBAL',
@@ -246,12 +311,12 @@ export function validateBpxSource(rawSource: string): ParsedBpxSummary {
     manifest = parsed.manifest
   }
 
-  if (manifest.bpxVersion !== 1) {
+  if (manifest.bpxVersion !== 1 && manifest.bpxVersion !== 2) {
     issues.push({
       severity: 'error',
       code: 'BPX_VERSION',
-      message: `bpxVersion 必须为数字 1（当前为 ${JSON.stringify(manifest.bpxVersion)}）`,
-      fixHint: '将顶层 "bpxVersion" 设为 1。'
+      message: `bpxVersion 必须为 1 或 2（当前为 ${JSON.stringify(manifest.bpxVersion)}，推荐 2）`,
+      fixHint: '将顶层 "bpxVersion" 设为 2（或兼容旧版的 1）。'
     })
   }
 
@@ -323,6 +388,24 @@ export function validateBpxSource(rawSource: string): ParsedBpxSummary {
           fixHint: '在 mount 项添加 entry（例如 "onOpenSheet"），并在 handlers 中定义同名函数。'
         })
       }
+      if (m?.slot === 'action.menu') {
+        const target = m.target || 'video_detail'
+        if (!ALLOWED_ACTION_TARGETS.has(target)) {
+          issues.push({
+            severity: 'error',
+            code: 'INVALID_ACTION_TARGET',
+            message: `未知的快捷菜单位置 "${target}"`,
+            fixHint: `target 仅允许：${Array.from(ALLOWED_ACTION_TARGETS).join(' | ')}`
+          })
+        } else if (target !== 'video_detail' && manifest.bpxVersion !== 2) {
+          issues.push({
+            severity: 'error',
+            code: 'ACTION_TARGET_REQUIRES_V2',
+            message: `挂载位置 "${target}" 需要 bpxVersion: 2`,
+            fixHint: '将顶层 bpxVersion 升级为 2。'
+          })
+        }
+      }
       if (m?.slot === 'theme.skin') {
         if (!manifest.licenseNote || String(manifest.licenseNote).trim().length < 4) {
           issues.push({
@@ -345,6 +428,25 @@ export function validateBpxSource(rawSource: string): ParsedBpxSummary {
     }
   }
 
+  const events = manifest.permissions?.events
+  if (Array.isArray(events) && events.length > 0) {
+    if (format !== 'js' || manifest.bpxVersion !== 2) {
+      issues.push({
+        severity: 'error',
+        code: 'EVENTS_REQUIRES_V2_JS',
+        message: '仅 bpxVersion: 2 的 .bpx.js 脚本可订阅生命周期事件',
+        fixHint: '将 bpxVersion 设为 2 并移除声明式 JSON 中的 events 字段。'
+      })
+    } else if (new Set(events).size !== events.length || events.some((e: any) => !ALLOWED_EVENTS.has(e))) {
+      issues.push({
+        severity: 'error',
+        code: 'INVALID_EVENTS',
+        message: 'permissions.events 包含重复或不支持的事件名',
+        fixHint: `可选事件：${Array.from(ALLOWED_EVENTS).join(' | ')}`
+      })
+    }
+  }
+
   const declaredDomains = new Set<string>(manifest.permissions?.networkDomains || [])
   for (const d of declaredDomains) {
     if (d.includes('*') || /^\d+\.\d+\.\d+\.\d+$/.test(d) || d.includes('/')) {
@@ -358,10 +460,10 @@ export function validateBpxSource(rawSource: string): ParsedBpxSummary {
   }
 
   if (format === 'js') {
-    const urlMatches = trimmed.matchAll(/https?:\/\/([a-zA-Z0-9.-]+)(?:[:/]|["'`])/g)
+    const urlMatches = trimmed.matchAll(/\bBiliPai\.http\.(?:get|post|streamSse)\s*\(\s*["'`]https?:\/\/([a-zA-Z0-9.-]+)(?:[:/]|["'`])/g)
     for (const m of urlMatches) {
       const host = m[1]
-      if (host && host !== 'github.com' && !declaredDomains.has(host)) {
+      if (host && !declaredDomains.has(host)) {
         issues.push({
           severity: 'error',
           code: 'UNDECLARED_DOMAIN',
@@ -374,6 +476,14 @@ export function validateBpxSource(rawSource: string): ParsedBpxSummary {
 
   if (Array.isArray(manifest.settings)) {
     for (const s of manifest.settings) {
+      if (s?.type === 'secret' && s.default != null) {
+        issues.push({
+          severity: 'error',
+          code: 'SECRET_DEFAULT',
+          message: `密钥设置项 "${s?.key ?? '未知'}" 不能设置默认值`,
+          fixHint: '请移除 secret 字段的 default 属性，由用户在 App 内手动填写。'
+        })
+      }
       if (!s?.key || !ALLOWED_SETTING_TYPES.has(s?.type)) {
         issues.push({
           severity: 'error',
@@ -385,8 +495,8 @@ export function validateBpxSource(rawSource: string): ParsedBpxSummary {
     }
   }
 
-  // ReDoS heuristic scan on regex patterns
-  const nestedQuantifierRe = /(\([^)]*[+*][^)]*\))\s*[+*]/
+  // ReDoS heuristic scan on regex patterns (aligned with plugins/tools/validate-bpx.mjs)
+  const nestedQuantifierRe = /\([^()"\n]*[+*][^()"\n]*\)[+*]/
   if (nestedQuantifierRe.test(trimmed)) {
     issues.push({
       severity: 'error',
@@ -404,7 +514,7 @@ export function buildAiFixPrompt(source: string, issues: ValidationIssue[]): str
     .map((it, idx) => `${idx + 1}. [${it.code}] ${it.message}\n   修复要求：${it.fixHint}`)
     .join('\n')
 
-  return `我把你生成的 BiliPai 扩展代码放进了官方 .bpx v1 校验台，发现了以下问题，请按修复要求直接输出修正后的完整单文件代码（不要省略任何部分）：
+  return `我把你生成的 BiliPai 扩展代码放进了官方 .bpx v2 校验台，发现了以下问题，请按修复要求直接输出修正后的完整单文件代码（不要省略任何部分）：
 
 ## 校验器报错清单
 ${problemList}

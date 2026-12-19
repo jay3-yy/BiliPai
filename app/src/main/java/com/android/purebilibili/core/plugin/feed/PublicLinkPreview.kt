@@ -117,8 +117,16 @@ private sealed interface PublicPagePreviewResponse {
 internal fun resolvePublicPreviewRedirect(source: HttpUrl, location: String): HttpUrl? {
     val destination = source.resolve(location)?.toString()?.let(::publicLinkPreviewUrl) ?: return null
     if (source.host == destination.host) return destination
-    val site = source.topPrivateDomain() ?: return null
-    return destination.takeIf { it.topPrivateDomain() == site }
+    val site = source.redirectSiteRoot() ?: return null
+    return destination.takeIf { it.redirectSiteRoot() == site }
+}
+
+private fun HttpUrl.redirectSiteRoot(): String? {
+    runCatching { topPrivateDomain() }.getOrNull()?.let { return it }
+    val normalized = host.trimEnd('.').lowercase()
+    if (normalized.isEmpty() || normalized.contains(':') || !normalized.contains('.')) return null
+    if (normalized.substringAfterLast('.').all { it.isDigit() }) return null
+    return publicSiteRoot(normalized).takeIf { it.contains('.') }
 }
 
 internal suspend fun <T> readPublicPreviewResponse(

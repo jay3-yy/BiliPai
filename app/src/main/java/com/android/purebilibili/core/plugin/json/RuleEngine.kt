@@ -20,17 +20,18 @@ object RuleEngine {
 
     /** Called by the serialized IO store so first use does not compile on a scrolling frame. */
     internal fun prepare(rules: List<Rule>) {
-        fun visit(condition: Condition) {
+        fun visit(condition: Condition, depth: Int) {
+            if (depth > RuleRegexBudget.MAX_CONDITION_DEPTH) return
             when (condition) {
                 is Condition.Simple -> if (condition.op == RuleOperator.REGEX) {
                     (condition.value as? JsonPrimitive)?.contentOrNull?.let { regexCache.get(it) }
                 }
-                is Condition.And -> condition.conditions.forEach(::visit)
-                is Condition.Or -> condition.conditions.forEach(::visit)
+                is Condition.And -> condition.conditions.forEach { visit(it, depth + 1) }
+                is Condition.Or -> condition.conditions.forEach { visit(it, depth + 1) }
             }
         }
         rules.forEach { rule ->
-            rule.toCondition()?.let(::visit)
+            rule.toCondition()?.let { visit(it, 0) }
             if (!rule.pattern.isNullOrBlank()) {
                 regexCache.get(rule.pattern)
             }
@@ -58,6 +59,7 @@ object RuleEngine {
      */
     fun transformVideo(video: VideoItem, rules: List<Rule>): VideoItem {
         var currentTitle = video.title
+        var currentReason = video.recommendationReason
         for (rule in rules) {
             if (rule.action != RuleAction.REWRITE_TITLE && rule.action != RuleAction.BADGE) continue
             val condition = rule.toCondition() ?: continue
@@ -69,19 +71,23 @@ object RuleEngine {
                 RuleAction.REWRITE_TITLE -> {
                     val regex = rule.pattern?.takeIf { it.isNotBlank() }?.let(regexCache::get)
                     if (regex != null) {
-                        val cleaned = regex.replace(currentTitle, rule.replacement.orEmpty()).trim()
+                        val cleaned = RuleRegexBudget.replace(regex, currentTitle, rule.replacement.orEmpty()).trim()
                         if (cleaned.isNotEmpty()) currentTitle = cleaned
                     }
                 }
                 RuleAction.BADGE -> {
                     val badge = rule.text?.trim().orEmpty()
-                    if (badge.isNotEmpty() && !currentTitle.startsWith("[$badge]")) {
-                        currentTitle = "[$badge] $currentTitle"
+                    if (badge.isNotEmpty()) {
+                        currentReason = badge
                     }
                 }
             }
         }
-        return if (currentTitle == video.title) video else video.copy(title = currentTitle)
+        return if (currentTitle == video.title && currentReason == video.recommendationReason) {
+            video
+        } else {
+            video.copy(title = currentTitle, recommendationReason = currentReason)
+        }
     }
     
     /**
@@ -125,8 +131,10 @@ object RuleEngine {
      */
     private fun evaluateCondition(
         condition: Condition,
-        fieldValueGetter: (String) -> Any?
+        depth: Int = 0,
+        fieldValueGetter: (String) -> Any?,
     ): Boolean {
+        if (depth > RuleRegexBudget.MAX_CONDITION_DEPTH) return false
         return when (condition) {
             is Condition.Simple -> {
                 val fieldValue = fieldValueGetter(condition.field)
@@ -134,11 +142,11 @@ object RuleEngine {
             }
             is Condition.And -> {
                 // AND: 所有子条件都必须满足
-                condition.conditions.all { child -> evaluateCondition(child, fieldValueGetter) }
+                condition.conditions.all { child -> evaluateCondition(child, depth + 1, fieldValueGetter) }
             }
             is Condition.Or -> {
                 // OR: 任一子条件满足即可
-                condition.conditions.any { child -> evaluateCondition(child, fieldValueGetter) }
+                condition.conditions.any { child -> evaluateCondition(child, depth + 1, fieldValueGetter) }
             }
         }
     }
@@ -199,7 +207,8 @@ object RuleEngine {
             RuleOperator.ENDS_WITH -> fieldValue.toString().endsWith(ruleValue.jsonPrimitive.content, ignoreCase = true)
             RuleOperator.REGEX -> {
                 try {
-                    regexCache.get(ruleValue.jsonPrimitive.content)?.containsMatchIn(fieldValue.toString()) == true
+                    val regex = regexCache.get(ruleValue.jsonPrimitive.content) ?: return false
+                    RuleRegexBudget.containsMatch(regex, fieldValue.toString())
                 } catch (e: Exception) {
                     false
                 }

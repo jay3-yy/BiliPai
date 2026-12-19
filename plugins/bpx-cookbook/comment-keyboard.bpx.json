@@ -1,0 +1,83 @@
+{
+  "bpxVersion": 2,
+  "id": "demo.composer.quick_keyboard",
+  "name": "评论指路与排版小键盘",
+  "version": "1.1.0",
+  "description": "纯本地零联网示例：提供指路时间戳键、括号/符号长按变体、撤销退格、{{replyTo}}/{{date}} 变量及可自定义常用语 Tab。",
+  "author": {
+    "name": "BiliPai 项目示例"
+  },
+  "mounts": [
+    {
+      "slot": "comment.composer",
+      "id": "quick_keyboard",
+      "title": "指路键盘",
+      "priority": 10
+    }
+  ],
+  "settings": [
+    {
+      "key": "my_phrases",
+      "type": "stringList",
+      "title": "我的常用语（每行一条）",
+      "description": "修改后自动同步到「常用语」标签页，无需改代码。",
+      "default": [
+        "感谢课代表省流，已三连！",
+        "蹲一个出处/BGM {{cursor}}",
+        "指路 {{time}}，这里太强了"
+      ]
+    }
+  ],
+  "composer": {
+    "tabs": [
+      {
+        "id": "guide_keys",
+        "title": "指路键盘",
+        "layout": "keyboard",
+        "columns": 4,
+        "keys": [
+          { "label": "空降 {{time}}", "insert": "{{time}} ", "style": "accent", "span": 2, "hint": "插入当前播放时间" },
+          {
+            "label": "「」",
+            "insert": "「{{selection}}{{cursor}}」",
+            "hint": "用直角引号包裹选中文字",
+            "variants": ["【{{selection}}{{cursor}}】", "（{{selection}}{{cursor}}）", "《{{selection}}{{cursor}}》", "“{{selection}}{{cursor}}”"]
+          },
+          { "label": "退格", "action": "backspace", "style": "muted", "hint": "删除光标前字符" },
+          { "label": "省流版", "insert": "省流（{{date}}）：\n1. {{cursor}}", "hint": "插入带日期的省流模板" },
+          { "label": "指路", "insert": "指路 {{time}}：{{cursor}}", "hint": "插入带时间轴的指路模板" },
+          { "label": "回复", "insert": "{{replyTo}} {{cursor}}", "hint": "插入当前回复对象名称" },
+          { "label": "换行", "action": "newline", "style": "muted", "hint": "插入换行符" },
+          { "label": "→", "insert": "→", "variants": ["➜", "⇒", "↔", "⟶"] },
+          { "label": "★", "insert": "★", "variants": ["☆", "✦", "✧", "⭐"] },
+          { "label": "·", "insert": " · ", "variants": [" / ", " | ", " — "] },
+          { "label": "撤销", "action": "undo", "style": "muted", "hint": "撤销上一步键盘操作" },
+          { "label": "分割线", "insert": "\n────────\n", "span": 2, "hint": "插入居中分割线" },
+          { "label": "剧透预警", "insert": "【剧透预警】\n{{cursor}}", "span": 2, "style": "accent", "hint": "添加剧透提醒头" }
+        ]
+      },
+      {
+        "id": "symbols",
+        "title": "排版符号",
+        "layout": "kaomoji",
+        "keys": [
+          { "label": "(⌒▽⌒)b", "insert": "(⌒▽⌒)b" },
+          { "label": "(｀・ω・´)", "insert": "(｀・ω・´)" },
+          { "label": "Σ(ﾟдﾟlll)", "insert": "Σ(ﾟдﾟlll)" },
+          { "label": "①②③", "insert": "\n① {{cursor}}\n② \n③ " },
+          { "label": "≈ ≠ ≤ ≥", "insert": "≈", "variants": ["≠", "≤", "≥", "±"] },
+          { "label": "♪ ♫", "insert": "♪ {{cursor}} ♫" },
+          { "label": "【重点】", "insert": "【{{selection}}{{cursor}}】" },
+          { "label": "感谢课代表", "insert": "感谢课代表省流，已三连！" }
+        ]
+      },
+      {
+        "id": "phrases",
+        "title": "常用语",
+        "layout": "kaomoji",
+        "settingsKey": "my_phrases",
+        "keys": []
+      }
+    ]
+  }
+}

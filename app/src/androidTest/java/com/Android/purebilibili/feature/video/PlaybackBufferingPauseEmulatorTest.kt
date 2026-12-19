@@ -46,11 +46,11 @@ class PlaybackBufferingPauseEmulatorTest {
     @Test
     fun nonVisualControlsCancelBufferingIntent() {
         assertBufferingCanBePaused(false) {
-            applyPlaybackButtonUserAction(it, isShowingPauseIcon = false)
+            applyPlaybackButtonUserAction(it)
             assertFalse(it.playWhenReady)
-            applyPlaybackButtonUserAction(it, isShowingPauseIcon = true)
+            applyPlaybackButtonUserAction(it)
             assertTrue(it.playWhenReady)
-            applyPlaybackButtonUserAction(it, isShowingPauseIcon = false)
+            applyPlaybackButtonUserAction(it)
         }
         assertBufferingCanBePaused(false, ::togglePlayerPlaybackFromUserAction)
         assertBufferingCanBePaused(false) { it.handleAudioModePlayPause() }

@@ -1,9 +1,20 @@
 package com.android.purebilibili.core.plugin.bpx
 
-import com.android.purebilibili.core.plugin.json.Rule
-import kotlinx.serialization.Serializable
 import com.android.purebilibili.R
+import com.android.purebilibili.core.plugin.json.Rule
 import com.android.purebilibili.core.util.localizedString
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonDecoder
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonEncoder
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.longOrNull
 
 @Serializable
 data class BpxAuthor(
@@ -21,6 +32,8 @@ data class BpxMount(
     val title: String = "",
     val entry: String? = null,
     val mode: String? = null,
+    val target: String? = null,
+    val priority: Int = 0,
 )
 
 @Serializable
@@ -29,22 +42,44 @@ data class BpxPermissions(
     val networkDomains: List<String> = emptyList(),
     val storage: Boolean = false,
     val externalPlayback: Boolean = false,
+    val clipboardWrite: Boolean = false,
+    val openExternalLink: Boolean = false,
+    val draftRead: Boolean = false,
+    val events: List<String> = emptyList(),
 )
 
 @Serializable
 data class BpxSettingOption(
     val label: String,
     val value: String,
+    val description: String? = null,
 )
 
+@Serializable
+data class BpxSettingVisibility(
+    val key: String,
+    val equals: String,
+)
+
+/**
+ * 原生声明式设置项 DSL（支持 MD3 / Miuix / 液态玻璃三路径自动渲染）：
+ * `type` 支持：`header`、`divider`、`switch`、`segment`、`select`、`slider`、`text`、`secret`、`stringList`。
+ */
 @Serializable
 data class BpxSettingField(
     val key: String,
     val type: String,
-    val title: String,
+    val title: String = "",
     val description: String? = null,
     val required: Boolean = false,
     val placeholder: String? = null,
+    val default: JsonElement? = null,
+    val min: Double? = null,
+    val max: Double? = null,
+    val step: Double? = null,
+    val unit: String? = null,
+    val multiline: Boolean = false,
+    val visibleWhen: BpxSettingVisibility? = null,
     val options: List<BpxSettingOption> = emptyList(),
 )
 
@@ -79,8 +114,65 @@ data class BpxSkinSpec(
 )
 
 @Serializable
+data class BpxComposerKey(
+    val label: String,
+    val insert: String = "",
+    val action: String = "insert",
+    val span: Int = 1,
+    val hint: String? = null,
+    val style: String = "normal",
+    val imageUrl: String? = null,
+    val variants: List<String> = emptyList(),
+    val entry: String? = null,
+)
+
+@Serializable
+data class BpxComposerChoice(
+    val label: String,
+    val insertText: String? = null,
+    val replaceText: String? = null,
+    val imageUrl: String? = null,
+    val hint: String? = null,
+)
+
+@Serializable
+data class BpxComposerTransformResult(
+    val replaceText: String? = null,
+    val insertText: String? = null,
+    val toast: String? = null,
+    val choices: List<BpxComposerChoice> = emptyList(),
+)
+
+data class BpxComposerVideoContext(
+    val bvid: String = "",
+    val aid: Long = 0L,
+    val cid: Long = 0L,
+    val title: String = "",
+    val desc: String = "",
+    val ownerName: String = "",
+    val ownerMid: Long = 0L,
+    val durationSec: Long = 0L,
+    val url: String = "",
+)
+
+@Serializable
+data class BpxComposerTab(
+    val id: String,
+    val title: String,
+    val layout: String = "keyboard",
+    val columns: Int = 4,
+    val keys: List<BpxComposerKey> = emptyList(),
+    val settingsKey: String? = null,
+)
+
+@Serializable
+data class BpxComposerSpec(
+    val tabs: List<BpxComposerTab> = emptyList(),
+)
+
+@Serializable
 data class BpxManifest(
-    val bpxVersion: Int = 1,
+    val bpxVersion: Int = 2,
     val id: String,
     val name: String,
     val version: String = "1.0.0",
@@ -93,7 +185,17 @@ data class BpxManifest(
     val settings: List<BpxSettingField> = emptyList(),
     val rules: List<Rule> = emptyList(),
     val skin: BpxSkinSpec? = null,
+    val composer: BpxComposerSpec? = null,
 )
+
+@Serializable
+enum class BpxTrustStatus {
+    OFFICIAL_REGISTRY,
+    SIGNATURE_VERIFIED,
+    COMMUNITY_UNVERIFIED,
+    LOCAL_UNVERIFIED,
+    SIGNATURE_INVALID,
+}
 
 @Serializable
 data class InstalledBpxRecord(
@@ -105,13 +207,29 @@ data class InstalledBpxRecord(
     val enabled: Boolean = true,
     val trippedCount: Int = 0,
     val settingValues: Map<String, String> = emptyMap(),
-)
+    val lastError: String? = null,
+    val lastErrorAtMs: Long? = null,
+    val sealedSecrets: String? = null,
+    val storageNamespace: String = "",
+    val activationId: String = "",
+    val sourceOrigin: String = "local",
+    val trustStatus: BpxTrustStatus = BpxTrustStatus.LOCAL_UNVERIFIED,
+    val signerFingerprint: String? = null,
+) {
+    val isTripped: Boolean
+        get() = trippedCount >= 3 && !enabled
+}
 
 data class BpxPreviewPackage(
     val manifest: BpxManifest,
     val format: String,
     val rawSource: String,
     val sha256: String,
+    val sourceOrigin: String = "local",
+    val trustStatus: BpxTrustStatus = BpxTrustStatus.LOCAL_UNVERIFIED,
+    val signerFingerprint: String? = null,
+    val changelog: String? = null,
+    val sourceFileName: String? = null,
 ) {
     fun slotDisplayLabels(): List<String> = manifest.mounts.map { mount ->
         val slotLabel = when (mount.slot) {
@@ -120,7 +238,15 @@ data class BpxPreviewPackage(
             "player.track" -> localizedString(R.string.w17_bpx_mount_player, "播放器进度条区间与外挂弹幕/字幕轨")
             "home.lens" -> localizedString(R.string.w17_bpx_mount_top, "首页顶栏算法透镜/频道 Tab")
             "community.craft" -> localizedString(R.string.w17_bpx_mount_cmt, "视频评论区置顶提炼与净化")
+            "comment.composer" -> "评论输入扩展键盘与表情包"
             "theme.skin" -> localizedString(R.string.w17_bpx_mount_skin, "三材质（MD3 / Miuix / 液态玻璃）光学主题")
+            "action.menu" -> when (BpxActionTarget.resolve(mount.target)) {
+                BpxActionTarget.CARD -> localizedString(R.string.bpx_video_card, "视频卡片")
+                BpxActionTarget.RELATED -> localizedString(R.string.bpx_related_video, "相关推荐")
+                BpxActionTarget.PLAYER -> localizedString(R.string.bpx_player_more, "播放器更多")
+                BpxActionTarget.COMMENT -> localizedString(R.string.bpx_comment, "评论菜单")
+                else -> localizedString(R.string.bpx_video_detail, "视频详情")
+            }
             else -> mount.slot
         }
         if (mount.title.isNotBlank()) "$slotLabel（${mount.title}）" else slotLabel
@@ -148,15 +274,21 @@ data class BpxActionButton(
     val label: String = "",
     val copyText: String? = null,
     val openUri: String? = null,
+    val seekSec: Double? = null,
+    val callbackAction: String? = null,
+    val callbackPayload: String? = null,
 )
 
 @Serializable
 data class BpxSheetBlock(
     val type: String,
+    val title: String? = null,
     val content: String? = null,
     val items: List<BpxTimestampAnchor> = emptyList(),
     val rows: List<BpxKvRow> = emptyList(),
     val buttons: List<BpxActionButton> = emptyList(),
+    val headers: List<String> = emptyList(),
+    val tableRows: List<List<String>> = emptyList(),
 )
 
 @Serializable
@@ -171,9 +303,36 @@ data class BpxPinnedCommentCard(
     val timestamps: List<BpxTimestampAnchor> = emptyList(),
 )
 
+/** Accepts both legacy JS numbers and exact decimal strings for Bilibili reply IDs (> 2^53 - 1). */
+internal object FlexibleRpidListSerializer : KSerializer<List<Long>> {
+    private val delegate = ListSerializer(JsonPrimitive.serializer())
+    override val descriptor: SerialDescriptor = delegate.descriptor
+
+    override fun deserialize(decoder: Decoder): List<Long> {
+        val jsonDecoder = decoder as? JsonDecoder
+            ?: error("FlexibleRpidListSerializer only supports JSON")
+        val array = jsonDecoder.decodeJsonElement() as? JsonArray ?: return emptyList()
+        return array.mapNotNull { element ->
+            val primitive = element as? JsonPrimitive ?: return@mapNotNull null
+            if (primitive.isString) {
+                primitive.content.trim().toLongOrNull()
+            } else {
+                primitive.longOrNull ?: primitive.content.trim().toLongOrNull()
+            }
+        }
+    }
+
+    override fun serialize(encoder: Encoder, value: List<Long>) {
+        val jsonEncoder = encoder as? JsonEncoder
+            ?: error("FlexibleRpidListSerializer only supports JSON")
+        jsonEncoder.encodeJsonElement(JsonArray(value.map { JsonPrimitive(it.toString()) }))
+    }
+}
+
 @Serializable
 data class BpxCommentCraftResult(
     val pinnedCard: BpxPinnedCommentCard? = null,
+    @Serializable(with = FlexibleRpidListSerializer::class)
     val foldRpids: List<Long> = emptyList(),
 )
 
@@ -187,14 +346,55 @@ data class BpxLensScoreItem(
 @Serializable
 data class BpxExternalDanmakuItem(
     val timeSec: Double = 0.0,
+    val timeMs: Long? = null,
     val text: String = "",
     val color: String? = null,
     val mode: String = "scroll",
+) {
+    fun resolvedTimeSec(): Double = when {
+        timeMs != null && timeMs >= 0L && timeSec == 0.0 -> timeMs / 1000.0
+        timeSec >= 0.0 -> timeSec
+        timeMs != null && timeMs >= 0L -> timeMs / 1000.0
+        else -> 0.0
+    }
+}
+
+@Serializable
+data class BpxPlayerMarkerItem(
+    val startSec: Double = 0.0,
+    val endSec: Double? = null,
+    val label: String = "",
+    val color: String? = null,
+)
+
+@Serializable
+data class BpxExternalSubtitleCue(
+    val fromSec: Double = 0.0,
+    val toSec: Double = 0.0,
+    val content: String = "",
 )
 
 @Serializable
 data class BpxPlayerTrackResult(
     val danmaku: List<BpxExternalDanmakuItem> = emptyList(),
+    val markers: List<BpxPlayerMarkerItem> = emptyList(),
+    val subtitles: List<BpxExternalSubtitleCue> = emptyList(),
+)
+
+@Serializable
+data class BpxActionMenuResult(
+    val toast: String? = null,
+    val copyText: String? = null,
+    val openUri: String? = null,
+    val sheet: BpxSheetDocument? = null,
+)
+
+data class BpxDryRunReport(
+    val slot: String,
+    val entryFunction: String,
+    val durationMs: Long,
+    val rawOutputJson: String,
+    val emittedCount: Int = 0,
 )
 
 // ============ Decentralized Static Registry (registry.json) ============
@@ -216,6 +416,7 @@ data class BpxRegistryExtensionEntry(
     val description: String = "",
     val downloadUrl: String,
     val sha256: String = "",
+    val signature: String? = null,
     val authorName: String = "",
     val authorBiliMid: Long? = null,
     val changelog: String = "",
@@ -227,5 +428,7 @@ data class BpxRegistryManifest(
     val name: String,
     val maintainer: BpxRegistryMaintainer = BpxRegistryMaintainer(),
     val updatedAt: String = "",
+    val publicKeyPem: String? = null,
+    val revokedIds: List<String> = emptyList(),
     val extensions: List<BpxRegistryExtensionEntry> = emptyList(),
 )

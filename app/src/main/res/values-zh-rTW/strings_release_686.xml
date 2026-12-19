@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release686_hl_bpx_market_t">獨立外掛市集與 ECDSA 驗簽</string>
+    <string name="release686_hl_bpx_market_d">外部擴充遷移至獨立行程 QuickJS 沙盒，預設接入官方外掛市集 BiliPai-Plugins 並硬編碼釘紮 ECDSA 公鑰；外掛中心內外分欄優化，支援 Markdown 連結點擊與依來源隔離撤銷。</string>
+    <string name="release686_hl_comment_composer_t">評論擴充鍵盤與本機表情包</string>
+    <string name="release686_hl_comment_composer_d">新增 comment.composer 插槽與「發布」旁獨立擴充鍵盤按鈕，支援長按變體、常用語綁定、影片上下文變數、預覽確認式草稿排版及本機 .zip 離線表情包匯入，並內建兩個範例擴充。</string>
+    <string name="release686_hl_annual_report_t">2026 年度報告與邀請彈窗優化</string>
+    <string name="release686_hl_annual_report_d">接入 2026 嗶哩嗶哩年度報告與個人主頁入口，升級邀請彈窗補充限時開放時間徽章、隔離視窗說明與主次操作分層，暫不查看也可隨時從「我的」進入。</string>
+    <string name="release686_hl_glass_playback_t">玻璃彈窗取樣與按壓回饋更快</string>
+    <string name="release686_hl_glass_playback_d">減輕玻璃選單背景模糊，播放時依影格率、倍速與取樣耗時動態調整更新頻率；展開彈窗不再等待背景錄製，點按清晰度、倍速按鈕立即回應。</string>
+    <string name="release686_hl_dock_settings_t">規則安全、動態轉發與多語言修復</string>
+    <string name="release686_hl_dock_settings_d">JSON 規則增加正則回溯預算並將搜尋/相關推薦過濾移至背景；修復空間/詳情轉發同步評論遺失目標、發布與評論彈窗按鈕舊狀態回呼，改善玻璃底欄保活並補齊英繁文案。</string>
+</resources>

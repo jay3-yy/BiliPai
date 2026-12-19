@@ -1281,6 +1281,16 @@ fun BangumiPlayerContent(
             commentViewModel.updateCommentDraft(composerSessionId, composerReplyRpid, text, images, sync)
         },
         currentVideoPositionMsProvider = currentVideoPositionMsProvider,
+        bpxVideoContextProvider = {
+            com.android.purebilibili.core.plugin.bpx.BpxComposerVideoContext(
+                bvid = currentEpisode.bvid,
+                aid = currentEpisode.aid,
+                cid = currentEpisode.cid,
+                title = currentEpisode.longTitle.ifBlank { currentEpisode.title },
+                durationSec = (currentEpisode.duration / 1000L).coerceAtLeast(0L),
+                url = if (currentEpisode.id > 0L) "https://www.bilibili.com/bangumi/play/ep${currentEpisode.id}" else "",
+            )
+        },
         emotePackages = emotePackages,
     )
     }

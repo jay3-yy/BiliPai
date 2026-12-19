@@ -3,6 +3,9 @@ package com.android.purebilibili.core.plugin.json
 
 import com.android.purebilibili.core.network.buildAppDns
 import android.content.Context
+import com.android.purebilibili.core.plugin.PluginChange
+import com.android.purebilibili.core.plugin.PluginFamily
+import com.android.purebilibili.core.plugin.PluginLifecycle
 import android.net.Uri
 import com.android.purebilibili.core.network.NetworkModule
 import com.android.purebilibili.plugin.sdk.DanmakuItem
@@ -63,6 +66,22 @@ object JsonPluginManager {
     private val _plugins = MutableStateFlow<List<LoadedJsonPlugin>>(emptyList())
     val plugins: StateFlow<List<LoadedJsonPlugin>> = _plugins.asStateFlow()
 
+    @Volatile
+    private var enabledFeedPlugins: List<LoadedJsonPlugin> = emptyList()
+
+    @Volatile
+    private var enabledDanmakuPlugins: List<LoadedJsonPlugin> = emptyList()
+
+    private fun setPlugins(next: List<LoadedJsonPlugin>) {
+        enabledFeedPlugins = next.filter { it.enabled && it.plugin.type == "feed" }
+        enabledDanmakuPlugins = next.filter { it.enabled && it.plugin.type == "danmaku" }
+        _plugins.value = next
+    }
+
+    private fun updatePlugins(transform: (List<LoadedJsonPlugin>) -> List<LoadedJsonPlugin>) {
+        setPlugins(transform(_plugins.value))
+    }
+
     /**  过滤统计 (插件ID -> 过滤数量) */
     private val _filterStats = MutableStateFlow<Map<String, Int>>(emptyMap())
     val filterStats: StateFlow<Map<String, Int>> = _filterStats.asStateFlow()
@@ -79,8 +98,9 @@ object JsonPluginManager {
      * 初始化
      */
     suspend fun initialize(context: Context): Unit = withStore {
-        if (isInitialized) return@withStore
-        appContext = context.applicationContext
+        val targetContext = context.applicationContext
+        if (isInitialized && ::appContext.isInitialized && appContext === targetContext) return@withStore
+        appContext = targetContext
         // Publish counters before rules: filtering can begin as soon as rules are visible.
         loadFilterStats()
         loadSavedPlugins()
@@ -110,8 +130,10 @@ object JsonPluginManager {
 
                     // 添加到列表
                     val loaded = LoadedJsonPlugin(plugin, enabled = enabled, sourceUrl = normalizedUrl)
-                    _plugins.update { current -> current.filter { it.plugin.id != plugin.id } + loaded }
+                    updatePlugins { current -> current.filter { it.plugin.id != plugin.id } + loaded }
                     persistEnabledState(plugin.id, enabled)
+                    PluginLifecycle.journal.publish(PluginFamily.RULE, plugin.id,
+                        if (existing == null) PluginChange.INSTALLED else PluginChange.UPDATED)
                     if (plugin.type == "danmaku") {
                         PluginManager.notifyDanmakuPluginsUpdated()
                     }
@@ -166,16 +188,17 @@ object JsonPluginManager {
     /**
      * 删除插件
      */
-    suspend fun removePlugin(pluginId: String): Unit = withStore {
+    suspend fun removePlugin(pluginId: String, managedByBpx: Boolean = false): Unit = withStore {
         check(isInitialized) { localizedString(R.string.w17_json_not_init, "规则管理器尚未初始化") }
         val removedType = _plugins.value.find { it.plugin.id == pluginId }?.plugin?.type
         val file = File(getPluginDir(), "$pluginId.json")
-        if (file.exists()) file.delete()
+        if (file.exists()) check(file.delete()) { "无法删除规则文件" }
 
-        _plugins.update { current -> current.filter { it.plugin.id != pluginId } }
+        updatePlugins { current -> current.filter { it.plugin.id != pluginId } }
         _filterStats.update { it - pluginId }
         clearEnabledState(pluginId)
         saveFilterStats()
+        if (!managedByBpx && removedType != null) PluginLifecycle.journal.publish(PluginFamily.RULE, pluginId, PluginChange.REMOVED)
         if (removedType == "danmaku") {
             PluginManager.notifyDanmakuPluginsUpdated()
         }
@@ -196,7 +219,7 @@ object JsonPluginManager {
 
         val changed = existing.enabled != enabled
         if (changed) {
-            _plugins.update { plugins ->
+            updatePlugins { plugins ->
                 plugins.map {
                     if (it.plugin.id == pluginId && it.enabled != enabled) {
                         it.copy(enabled = enabled)
@@ -206,6 +229,7 @@ object JsonPluginManager {
                 }
             }
             persistEnabledState(pluginId, enabled)
+            PluginLifecycle.journal.publish(PluginFamily.RULE, pluginId, PluginChange.toggle(enabled))
             if (targetType == "danmaku") {
                 PluginManager.notifyDanmakuPluginsUpdated()
             }
@@ -247,7 +271,7 @@ object JsonPluginManager {
      * @return 过滤后的视频列表
      */
     fun filterVideos(videos: List<VideoItem>): List<VideoItem> {
-        val feedPlugins = _plugins.value.filter { it.enabled && it.plugin.type == "feed" }
+        val feedPlugins = enabledFeedPlugins
         if (feedPlugins.isEmpty()) {
             _lastFilteredCount.value = 0
             return videos
@@ -325,7 +349,7 @@ object JsonPluginManager {
         savePlugin(plugin)
 
         // 更新列表（保留 enabled 状态）
-        _plugins.update { plugins ->
+        updatePlugins { plugins ->
             plugins.map { loaded ->
                 if (loaded.plugin.id == plugin.id) {
                     loaded.copy(plugin = plugin)
@@ -340,17 +364,21 @@ object JsonPluginManager {
             PluginManager.notifyDanmakuPluginsUpdated()
         }
 
+        PluginLifecycle.journal.publish(PluginFamily.RULE, plugin.id, PluginChange.UPDATED)
         Logger.d(TAG, " 插件已更新: ${plugin.name}")
     }
 
-    suspend fun installOrReplacePlugin(plugin: JsonRulePlugin): Result<JsonRulePlugin> = runCatching {
+    suspend fun installOrReplacePlugin(
+        plugin: JsonRulePlugin,
+        enabledOverride: Boolean? = null,
+    ): Result<JsonRulePlugin> = runCatching {
         withStore {
             check(isInitialized) { localizedString(R.string.w17_json_not_init, "规则管理器尚未初始化") }
             validatePlugin(plugin)?.let { throw it }
             val existing = _plugins.value.find { it.plugin.id == plugin.id }
-            val enabled = existing?.enabled ?: true
+            val enabled = enabledOverride ?: existing?.enabled ?: true
             savePlugin(plugin)
-            _plugins.update { current ->
+            updatePlugins { current ->
                 current.filter { it.plugin.id != plugin.id } +
                     LoadedJsonPlugin(plugin, enabled, sourceUrl = null)
             }
@@ -411,7 +439,8 @@ object JsonPluginManager {
      * 过滤单个弹幕
      */
     fun shouldShowDanmaku(danmaku: DanmakuItem): Boolean {
-        val danmakuPlugins = _plugins.value.filter { it.enabled && it.plugin.type == "danmaku" }
+        val danmakuPlugins = enabledDanmakuPlugins
+        if (danmakuPlugins.isEmpty()) return true
         for (loaded in danmakuPlugins) {
             if (!RuleEngine.shouldShowDanmaku(danmaku, loaded.plugin.rules)) {
                 PluginEffectHintBus.tryEmit(
@@ -428,7 +457,8 @@ object JsonPluginManager {
      * 获取弹幕高亮样式
      */
     fun getDanmakuStyle(danmaku: DanmakuItem): DanmakuStyle? {
-        val danmakuPlugins = _plugins.value.filter { it.enabled && it.plugin.type == "danmaku" }
+        val danmakuPlugins = enabledDanmakuPlugins
+        if (danmakuPlugins.isEmpty()) return null
         for (loaded in danmakuPlugins) {
             val style = RuleEngine.getDanmakuHighlightStyle(danmaku, loaded.plugin.rules)
             if (style != null) return style
@@ -493,11 +523,13 @@ object JsonPluginManager {
             check(editingId == null || existing != null) { localizedString(R.string.w17_json_removed, "插件已被移除，请返回后重新创建") }
             savePlugin(plugin)
             val enabled = existing?.enabled ?: true
-            _plugins.update { current ->
+            updatePlugins { current ->
                 current.filter { it.plugin.id != plugin.id } +
                     LoadedJsonPlugin(plugin, enabled, sourceUrl = null)
             }
             persistEnabledState(plugin.id, enabled)
+            PluginLifecycle.journal.publish(PluginFamily.RULE, plugin.id,
+                if (existing == null) PluginChange.INSTALLED else PluginChange.UPDATED)
             _filterStats.update { it - plugin.id }
             saveFilterStats()
             if (plugin.type == "danmaku" || existing?.plugin?.type == "danmaku") {
@@ -530,11 +562,50 @@ object JsonPluginManager {
             return JsonRuleSourceException(localizedString(R.string.w17_json_bad_type_fmt, "不支持的插件类型: ${plugin.type}", plugin.type), "$.type")
         }
         if (plugin.rules.isEmpty()) return JsonRuleSourceException(localizedString(R.string.w17_json_empty_rules, "规则不能为空"), "$.rules")
+        if (plugin.rules.size > RuleRegexBudget.MAX_RULES_PER_PLUGIN) {
+            return JsonRuleSourceException("规则数量超过上限（最多 ${RuleRegexBudget.MAX_RULES_PER_PLUGIN} 条）", "$.rules")
+        }
         val invalidRule = plugin.rules.indexOfFirst { it.toCondition() == null }
         if (invalidRule >= 0) {
             return JsonRuleSourceException(localizedString(R.string.w17_json_invalid_rules, "存在无效规则（缺少 condition 或 field/op/value）"), "$.rules[$invalidRule]")
         }
+        validateConditionBudgets(plugin.rules)?.let { return it }
         RuleEngine.prepare(plugin.rules)
+        return null
+    }
+
+    private fun validateConditionBudgets(rules: List<Rule>): JsonRuleSourceException? {
+        fun check(condition: Condition, path: String, depth: Int): JsonRuleSourceException? {
+            if (depth > RuleRegexBudget.MAX_CONDITION_DEPTH) {
+                return JsonRuleSourceException("条件嵌套层级超过上限（最多 ${RuleRegexBudget.MAX_CONDITION_DEPTH} 层）", path)
+            }
+            return when (condition) {
+                is Condition.Simple -> {
+                    if (condition.op == RuleOperator.REGEX) {
+                        val pattern = (condition.value as? kotlinx.serialization.json.JsonPrimitive)?.content
+                        if (pattern != null && pattern.length > RuleRegexBudget.MAX_PATTERN_LENGTH) {
+                            return JsonRuleSourceException("正则表达式长度超过上限（最多 ${RuleRegexBudget.MAX_PATTERN_LENGTH} 字符）", "$path.value")
+                        }
+                    }
+                    null
+                }
+                is Condition.And -> condition.conditions.mapIndexedNotNull { idx, child ->
+                    check(child, "$path.and[$idx]", depth + 1)
+                }.firstOrNull()
+                is Condition.Or -> condition.conditions.mapIndexedNotNull { idx, child ->
+                    check(child, "$path.or[$idx]", depth + 1)
+                }.firstOrNull()
+            }
+        }
+        rules.forEachIndexed { index, rule ->
+            val path = "$.rules[$index]"
+            val pattern = rule.pattern
+            if (pattern != null && pattern.length > RuleRegexBudget.MAX_PATTERN_LENGTH) {
+                return JsonRuleSourceException("rewriteTitle 正则长度超过上限（最多 ${RuleRegexBudget.MAX_PATTERN_LENGTH} 字符）", "$path.pattern")
+            }
+            val condition = rule.toCondition() ?: return@forEachIndexed
+            check(condition, if (rule.condition != null) "$path.condition" else path, 0)?.let { return it }
+        }
         return null
     }
 
@@ -569,11 +640,16 @@ object JsonPluginManager {
             plugin
         }
         require(imported.map { it.id }.distinct().size == imported.size) { localizedString(R.string.w17_json_dup_rule_id, "规则 ID 重复") }
+        val previousIds = _plugins.value.mapTo(hashSetOf()) { it.plugin.id }
         imported.forEach { savePlugin(it) }
         val editor = appContext.getSharedPreferences(ENABLED_PREFS, Context.MODE_PRIVATE).edit()
         imported.forEach { editor.putBoolean("$ENABLED_PREFIX${it.id}", enabledStates[it.id] ?: true) }
         check(editor.commit()) { localizedString(R.string.w17_json_save_state_fail, "规则启用状态保存失败") }
         loadSavedPlugins()
+        for (plugin in imported) {
+            PluginLifecycle.journal.publish(PluginFamily.RULE, plugin.id,
+                if (plugin.id in previousIds) PluginChange.UPDATED else PluginChange.INSTALLED)
+        }
         PluginManager.notifyDanmakuPluginsUpdated()
     }
 
@@ -601,7 +677,7 @@ object JsonPluginManager {
             }
         } ?: emptyList()
 
-        _plugins.value = loaded
+        setPlugins(loaded)
         Logger.d(TAG, " 加载了 ${loaded.size} 个 JSON 插件")
     }
 

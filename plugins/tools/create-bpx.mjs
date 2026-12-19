@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * BiliPai Extension 2.0 (.bpx v1) 工程脚手架（带完整 TypeScript 类型补全）
+ * BiliPai Extension 2.0 (.bpx v2) 工程脚手架（带完整 TypeScript 类型补全）
  *
  * 用法:
  *   node plugins/tools/create-bpx.mjs <扩展ID> [--slot=detail.companion] [输出目录]
@@ -8,11 +8,13 @@
  * 示例:
  *   node plugins/tools/create-bpx.mjs community.demo.quick_note --slot=detail.companion
  */
+import { actionTargets, eventNames } from './bpx-capabilities.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 const ID_REGEX = /^[a-z0-9]+(\.[a-z0-9_]+){1,4}$/
-const SLOTS = ['feed.pipe', 'detail.companion', 'player.track', 'home.lens', 'community.craft', 'theme.skin']
+const SLOTS = ['feed.pipe', 'detail.companion', 'player.track', 'home.lens', 'community.craft', 'comment.composer', 'theme.skin', 'action.menu']
 
 const args = process.argv.slice(2)
 const slotArg = args.find((a) => a.startsWith('--slot='))
@@ -31,6 +33,20 @@ if (!SLOTS.includes(slot)) {
   process.exit(1)
 }
 
+const targetArg = args.find(a => a.startsWith('--target='))
+const target = targetArg?.slice('--target='.length) ?? 'video_detail'
+const eventsArg = args.find(a => a.startsWith('--events='))
+const events = eventsArg ? eventsArg.slice('--events='.length).split(',') : []
+if (targetArg && (slot !== 'action.menu' || !actionTargets.includes(target))) {
+  console.error('请为 action.menu 选择有效位置', actionTargets.join(', '))
+  process.exit(1)
+}
+if (events.length && (['theme.skin', 'feed.pipe', 'comment.composer'].includes(slot) || events.some(e => !eventNames.includes(e)) ||
+    events.length !== new Set(events).size)) {
+  console.error('仅脚本可订阅事件，可选事件为', eventNames.join(', '))
+  process.exit(1)
+}
+
 const shortName = extId.split('.').pop()
 const outDir = path.resolve(positional[1] || shortName)
 if (fs.existsSync(outDir)) {
@@ -39,57 +55,78 @@ if (fs.existsSync(outDir)) {
 }
 fs.mkdirSync(outDir, { recursive: true })
 
-const dts = `// BiliPai Extension 2.0 (.bpx v1) 本地类型定义
-declare namespace BiliPai {
-  const http: {
-    get(url: string, headers?: Record<string, string>): Promise<{ status: number; body: string; headers: Record<string, string> }>;
-    post(url: string, body: string, headers?: Record<string, string>): Promise<{ status: number; body: string; headers: Record<string, string> }>;
-    streamSse(
-      url: string,
-      init: { method?: 'GET' | 'POST'; headers?: Record<string, string>; body?: string },
-      onEvent: (ev: { event?: string; data: string }) => void | Promise<void>
-    ): Promise<void>;
-  };
-  const ws: {
-    connect(url: string, options?: { headers?: Record<string, string> }): Promise<{
-      send(payload: string): void;
-      onMessage(cb: (payload: string) => void): void;
-      close(): void;
-    }>;
-  };
-  const html: {
-    parse(markup: string): {
-      text: string;
-      html: string;
-      attr(name: string): string | null;
-      select(selector: string): any[];
-      selectOne(selector: string): any | null;
-    };
-  };
-  const crypto: {
-    md5(text: string): string;
-    sha256(text: string): string;
-    hmacSha256(key: string, msg: string): string;
-    base64Encode(text: string): string;
-    base64Decode(b64: string): string;
-  };
-  const storage: {
-    get(key: string): Promise<string | null>;
-    set(key: string, value: string): Promise<void>;
-    remove(key: string): Promise<void>;
-  };
-  function log(level: 'info' | 'warn' | 'error', message: string): void;
-}
-`
+const dtsPath = fileURLToPath(new URL('../types/bpx-env.d.ts', import.meta.url))
+const dts = fs.readFileSync(dtsPath, 'utf8')
 
-const isDeclarative = slot === 'feed.pipe' || slot === 'theme.skin'
+const isDeclarative = slot === 'feed.pipe' || slot === 'theme.skin' || slot === 'comment.composer'
 const mainFileName = isDeclarative ? `${shortName}.bpx.json` : `${shortName}.bpx.js`
 
+const contextGrant = {
+  'action.menu': target === 'comment' ? 'comments' : target === 'player_more' ? 'playbackPosition' : 'metadata',
+  'community.craft': 'comments',
+  'home.lens': 'candidates',
+}[slot] || 'metadata'
+const handlerExample = {
+  'home.lens': 'return ctx.candidates.map((item, index) => ({ bvid: item.bvid, score: -index }));',
+  'player.track': 'return { markers: [{ startSec: 0, label: "开场" }], subtitles: [], danmaku: [] };',
+  'community.craft': 'return { pinnedCard: { title: "评论速览", summary: "共 " + ctx.comments.length + " 条评论" }, foldRpids: [] };',
+  'action.menu': target === 'comment'
+    ? 'return { toast: "评论字数 " + Array.from(ctx.comment.content).length };'
+    : target === 'player_more'
+      ? 'return { toast: "已播放 " + Math.floor(ctx.positionMs / 1000) + " 秒" };'
+      : 'return { toast: ctx.title || "视频" };',
+  'detail.companion': 'return { blocks: [{ type: "markdown", content: ctx.title || "当前视频" }] };'
+}[slot]
+
 const mainContent =
-  slot === 'theme.skin'
+  slot === 'comment.composer'
     ? JSON.stringify(
         {
-          bpxVersion: 1,
+          bpxVersion: 2,
+          id: extId,
+          name: shortName,
+          version: '1.0.0',
+          description: '自定义评论键盘与常用语模板示例',
+          license: 'MIT',
+          author: { name: 'YourName', biliMid: 10000 },
+          mounts: [{ slot: 'comment.composer', id: 'composer_main', title: shortName, priority: 5 }],
+          settings: [
+            { key: 'custom_phrases', type: 'stringList', title: '常用语（每行一条）', default: ['感谢课代表省流，已三连！', '蹲一个出处/BGM {{cursor}}'] }
+          ],
+          composer: {
+            tabs: [
+              {
+                id: 'quick_keys',
+                title: '快捷键盘',
+                layout: 'keyboard',
+                columns: 4,
+                keys: [
+                  { label: '时间点', insert: '{{time}} ', style: 'accent', span: 2 },
+                  { label: '「」', insert: '「{{selection}}{{cursor}}」', variants: ['【{{selection}}{{cursor}}】', '（{{selection}}{{cursor}}）'] },
+                  { label: '退格', action: 'backspace', style: 'muted' },
+                  { label: '@对方', insert: '{{replyTo}} {{cursor}}' },
+                  { label: '日期', insert: '{{date}} ' },
+                  { label: '换行', action: 'newline', style: 'muted' },
+                  { label: '撤销', action: 'undo', style: 'muted' }
+                ]
+              },
+              {
+                id: 'phrases',
+                title: '我的常用语',
+                layout: 'kaomoji',
+                settingsKey: 'custom_phrases',
+                keys: []
+              }
+            ]
+          }
+        },
+        null,
+        2
+      ) + '\n'
+    : slot === 'theme.skin'
+    ? JSON.stringify(
+        {
+          bpxVersion: 2,
           id: extId,
           name: shortName,
           version: '1.0.0',
@@ -113,7 +150,7 @@ const mainContent =
     : slot === 'feed.pipe'
       ? JSON.stringify(
           {
-            bpxVersion: 1,
+            bpxVersion: 2,
             id: extId,
             name: shortName,
             version: '1.0.0',
@@ -134,11 +171,12 @@ const mainContent =
           null,
           2
         ) + '\n'
-      : `/// <reference path="./bpx.d.ts" />
+      : `/// <reference path="./bpx-env.d.ts" />
 
+/** @type {BpxPackage} */
 globalThis.BPX = {
   manifest: {
-    bpxVersion: 1,
+    bpxVersion: 2,
     id: "${extId}",
     name: "${shortName}",
     version: "1.0.0",
@@ -151,26 +189,22 @@ globalThis.BPX = {
       bio: "BiliPai 社区共创者"
     },
     mounts: [
-      { slot: "${slot}", id: "main", title: "${shortName}", entry: "handleSlot" }
+      { slot: "${slot}", ${slot === 'action.menu' ? 'target: "' + target + '", ' : ''}id: "main", title: "${shortName}", entry: "handleSlot" }
     ],
     permissions: {
-      videoContext: ["metadata"]
+      videoContext: ["${contextGrant}"]${events.length ? ',\n      events: ' + JSON.stringify(events) : ''}
     }
   },
   handlers: {
-    async handleSlot(ctx, settings) {
+    ${events.length ? 'async onEvent(event) {\n      // 离线处理本扩展的状态变更。\n      return {};\n    },\n    ' : ''}async handleSlot(ctx, settings) {
       BiliPai.log("info", "Running ${extId} on " + (ctx?.bvid || "context"));
-      return {
-        blocks: [
-          { type: "markdown", content: "### ${shortName}\\n\\n当前视频：**" + (ctx?.title || "") + "**" }
-        ]
-      };
+      ${handlerExample}
     }
   }
 };
 `
 
-fs.writeFileSync(path.join(outDir, 'bpx.d.ts'), dts, 'utf8')
+fs.writeFileSync(path.join(outDir, 'bpx-env.d.ts'), dts, 'utf8')
 fs.writeFileSync(path.join(outDir, mainFileName), mainContent, 'utf8')
 console.log(`✨ 已创建 BiliPai .bpx 扩展工程: ${outDir}`)
 console.log(`   主文件: ${path.join(outDir, mainFileName)}`)

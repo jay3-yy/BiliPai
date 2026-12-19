@@ -1010,6 +1010,22 @@ internal fun DetachedVideoCommentThreadHost(
         onVideoClick = onNavigateToRelatedVideo,
         onSearchKeywordClick = onSearchKeywordClick,
         onOpenBilibiliLink = onOpenBilibiliLink,
+        bpxVideoContextProvider = {
+            val info = (viewModel.uiState.value as? VideoPlaybackUiState.Success)?.info
+            if (info != null) {
+                com.android.purebilibili.core.plugin.bpx.BpxComposerVideoContext(
+                    bvid = info.bvid,
+                    aid = info.aid,
+                    cid = info.cid,
+                    title = info.title,
+                    desc = info.desc,
+                    ownerName = info.owner.name,
+                    ownerMid = info.owner.mid,
+                    durationSec = info.pages.firstOrNull { it.cid == info.cid }?.duration ?: 0L,
+                    url = if (info.bvid.isNotBlank()) "https://www.bilibili.com/video/${info.bvid}" else "",
+                )
+            } else null
+        },
         screenHeightPx = screenHeightPx,
         topReservedPx = topReservedPx.value,
         onTimestampClick = onTimestampClick,

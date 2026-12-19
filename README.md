@@ -8,7 +8,7 @@
 
 [简体中文](README.md) · [English](README_EN.md)
 
-<img src="https://img.shields.io/badge/Source-0.14.4%20%28685%29-007AFF?style=flat-square" alt="Source 0.14.4 (685)" />
+<img src="https://img.shields.io/badge/Source-0.14.5%20%28686%29-007AFF?style=flat-square" alt="Source 0.14.5 (686)" />
 <img src="https://img.shields.io/badge/Android-8.0%2B-34C759?style=flat-square" alt="Android 8.0+" />
 <img src="https://img.shields.io/badge/License-GPLv3-FF3B30?style=flat-square" alt="GPLv3" />
 
@@ -66,13 +66,13 @@
 内置空降助手、去广告、Anime4K、弹幕增强、夜间护眼、推荐与投屏等插件，并提供多种扩展方式：
 
 - JSON / `.bp` 规则：通过 URL 导入，用于内容过滤与弹幕处理等。
-- `.bilipai.js` 插件：扩展内容源，支持直播源、影视目录与网页抓取。
+- `.bpx.js` / `.bpx.json` 外部扩展（BPX v2）：运行于独立进程 QuickJS 隔离沙盒（无登录 Cookie、精确域名白名单、连续异常自动熔断），支持视频详情伴侣、快捷菜单、播放器章节/字幕/弹幕轨道、首页透镜、评论净化、评论输入扩展键盘/表情包、内容管线与光学主题八大挂载槽；支持签名订阅源、本地文件、本地 `.zip` 表情包与粘贴源码/预览链接导入。
+- `.bilipai.js` 插件：在 QuickJS 沙盒中扩展内容源，支持直播源、影视目录与网页抓取。
 - `.bpskin` 皮肤包：导入背景、颜色与部分动效资源，不执行代码。
-- `.bpplugin` Kotlin 插件包：目前支持包预览与能力授权，尚不执行外部 Dex。
 
 在插件中心启用“去广告增强”，可在“视频标签屏蔽词”中添加、删除关键词，按视频实际标签过滤首页推荐、搜索结果和详情相关推荐。修改规则后刷新对应列表生效；未配置标签词时不增加标签请求。标签查询会合并同视频请求并限制并发，遇到失败或限流时退避；查询完成后会自动回填当前首页和相关推荐列表，失败或超时时保留未确认命中的视频。
 
-导入第三方插件前，请检查来源与权限声明。开发说明见 [插件开发指南](docs/PLUGIN_DEVELOPMENT.md)、[Kotlin 插件 SDK](plugins/sdk/README.md) 与 [JS 插件示例](examples/plugins/README.md)。
+导入第三方扩展前，请审查源码与权限声明。官方插件市场与开发者文档已独立托管于 [BiliPai-Plugins](https://github.com/jay3-yy/BiliPai-Plugins)（默认已验签订阅源：`https://jay3-yy.github.io/BiliPai-Plugins/registry.json`）。仓库内说明见 [外部扩展开发指南](docs/PLUGIN_DEVELOPMENT.md)、[官方扩展食谱](plugins/bpx-cookbook/)、[独立社区源模板](plugins/community-registry/README.md) 与 [传统 JS 插件示例](examples/plugins/README.md)。
 
 ## 最近更新
 
@@ -134,6 +134,6 @@ Miuix 依赖从 GitHub Packages 获取，需在本机 `~/.gradle/gradle.properti
 
 <div align="center">
 
-<sub>源码版本 0.14.4（685） · 更新于 2026-12-18 · Made by [YangY](https://x.com/YangY_0x00)</sub>
+<sub>源码版本 0.14.5（686） · 更新于 2026-12-19 · Made by [YangY](https://x.com/YangY_0x00)</sub>
 
 </div>

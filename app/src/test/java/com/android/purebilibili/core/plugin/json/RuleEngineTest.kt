@@ -86,5 +86,28 @@ class RuleEngineTest {
         assertTrue(RuleEngine.shouldShowDanmaku(item("advanced").copy(type = 7), rules))
     }
 
+    @Test
+    fun excessiveConditionDepthStopsSafelyAndDeclickbaitRuleStillWorks() {
+        var condition: Condition = Condition.Simple("content", RuleOperator.EQ, JsonPrimitive("hit"))
+        repeat(RuleRegexBudget.MAX_CONDITION_DEPTH + 4) {
+            condition = Condition.And(listOf(condition))
+        }
+        assertTrue(
+            RuleEngine.shouldShowDanmaku(
+                item("hit"),
+                listOf(Rule(condition = condition, action = RuleAction.HIDE)),
+            )
+        )
+
+        val video = VideoItem(bvid = "BV2", title = "震惊！这竟然是真的")
+        val rewriteRule = Rule(
+            condition = Condition.Simple("title", RuleOperator.REGEX, JsonPrimitive("^(震惊[！!])")),
+            action = RuleAction.REWRITE_TITLE,
+            pattern = "^(震惊[！!])\\s*",
+            replacement = "",
+        )
+        assertEquals("这竟然是真的", RuleEngine.transformVideo(video, listOf(rewriteRule)).title)
+    }
+
     private fun item(content: String) = DanmakuItem(id = 1, content = content, timeMs = 0)
 }

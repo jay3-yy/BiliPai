@@ -1499,7 +1499,8 @@ internal val updateHighlightCatalog: List<UpdateHighlight>
     release0131Highlights(665) + release0132Highlights(666) + release0133Highlights(667) +
     release0134Highlights(669) + release0136Highlights(672) + release0137Highlights(675) +
     release0138Highlights(676) + release0139Highlights(677) + release0140Highlights(678) +
-    release0141Highlights(679) + release0142Highlights(682) + release0143Highlights(683)
+    release0141Highlights(679) + release0142Highlights(682) + release0143Highlights(683) +
+    release0145Highlights(686)
 
 private fun supportAuthorHighlight(versionCode: Int): UpdateHighlight = UpdateHighlight(
     id = "support_author_polish_$versionCode",
@@ -1730,6 +1731,75 @@ private fun release0143Highlights(versionCode: Int): List<UpdateHighlight> = lis
         badge = localizedString(R.string.w16a_hl_nav_gest_badge, "导航手势"),
         actionLabel = localizedString(R.string.w16a_hl_home_settings_btn, "首页设置"),
         icon = UpdateHighlightIcon.PREDICTIVE_BACK_GESTURE,
+    ),
+)
+
+private fun release0145Highlights(versionCode: Int): List<UpdateHighlight> = listOf(
+    supportAuthorHighlight(versionCode),
+    UpdateHighlight(
+        id = "bpx_marketplace_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release686_hl_bpx_market_t, "独立插件市场与 ECDSA 验签"),
+        description = localizedString(
+            R.string.release686_hl_bpx_market_d,
+            "外部扩展迁移至独立进程 QuickJS 沙盒，默认接入官方插件市场 BiliPai-Plugins 并硬编码钉扎 ECDSA 公钥；插件中心内外分栏优化，支持 Markdown 链接点击与按来源隔离吊销。",
+        ),
+        action = UpdateHighlightAction.OPEN_PLUGINS_SETTINGS,
+        badge = localizedString(R.string.settings_category_plugins_title, "插件中心"),
+        actionLabel = localizedString(R.string.settings_category_plugins_title, "插件中心"),
+        icon = UpdateHighlightIcon.WIDGETS,
+    ),
+    UpdateHighlight(
+        id = "comment_composer_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release686_hl_comment_composer_t, "评论扩展键盘与本地表情包"),
+        description = localizedString(
+            R.string.release686_hl_comment_composer_d,
+            "新增 comment.composer 插槽与「发布」旁独立扩展键盘按钮，支持长按变体、常用语绑定、视频上下文变量、预览确认式草稿排版及本地 .zip 离线表情包导入，并内置两个示例扩展。",
+        ),
+        action = UpdateHighlightAction.OPEN_PLUGINS_SETTINGS,
+        badge = localizedString(R.string.settings_category_plugins_title, "插件中心"),
+        actionLabel = localizedString(R.string.settings_category_plugins_title, "插件中心"),
+        icon = UpdateHighlightIcon.VIDEO_COMPANION,
+    ),
+    UpdateHighlight(
+        id = "annual_report_2026_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release686_hl_annual_report_t, "2026 年度报告与邀请弹窗优化"),
+        description = localizedString(
+            R.string.release686_hl_annual_report_d,
+            "接入 2026 哔哩哔哩年度报告与个人主页入口，升级邀请弹窗补充限时开放时间徽章、隔离窗口说明与主次操作分层，暂不查看也可随时从「我的」进入。",
+        ),
+        action = UpdateHighlightAction.OPEN_PERSONAL_RECAP,
+        badge = localizedString(R.string.w16a_hl_memories_badge, "回忆纪念"),
+        actionLabel = localizedString(R.string.w16a_hl_recap_btn, "个人回顾"),
+        icon = UpdateHighlightIcon.HISTORY,
+    ),
+    UpdateHighlight(
+        id = "glass_playback_685_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release686_hl_glass_playback_t, "玻璃弹窗采样与按压反馈更快"),
+        description = localizedString(
+            R.string.release686_hl_glass_playback_d,
+            "减轻玻璃菜单背景模糊，播放时按帧率、倍速与采样耗时动态调整刷新频率；展开弹窗不再等待背景录制，点按清晰度、倍速按钮立即响应。",
+        ),
+        action = UpdateHighlightAction.OPEN_PLAYBACK_SETTINGS,
+        badge = localizedString(R.string.w16a_hl_pb_opt_badge, "播放优化"),
+        actionLabel = localizedString(R.string.release653_hl_player_action, "播放设置"),
+        icon = UpdateHighlightIcon.SPEED,
+    ),
+    UpdateHighlight(
+        id = "dock_settings_i18n_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release686_hl_dock_settings_t, "规则安全、动态转发与多语言修复"),
+        description = localizedString(
+            R.string.release686_hl_dock_settings_d,
+            "JSON 规则增加正则回溯预算并将搜索/相关推荐过滤移至后台；修复空间/详情转发同步评论丢目标、发布与评论弹层按钮旧状态回调，改善玻璃底栏保活并补齐英繁文案。",
+        ),
+        action = UpdateHighlightAction.OPEN_BOTTOM_BAR_SETTINGS,
+        badge = localizedString(R.string.w16a_hl_vis_badge, "视觉交互"),
+        actionLabel = localizedString(R.string.w16a_hl_bar_settings_btn, "底栏设置"),
+        icon = UpdateHighlightIcon.TUNE,
     ),
 )
 

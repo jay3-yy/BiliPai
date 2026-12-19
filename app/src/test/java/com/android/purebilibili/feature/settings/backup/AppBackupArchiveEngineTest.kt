@@ -245,21 +245,31 @@ class AppBackupArchiveEngineTest {
             val source = File(root, "source")
             val target = File(root, "target")
             val extensions = File(source, "bpx_extensions").apply { mkdirs() }
-            File(extensions, "demo.bpx.js").writeText("demo script")
-            File(extensions, "demo.meta.json").writeText(
-                """{
-                    "manifest":{"id":"demo","name":"Demo","author":{"name":"BiliPai"}},
-                    "format":"js","sha256":"demo","sourceFileName":"demo.bpx.js","installedAtMs":1,
-                    "settingValues":{"preset":"compact"}
-                }""".trimIndent(),
-            )
-
+            val script = """
+                globalThis.BPX = {manifest: {bpxVersion:2, id:"demo.plugin", name:"Demo",
+                author:{name:"BiliPai"}, mounts:[{slot:"action.menu",entry:"run"}],
+                settings:[{key:"preset",type:"text"},{key:"key",type:"secret"}]},
+                handlers:{run(){return {toast:"OK"}}}};
+            """.trimIndent()
+            val preview = com.android.purebilibili.core.plugin.bpx.BpxOfflineCodec.parseBpxSource(script).getOrThrow()
+            com.android.purebilibili.core.plugin.bpx.BpxInstaller.installToDirectory(
+                root = extensions, preview = preview,
+                settingValues = mapOf("preset" to "compact", "key" to "test-only-key"),
+                protect = { it }, // Simulate a legacy plaintext record without a device key.
+            ).getOrThrow()
             val archive = AppBackupArchiveEngine(source, File(root, "source-prefs"), "7.0.0")
                 .createArchive(setOf(AppBackupScope.PLUGINS))
+            java.util.zip.ZipInputStream(archive.inputStream()).use { zip ->
+                while (zip.nextEntry != null) assertFalse(zip.readBytes().decodeToString().contains("test-only-key"))
+            }
             val report = AppBackupArchiveEngine(target, File(root, "target-prefs"), "7.0.0").restoreArchive(archive)
             assertEquals(2, report.restoredCount)
-            assertEquals("demo script", File(target, "bpx_extensions/demo.bpx.js").readText())
-            assertEquals(File(extensions, "demo.meta.json").readText(), File(target, "bpx_extensions/demo.meta.json").readText())
+            assertEquals(script, File(target, "bpx_extensions/demo.plugin.bpx.js").readText())
+            val restored = com.android.purebilibili.core.plugin.bpx.BpxInstaller
+                .listInstalledFromDirectory(File(target, "bpx_extensions")).single()
+            assertFalse(restored.enabled)
+            assertEquals(mapOf("preset" to "compact"), restored.settingValues)
+            assertNull(restored.signerFingerprint)
         } finally {
             root.deleteRecursively()
         }

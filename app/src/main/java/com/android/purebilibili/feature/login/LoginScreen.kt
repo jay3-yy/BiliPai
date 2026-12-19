@@ -492,7 +492,14 @@ internal fun BiliPaiTransferDialog(
     var approvals by remember { mutableStateOf<List<BiliPaiTransferPluginApproval>>(emptyList()) }
     var approvedKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
     var inventory by remember {
-        mutableStateOf(BiliPaiTransferContentInventory(0, emptyList(), emptyList(), emptyList(), false))
+        mutableStateOf(
+            BiliPaiTransferContentInventory(
+                settingCount = 0,
+                jsPlugins = emptyList(),
+                skins = emptyList(),
+                hasJsonRules = false,
+            )
+        )
     }
     var selection by remember { mutableStateOf(BiliPaiTransferContentSelection()) }
 
@@ -793,8 +800,8 @@ internal fun BiliPaiTransferDialog(
                                     jsonRules = inventory.hasJsonRules,
                                     keepsakes = inventory.keepsakeCount > 0,
                                     jsPluginIds = inventory.jsPlugins.mapTo(mutableSetOf()) { it.id },
+                                    bpxExtensionIds = inventory.bpxExtensions.mapTo(mutableSetOf()) { it.id },
                                     skinIds = inventory.skins.mapTo(mutableSetOf()) { it.id },
-                                    kotlinPluginIds = inventory.kotlinPlugins.mapTo(mutableSetOf()) { it.id },
                                 )
                                 requestAccepted = true
                                 message = context.getString(R.string.login_transfer_select_content_hint)
@@ -876,8 +883,8 @@ private fun transferPreviewText(payload: BiliPaiTransferPayload, context: androi
     payload.jsonRules?.let { extras.add(context.getString(R.string.login_transfer_item_json_rules)) }
     if (payload.keepsakes.isNotEmpty()) extras.add(context.getString(R.string.login_transfer_item_keepsakes_x, payload.keepsakes.size))
     if (payload.jsPlugins.isNotEmpty()) extras.add(context.getString(R.string.login_transfer_item_js_plugins_x, payload.jsPlugins.size))
+    if (payload.bpxExtensions.isNotEmpty()) extras.add("BPX 扩展（${payload.bpxExtensions.size} 个）")
     if (payload.skins.isNotEmpty()) extras.add(context.getString(R.string.login_transfer_item_skins_x, payload.skins.size))
-    if (payload.kotlinPlugins.isNotEmpty()) extras.add(context.getString(R.string.login_transfer_item_kotlin_plugins_x, payload.kotlinPlugins.size))
     if (extras.isNotEmpty()) append(context.getString(R.string.login_transfer_preview_extras_prefix, extras.joinToString("、")))
 }
 
@@ -904,11 +911,11 @@ private fun TransferContentSelectionUi(
         TransferGroup(stringResource(R.string.login_transfer_group_js_plugins), inventory.jsPlugins, selection.jsPluginIds) { ids ->
             onChange(selection.copy(jsPluginIds = ids))
         }
+        TransferGroup("BPX 扩展（不含敏感密钥）", inventory.bpxExtensions, selection.bpxExtensionIds) { ids ->
+            onChange(selection.copy(bpxExtensionIds = ids))
+        }
         TransferGroup(stringResource(R.string.login_transfer_group_skins), inventory.skins, selection.skinIds) { ids ->
             onChange(selection.copy(skinIds = ids))
-        }
-        TransferGroup(stringResource(R.string.login_transfer_group_kotlin_plugins), inventory.kotlinPlugins, selection.kotlinPluginIds) { ids ->
-            onChange(selection.copy(kotlinPluginIds = ids))
         }
     }
 }

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release686_hl_bpx_market_t">Plugin Marketplace &amp; ECDSA Pinning</string>
+    <string name="release686_hl_bpx_market_d">External extensions now run in an isolated QuickJS process connected to the BiliPai-Plugins marketplace with a pinned ECDSA public key, improved Plugin Center layout, clickable Markdown links, and source-scoped revocation.</string>
+    <string name="release686_hl_comment_composer_t">Comment Keyboards &amp; Local Stickers</string>
+    <string name="release686_hl_comment_composer_d">Added the comment.composer slot and a dedicated keyboard button beside Post, supporting long-press variants, custom phrase bindings, video context variables, preview-first script formatting, local .zip sticker packs, and two built-in samples.</string>
+    <string name="release686_hl_annual_report_t">2026 Year in Review Dialog</string>
+    <string name="release686_hl_annual_report_d">Added the 2026 Bilibili Year in Review entry and redesigned the invitation dialog with a limited-time badge, isolated-window notice, and clearer primary/secondary actions.</string>
+    <string name="release686_hl_glass_playback_t">Lighter Glass Sampling &amp; Tap Feedback</string>
+    <string name="release686_hl_glass_playback_d">Reduced glass menu blur and adapted overlay refresh rates to frame rate, speed, and sampling cost. Glass popups no longer wait for background recording, giving instant press feedback on quality and speed controls.</string>
+    <string name="release686_hl_dock_settings_t">Rule Safety, Dynamic Repost &amp; Polish</string>
+    <string name="release686_hl_dock_settings_d">Added regex backtracking budgets and moved search/related rule filtering off the main thread; fixed repost-with-comment target loss and stale composer button callbacks, improved glass dock keep-alive, and filled missing translations.</string>
+</resources>

@@ -1,5 +1,8 @@
 package com.android.purebilibili.feature.home.components.cards
 
+import com.android.purebilibili.core.plugin.bpx.BpxActionTarget
+import com.android.purebilibili.feature.plugin.bpx.rememberBpxMenu
+import com.android.purebilibili.core.plugin.bpx.cardActionContext
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.R
 import com.android.purebilibili.core.ui.transition.NavigationReturnLandingStyle
@@ -3215,6 +3218,12 @@ private fun BoxScope.VideoCardOverflowMenu(
 ) {
     val context = LocalContext.current
     menuState?.let { menu ->
+        val extensions = if (menu.expanded && video.bvid.isNotBlank()) {
+            rememberBpxMenu(BpxActionTarget.CARD, video.bvid to video.cid, { menu.expanded = false }) {
+                video.cardActionContext()
+            }
+        } else null
+        if (extensions?.showing == true) return
         // Equal-height feed rows give this card tight height constraints. The root propagates
         // those minima, so isolate the small popup anchor in an overlay that clears them.
         // matchParentSize keeps the overlay out of the card's intrinsic height calculation.
@@ -3342,6 +3351,14 @@ private fun BoxScope.VideoCardOverflowMenu(
                                 )
                             }
                         )
+                        if (extensions != null) {
+                            AppDropdownMenuItem(
+                                text = { AppText(stringResource(R.string.bpx_actions)) },
+                                leadingIcon = { AppIcon(com.android.purebilibili.core.ui.rememberAppMoreIcon(), null, Modifier.size(20.dp)) },
+                                dismissOnClick = false,
+                                onClick = extensions.showPicker,
+                            )
+                        }
                         if (video.supportsBatchVideoDownload()) {
                             AppDropdownMenuItem(
                                 leadingIcon = {

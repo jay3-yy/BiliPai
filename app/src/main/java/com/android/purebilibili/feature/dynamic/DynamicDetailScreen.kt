@@ -872,7 +872,9 @@ fun DynamicDetailScreen(
                         contentKey = repostDynamicId,
                         onDismiss = { showRepostDialog = null },
                         onRepost = { content, alsoComment, richContents, topic, onComplete ->
-                            interactionViewModel.repostDynamic(repostDynamicId, content, alsoComment, richContents, topic) { success, msg ->
+                            interactionViewModel.repostDynamic(
+                                repostDynamicId, content, alsoComment, richContents, topic, sourceItem = state.item,
+                            ) { success, msg ->
                                 showFeedback(msg)
                                 if (success) {
                                     forwardCountDelta++

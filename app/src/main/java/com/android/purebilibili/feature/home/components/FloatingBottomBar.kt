@@ -80,6 +80,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
@@ -1917,14 +1918,35 @@ private fun BoxScope.FloatingBottomBarShellLayer(
                         },
                     )
                 }
-                else -> Modifier
-                    .graphicsLayer {
-                        val bloom = if (interactiveHighlight != null) dampedDragAnimation.pressProgress else 0f
-                        val scale = 1f + pressBloomPx / size.width.coerceAtLeast(1f) * bloom
-                        scaleX = scale
-                        scaleY = scale
+                else -> {
+                    val fallbackSurface = if (isLiquidGlassMode && liquidGlassTuning.contentReadabilityScrimAlpha > 0f) {
+                        readabilityScrimColor
+                            .copy(alpha = liquidGlassTuning.contentReadabilityScrimAlpha)
+                            .compositeOver(containerColor)
+                    } else {
+                        containerColor
                     }
-                    .background(containerColor, pillShape)
+                    Modifier
+                        .graphicsLayer {
+                            val bloom = if (interactiveHighlight != null) dampedDragAnimation.pressProgress else 0f
+                            val scale = 1f + pressBloomPx / size.width.coerceAtLeast(1f) * bloom
+                            scaleX = scale
+                            scaleY = scale
+                        }
+                        .background(fallbackSurface, pillShape)
+                        .then(
+                            if (isLiquidGlassMode && !hasParentGlass) {
+                                Modifier.drawWithContent {
+                                    drawContent()
+                                    baseHighlight?.value?.let { stroke ->
+                                        drawEdgeStroke(pillShape, stroke, 0.75f)
+                                    }
+                                }
+                            } else {
+                                Modifier
+                            }
+                        )
+                }
             }
         )
         .then(

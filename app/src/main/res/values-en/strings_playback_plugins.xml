@@ -141,7 +141,7 @@
     <string name="pb_title_app_gesture_screenshot_enabled">In-app gesture screenshot</string>
     <string name="pb_title_app_screenshot_gesture_mode">Screenshot gesture trigger</string>
     <string name="pb_title_app_screenshot_capture_mode">Screenshot capture area</string>
-    <string name="pb_title_app_screenshot_watermark_enabled">Include BiliPai watermark</string>
+    <string name="pb_title_app_screenshot_watermark_enabled">In-app screenshot island watermark</string>
     <string name="pb_title_global_screenshot_share_overlay_enabled">System screenshot share overlay</string>
     <string name="pb_title_show_online_count">Show live viewer count</string>
     <string name="pb_title_show_fullscreen_battery_level">Show battery level in fullscreen</string>
@@ -445,8 +445,8 @@
     <string name="pb_fs_shot_subtitle">Show frame capture button to save screenshots</string>
     <string name="pb_app_shot_subtitle">Capture current app window as PNG via gesture</string>
     <string name="pb_require_app_shot">Requires \"In-app gesture screenshot\" enabled</string>
-    <string name="pb_watermark_on">Attach a top BiliPai brand banner when saving in-app screenshots</string>
-    <string name="pb_global_shot_subtitle">Show quick share overlay with BiliPai watermark after system screenshots (Android 14+)</string>
+    <string name="pb_watermark_on">Add a top BiliPai Dynamic Island pill watermark when saving in-app screenshots</string>
+    <string name="pb_global_shot_subtitle">Show quick share overlay with BiliPai island watermark and video info after system screenshots (Android 14+)</string>
     <string name="pb_online_count_subtitle">Show concurrent viewers in video details and player</string>
     <string name="pb_fs_battery_subtitle">Show battery icon and percentage at top-left in landscape</string>
     <string name="pb_fs_time_subtitle">Show current time at top-left in landscape</string>
@@ -648,6 +648,9 @@
     <string name="plug_stats_reset_toast">Stats reset</string>
     <string name="plug_test_fetch_failed">Failed to fetch sample data</string>
     <string name="plug_test_failed_msg">Test failed: %1$s</string>
+    <string name="plug_tab_builtin">Built-in</string>
+    <string name="plug_tab_external">Extensions</string>
+    <string name="plug_tab_external_alert_desc">%1$s, %2$d alerts</string>
     <string name="plug_section_more_builtin">More Built-in Plugins</string>
     <string name="plug_section_extensions">Extensions</string>
     <string name="plug_js_title">JS Media Plugins</string>
@@ -657,6 +660,7 @@
     <string name="plug_btn_local_file">Local File</string>
     <string name="plug_btn_import_layout">Import Layout</string>
     <string name="plug_btn_remove">Remove</string>
+    <string name="plug_bpx_reset_key">Reset key</string>
     <string name="plug_section_skins">UI Skins</string>
     <string name="plug_skin_online">Online Skins</string>
     <string name="plug_skin_online_sub">Browse and preview skins before installing</string>
@@ -762,7 +766,7 @@
     <string name="plug_js_test_more">… %1$d items total</string>
     <string name="plug_js_test_failed">Failed (%1$d ms): %2$s</string>
     <string name="plug_js_test_dialog_title">Test: %1$s</string>
-    <string name="plug_js_test_dialog_desc">Verify content loading and latency. Choose \"Open\" to browse normally.</string>
+    <string name="plug_js_test_dialog_desc">Test offline using default parameters, without network or storage access. Enable the plugin and choose Open to load online content.</string>
     <string name="plug_running">Running…</string>
     <string name="plug_run">Run</string>
     <string name="plug_perm_needs_auth">%1$s · Auth required</string>
@@ -822,4 +826,30 @@
     <string name="plug_cap_storage_desc">Read and write plugin\'s own local config or cache</string>
     <string name="plug_cap_ext_media_desc">Play external media links returned by the plugin</string>
     <string name="plug_cap_feed_source_desc">Declare RSS/Atom feed URLs parsed and displayed on Home</string>
+    <string name="bpx_actions">Extension actions</string>
+    <string name="bpx_link_failed">Unable to open this link</string>
+    <string name="bpx_history">Plugin activity</string>
+    <string name="bpx_history_desc">View installations, status changes and recovery events for this session</string>
+    <string name="bpx_history_empty">No activity in this session</string>
+    <string name="bpx_installed">Installed</string>
+    <string name="bpx_updated">Updated</string>
+    <string name="bpx_enabled">Enabled</string>
+    <string name="bpx_disabled">Disabled</string>
+    <string name="bpx_removed">Uninstalled</string>
+    <string name="bpx_settings">Settings changed</string>
+    <string name="bpx_tripped">Disabled after errors</string>
+    <string name="bpx_account">Session changed</string>
+    <string name="bpx_paused">External scripts paused</string>
+    <string name="bpx_resumed">External scripts resumed</string>
+    <string name="bpx_restored">Local extensions loaded</string>
+    <string name="bpx_builtin">Built-in</string>
+    <string name="bpx_rule">Rule</string>
+    <string name="bpx_host">Host</string>
+    <string name="bpx_video_detail">Video details</string>
+    <string name="bpx_video_card">Video card</string>
+    <string name="bpx_related_video">Related videos</string>
+    <string name="bpx_comment">Comment menu</string>
+    <string name="bpx_player_more">Player menu</string>
+    <string name="bpx_position_permission">Read the current playback position</string>
+    <string name="bpx_comment_permission">Read the selected comment</string>
 </resources>

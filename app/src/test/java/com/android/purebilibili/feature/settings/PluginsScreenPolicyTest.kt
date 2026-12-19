@@ -1,9 +1,6 @@
 package com.android.purebilibili.feature.settings
 
-import com.android.purebilibili.core.plugin.ExternalPluginInstallDecision
 import com.android.purebilibili.plugin.sdk.PluginCapability
-import com.android.purebilibili.plugin.sdk.PluginCapabilityManifest
-import com.android.purebilibili.core.plugin.kotlinpkg.InstalledExternalPluginPackage
 import com.android.purebilibili.core.plugin.skin.InstalledUiSkinPackage
 import com.android.purebilibili.core.plugin.skin.UiSkinAssets
 import com.android.purebilibili.core.plugin.skin.UiSkinManifest
@@ -33,28 +30,6 @@ class PluginsScreenPolicyTest {
     }
 
     @Test
-    fun externalInstallPreview_preservesManifestTitle() {
-        val manifest = PluginCapabilityManifest(
-            pluginId = "dev.example.cloud",
-            displayName = "云推荐",
-            version = "1.0.0",
-            apiVersion = 1,
-            entryClassName = "dev.example.CloudPlugin",
-            capabilities = setOf(PluginCapability.NETWORK, PluginCapability.LOCAL_HISTORY_READ)
-        )
-        val preview = buildExternalPluginInstallPreview(
-            ExternalPluginInstallDecision.RequiresUserApproval(
-                manifest = manifest,
-                packageSha256 = "abcdef123456",
-                signerTrusted = false,
-                sensitiveCapabilities = setOf(PluginCapability.NETWORK, PluginCapability.LOCAL_HISTORY_READ)
-            )
-        )
-
-        assertEquals("云推荐", preview.title)
-    }
-
-    @Test
     fun jsonRulePluginType_mapsToHostCapabilities() {
         assertEquals(
             setOf(PluginCapability.RECOMMENDATION_CANDIDATES),
@@ -64,46 +39,6 @@ class PluginsScreenPolicyTest {
             setOf(PluginCapability.DANMAKU_STREAM, PluginCapability.DANMAKU_MUTATION),
             resolveJsonRulePluginCapabilities("danmaku")
         )
-    }
-
-
-    @Test
-    fun installedExternalPackageUi_preservesManifestTitle() {
-        val installed = InstalledExternalPluginPackage(
-            manifest = PluginCapabilityManifest(
-                pluginId = "dev.example.cloud",
-                displayName = "云推荐",
-                version = "1.0.0",
-                apiVersion = 1,
-                entryClassName = "dev.example.CloudPlugin",
-                capabilities = setOf(
-                    PluginCapability.RECOMMENDATION_CANDIDATES,
-                    PluginCapability.NETWORK
-                )
-            ),
-            packageSha256 = "abcdef123456",
-            signerSha256 = "trusted",
-            grantedCapabilities = setOf(PluginCapability.RECOMMENDATION_CANDIDATES),
-            packagePath = "/tmp/cloud.bpplugin",
-            installedAtMillis = 1234L,
-            enabled = false
-        )
-
-        val uiModel = buildInstalledExternalPluginUiModels(listOf(installed)).single()
-
-        assertEquals("云推荐", uiModel.title)
-        assertEquals("dev.example.cloud", uiModel.pluginId)
-        assertEquals("abcdef123456", uiModel.packageSha256)
-    }
-
-    @Test
-    fun externalKotlinPluginEntry_isLockedAndMarkedInDevelopment() {
-        val state = resolveExternalKotlinPluginEntryUiState()
-
-        assertFalse(state.enabled)
-        assertEquals("开发中", state.badgeText)
-        assertTrue(state.subtitle.contains("开发中"))
-        assertTrue(state.subtitle.contains("锁定"))
     }
 
     @Test
@@ -194,6 +129,37 @@ class PluginsScreenPolicyTest {
             models.map { it.localPath }
         )
         assertEquals(listOf(false, false, true, false, false), models.map { it.isVideo })
+    }
+
+    @Test
+    fun resolveInitialPluginCenterTab_defaultsToBuiltinAndRoutesImportLinksToExternal() {
+        assertEquals(PluginCenterTab.BUILTIN, resolveInitialPluginCenterTab(null))
+        assertEquals(PluginCenterTab.BUILTIN, resolveInitialPluginCenterTab("   "))
+        assertEquals(
+            PluginCenterTab.EXTERNAL,
+            resolveInitialPluginCenterTab("https://example.com/rules.json"),
+        )
+    }
+
+    @Test
+    fun resolvePluginCenterBottomDockWidthDp_scalesForFontAndClampsToNarrowAndWideContainers() {
+        assertEquals(236f, resolvePluginCenterBottomDockWidthDp(containerWidthDp = 412f, fontScale = 1f))
+        assertEquals(236f, resolvePluginCenterBottomDockWidthDp(containerWidthDp = 840f, fontScale = 1f))
+        assertEquals(208f, resolvePluginCenterBottomDockWidthDp(containerWidthDp = 240f, fontScale = 1f))
+        assertEquals(150f, resolvePluginCenterBottomDockWidthDp(containerWidthDp = 170f, fontScale = 1f))
+        assertTrue(
+            resolvePluginCenterBottomDockWidthDp(containerWidthDp = 412f, fontScale = 1.3f) >
+                resolvePluginCenterBottomDockWidthDp(containerWidthDp = 412f, fontScale = 1f),
+        )
+    }
+
+    @Test
+    fun resolvePluginCenterBottomContentPaddingDp_clearsHostInsetAndFloatingDock() {
+        val standalone = resolvePluginCenterBottomContentPaddingDp(hostBottomInsetDp = 24f, dockHeightDp = 56f)
+        val hosted = resolvePluginCenterBottomContentPaddingDp(hostBottomInsetDp = 88f, dockHeightDp = 56f)
+        assertEquals(120f, standalone)
+        assertEquals(184f, hosted)
+        assertTrue(hosted > standalone)
     }
 
 }

@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -36,6 +37,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -134,8 +137,8 @@ fun GlobalScreenshotPromptOverlay(
                         .padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    // 缩略图 + 顶部品牌水印示意条
-                    Column(
+                    // 缩略图 + 顶部灵动岛胶囊水印示意
+                    Box(
                         modifier = Modifier
                             .width(48.dp)
                             .height(68.dp)
@@ -143,11 +146,31 @@ fun GlobalScreenshotPromptOverlay(
                             .border(0.75.dp, outlineColor, RoundedCornerShape(10.dp))
                             .background(MaterialTheme.colorScheme.surface),
                     ) {
+                        Image(
+                            bitmap = imageBitmap,
+                            contentDescription = stringResource(R.string.w15_scr_preview_cd),
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
                         Row(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .height(14.dp)
-                                .background(MaterialTheme.colorScheme.surfaceContainerLowest),
+                                .align(Alignment.TopCenter)
+                                .padding(top = 4.dp)
+                                .height(11.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xF2080C14))
+                                .border(
+                                    width = 0.75.dp,
+                                    brush = Brush.horizontalGradient(
+                                        colors = listOf(
+                                            Color(0xFF38BDF8),
+                                            Color(0xFF2563EB),
+                                            Color(0xFF60A5FA),
+                                        ),
+                                    ),
+                                    shape = CircleShape,
+                                )
+                                .padding(horizontal = 4.dp),
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -156,7 +179,7 @@ fun GlobalScreenshotPromptOverlay(
                                     bitmap = appIconImageBitmap,
                                     contentDescription = null,
                                     modifier = Modifier
-                                        .size(9.dp)
+                                        .size(7.dp)
                                         .clip(RoundedCornerShape(2.dp)),
                                 )
                                 Spacer(modifier = Modifier.width(2.dp))
@@ -164,22 +187,14 @@ fun GlobalScreenshotPromptOverlay(
                             AppText(
                                 text = "BiliPai",
                                 style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = 7.sp,
-                                    lineHeight = 9.sp,
-                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 6.sp,
+                                    lineHeight = 7.sp,
+                                    fontWeight = FontWeight.SemiBold,
                                 ),
-                                color = MaterialTheme.colorScheme.onSurface,
+                                color = Color(0xFFF1F5F9),
                                 maxLines = 1,
                             )
                         }
-                        Image(
-                            bitmap = imageBitmap,
-                            contentDescription = stringResource(R.string.w15_scr_preview_cd),
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f),
-                        )
                     }
 
                     Spacer(modifier = Modifier.width(12.dp))

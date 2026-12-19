@@ -166,6 +166,7 @@ internal suspend fun prepareHomeFeedVideos(
     feedKind: FeedKind,
     feedbackFilter: (List<VideoItem>) -> List<VideoItem>,
     appContext: android.content.Context? = null,
+    consumedBvids: Set<String> = emptySet(),
 ): PreparedHomeFeedVideos {
     val validVideos = videos.filter { it.bvid.isNotEmpty() && it.title.isNotEmpty() }
     val blockedFiltered = validVideos.filter { video -> video.owner.mid !in blockedMids }
@@ -180,6 +181,7 @@ internal suspend fun prepareHomeFeedVideos(
         com.android.purebilibili.core.plugin.bpx.BpxSandboxRuntime.applyHomeLensIfEnabled(
             context = appContext,
             videos = ruleFiltered,
+            consumedBvids = consumedBvids,
         )
     } else {
         ruleFiltered

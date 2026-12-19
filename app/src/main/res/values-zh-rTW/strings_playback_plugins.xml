@@ -141,7 +141,7 @@
     <string name="pb_title_app_gesture_screenshot_enabled">應用內截圖</string>
     <string name="pb_title_app_screenshot_gesture_mode">截圖觸發方式</string>
     <string name="pb_title_app_screenshot_capture_mode">截圖範圍</string>
-    <string name="pb_title_app_screenshot_watermark_enabled">應用內截圖附帶品牌標識</string>
+    <string name="pb_title_app_screenshot_watermark_enabled">應用內截圖靈動島浮水印</string>
     <string name="pb_title_global_screenshot_share_overlay_enabled">截圖浮水印分享浮層</string>
     <string name="pb_title_show_online_count">影片頁觀看人數</string>
     <string name="pb_title_show_fullscreen_battery_level">全螢幕顯示電量</string>
@@ -445,8 +445,8 @@
     <string name="pb_fs_shot_subtitle">顯示截圖按鈕，儲存影片畫面</string>
     <string name="pb_app_shot_subtitle">用手勢儲存目前應用畫面為 PNG 圖片</string>
     <string name="pb_require_app_shot">開啟「應用內截圖」後生效</string>
-    <string name="pb_watermark_on">開啟後，應用內手勢截圖或區域截圖儲存時將在頂部拼接 BiliPai 品牌浮水印條</string>
-    <string name="pb_global_shot_subtitle">系統截圖後彈出快捷浮層，一鍵產生帶頂部 BiliPai 浮水印的分享圖（Android 14+）</string>
+    <string name="pb_watermark_on">開啟後，應用內手勢截圖或區域截圖儲存時將在頂部產生 BiliPai 靈動島膠囊浮水印</string>
+    <string name="pb_global_shot_subtitle">系統截圖後彈出快捷浮層，一鍵產生帶 BiliPai 靈動島浮水印與影片資訊的分享圖（Android 14+）</string>
     <string name="pb_online_count_subtitle">在影片詳情與播放器顯示同時觀看人數，不影響卡片</string>
     <string name="pb_fs_battery_subtitle">在橫向螢幕左上角展示電池圖示與電量百分比</string>
     <string name="pb_fs_time_subtitle">在橫向螢幕左上角單獨展示目前時間</string>
@@ -648,6 +648,9 @@
     <string name="plug_stats_reset_toast">統計已重置</string>
     <string name="plug_test_fetch_failed">取得測試資料失敗</string>
     <string name="plug_test_failed_msg">測試失敗: %1$s</string>
+    <string name="plug_tab_builtin">內建外掛</string>
+    <string name="plug_tab_external">外部擴充</string>
+    <string name="plug_tab_external_alert_desc">%1$s，%2$d 項異常待處理</string>
     <string name="plug_section_more_builtin">更多內建外掛</string>
     <string name="plug_section_extensions">擴展外掛</string>
     <string name="plug_js_title">JS 媒體外掛</string>
@@ -657,6 +660,7 @@
     <string name="plug_btn_local_file">本地檔案</string>
     <string name="plug_btn_import_layout">匯入佈局</string>
     <string name="plug_btn_remove">移除</string>
+    <string name="plug_bpx_reset_key">重設公鑰</string>
     <string name="plug_section_skins">介面裝扮</string>
     <string name="plug_skin_online">線上裝扮</string>
     <string name="plug_skin_online_sub">瀏覽裝扮，預覽後安裝</string>
@@ -762,7 +766,7 @@
     <string name="plug_js_test_more">… 共 %1$d 條</string>
     <string name="plug_js_test_failed">失敗（%1$d ms）：%2$s</string>
     <string name="plug_js_test_dialog_title">測試：%1$s</string>
-    <string name="plug_js_test_dialog_desc">檢查外掛能否正常載入內容及所需時間。瀏覽內容請選「開啟內容」。</string>
+    <string name="plug_js_test_dialog_desc">使用預設參數離線試執行，不連網、不讀寫外掛儲存空間。線上內容請在啟用後選擇「開啟內容」。</string>
     <string name="plug_running">正在運行…</string>
     <string name="plug_run">運行</string>
     <string name="plug_perm_needs_auth">%1$s · 需授權</string>
@@ -822,4 +826,30 @@
     <string name="plug_cap_storage_desc">讀寫外掛自己的本地設定或快取</string>
     <string name="plug_cap_ext_media_desc">播放外掛傳回的外部媒體連結</string>
     <string name="plug_cap_feed_source_desc">宣告 RSS 或 Atom 訂閱位址，由應用解析並在首頁展示</string>
+    <string name="bpx_actions">擴充操作</string>
+    <string name="bpx_link_failed">無法開啟連結</string>
+    <string name="bpx_history">外掛活動記錄</string>
+    <string name="bpx_history_desc">檢視本次工作階段的安裝、啟停與還原記錄</string>
+    <string name="bpx_history_empty">本次工作階段尚無記錄</string>
+    <string name="bpx_installed">已安裝</string>
+    <string name="bpx_updated">已更新</string>
+    <string name="bpx_enabled">已啟用</string>
+    <string name="bpx_disabled">已停用</string>
+    <string name="bpx_removed">已解除安裝</string>
+    <string name="bpx_settings">設定已變更</string>
+    <string name="bpx_tripped">異常停用</string>
+    <string name="bpx_account">已切換工作階段</string>
+    <string name="bpx_paused">外部腳本已暫停</string>
+    <string name="bpx_resumed">外部腳本已恢復</string>
+    <string name="bpx_restored">已載入本機擴充</string>
+    <string name="bpx_builtin">內建</string>
+    <string name="bpx_rule">規則</string>
+    <string name="bpx_host">宿主</string>
+    <string name="bpx_video_detail">影片詳情</string>
+    <string name="bpx_video_card">影片卡片</string>
+    <string name="bpx_related_video">相關推薦</string>
+    <string name="bpx_comment">留言選單</string>
+    <string name="bpx_player_more">播放器更多</string>
+    <string name="bpx_position_permission">讀取目前播放位置</string>
+    <string name="bpx_comment_permission">讀取選取的留言</string>
 </resources>

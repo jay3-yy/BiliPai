@@ -1420,7 +1420,7 @@
 
         <service
             android:name=".core.plugin.web.WebSandboxService"
-            android:process=":web"
+            android:process=":plugins"
             android:exported="false" />
         <receiver
             android:name=".feature.message.notification.MessageNotificationBootReceiver"

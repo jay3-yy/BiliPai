@@ -262,10 +262,12 @@
     <string name="profile_triple_unlock_vip">Unlock VIP</string>
     <string name="profile_triple_unlock_4k">4K Quality</string>
     <string name="annual_report_title">2026 Year in Review</string>
+    <string name="annual_report_badge">Open through Jan 31, 2027</string>
     <string name="annual_report_subtitle">Your official Bilibili report, available for a limited time</string>
-    <string name="annual_report_invitation">View your Bilibili Year in Review? You can also open it from your profile through January 31.</string>
+    <string name="annual_report_invitation">Revisit your Bilibili watch history, favorite categories, and standout moments of 2026.</string>
+    <string name="annual_report_hint">Opens the official Bilibili page in an isolated in-app window. You can also open it later from Profile → 2026 Year in Review.</string>
     <string name="annual_report_view">View now</string>
-    <string name="annual_report_skip">Not now</string>
+    <string name="annual_report_skip">Maybe later</string>
     <string name="annual_report_replay">Replay</string>
     <string name="annual_report_error">Could not load the report. Retry or open it in Bilibili.</string>
     <string name="annual_report_changed">Account changed. Reopen your report.</string>

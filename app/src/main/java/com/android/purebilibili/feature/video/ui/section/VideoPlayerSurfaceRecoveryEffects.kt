@@ -639,7 +639,7 @@ internal fun VideoPlayerViewportSyncEffect(
         val playerView = playerViewRef ?: return@LaunchedEffect
         // Card morph / in-window fullscreen morph changes the visual bounds, not the playback viewport.
         // Recover once the gesture/animation settles, including cancelled back.
-        if (viewportPlacement.source == PlayerViewportSource.AwaitingPane ||
+        if (isPortraitFullscreen || viewportPlacement.source == PlayerViewportSource.AwaitingPane ||
             isTransitionActive || isLargeScreenFullscreenMorphActive
         ) {
             cancelPlayerViewViewportRefresh(playerView)

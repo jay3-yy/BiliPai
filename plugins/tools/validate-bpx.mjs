@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 /**
- * BiliPai Extension 2.0 (.bpx v1) 零依赖静态合规体检工具
+ * BiliPai Extension 2.0 (.bpx v1/v2) 零依赖静态合规体检工具
  *
  * 用法:
  *   node plugins/tools/validate-bpx.mjs <文件或目录> [--json]
  */
+import { actionTargets, eventNames } from './bpx-capabilities.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
@@ -16,10 +17,14 @@ const ALLOWED_SLOTS = new Set([
   'player.track',
   'home.lens',
   'community.craft',
-  'theme.skin'
+  'comment.composer',
+  'theme.skin',
+  'action.menu'
 ])
 
 const ALLOWED_SETTING_TYPES = new Set([
+  'header',
+  'divider',
   'switch',
   'segment',
   'select',
@@ -41,6 +46,49 @@ const FORBIDDEN_GLOBALS = [
   { pattern: /\beval\s*\(/, name: 'eval()', hint: '沙盒严禁动态执行不可信字符串' },
   { pattern: /\b_0x[0-9a-fA-F]{3,}\b/, name: '混淆标识符 (_0x...)', hint: '官方精选源严禁提交混淆压缩代码' }
 ]
+
+function stripCommentsAndStrings(source) {
+  let out = ''
+  let i = 0
+  const n = source.length
+  while (i < n) {
+    const ch = source[i]
+    const next = source[i + 1]
+    if (ch === '/' && next === '/') {
+      i += 2
+      while (i < n && source[i] !== '\n') i++
+      out += '\n'
+    } else if (ch === '/' && next === '*') {
+      i += 2
+      while (i + 1 < n && !(source[i] === '*' && source[i + 1] === '/')) {
+        if (source[i] === '\n') out += '\n'
+        i++
+      }
+      i += 2
+      out += ' '
+    } else if (ch === '"' || ch === "'" || ch === '`') {
+      const quote = ch
+      i++
+      while (i < n) {
+        if (source[i] === '\\') {
+          i += 2
+          continue
+        }
+        if (source[i] === quote) {
+          i++
+          break
+        }
+        if (source[i] === '\n') out += '\n'
+        i++
+      }
+      out += ' '
+    } else {
+      out += ch
+      i++
+    }
+  }
+  return out
+}
 
 function extractBalancedBlock(source, startIdx) {
   let depth = 0
@@ -177,8 +225,9 @@ export function validateBpxContent(rawSource, fileLabel = '<stdin>') {
       return { file: fileLabel, ok: false, format, manifest: null, issues }
     }
   } else {
+    const codeWithoutLiterals = stripCommentsAndStrings(trimmed)
     for (const r of FORBIDDEN_GLOBALS) {
-      if (r.pattern.test(trimmed)) {
+      if (r.pattern.test(codeWithoutLiterals)) {
         issues.push({ severity: 'error', code: 'FORBIDDEN_GLOBAL', message: `命中禁用接口或混淆特征: ${r.name}`, hint: r.hint })
       }
     }
@@ -194,8 +243,8 @@ export function validateBpxContent(rawSource, fileLabel = '<stdin>') {
     manifest = parsed.manifest
   }
 
-  if (manifest.bpxVersion !== 1) {
-    issues.push({ severity: 'error', code: 'BPX_VERSION', message: `bpxVersion 必须为 1`, hint: '设置 "bpxVersion": 1' })
+  if (manifest.bpxVersion !== 1 && manifest.bpxVersion !== 2) {
+    issues.push({ severity: 'error', code: 'BPX_VERSION', message: `bpxVersion 必须为 1 或 2`, hint: '推荐设置 "bpxVersion": 2' })
   }
   if (typeof manifest.id !== 'string' || !ID_REGEX.test(manifest.id) || manifest.id.length > 64) {
     issues.push({ severity: 'error', code: 'INVALID_ID', message: `id "${manifest.id ?? ''}" 格式无效`, hint: '使用小写反向域名如 community.author.ext_name' })
@@ -212,11 +261,24 @@ export function validateBpxContent(rawSource, fileLabel = '<stdin>') {
   if (!Array.isArray(manifest.mounts) || manifest.mounts.length === 0) {
     issues.push({ severity: 'error', code: 'EMPTY_MOUNTS', message: 'mounts 不能为空', hint: '至少声明 1 个标准插槽' })
   } else {
+    const ids = new Set()
     for (const m of manifest.mounts) {
+      const key = JSON.stringify([m?.slot, m?.id ?? 'main'])
+      if (ids.has(key)) issues.push({ severity: 'error', code: 'DUPLICATE_MOUNT', message: '同一插槽内的挂载 ID 必须唯一' })
+      ids.add(key)
+      if (format === 'json' && !['feed.pipe', 'theme.skin', 'comment.composer'].includes(m?.slot)) {
+        issues.push({ severity: 'error', code: 'SCRIPT_REQUIRED', message: '此插槽需要脚本处理函数' })
+      }
+      if (m?.slot === 'action.menu') {
+        const target = m.target == null || /^\s*$/.test(m.target) ? 'video_detail' : m.target
+        if (!actionTargets.includes(target) || (manifest.bpxVersion !== 2 && target !== 'video_detail')) {
+          issues.push({ severity: 'error', code: 'INVALID_ACTION_TARGET', message: '未知的动作位置或版本不支持', hint: actionTargets.join(', ') })
+        }
+      }
       if (!ALLOWED_SLOTS.has(m?.slot)) {
         issues.push({ severity: 'error', code: 'UNKNOWN_SLOT', message: `未知插槽 "${m?.slot}"`, hint: `允许值: ${Array.from(ALLOWED_SLOTS).join(', ')}` })
       }
-      if (format === 'js' && m?.slot !== 'theme.skin' && (!m?.entry || typeof m.entry !== 'string')) {
+      if (format === 'js' && m?.slot !== 'theme.skin' && m?.slot !== 'comment.composer' && (!m?.entry || typeof m.entry !== 'string')) {
         issues.push({ severity: 'error', code: 'MISSING_ENTRY', message: `脚本插槽 "${m?.slot}" 缺少 entry`, hint: '声明处理函数名并在 handlers 中实现' })
       }
       if (m?.slot === 'theme.skin') {
@@ -231,31 +293,147 @@ export function validateBpxContent(rawSource, fileLabel = '<stdin>') {
     }
   }
 
-  const declaredDomains = new Set(manifest.permissions?.networkDomains || [])
+  const events = manifest.permissions?.events ?? []
+  if (!Array.isArray(events) || (events.length && (format !== 'js' || manifest.bpxVersion !== 2 ||
+      new Set(events).size !== events.length || events.some(event => !eventNames.includes(event))))) {
+    issues.push({ severity: 'error', code: 'INVALID_EVENTS', message: '事件名重复或不支持', hint: eventNames.join(', ') })
+  }
+  const declaredDomains = new Set(Array.from(manifest.permissions?.networkDomains || [], d => String(d).toLowerCase().trim().replace(/\.$/, '')))
   for (const d of declaredDomains) {
     if (d.includes('*') || /^\d+\.\d+\.\d+\.\d+$/.test(d) || d.includes('/')) {
       issues.push({ severity: 'error', code: 'INVALID_DOMAIN', message: `非法域名声明 "${d}"`, hint: '仅允许精确域名，禁止通配符或路径' })
     }
   }
   if (format === 'js') {
-    for (const m of trimmed.matchAll(/https?:\/\/([a-zA-Z0-9.-]+)(?:[:/]|["'`])/g)) {
+    // Links returned for display/copy do not request network access.
+    for (const m of trimmed.matchAll(/\bBiliPai\.http\.(?:get|post|streamSse)\s*\(\s*["'\x60]https?:\/\/([a-zA-Z0-9.-]+)(?:[:/]|["'`])/g)) {
       const host = m[1]
-      if (host && host !== 'github.com' && !declaredDomains.has(host)) {
+      if (host && !declaredDomains.has(host)) {
         issues.push({ severity: 'error', code: 'UNDECLARED_DOMAIN', message: `请求了未声明域名 "${host}"`, hint: `将 "${host}" 加入 permissions.networkDomains` })
+      }
+    }
+  }
+  if (manifest.composer != null || (Array.isArray(manifest.mounts) && manifest.mounts.some(m => m?.slot === 'comment.composer'))) {
+    const allowedLayouts = new Set(['keyboard', 'kaomoji', 'stickers'])
+    const allowedActions = new Set(['insert', 'backspace', 'newline', 'clear_selection', 'undo', 'script'])
+    const allowedStyles = new Set(['normal', 'accent', 'muted'])
+    const tabs = manifest.composer?.tabs
+    const settingsByKey = new Map(
+      Array.isArray(manifest.settings) ? manifest.settings.map(s => [s?.key, s]) : []
+    )
+    if (!Array.isArray(tabs) || tabs.length === 0 || tabs.length > 8) {
+      issues.push({ severity: 'error', code: 'INVALID_COMPOSER_TABS', message: 'composer.tabs 需包含 1..8 个标签页', hint: '补充 tabs 数组' })
+    } else {
+      const seenTabs = new Set()
+      for (const tab of tabs) {
+        if (!tab?.id || seenTabs.has(tab.id)) {
+          issues.push({ severity: 'error', code: 'INVALID_COMPOSER_TAB_ID', message: `composer tab id 无效或重复: "${tab?.id}"` })
+        }
+        seenTabs.add(tab?.id)
+        if (!tab?.title || String(tab.title).trim().length === 0 || String(tab.title).length > 24) {
+          issues.push({ severity: 'error', code: 'INVALID_COMPOSER_TAB_TITLE', message: `composer tab "${tab?.id}" title 无效` })
+        }
+        const layout = tab?.layout ?? 'keyboard'
+        if (!allowedLayouts.has(layout)) {
+          issues.push({ severity: 'error', code: 'INVALID_COMPOSER_LAYOUT', message: `未知 composer layout: "${layout}"`, hint: '允许值: keyboard, kaomoji, stickers' })
+        }
+        const cols = tab?.columns ?? 4
+        if (!Number.isInteger(cols) || cols < 2 || cols > 8) {
+          issues.push({ severity: 'error', code: 'INVALID_COMPOSER_COLUMNS', message: `composer tab "${tab?.id}" columns 需在 2..8 之间` })
+        }
+        const boundKey = typeof tab?.settingsKey === 'string' && tab.settingsKey.trim() ? tab.settingsKey.trim() : null
+        if (boundKey) {
+          const boundSetting = settingsByKey.get(boundKey)
+          if (!boundSetting || boundSetting.type !== 'stringList') {
+            issues.push({ severity: 'error', code: 'INVALID_COMPOSER_SETTINGS_KEY', message: `composer tab "${tab?.id}" 的 settingsKey "${boundKey}" 必须引用 stringList 设置项` })
+          }
+          if (layout === 'stickers') {
+            issues.push({ severity: 'error', code: 'INVALID_COMPOSER_SETTINGS_KEY', message: 'stickers 面板暂不支持通过 settingsKey 动态展开' })
+          }
+        }
+        const keys = Array.isArray(tab?.keys) ? tab.keys : []
+        if ((!boundKey && keys.length === 0) || keys.length > 160) {
+          issues.push({ severity: 'error', code: 'INVALID_COMPOSER_KEYS', message: `composer tab "${tab?.id}" keys 数量超出允许范围` })
+          continue
+        }
+        for (const k of keys) {
+          const action = k?.action ?? 'insert'
+          const style = k?.style ?? 'normal'
+          const span = k?.span ?? 1
+          if (!k?.label || String(k.label).trim().length === 0 || String(k.label).length > 48) {
+            issues.push({ severity: 'error', code: 'INVALID_COMPOSER_KEY_LABEL', message: `按键 label 无效 (${tab?.id})` })
+          }
+          if (!allowedActions.has(action)) {
+            issues.push({ severity: 'error', code: 'INVALID_COMPOSER_KEY_ACTION', message: `未知按键动作: "${action}"` })
+          }
+          if (action === 'script') {
+            const mountEntry = Array.isArray(manifest.mounts)
+              ? manifest.mounts.find(m => m?.slot === 'comment.composer')?.entry
+              : null
+            const entryName = typeof k?.entry === 'string' && k.entry.trim() ? k.entry.trim() : String(mountEntry || '').trim()
+            if (format !== 'js' || manifest.bpxVersion !== 2) {
+              issues.push({ severity: 'error', code: 'INVALID_COMPOSER_SCRIPT_FORMAT', message: `script 按键仅支持 BPX v2 脚本扩展 (.bpx.js)` })
+            }
+            if (!/^[A-Za-z_$][A-Za-z0-9_$]{0,63}$/.test(entryName)) {
+              issues.push({ severity: 'error', code: 'INVALID_COMPOSER_SCRIPT_ENTRY', message: `按键 "${k?.label}" 缺少合法的 script 处理函数名 entry` })
+            }
+          }
+          if (!allowedStyles.has(style)) {
+            issues.push({ severity: 'error', code: 'INVALID_COMPOSER_KEY_STYLE', message: `未知按键样式: "${style}"` })
+          }
+          if (!Number.isInteger(span) || span < 1 || span > cols) {
+            issues.push({ severity: 'error', code: 'INVALID_COMPOSER_KEY_SPAN', message: `按键 "${k?.label}" span 需在 1..${cols} 之间` })
+          }
+          if (k?.variants != null) {
+            if (!Array.isArray(k.variants) || k.variants.length > 12 ||
+                k.variants.some(v => typeof v !== 'string' || !v.length || v.length > 200)) {
+              issues.push({ severity: 'error', code: 'INVALID_COMPOSER_KEY_VARIANTS', message: `按键 "${k?.label}" variants 需为最多 12 个非空字符串（单项 ≤ 200 字符）` })
+            }
+          }
+          if (layout === 'stickers' || k?.imageUrl) {
+            const rawUrl = String(k?.imageUrl || '').trim()
+            if (rawUrl.startsWith('bpx-local://')) {
+              const rest = rawUrl.slice('bpx-local://'.length)
+              const validLocal = /^[a-z0-9_]{1,40}\/[a-zA-Z0-9_-]{1,48}\.(png|jpg|gif|webp)$/.test(rest)
+              if (!validLocal) {
+                issues.push({ severity: 'error', code: 'INVALID_LOCAL_STICKER_URL', message: `无效的本地表情路径: "${rawUrl}"` })
+              }
+            } else {
+              let parsed = null
+              try { parsed = new URL(rawUrl) } catch { parsed = null }
+              const host = parsed ? parsed.hostname.toLowerCase().replace(/\.$/, '') : ''
+              if (!parsed || parsed.protocol !== 'https:' || !declaredDomains.has(host)) {
+                issues.push({ severity: 'error', code: 'INVALID_STICKER_URL', message: `表情图片 URL 必须为已声明白名单的 HTTPS 域名: "${rawUrl}"`, hint: '将图片域名加入 permissions.networkDomains' })
+              }
+            }
+          }
+        }
       }
     }
   }
   if (Array.isArray(manifest.settings)) {
     for (const s of manifest.settings) {
-      if (!s?.key || !ALLOWED_SETTING_TYPES.has(s?.type)) {
+      if (s?.type === 'secret' && s.default != null) {
+        issues.push({ severity: 'error', code: 'SECRET_DEFAULT', message: '密钥不能包含默认值', hint: '通过用户设置填写' })
+      }
+      if (!ALLOWED_SETTING_TYPES.has(s?.type) || typeof s?.key !== 'string' || !s.key.trim()) {
         issues.push({ severity: 'error', code: 'INVALID_SETTING', message: `设置项 "${s?.key}" 类型 "${s?.type}" 无效`, hint: '使用标准 Schema 控件类型' })
+      }
+      if (s?.type === 'slider' && typeof s.min === 'number' && typeof s.max === 'number' && s.max <= s.min) {
+        issues.push({ severity: 'error', code: 'INVALID_SLIDER_RANGE', message: `滑块 "${s.key}" max 必须大于 min`, hint: '调整 min/max 区间' })
+      }
+      if ((s?.type === 'segment' || s?.type === 'select') && (!Array.isArray(s.options) || s.options.length === 0)) {
+        issues.push({ severity: 'error', code: 'MISSING_OPTIONS', message: `选项 "${s.key}" 缺少 options`, hint: '至少声明 1 个 { label, value } 选项' })
       }
     }
   }
-  if (/(\([^)]*[+*][^)]*\))\s*[+*]/.test(trimmed)) {
+  if (/\([^()"\n]*[+*][^()"\n]*\)[+*]/.test(trimmed)) {
     issues.push({ severity: 'error', code: 'REDOS_RISK', message: '检测到嵌套量词高危回溯正则', hint: '改用有界字符类避免卡死线程' })
   }
 
+  if (Buffer.byteLength(trimmed, 'utf8') > 192 * 1024) {
+    issues.push({ severity: 'error', code: 'TOO_LARGE', message: '源码超过 192 KiB', hint: '缩小文件大小' })
+  }
   const sha256 = crypto.createHash('sha256').update(trimmed, 'utf8').digest('hex')
   const deflated = zlib.deflateRawSync(Buffer.from(trimmed, 'utf8'))
   const payload = deflated.toString('base64url')

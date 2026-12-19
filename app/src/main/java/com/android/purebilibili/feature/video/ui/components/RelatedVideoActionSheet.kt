@@ -1,5 +1,8 @@
 package com.android.purebilibili.feature.video.ui.components
 
+import com.android.purebilibili.core.plugin.bpx.BpxActionTarget
+import com.android.purebilibili.feature.plugin.bpx.rememberBpxMenu
+import com.android.purebilibili.core.plugin.bpx.relatedActionContext
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.components.AppHorizontalDivider
 
@@ -55,6 +58,10 @@ fun RelatedVideoActionSheet(
     onDismissRequest: () -> Unit,
     source: AppGlassMenuSource? = null,
 ) {
+    val extensions = if (video.bvid.isNotBlank()) {
+        rememberBpxMenu(BpxActionTarget.RELATED, video.bvid to video.cid, onDismissRequest) { video.relatedActionContext() }
+    } else null
+    if (extensions?.showing == true) return
     val lfmtSheetCtx = LocalContext.current
     val model = remember(video.bvid, video.owner.mid, video.owner.name, lfmtSheetCtx) {
         resolveRelatedVideoActionSheetModel(video, lfmtSheetCtx)
@@ -141,6 +148,9 @@ fun RelatedVideoActionSheet(
             AppHorizontalDivider(
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
             )
+            if (extensions != null) {
+                SheetActionRow(text = stringResource(R.string.bpx_actions), onClick = extensions.showPicker)
+            }
             SheetSectionHeader(
                 title = stringResource(R.string.w10v_feedback),
                 subtitle = stringResource(R.string.w10v_feedback_sub)

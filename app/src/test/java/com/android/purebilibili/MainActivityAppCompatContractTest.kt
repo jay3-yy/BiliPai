@@ -119,12 +119,13 @@ class MainActivityAppCompatContractTest {
         val canvasCenter = (imageWidth - 1) / 2f
 
         assertTrue(
-            artworkWidthRatio in 0.64f..0.67f && artworkHeightRatio in 0.57f..0.60f,
-            "BiliPai white TV and wordmark should stay large enough to read at launcher size"
+            artworkWidthRatio in 0.52f..0.58f && artworkHeightRatio in 0.46f..0.52f,
+            "BiliPai white TV and wordmark should fit inside Android's 66dp circular adaptive safe zone while remaining readable"
         )
         assertTrue(
-            artworkCenterX == canvasCenter && artworkCenterY == canvasCenter,
-            "BiliPai white TV and wordmark should remain exactly centered in the adaptive foreground"
+            kotlin.math.abs(artworkCenterX - canvasCenter) <= 1f &&
+                kotlin.math.abs(artworkCenterY - canvasCenter) <= 1f,
+            "BiliPai white TV and wordmark should remain centered in the adaptive foreground"
         )
     }
 
@@ -567,8 +568,8 @@ class MainActivityAppCompatContractTest {
         ).forEach { fileName ->
             assertTrue(
                 loadResourceText("mipmap-anydpi-v26/$fileName")
-                    .contains("@drawable/ic_launcher_blue_snow_maid_announcement_background"),
-                "$fileName should keep the announcement icon's white background"
+                    .contains("@drawable/ic_launcher_blue_snow_maid_announcement_background_light"),
+                "$fileName should keep the announcement icon's fixed light white background"
             )
         }
         listOf(

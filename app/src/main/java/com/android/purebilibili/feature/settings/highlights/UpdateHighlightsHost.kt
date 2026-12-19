@@ -729,21 +729,117 @@ private fun AnnualReportInvitation(onChoice: (BiliPaiNavKey.Web?) -> Unit) {
     val title = stringResource(R.string.annual_report_title)
     val report = BiliPaiNavKey.Web(ANNUAL_REPORT_URL, title)
     val dismiss = { onChoice(null) }
+    val accent = MaterialTheme.colorScheme.primary
+    val accentContainer = MaterialTheme.colorScheme.primaryContainer
+    val onAccentContainer = MaterialTheme.colorScheme.onPrimaryContainer
     AppAlertDialog(
         onDismissRequest = dismiss,
-        icon = { AppIcon(com.android.purebilibili.core.ui.rememberAppTvIcon(), null) },
-        title = { AppText(title) },
-        text = { AppText(stringResource(R.string.annual_report_invitation)) },
+        title = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(56.dp)
+                        .clip(AppShapes.container(ContainerLevel.Floating))
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(
+                                    accentContainer,
+                                    accent.copy(alpha = 0.22f),
+                                ),
+                            ),
+                        ),
+                ) {
+                    AppIcon(
+                        imageVector = com.android.purebilibili.core.ui.rememberAppTvIcon(),
+                        contentDescription = null,
+                        tint = onAccentContainer,
+                        modifier = Modifier.size(28.dp),
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(AppShapes.container(ContainerLevel.Pill))
+                        .background(accentContainer.copy(alpha = 0.75f))
+                        .padding(horizontal = 10.dp, vertical = 3.dp),
+                ) {
+                    AppText(
+                        text = stringResource(R.string.annual_report_badge),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = onAccentContainer,
+                        maxLines = 1,
+                    )
+                }
+                AppText(
+                    text = title,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = AppContentColors.primaryText(),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                AppText(
+                    text = stringResource(R.string.annual_report_invitation),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = AppContentColors.primaryText(),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(AppShapes.container(ContainerLevel.Card))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.78f))
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                ) {
+                    AppText(
+                        text = stringResource(R.string.annual_report_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = AppContentColors.secondaryText(),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        },
         confirmButton = {
             val control = rememberSystemWindowNavigationControl(report, AppShapes.container(ContainerLevel.Card)) {
                 onChoice(report)
             }
-            AppDialogAction(onClick = control.onClick, modifier = control.modifier) {
-                AppText(stringResource(R.string.annual_report_view))
+            AppButton(
+                onClick = control.onClick,
+                modifier = control.modifier,
+            ) {
+                AppText(
+                    text = stringResource(R.string.annual_report_view),
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false,
+                )
             }
         },
         dismissButton = {
-            AppDialogAction(onClick = dismiss) { AppText(stringResource(R.string.annual_report_skip)) }
+            AppDialogAction(onClick = dismiss) {
+                AppText(
+                    text = stringResource(R.string.annual_report_skip),
+                    color = AppContentColors.secondaryText(),
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
         },
     )
 }

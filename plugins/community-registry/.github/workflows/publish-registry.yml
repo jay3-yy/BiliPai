@@ -1,0 +1,76 @@
+name: Build, Sign and Publish BPX Registry
+
+on:
+  push:
+    branches: ['main']
+    paths:
+      - 'extensions/**'
+      - 'revoked.json'
+      - 'scripts/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: bpx-registry-pages
+  cancel-in-progress: false
+
+jobs:
+  build-and-sign:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Validate all extensions
+        run: node scripts/validate-bpx.mjs extensions
+
+      - name: Build and sign registry.json (ECDSA P-256 / Ed25519)
+        env:
+          BPX_REGISTRY_PRIVATE_KEY: ${{ secrets.BPX_REGISTRY_PRIVATE_KEY }}
+          REGISTRY_BASE_URL: ${{ vars.BPX_PAGES_BASE_URL }}
+          REGISTRY_NAME: ${{ vars.BPX_REGISTRY_NAME || 'BiliPai 社区扩展源' }}
+        run: |
+          mkdir -p dist/extensions
+          cp extensions/*.bpx.* dist/extensions/
+          OWNER="${GITHUB_REPOSITORY%%/*}"
+          REPO="${GITHUB_REPOSITORY#*/}"
+          BASE_URL="${REGISTRY_BASE_URL:-https://${OWNER}.github.io/${REPO}/extensions}"
+          SIGN_FLAG=""
+          if [ -n "$BPX_REGISTRY_PRIVATE_KEY" ]; then
+            SIGN_FLAG="--require-signature"
+          fi
+          node scripts/build-registry.mjs \
+            --dir=./dist/extensions \
+            --out=./dist/registry.json \
+            --base-url="${BASE_URL}" \
+            --name="${REGISTRY_NAME}" \
+            --maintainer="${OWNER}" \
+            --maintainer-url="https://github.com/${GITHUB_REPOSITORY}" \
+            --revoked-file=./revoked.json \
+            ${SIGN_FLAG}
+          node scripts/build-registry.mjs --verify --dir=./dist/extensions --registry=./dist/registry.json
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./dist
+
+  deploy:
+    needs: build-and-sign
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
