@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.web
 
+import com.android.purebilibili.core.util.isBilibiliHost
 import java.net.URI
 
 internal const val ANNUAL_REPORT_INVITE = "annual_report_2026"
@@ -17,6 +18,12 @@ internal fun isAnnualReportUrl(url: String): Boolean {
         uri.rawPath == "/blackboard/era/tm2026.html"
 }
 
+internal fun isAnnualReportChildUrl(url: String): Boolean {
+    val uri = runCatching { URI(url) }.getOrNull() ?: return false
+    return uri.scheme.equals("https", true) && isBilibiliHost(uri.host) &&
+        uri.rawUserInfo == null && (uri.port == -1 || uri.port == 443)
+}
+
 internal fun reportSessionMatches(
     expectedMid: Long, expectedGeneration: Long, currentMid: Long?, currentGeneration: Long,
 ): Boolean = expectedMid > 0 && expectedMid == currentMid && expectedGeneration == currentGeneration
@@ -30,7 +37,7 @@ internal fun annualReportDocument(): String = """
     html,body{margin:0;height:100%;overflow:hidden;background:#121212}
     iframe{display:block;margin:auto;width:min(100%,max(56.25vh,320px));height:100%;border:0}
     </style></head><body>
-    <iframe title="Bilibili 2026" allow="autoplay; fullscreen" sandbox="allow-scripts allow-same-origin allow-forms"
+    <iframe title="Bilibili 2026" allow="autoplay; fullscreen" sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
         src="${ANNUAL_REPORT_URL.replace("&", "&amp;")}"></iframe>
     </body></html>
 """.trimIndent()

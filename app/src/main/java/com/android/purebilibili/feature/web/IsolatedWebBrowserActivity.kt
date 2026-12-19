@@ -224,7 +224,7 @@ open class IsolatedWebBrowserActivity : ComponentActivity() {
             }
             contentDescription = getString(R.string.common_back)
             layoutParams = LinearLayout.LayoutParams(48.dp(), 48.dp())
-            setOnClickListener { navigateBack() }
+            setOnClickListener { if (report) onBackPressedDispatcher.onBackPressed() else navigateBack() }
         }
         topBar.addView(backButton)
 
@@ -278,7 +278,6 @@ open class IsolatedWebBrowserActivity : ComponentActivity() {
             contentDescription = getString(R.string.w15_web_open_ext)
             layoutParams = LinearLayout.LayoutParams(48.dp(), 48.dp())
             if (glass) applyGlassButtonBackground(darkTheme, 24.dp()) else applySelectableBackground(borderless = true)
-            setOnClickListener { openExternal(ANNUAL_REPORT_URL) }
         } else TextView(this).apply {
             text = getString(R.string.w15_web_open_ext)
             setTextColor(accentColor)
@@ -333,7 +332,8 @@ open class IsolatedWebBrowserActivity : ComponentActivity() {
         }
         setContentView(content)
         if (replay != null) {
-            AnnualReportWindow(this, root, darkTheme, replay, textColor)
+            val window = AnnualReportWindow(this, root, darkTheme, replay, textColor)
+            openExtBtn.setOnClickListener { openExternal(window.currentUrl()) }
             return
         }
         lifecycleScope.launch {
