@@ -21,9 +21,10 @@
             android:screenOrientation="landscape"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
+                <!-- TV 版只保留 LEANBACK_LAUNCHER：同时声明 LAUNCHER 会被部分电视桌面
+                     分别收录为「TV 图标 + 手机样式图标」两个入口，造成桌面出现双图标。 -->
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
-                <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
     </application>

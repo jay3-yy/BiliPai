@@ -13,7 +13,7 @@ android {
     defaultConfig {
         applicationId = "com.android.bilipai.tv"
         minSdk = 26
-        targetSdk = 37
+        targetSdk = 30
         versionCode = 3
         versionName = "0.2.0-beta.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -24,8 +24,25 @@ android {
         targetCompatibility = JavaVersion.VERSION_21
     }
     kotlin { jvmToolchain(21) }
+    // TV 发布签名：CI 注入 BILI_TV_* 环境变量（keytool 现场生成的密钥）；
+    // 缺省回退 debug 签名，保证任何环境下 assembleRelease 产物都可安装。
+    val tvStoreFile = providers.environmentVariable("BILI_TV_STORE_FILE").orNull
+    val tvStorePassword = providers.environmentVariable("BILI_TV_STORE_PASSWORD").orNull
+    val tvKeyAlias = providers.environmentVariable("BILI_TV_KEY_ALIAS").orNull
+    val tvKeyPassword = providers.environmentVariable("BILI_TV_KEY_PASSWORD").orNull
+    if (listOf(tvStoreFile, tvStorePassword, tvKeyAlias, tvKeyPassword).all { !it.isNullOrBlank() }) {
+        signingConfigs.create("tvRelease") {
+            storeFile = file(requireNotNull(tvStoreFile))
+            storePassword = tvStorePassword
+            keyAlias = tvKeyAlias
+            keyPassword = tvKeyPassword
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("tvRelease")
+                ?: signingConfigs.getByName("debug")
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }

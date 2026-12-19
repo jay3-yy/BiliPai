@@ -13,7 +13,7 @@ android {
     defaultConfig {
         applicationId = "com.android.purebilibili"
         minSdk = 30
-        targetSdk = 37
+        targetSdk = 30
         versionCode = 1
         versionName = "0.1.0-wear"
     }

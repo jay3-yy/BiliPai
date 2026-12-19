@@ -15,7 +15,7 @@ android {
 
     defaultConfig {
         minSdk = 28
-        targetSdk = 37
+        targetSdk = 30
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         testInstrumentationRunnerArguments["androidx.benchmark.suppressErrors"] = "EMULATOR,LOW_BATTERY"
         // Enable Perfetto composition tracing in macrobenchmark runs when needed.
