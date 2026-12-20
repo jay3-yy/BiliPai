@@ -2602,7 +2602,7 @@ private fun communityReleaseHighlights(versionCode: Int): List<UpdateHighlight> 
             ),
             action = UpdateHighlightAction.OPEN_PLAYBACK_SETTINGS,
             actionLabel = localizedString(R.string.release653_hl_player_action, "播放设置"),
-            icon = UpdateHighlightIcon.PLAY_CIRCLE,
+            icon = UpdateHighlightIcon.PLAYBACK_QUEUE,
         ),
     )
 } else {
