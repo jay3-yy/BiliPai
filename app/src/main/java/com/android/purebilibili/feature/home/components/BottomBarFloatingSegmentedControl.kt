@@ -87,7 +87,7 @@ internal fun BottomBarFloatingSegmentedControl(
     geometryMode: FloatingBottomBarGeometryMode = FloatingBottomBarGeometryMode.Segmented,
     adaptIndicatorToLabel: Boolean = true,
     liquidGlassAlignShellStart: Boolean = false,
-    liquidGlassAllowHorizontalOverflow: Boolean = false,
+    liquidGlassAllowHorizontalOverflow: Boolean = true,
     liquidGlassLabelHorizontalPadding: Dp? = null,
     liquidGlassMeasurementLabels: List<String>? = null,
     liquidGlassAnimateLabelWidthChanges: Boolean = false,
@@ -361,9 +361,7 @@ internal fun BottomBarFloatingSegmentedControl(
                         leadingInsetPx = shellLeadingInsetPx,
                         trailingInsetPx = shellTrailingInsetPx,
                         translationYPx = { dockTranslationProvider.value() },
-                        verticalOverflowPx = if (liquidGlassAllowHorizontalOverflow) {
-                            with(density) { captureInsets.verticalDp.dp.toPx() }
-                        } else 0f,
+                        verticalOverflowPx = with(density) { captureInsets.verticalDp.dp.toPx() },
                         leadingBloomOverflowPx = {
                             resolveFloatingDockScrollEndBloomOverflowPx(
                                 distanceFromContentEdgePx = scrollState.value.toFloat(),
@@ -401,7 +399,7 @@ internal fun BottomBarFloatingSegmentedControl(
                             leadingInsetPx = shellLeadingInsetPx,
                             trailingInsetPx = shellTrailingInsetPx,
                             translationYPx = { dockTranslationProvider.value() },
-                            verticalOverflowPx = 0f,
+                            verticalOverflowPx = with(density) { captureInsets.verticalDp.dp.toPx() },
                         )
                     } else Modifier,
                 )

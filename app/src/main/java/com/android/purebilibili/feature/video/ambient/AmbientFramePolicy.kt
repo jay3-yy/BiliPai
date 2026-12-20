@@ -95,13 +95,33 @@ internal class AmbientFrameAnalyzer {
                 }
             // Dark scenes cannot provide evidence for new embedded bars.
             if (center / count.coerceAtLeast(1) > 24) {
-                fun darkRow(y: Int) = (0 until width).count { luma(it, y) <= 12 } >= width * 0.95f
-                fun darkColumn(x: Int) = (0 until height).count { luma(x, it) <= 12 } >= height * 0.95f
+                val existing = crop
+                fun darkRow(y: Int, thresholdLuma: Int, thresholdRatio: Float) =
+                    (0 until width).count { luma(it, y) <= thresholdLuma } >= width * thresholdRatio
+                fun darkColumn(x: Int, thresholdLuma: Int, thresholdRatio: Float) =
+                    (0 until height).count { luma(x, it) <= thresholdLuma } >= height * thresholdRatio
                 var top = 0; var bottom = height; var left = 0; var right = width
-                while (top < height / 5 && darkRow(top)) top++
-                while (height - bottom < height / 5 && darkRow(bottom - 1)) bottom--
-                while (left < width / 5 && darkColumn(left)) left++
-                while (width - right < width / 5 && darkColumn(right - 1)) right--
+                // 对已确立的黑边放宽退出阈值（迟滞区间），避免暗场/贴边字幕靠近阈值时反复跳变。
+                while (top < height / 5) {
+                    val hold = existing != null && top < existing.top
+                    if (!darkRow(top, if (hold) 18 else 12, if (hold) 0.92f else 0.95f)) break
+                    top++
+                }
+                while (height - bottom < height / 5) {
+                    val hold = existing != null && bottom > existing.bottom
+                    if (!darkRow(bottom - 1, if (hold) 18 else 12, if (hold) 0.92f else 0.95f)) break
+                    bottom--
+                }
+                while (left < width / 5) {
+                    val hold = existing != null && left < existing.left
+                    if (!darkColumn(left, if (hold) 18 else 12, if (hold) 0.92f else 0.95f)) break
+                    left++
+                }
+                while (width - right < width / 5) {
+                    val hold = existing != null && right > existing.right
+                    if (!darkColumn(right - 1, if (hold) 18 else 12, if (hold) 0.92f else 0.95f)) break
+                    right--
+                }
                 val detected = AmbientCrop(left, top, right, bottom)
                 if (detected == candidate) agreements++ else { candidate = detected; agreements = 1 }
                 if (agreements >= 3) crop = detected
@@ -140,9 +160,9 @@ internal class AmbientFrameAnalyzer {
 internal fun shouldSampleAmbientFrame(playing: Boolean, refreshGeneration: Int, lastRefresh: Int): Boolean =
     playing || refreshGeneration != lastRefresh
 
-/** Large frame changes favor catching up over a long mixture of unrelated scenes. */
+/** Large frame changes catch up briskly without hard-flashing on rapid cuts. */
 internal fun ambientTransitionMs(difference: Float): Long = when {
-    difference >= 0.22f -> 48L
-    difference >= 0.08f -> 80L
-    else -> 120L
+    difference >= 0.22f -> 96L
+    difference >= 0.08f -> 140L
+    else -> 180L
 }

@@ -37,7 +37,6 @@ import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
 import com.android.purebilibili.core.ui.components.KeepScrollableTabSelectionVisible
 import com.android.purebilibili.core.ui.components.liquidDockScrollViewport
-import com.android.purebilibili.core.ui.components.liquidDockViewport
 import com.android.purebilibili.navigation.animatePagerSelection
 import com.android.purebilibili.core.util.BilibiliNavigationTarget
 import com.android.purebilibili.data.model.response.MatchContestInfo
@@ -2382,7 +2381,6 @@ private fun SearchResultTypeTabRow(
             continuousFollow = { useScrollableRail && pagerState.isScrollInProgress },
         )
 
-        val liquidGlassEnabled = com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled
         BottomBarLiquidSegmentedControl(
             items = tabLabels,
             // 玻璃槽位按计数上限预留，指示器按当前文字适配；原生路径不使用这些测量参数。
@@ -2430,24 +2428,12 @@ private fun SearchResultTypeTabRow(
                 }
             },
             modifier = if (useScrollableRail) {
-                if (liquidGlassEnabled) {
-                    // 外部 dock 壳不跟随指示器横移，玻璃指示器滑动与缩放严格收口在壳内。
-                    Modifier.liquidDockScrollViewport(
-                        scrollState = scrollState,
-                        verticalOverflow = 0.dp,
-                        allowNativeOverflow = true,
-                    )
-                } else {
-                    Modifier.liquidDockScrollViewport(
-                        scrollState = scrollState,
-                        verticalOverflow = AppChromeSizeTokens.MinimumTouchTarget,
-                        allowNativeOverflow = true,
-                    )
-                }
-            } else if (liquidGlassEnabled) {
-                Modifier
-                    .fillMaxWidth()
-                    .liquidDockViewport(verticalOverflow = 0.dp)
+                // 横向收口在搜索 dock 壳内，纵向保留玻璃指示器按压/滑动光学余量，避免上下被切平。
+                Modifier.liquidDockScrollViewport(
+                    scrollState = scrollState,
+                    verticalOverflow = AppChromeSizeTokens.MinimumTouchTarget,
+                    allowNativeOverflow = true,
+                )
             } else {
                 Modifier.fillMaxWidth()
             },

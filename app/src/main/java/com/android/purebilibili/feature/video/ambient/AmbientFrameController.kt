@@ -89,11 +89,17 @@ internal data class AmbientRenderFrame(
     val contentBoundsInWindow: androidx.compose.ui.geometry.Rect? = videoBoundsInWindow,
 )
 
+internal data class AmbientFramePair(
+    val previous: AmbientRenderFrame? = null,
+    val current: AmbientRenderFrame? = null,
+)
+
 @Stable
 internal class AmbientPresentation {
     private var bindingOwner: Any? = null
-    var previous by mutableStateOf<AmbientRenderFrame?>(null)
-    var current by mutableStateOf<AmbientRenderFrame?>(null)
+    var frames by mutableStateOf(AmbientFramePair())
+    val previous: AmbientRenderFrame? get() = frames.previous
+    val current: AmbientRenderFrame? get() = frames.current
     var visible by mutableStateOf(false)
     var requiredRefresh by mutableStateOf(0)
     var epoch by mutableStateOf(0L)
@@ -105,7 +111,7 @@ internal class AmbientPresentation {
     var opacity by mutableStateOf(0.30f)
     var aspectRatio by mutableStateOf(16f / 9f)
     var failureFadeAt by mutableStateOf<Long?>(null)
-    fun clear() { epoch++; previous = null; current = null; failureFadeAt = null }
+    fun clear() { epoch++; frames = AmbientFramePair(); failureFadeAt = null }
 
     fun claimBinding(owner: Any) { bindingOwner = owner }
 
@@ -166,9 +172,18 @@ internal class AmbientFrameController(
             var lastRefresh = -1
             var frames = 0
             var reportAt = clock()
+            var gpuBlurEnabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+            var gpuBlurSession: AmbientGpuBlurPolicy.Session? = null
+            fun releaseGpuSession() {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    gpuBlurSession?.close()
+                }
+                gpuBlurSession = null
+            }
             try {
                 while (currentCoroutineContext().isActive && generation == session) {
                     if (!policy().active) {
+                        releaseGpuSession()
                         source.release()
                     }
                     // snapshotFlow waits without a timer while hidden or paused on the final frame.
@@ -214,9 +229,17 @@ internal class AmbientFrameController(
                                 ?: return@withContext null
                             val crop = analyzer.analyze(pixels, w, h, started)
                             val glow = if (config.glow) {
-                                // HardwareBufferRenderer 仅 API 34+ 可用；失败或低版本回退 CPU 内核。
-                                val gpuGlow = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                                    AmbientGpuBlurPolicy.glow(raw, crop)
+                                // HardwareBufferRenderer 仅 API 34+ 可用；一旦本会话失败即锁定回退 CPU，
+                                // 避免逐帧在 GPU 与 CPU 模糊之间反复切换引起亮度/色差闪烁。
+                                val gpuGlow = if (gpuBlurEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                                    val activeSession = gpuBlurSession
+                                        ?: AmbientGpuBlurPolicy.Session().also { gpuBlurSession = it }
+                                    activeSession.glow(raw, crop).also {
+                                        if (it == null) {
+                                            gpuBlurEnabled = false
+                                            releaseGpuSession()
+                                        }
+                                    }
                                 } else {
                                     null
                                 }
@@ -242,11 +265,12 @@ internal class AmbientFrameController(
                         currentCoroutineContext().ensureActive()
                         if (generation != session || !policy().active || policy().refreshGeneration != config.refreshGeneration) continue
                         // Never recycle published images: Compose/RenderThread may still reference them.
-                        val oldCurrent = presentation.current
-                        val oldPrevious = presentation.previous
+                        val snapshot = presentation.frames
+                        val oldCurrent = snapshot.current
+                        val oldPrevious = snapshot.previous
                         val publishAt = clock()
                         val elapsed = publishAt - (oldCurrent?.atMs ?: 0)
-                        presentation.previous = if (config.glow && oldCurrent != null && oldPrevious != null && elapsed < oldCurrent.transitionMs) {
+                        val nextPrevious = if (config.glow && oldCurrent != null && oldPrevious != null && elapsed < oldCurrent.transitionMs) {
                             val blended = withContext(Dispatchers.Default) {
                                 val a = oldPrevious.glow.asAndroidBitmap()
                                 val b = oldCurrent.glow.asAndroidBitmap()
@@ -274,10 +298,17 @@ internal class AmbientFrameController(
                             oldCurrent.copy(glow = blended.asImageBitmap())
                         } else oldCurrent
                         val rawFrame = raw.asImageBitmap()
-                        presentation.current = AmbientRenderFrame(rawFrame, result.asImageBitmap(), clock(),
-                            if (config.refreshGeneration != lastRefresh) 48L else analyzer.transitionMs,
-                            config.refreshGeneration, capturedBounds,
-                            contentBoundsInWindow = contentBounds)
+                        val nextCurrent = AmbientRenderFrame(
+                            rawFrame,
+                            result.asImageBitmap(),
+                            clock(),
+                            if (config.refreshGeneration != lastRefresh) 64L else analyzer.transitionMs,
+                            config.refreshGeneration,
+                            capturedBounds,
+                            contentBoundsInWindow = contentBounds,
+                        )
+                        // 单次原子发布 previous + current，消除 Compose 在两次写入之间读到混合帧闪回。
+                        presentation.frames = AmbientFramePair(previous = nextPrevious, current = nextCurrent)
                         onFrame?.invoke(rawFrame)
                         presentation.failureFadeAt = null
                         failures = 0; frames++
@@ -305,7 +336,10 @@ internal class AmbientFrameController(
                         }
                     }
                 }
-            } finally { source.release() }
+            } finally {
+                releaseGpuSession()
+                source.release()
+            }
         }
     }
 }

@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -34,11 +35,10 @@ import android.graphics.PorterDuff
 import android.os.Build
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import android.os.SystemClock
 
-private const val AMBIENT_TRANSITION_FRAME_STEP_MS = 33L
+private const val AMBIENT_TRANSITION_FRAME_STEP_NS = 33_333_333L
 
 /** Reads changing images and fade progress only in draw; has no input semantics. */
 @Composable
@@ -75,19 +75,25 @@ internal fun PlayerAmbientGlow(presentation: AmbientPresentation, fullscreen: Bo
     var drawTime by remember { mutableLongStateOf(0L) }
     var originInWindow by remember { mutableStateOf(Offset.Zero) }
     LaunchedEffect(presentation, visualActive, motionAllowed) {
-        snapshotFlow { Triple(presentation.current?.atMs, presentation.visible && presentation.visibilityGate(), presentation.failureFadeAt) }
-            .collectLatest { (frameTime, visible, failureTime) ->
-                val transitionMs = presentation.current?.transitionMs ?: 120L
-                val hasTransition = presentation.previous != null || failureTime != null
+        snapshotFlow { Triple(presentation.frames, presentation.visible && presentation.visibilityGate(), presentation.failureFadeAt) }
+            .collectLatest { (pair, visible, failureTime) ->
+                val frame = pair.current
+                val frameTime = frame?.atMs
+                val transitionMs = frame?.transitionMs ?: 180L
+                val hasTransition = pair.previous != null || failureTime != null
                 if (frameTime != null && visible && visualActive && motionAllowed && hasTransition) {
                     val until = maxOf(frameTime + transitionMs, (failureTime ?: 0L) + 200L)
-                    // 模糊氛围光过渡按 ~30fps 步进，避免 120Hz 连续 withFrameNanos 打断 LTPO 降频。
+                    // 仅在有限过渡期内按 VSync 对齐且节流到 ~30fps，兼顾不锯齿与减少 120Hz 重绘/LTPO 唤醒；
+                    // 到达截止时间立刻退出循环，静止与不可见状态零帧任务。
+                    var lastDrawNanos = 0L
                     while (true) {
+                        val frameNanos = withFrameNanos { it }
                         val now = SystemClock.elapsedRealtime()
-                        drawTime = now
-                        val remaining = until - now
-                        if (remaining <= 0L) break
-                        delay(minOf(AMBIENT_TRANSITION_FRAME_STEP_MS, remaining))
+                        if (now >= until) break
+                        if (lastDrawNanos == 0L || frameNanos - lastDrawNanos >= AMBIENT_TRANSITION_FRAME_STEP_NS) {
+                            lastDrawNanos = frameNanos
+                            drawTime = now
+                        }
                     }
                     drawTime = until
                 } else if (frameTime != null) {
@@ -98,13 +104,14 @@ internal fun PlayerAmbientGlow(presentation: AmbientPresentation, fullscreen: Bo
     val backgroundLuminance = com.android.purebilibili.core.ui.AppSurfaceTokens.background().luminance()
     val inlineGlowStrength = if (backgroundLuminance > 0.5f) 0.45f else 1f
     Canvas(modifier.onGloballyPositioned { originInWindow = it.positionInWindow() }) {
-        val current = presentation.current
+        val pair = presentation.frames
+        val current = pair.current
         if (current == null) {
             painter.clearImages()
             return@Canvas
         }
         if (!visualActive || !presentation.visibilityGate() || visibilityAlpha.value <= 0f) return@Canvas
-        val previous = presentation.previous
+        val previous = pair.previous
         val progress = ((drawTime - current.atMs) / current.transitionMs.toFloat()).coerceIn(0f, 1f)
         val failure = presentation.failureFadeAt?.let { 1f - ((drawTime - it) / 200f).coerceIn(0f, 1f) } ?: 1f
         val aspect = presentation.aspectRatio.coerceAtLeast(0.01f)

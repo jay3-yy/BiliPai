@@ -327,10 +327,20 @@ internal fun HomeTopTabFloatingDock(
     // Native renderers keep their existing TopNavigation geometry and label policy below.
     val geometryMode = FloatingBottomBarGeometryMode.TopNavigation
     val viewportModifier = if (liquidGlassEffectsEnabled && scrollState != null) {
-        // 外部 dock 壳不跟随指示器横移，滚动视口按外壳轮廓收口，避免滑动/缩放越出壳外。
+        // Own the optical clip at the page viewport: vertical bloom keeps the renderer's
+        // press/velocity margins, while the horizontal clip stays on the shell silhouette so
+        // a scrolling indicator is cut by the dock's rounded ends. Native toolbar placement
+        // and clipping retain their existing path.
+        val captureInsets = resolveFloatingDockCaptureInsets(
+            shellHeightDp = dockHeight.value,
+            requestedIndicatorHeightDp = (dockHeight - AppSpacingTokens.ExtraSmall * 2).coerceAtLeast(0.dp).value,
+            indicatorWidthDp = (itemWidth ?: dockHeight).value,
+            geometryMode = geometryMode,
+        )
         Modifier.liquidDockScrollViewport(
             scrollState = scrollState,
-            verticalOverflow = 0.dp,
+            verticalOverflow = captureInsets.verticalDp.dp,
+            horizontalBloomOverflow = captureInsets.horizontalDp.dp,
         )
     } else Modifier
     BottomBarFloatingSegmentedControl(
@@ -368,7 +378,6 @@ internal fun HomeTopTabFloatingDock(
         liquidGlassTuningOverride = liquidGlassTuning,
         onItemReselected = onReselected,
         scrollState = scrollState,
-        liquidGlassAllowHorizontalOverflow = false,
         adaptIndicatorToLabel = showText,
         itemContent = { index, label, selected ->
             val contentColor = LocalFloatingBottomBarContentColor.current

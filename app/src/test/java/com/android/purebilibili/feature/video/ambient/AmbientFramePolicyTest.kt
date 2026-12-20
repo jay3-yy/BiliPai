@@ -59,17 +59,36 @@ class AmbientFramePolicyTest {
     }
 
     @Test fun largeChangesUseShortTransitionsWithoutHardSwitching() {
-        assertEquals(120L, ambientTransitionMs(0.005f))
-        assertEquals(80L, ambientTransitionMs(0.12f))
-        assertEquals(48L, ambientTransitionMs(0.40f))
+        assertEquals(180L, ambientTransitionMs(0.005f))
+        assertEquals(140L, ambientTransitionMs(0.12f))
+        assertEquals(96L, ambientTransitionMs(0.40f))
         val analyzer = AmbientFrameAnalyzer()
         val dark = IntArray(96 * 54) { 0xff000000.toInt() }
         analyzer.analyze(dark, 96, 54, 0)
         assertEquals(120L, analyzer.transitionMs)
         analyzer.analyze(IntArray(dark.size) { 0xffffffff.toInt() }, 96, 54, 125)
-        assertEquals(48L, analyzer.transitionMs)
+        assertEquals(96L, analyzer.transitionMs)
         analyzer.analyze(IntArray(dark.size) { 0xffffffff.toInt() }, 96, 54, 250)
-        assertEquals(120L, analyzer.transitionMs)
+        assertEquals(180L, analyzer.transitionMs)
+    }
+
+    @Test fun establishedCropUsesHysteresisToAvoidBorderJitter() {
+        val analyzer = AmbientFrameAnalyzer()
+        val width = 96; val height = 54
+        val solidBars = IntArray(width * height) {
+            if (it / width < 8 || it / width >= 46) 0xff000000.toInt() else 0xffffffff.toInt()
+        }
+        val expected = AmbientCrop(0, 8, width, 46)
+        analyzer.analyze(solidBars, width, height, 0)
+        analyzer.analyze(solidBars, width, height, 1000)
+        assertEquals(expected, analyzer.analyze(solidBars, width, height, 2000))
+        // 亮度 16（介于进入阈值 12 和保持阈值 18 之间）不应导致已确立的黑边抖回全帧。
+        val nearThresholdBars = IntArray(width * height) {
+            if (it / width < 8 || it / width >= 46) 0xff101010.toInt() else 0xffffffff.toInt()
+        }
+        analyzer.analyze(nearThresholdBars, width, height, 3000)
+        analyzer.analyze(nearThresholdBars, width, height, 4000)
+        assertEquals(expected, analyzer.analyze(nearThresholdBars, width, height, 5000))
     }
 
     @Test fun barsRequireThreeDetectionsAndDarkSceneCannotChangeCrop() {

@@ -184,7 +184,7 @@ fun <T> AppThemeAdaptiveTabRow(
     liquidGlassAnimateLabelWidthChanges: Boolean = false,
     // Explicit fixed slots; callers can disable rail scrolling without losing indicator gestures.
     forceEqualWidth: Boolean = false,
-    liquidGlassAllowHorizontalOverflow: Boolean = false,
+    liquidGlassAllowHorizontalOverflow: Boolean = true,
     liquidGlassIndicatorMeasurementLabels: List<String>? = null,
 ) {
     AppLiquidAwareTabRow(
@@ -256,7 +256,7 @@ fun <T> AppLiquidAwareTabRow(
     forceEqualWidth: Boolean = false,
     // Applies only to the glass shell, independently of the native tab container.
     glassContainerColor: Color? = null,
-    liquidGlassAllowHorizontalOverflow: Boolean = false,
+    liquidGlassAllowHorizontalOverflow: Boolean = true,
     liquidGlassIndicatorMeasurementLabels: List<String>? = null,
 ) {
     if (options.isEmpty()) return
@@ -396,7 +396,7 @@ fun <T> AppLiquidAwareTabRow(
             BoxWithConstraints(
                 modifier = Modifier.liquidDockScrollViewport(
                     scrollState = scrollState,
-                    verticalOverflow = if (liquidGlassAllowHorizontalOverflow) indicatorOverflow else 0.dp,
+                    verticalOverflow = indicatorOverflow,
                     horizontalBloomOverflow = if (liquidGlassAllowHorizontalOverflow) {
                         indicatorCaptureInsets.horizontalDp.dp
                     } else 0.dp,
