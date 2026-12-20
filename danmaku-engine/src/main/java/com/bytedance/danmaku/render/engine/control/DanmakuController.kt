@@ -134,6 +134,13 @@ class DanmakuController(private var mDanmakuView: View): ConfigChangeListener, I
         }
     }
 
+    /** Release pooled draw items after a complete timeline replacement. */
+    fun trimCachePool() {
+        synchronized(renderLock) {
+            mRenderEngine.trimCachePool()
+        }
+    }
+
     /**
      * Add your custom RenderLayer to RenderEngine.
      * Make sure your LayerType is not the same as the others.
