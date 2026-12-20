@@ -48,7 +48,9 @@ providers.gradleProperty("bili.miuix.source").orNull?.let { sourcePath ->
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
-        google()
+        google {
+            content { excludeModule("org.jetbrains.kotlin", "compose-group-mapping") }
+        }
         mavenCentral()
         maven {
             url = uri("https://jitpack.io")
