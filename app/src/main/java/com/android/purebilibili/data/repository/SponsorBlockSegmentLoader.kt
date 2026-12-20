@@ -51,6 +51,7 @@ internal class SponsorBlockSegmentLoader(
     private data class Segments(
         val byVideo: Map<String, List<RemoteSegment>>,
         val expiresAtMs: Long,
+        val etag: String? = null,
     )
 
     private val cache = LinkedHashMap<Query, Segments>()
@@ -156,7 +157,7 @@ internal class SponsorBlockSegmentLoader(
         val prefix = sponsorBlockVideoHashPrefix(bvid)
         val result = if (refreshAfterMigration) {
             val query = Query(server, "$server/skipSegments/$prefix")
-            loadQuery(query, refreshBvid = bvid) { fetch(query, revalidate = true) }
+            loadQuery(query, refreshBvid = bvid) { cached -> fetch(query, cached, revalidate = true) }
         } else {
             val pool = router.resolveCandidatePool(
                 primaryUrl = server,
@@ -222,24 +223,26 @@ internal class SponsorBlockSegmentLoader(
     private suspend fun loadQuery(
         query: Query,
         refreshBvid: String? = null,
-        fetchSegments: suspend () -> Segments = { fetch(query) },
+        fetchSegments: suspend (Segments?) -> Segments = { cached -> fetch(query, cached) },
     ): Segments {
-        val generation = synchronized(cache) {
+        val (stale, generation) = synchronized(cache) {
+            val existing = cache[query]
             if (refreshBvid != null) {
                 cacheGeneration++
                 cache.remove(query)
                 badges.keys.removeAll { it.bvid == refreshBvid }
                 badgeRevision.update { it + 1 }
             }
-            cache[query]?.takeIf { it.expiresAtMs > nowMs() }?.let { return it }
-            cacheGeneration
+            val cached = if (refreshBvid != null) existing else cache[query]
+            if (refreshBvid == null && cached != null && cached.expiresAtMs > nowMs()) return cached
+            cached to cacheGeneration
         }
         return requests.getOrLoad(query to generation) {
             synchronized(cache) {
                 cache[query]?.takeIf { it.expiresAtMs > nowMs() }
             }?.let { return@getOrLoad it }
 
-            val result = fetchSegments()
+            val result = fetchSegments(stale)
             currentCoroutineContext().ensureActive()
             synchronized(cache) {
                 if (generation == cacheGeneration && result.expiresAtMs > nowMs()) {
@@ -252,8 +255,13 @@ internal class SponsorBlockSegmentLoader(
         }
     }
 
-    private suspend fun fetch(query: Query, revalidate: Boolean = false): Segments {
+    private suspend fun fetch(
+        query: Query,
+        cached: Segments?,
+        revalidate: Boolean = false,
+    ): Segments {
         val request = Request.Builder().url(query.url).apply {
+            cached?.etag?.let { header("If-None-Match", it) }
             if (revalidate) cacheControl(CacheControl.FORCE_NETWORK)
         }.build()
         return execute(request).use { response ->
@@ -276,11 +284,16 @@ internal class SponsorBlockSegmentLoader(
                         })
                     }
                 }
+                304 -> cached?.byVideo ?: throw IOException("SponsorBlock returned 304 without a cached response")
                 404 -> emptyMap()
                 else -> throw SponsorBlockRepository.SponsorBlockRequestException(response.code, response.body.string().take(160))
             }
             val ttl = if (byVideo.values.all { it.isEmpty() }) EMPTY_TTL_MS else SEGMENTS_TTL_MS
-            Segments(byVideo, if (response.cacheControl.noStore) 0L else nowMs() + ttl)
+            Segments(
+                byVideo = byVideo,
+                expiresAtMs = if (response.cacheControl.noStore) 0L else nowMs() + ttl,
+                etag = if (response.code == 304) response.header("ETag") ?: cached?.etag else response.header("ETag"),
+            )
         }
     }
 
@@ -293,6 +306,6 @@ internal class SponsorBlockSegmentLoader(
         const val CACHE_LIMIT = 64
         const val HASH_SUPPORT_TTL_MS = 5 * 60 * 1_000L
         const val SEGMENTS_TTL_MS = 5 * 60 * 1_000L
-        const val EMPTY_TTL_MS = 30 * 1_000L
+        const val EMPTY_TTL_MS = 2 * 60 * 1_000L
     }
 }

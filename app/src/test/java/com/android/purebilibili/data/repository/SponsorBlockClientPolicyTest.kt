@@ -146,7 +146,7 @@ class SponsorBlockClientPolicyTest {
             if (calls == 1) response(request, 404) else response(request, 200, body)
         }
         assertFalse(loader.hasFeedBadge(bvid, PRIMARY))
-        time = 29_999L
+        time = 119_999L
         assertFalse(loader.hasFeedBadge(bvid, "$PRIMARY/"))
         assertEquals(1, calls)
         time++
@@ -186,6 +186,32 @@ class SponsorBlockClientPolicyTest {
         assertFalse(duplicate.await())
         others.forEach { assertFalse(it.await()) }
         assertEquals(4, calls.get())
+    }
+
+    @Test
+    fun hashBucketCache_revalidatesWithEtagAndReusesBodyOn304() = runTest {
+        var time = 0L
+        val conditionalHeaders = mutableListOf<String?>()
+        val body = """[{"videoID":"BV1bY4y1v7Mb","segments":[
+            {"cid":"7","category":"sponsor","segment":[1,3],"UUID":"etag-sponsor"}
+        ]}]"""
+        val loader = segmentLoader(nowMs = { time }) { request ->
+            conditionalHeaders += request.header("If-None-Match")
+            when (conditionalHeaders.size) {
+                1 -> response(request, 200, body, "ETag" to "\"v1\"")
+                2 -> response(request, 304, header = "ETag" to "\"v2\"")
+                else -> response(request, 304, header = "ETag" to "\"v3\"")
+            }
+        }
+        val bvid = "BV1bY4y1v7Mb"
+        val categories = listOf(SponsorCategory.SPONSOR)
+
+        assertEquals("etag-sponsor", loader.load(bvid, 0L, categories, PRIMARY).single().UUID)
+        time = 300_001L
+        assertEquals("etag-sponsor", loader.load(bvid, 0L, categories, PRIMARY).single().UUID)
+        time = 600_002L
+        assertEquals("etag-sponsor", loader.load(bvid, 0L, categories, PRIMARY).single().UUID)
+        assertEquals(listOf(null, "\"v1\"", "\"v2\""), conditionalHeaders)
     }
 
     @Test
@@ -382,7 +408,7 @@ class SponsorBlockClientPolicyTest {
         val categories = listOf(SponsorCategory.SPONSOR)
 
         assertEquals(emptyList(), loader.load("BV1bY4y1v7Mb", 1L, categories, PRIMARY))
-        time = 29_999L
+        time = 119_999L
         assertEquals(emptyList(), loader.load("BV1bY4y1v7Mb", 2L, categories, PRIMARY))
         assertEquals(1, requests)
         time++
