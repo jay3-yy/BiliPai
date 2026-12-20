@@ -11,6 +11,7 @@ internal fun resolveSettingsSearchNavigation(result: SettingsSearchResult): Bili
 }
 
 private fun resolveSettingsSearchParent(result: SettingsSearchResult): BiliPaiNavKey? {
+    if (result.settingId == SETTINGS_ASSISTANT_SETTING_ID) return BiliPaiNavKey.SettingsAssistant
     if (result.settingId == PROCESS_MEMORY_SETTING_ID) return BiliPaiNavKey.ProcessMemory
     if (result.settingId == com.android.purebilibili.core.performance.PERFORMANCE_HISTORY_SETTING_ID) {
         return BiliPaiNavKey.PerformanceHistory

@@ -2728,6 +2728,7 @@ private fun PluginItem(
                 SettingsFunctionIcon(
                     title = plugin.name,
                     imageVector = when (plugin.id) {
+                        BuiltinPluginIds.SETTINGS_ASSISTANT -> settingsAssistantIcon()
                         BuiltinPluginIds.SUBSCRIPTION_FEED ->
                             rememberSettingsVector(
                                 settingsIconResource(R.drawable.ph_rss_24, R.drawable.ms_rss_feed_24),
@@ -2745,6 +2746,7 @@ private fun PluginItem(
             ) {
                 AppIcon(
                     imageVector = when (plugin.id) {
+                        BuiltinPluginIds.SETTINGS_ASSISTANT -> settingsAssistantIcon()
                         BuiltinPluginIds.SUBSCRIPTION_FEED ->
                             rememberSettingsVector(
                                 settingsIconResource(R.drawable.ph_rss_24, R.drawable.ms_rss_feed_24),

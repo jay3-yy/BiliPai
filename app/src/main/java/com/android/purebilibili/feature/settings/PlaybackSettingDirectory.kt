@@ -142,6 +142,18 @@ private fun buildPlaybackSettingDirectory(): List<PlaybackSettingItem> = listOf(
     PlaybackSettingItem("playback.video_note_enabled", localizedString(R.string.pb_title_video_note_enabled, "显示视频笔记"), SettingsRootCategory.COMMENTS_CONTENT, SettingsSearchFocusIds.PLAYBACK_COMMENTS, { context -> com.android.purebilibili.core.store.SettingsManager .getVideoNoteEnabled(context).map { if (it) localizedString(R.string.vp_ov_enable, "开启") else localizedString(R.string.w15_off, "关闭") } }),
     PlaybackSettingItem("playback.video_note_default_collapsed", localizedString(R.string.pb_title_video_note_default_collapsed, "默认折叠视频笔记"), SettingsRootCategory.COMMENTS_CONTENT, SettingsSearchFocusIds.PLAYBACK_COMMENTS, { context -> com.android.purebilibili.core.store.SettingsManager .getVideoNoteDefaultCollapsed(context).map { if (it) localizedString(R.string.vp_ov_enable, "开启") else localizedString(R.string.w15_off, "关闭") } }),
     PlaybackSettingItem("playback.double_tap_like", localizedString(R.string.pb_title_double_tap_like, "双击点赞"), SettingsRootCategory.COMMENTS_CONTENT, SettingsSearchFocusIds.PLAYBACK_COMMENTS, null),
+    PlaybackSettingItem(
+        settingId = "playback.like_feedback_banner_enabled",
+        title = "显示点赞提示横条",
+        page = SettingsRootCategory.COMMENTS_CONTENT,
+        sectionKey = SettingsSearchFocusIds.PLAYBACK_COMMENTS,
+        observeValue = { context ->
+            com.android.purebilibili.core.store.SettingsManager
+                .getLikeFeedbackBannerEnabled(context)
+                .map { if (it) localizedString(R.string.vp_ov_enable, "开启") else localizedString(R.string.w15_off, "关闭") }
+        },
+        aliases = listOf("已点赞", "点赞提示", "点赞横条", "底部横条", "已点赞横条", "取消点赞提示"),
+    ),
     PlaybackSettingItem("playback.favorite_quick_save_default_folder", localizedString(R.string.pb_title_favorite_quick_save_default_folder, "点按收藏进默认收藏夹"), SettingsRootCategory.COMMENTS_CONTENT, SettingsSearchFocusIds.PLAYBACK_COMMENTS, { context -> com.android.purebilibili.core.store.FavoriteInteractionSettingsStore .getQuickSaveDefaultFolder(context).map { if (it) localizedString(R.string.vp_ov_enable, "开启") else localizedString(R.string.w15_off, "关闭") } }),
     PlaybackSettingItem("playback.auto_skip_op_ed", localizedString(R.string.pb_title_auto_skip_op_ed, "自动跳过片头片尾"), SettingsRootCategory.PLAYBACK_QUALITY, SettingsSearchFocusIds.PLAYBACK_INTERACTION, null),
     PlaybackSettingItem(
@@ -162,7 +174,7 @@ private fun buildPlaybackSettingDirectory(): List<PlaybackSettingItem> = listOf(
                 context.getString(if (rules.hideAiReplies) R.string.ai_reply_filter_on else R.string.ai_reply_filter_off)
             }
         },
-        aliases = listOf("大肥鱼", "AI 评论", "挂机评论", "评论过滤", "评论白名单"),
+        aliases = listOf("大肥鱼", "AI 评论", "挂机评论", "评论过滤", "评论白名单", "双引擎", "本地模型", "ONNX"),
     ),
     PlaybackSettingItem(
         settingId = SUB_REPLY_STYLE_SETTING_ID,

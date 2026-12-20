@@ -11,6 +11,7 @@ internal enum class BiliPaiNavEntryContentRole {
     SETTINGS,
     SETTINGS_CATEGORY,
     SETTINGS_SEARCH,
+    SETTINGS_ASSISTANT,
     PROCESS_MEMORY,
     PERFORMANCE_HISTORY,
     OPEN_SOURCE_LICENSES,
@@ -111,6 +112,7 @@ private fun resolveCoreNavEntryContentRole(key: BiliPaiNavKey): BiliPaiNavEntryC
     is BiliPaiNavKey.TopicDetail -> BiliPaiNavEntryContentRole.TOPIC_DETAIL
     BiliPaiNavKey.Settings -> BiliPaiNavEntryContentRole.SETTINGS
     is BiliPaiNavKey.SettingsCategory -> BiliPaiNavEntryContentRole.SETTINGS_CATEGORY
+    BiliPaiNavKey.SettingsAssistant -> BiliPaiNavEntryContentRole.SETTINGS_ASSISTANT
     BiliPaiNavKey.SettingsSearch -> BiliPaiNavEntryContentRole.SETTINGS_SEARCH
     BiliPaiNavKey.ProcessMemory -> BiliPaiNavEntryContentRole.PROCESS_MEMORY
     BiliPaiNavKey.PerformanceHistory -> BiliPaiNavEntryContentRole.PERFORMANCE_HISTORY

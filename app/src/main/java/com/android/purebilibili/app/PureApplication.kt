@@ -569,6 +569,7 @@ class PureApplication : Application(), SingletonImageLoader.Factory, ComponentCa
         when (task.id) {
             "plugin_manager_context_init" -> PluginManager.initialize(this)
             "network_module_init" -> {
+                com.android.purebilibili.feature.comment.dualengine.DualEngineRuntime.install(this)
                 NetworkModule.init(
                     this,
                     com.android.purebilibili.core.network.CoreNetworkConfig(
@@ -680,7 +681,8 @@ class PureApplication : Application(), SingletonImageLoader.Factory, ComponentCa
         PluginManager.register(com.android.purebilibili.feature.plugin.SubscriptionFeedPlugin())
         com.android.purebilibili.core.input.gamepad.GamepadControlEngine.initialize(this)
         PluginManager.register(com.android.purebilibili.feature.plugin.GamepadControlPlugin())
-        Logger.d(PureApplicationRuntimeConfig.TAG, " Plugin system initialized with 13 built-in plugins")
+        PluginManager.register(com.android.purebilibili.feature.settings.SettingsAssistantPlugin)
+        Logger.d(PureApplicationRuntimeConfig.TAG, "Plugin system initialized")
 
         AppScope.ioScope.launch {
             com.android.purebilibili.core.plugin.bpx.BpxInstaller.ensureLoaded(this@PureApplication)

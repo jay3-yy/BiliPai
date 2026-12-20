@@ -82,7 +82,7 @@ internal fun SettingsTabletRouteShell(
             onCategoryClick = onCategoryClick,
             onBack = onBack,
             onSearchOpen = onSearchOpen,
-            isSearchActive = isSettingsSearchNavKey(key),
+            isSearchActive = isSettingsSearchNavKey(key) || key == BiliPaiNavKey.SettingsAssistant,
             isNestedInCategory = isNestedInCategory,
             rightPane = {
                 Box(modifier = Modifier.fillMaxSize()) {

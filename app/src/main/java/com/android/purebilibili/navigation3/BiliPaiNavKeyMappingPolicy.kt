@@ -76,6 +76,7 @@ private fun BiliPaiNavKey.toCoreLegacyRoute(): String? = when (this) {
     is BiliPaiNavKey.SettingsCategory -> "settings_category/${category.name}"
     is BiliPaiNavKey.SettingsSection -> "settings_section/${detail.name}"
     BiliPaiNavKey.SettingsSearch -> "settings_search"
+    BiliPaiNavKey.SettingsAssistant -> "settings_assistant"
     BiliPaiNavKey.ProcessMemory -> "process_memory"
     BiliPaiNavKey.PerformanceHistory -> "performance_history"
     BiliPaiNavKey.OpenSourceLicenses -> ScreenRoutes.OpenSourceLicenses.route
@@ -252,6 +253,7 @@ internal fun legacyRouteToBiliPaiNavKey(route: String?): BiliPaiNavKey {
             com.android.purebilibili.feature.settings.SettingsDetail.entries.firstOrNull { it.name == segments[1] }
                 ?.let { BiliPaiNavKey.SettingsSection(it) } ?: BiliPaiNavKey.Unknown(normalized)
         normalized == "settings_search" -> BiliPaiNavKey.SettingsSearch
+        normalized == "settings_assistant" -> BiliPaiNavKey.SettingsAssistant
         normalized == "process_memory" -> BiliPaiNavKey.ProcessMemory
         normalized == "performance_history" -> BiliPaiNavKey.PerformanceHistory
         normalized == ScreenRoutes.OpenSourceLicenses.route -> BiliPaiNavKey.OpenSourceLicenses

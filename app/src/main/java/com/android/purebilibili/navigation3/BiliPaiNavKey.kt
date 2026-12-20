@@ -83,6 +83,12 @@ internal sealed interface BiliPaiNavKey : NavKey {
     }
 
     @Serializable
+    data object SettingsAssistant : BiliPaiNavKey {
+        override val routeBase: String = "settings_assistant"
+        override val wallpaperZone: WallpaperPageZone get() = WallpaperPageZone.EXCLUDED
+    }
+
+    @Serializable
     data object SettingsSearch : BiliPaiNavKey {
         override val routeBase: String = "settings_search"
         override val wallpaperZone: WallpaperPageZone get() = WallpaperPageZone.EXCLUDED

@@ -1134,6 +1134,12 @@ private val settingsSearchCatalogLock = Any()
 private var settingsSearchCatalogKey: SettingsSearchCatalogKey? = null
 private var settingsSearchCatalogDocuments: List<PreparedSettingsSearchDocument> = emptyList()
 
+internal fun listSettingsSearchCatalog(
+    includeFoldableUnfoldSettings: Boolean = true,
+    localizedAliasesBySettingId: Map<String, List<String>> = emptyMap(),
+): List<SettingsSearchResult> =
+    settingsSearchCatalog(includeFoldableUnfoldSettings, localizedAliasesBySettingId).map { it.result }
+
 private fun settingsSearchCatalog(
     includeFoldableUnfoldSettings: Boolean,
     localizedAliasesBySettingId: Map<String, List<String>>,

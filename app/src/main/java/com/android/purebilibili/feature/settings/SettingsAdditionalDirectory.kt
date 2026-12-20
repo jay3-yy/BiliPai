@@ -18,6 +18,7 @@ internal const val GRID_WIDE_PORTRAIT_SETTING_ID = "appearance.grid_column_count
 internal const val PROGRESSIVE_BLUR_RENDERER_SETTING_ID = "animation.progressive_blur_renderer"
 
 internal const val CARD_REMOVAL_DISSOLVE_SETTING_ID = "animation.card_removal_dissolve_enabled"
+internal const val SETTINGS_ASSISTANT_SETTING_ID = "settings.ai_assistant"
 
 @StringRes
 internal fun cardRemovalDissolveModeLabel(mode: CardRemovalDissolveMode): Int = when (mode) {
@@ -39,6 +40,19 @@ internal val HAPTIC_TEXTURE_TITLE: String
 
 internal val additionalSettingsDirectory: List<PlaybackSettingItem>
     get() = listOf(
+    PlaybackSettingItem(
+        settingId = SETTINGS_ASSISTANT_SETTING_ID,
+        title = localizedString(R.string.settings_ai_assistant_title, "AI 设置助手"),
+        page = SettingsRootCategory.PLUGINS_EXTENSIONS,
+        sectionKey = "plugins",
+        observeValue = null,
+        aliases = listOf(
+            "AI", "AI助手", "AI 助手", "AI 设置助手", "问设置", "智能助手",
+            "模型配置", "AI 配置", "API Key", "MCP", "DeepSeek", "OpenAI", "Claude", "Gemini", "OpenRouter", "Kimi", "Grok", "GLM", "通义千问", "硅基流动",
+        ),
+        target = SettingsSearchTarget.PLUGINS,
+        openCategory = true,
+    ),
     PlaybackSettingItem(
         settingId = PROCESS_MEMORY_SETTING_ID,
         title = PROCESS_MEMORY_TITLE,

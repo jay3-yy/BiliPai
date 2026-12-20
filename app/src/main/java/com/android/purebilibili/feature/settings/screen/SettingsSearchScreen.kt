@@ -197,7 +197,9 @@ fun SettingsSearchScreen(
                         onClick = {
                             viewModel.recordSearchQuery(searchQuery)
                             keyboard?.hide()
-                            if (result.settingId == PROCESS_MEMORY_SETTING_ID) {
+                            if (result.settingId == PROCESS_MEMORY_SETTING_ID ||
+                                result.settingId == com.android.purebilibili.feature.settings.SETTINGS_ASSISTANT_SETTING_ID
+                            ) {
                                 SettingsSearchFocusController.clear()
                             } else {
                                 SettingsSearchFocusController.submit(
@@ -234,7 +236,11 @@ private fun DelayedSearchProgress() {
 }
 
 @Composable
-private fun rememberSettingsSearchResults(query: String, foldable: Boolean): List<SettingsSearchResult>? {
+internal fun rememberSettingsSearchResults(
+    query: String,
+    foldable: Boolean,
+    maxResults: Int = Int.MAX_VALUE,
+): List<SettingsSearchResult>? {
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales.toLanguageTags()
     val aliases = remember(context, locale, foldable) {
@@ -250,10 +256,10 @@ private fun rememberSettingsSearchResults(query: String, foldable: Boolean): Lis
     val terms = aliases.value ?: return null
     if (query.isBlank()) return emptyList()
     // 新查询开始时不保留上一条可点击的搜索结果。
-    val results = remember(query, aliases) { mutableStateOf<List<SettingsSearchResult>?>(null) }
+    val results = remember(query, aliases, maxResults) { mutableStateOf<List<SettingsSearchResult>?>(null) }
     LaunchedEffect(results) {
         results.value = withContext(Dispatchers.Default) {
-            resolveSettingsSearchResults(query, Int.MAX_VALUE, foldable, terms)
+            resolveSettingsSearchResults(query, maxResults, foldable, terms)
         }
     }
     return results.value
