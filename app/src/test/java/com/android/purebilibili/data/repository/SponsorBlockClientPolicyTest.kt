@@ -133,6 +133,87 @@ class SponsorBlockClientPolicyTest {
     }
 
     @Test
+    fun feedBadge_rechecksEmptyBucketAndRespectsServerAndResponseExpiry() = runTest {
+        val bvid = "BV1bY4y1v7Mb"
+        var time = 0L
+        var calls = 0
+        val loader = segmentLoader(nowMs = { time }) { request ->
+            calls++
+            val category = if (request.url.host == "primary.example") "sponsor" else "selfpromo"
+            val body = """[{"videoID":"$bvid","segments":[
+                {"cid":"7","category":"$category","segment":[1,3],"UUID":"test"}
+            ]}]"""
+            if (calls == 1) response(request, 404) else response(request, 200, body)
+        }
+        assertFalse(loader.hasFeedBadge(bvid, PRIMARY))
+        time = 29_999L
+        assertFalse(loader.hasFeedBadge(bvid, "$PRIMARY/"))
+        assertEquals(1, calls)
+        time++
+        assertTrue(loader.hasFeedBadge(bvid, PRIMARY))
+        assertFalse(loader.hasFeedBadge(bvid, BACKUP))
+        assertEquals(true, loader.peekFeedBadge(bvid, PRIMARY))
+        assertEquals(300_000L, loader.feedBadgeRefreshDelayMs(bvid, PRIMARY))
+        time += 300_000L
+        assertNull(loader.peekFeedBadge(bvid, PRIMARY))
+        assertNull(loader.feedBadgeRefreshDelayMs(bvid, PRIMARY))
+        assertEquals(3, calls)
+    }
+
+    @Test
+    fun feedBadge_sharesWaitersAndAllowsThreeDistinctRequests() = runTest {
+        val entered = kotlinx.coroutines.channels.Channel<String>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+        val release = CompletableDeferred<Unit>()
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        val loader = segmentLoader { request ->
+            calls.incrementAndGet()
+            entered.send(request.url.encodedPath)
+            release.await()
+            response(request, 200, "[]")
+        }
+        fun request(bvid: String) = async(start = CoroutineStart.UNDISPATCHED) {
+            loader.hasFeedBadge(bvid, PRIMARY)
+        }
+        val first = request("BV1bY4y1v7Mb")
+        entered.receive()
+        val duplicate = request("BV1bY4y1v7Mb")
+        first.cancel()
+        val others = listOf("BV1xx411c7mD", "BV17x411w7KC", "BV1GJ411x7h7").map { request(it) }
+        entered.receive()
+        entered.receive()
+        assertEquals(3, calls.get())
+        release.complete(Unit)
+        assertFalse(duplicate.await())
+        others.forEach { assertFalse(it.await()) }
+        assertEquals(4, calls.get())
+    }
+
+    @Test
+    fun feedBadge_clearDuringRequestPreventsLateRefillAndNoStoreIsRespected() = runTest {
+        val bvid = "BV1bY4y1v7Mb"
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val loader = segmentLoader { request ->
+            if (started.complete(Unit)) {
+                release.await()
+                response(request, 200, "[]")
+            } else {
+                response(request, 200, "[]", "Cache-Control" to "no-store")
+            }
+        }
+        val old = async { loader.hasFeedBadge(bvid, PRIMARY) }
+        started.await()
+        val revision = loader.feedRevision.value
+        loader.clearCache()
+        assertTrue(loader.feedRevision.value > revision)
+        assertFalse(loader.hasFeedBadge(bvid, PRIMARY))
+        assertNull(loader.peekFeedBadge(bvid, PRIMARY))
+        release.complete(Unit)
+        old.await()
+        assertNull(loader.peekFeedBadge(bvid, PRIMARY))
+    }
+
+    @Test
     fun hashedSegments_shareOneRequestAcrossBadgePlaybackAndHashCollisions() = runTest {
         val bvid = "BV1bY4y1v7Mb"
         assertEquals("7520", sponsorBlockVideoHashPrefix(bvid))
@@ -170,6 +251,7 @@ class SponsorBlockClientPolicyTest {
         assertEquals(listOf("other-part", "sponsor"), badge.await().map { it.UUID })
         val matched = playback.await()
         assertEquals(listOf("sponsor", "voiceover"), matched.map { it.UUID })
+        assertTrue(loader.hasFeedBadge(bvid, PRIMARY))
         assertEquals("full", matched.last().actionType)
         assertEquals(listOf("other-video"), loader.load("BV0000107750", 564881041L, categories, PRIMARY).map { it.UUID })
         assertEquals(emptyList(), loader.load(bvid, 999L, categories, PRIMARY))
@@ -240,6 +322,7 @@ class SponsorBlockClientPolicyTest {
 
         assertEquals("legacy", loader.load(bvid, 42L, categories, CUSTOM).single().UUID)
         assertEquals("legacy", loader.load(bvid, 43L, categories, CUSTOM).single().UUID)
+        assertNull(loader.peekFeedBadge(bvid, CUSTOM))
         assertEquals(emptyList(), loader.load(bvid, 42L, SponsorCategory.AIGC_CATEGORIES, CUSTOM))
         assertEquals(emptyList(), loader.load(bvid, 42L, categories, otherApi))
         upgraded = true

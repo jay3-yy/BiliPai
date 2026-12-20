@@ -1,6 +1,7 @@
 // 文件路径: feature/video/screen/TabletVideoLayout.kt
 package com.android.purebilibili.feature.video.screen
 
+import com.android.purebilibili.feature.plugin.FeedVideoStatusBadges
 import com.android.purebilibili.feature.video.ui.overlay.shouldDockTabletopDetailControls
 
 import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
@@ -2486,7 +2487,8 @@ private fun TabletIntroRelatedSection(
                                 contentScale = com.android.purebilibili.feature.home.resolveHomeFeedCoverContentScale(coverAspectRatio),
                                 modifier = Modifier.fillMaxSize(),
                             )
-                            com.android.purebilibili.core.ui.components.VideoStatusBadges(
+                            FeedVideoStatusBadges(
+                                bvid = video.bvid,
                                 labels = video.statusLabels,
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)

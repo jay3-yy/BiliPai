@@ -2,6 +2,7 @@
 
 package com.android.purebilibili.feature.video.ui.pager
 
+import com.android.purebilibili.feature.plugin.FeedVideoStatusBadges
 import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.core.ui.components.rememberContentImageDimFilter
 import com.android.purebilibili.core.ui.AppSurfaceTokens
@@ -475,7 +476,8 @@ fun PortraitDetailSheet(
                                                 modifier = Modifier.fillMaxSize(),
                                                 contentScale = ContentScale.Crop
                                             )
-                                            com.android.purebilibili.core.ui.components.VideoStatusBadges(
+                                            FeedVideoStatusBadges(
+                                                bvid = video.bvid,
                                                 labels = video.statusLabels,
                                                 modifier = Modifier
                                                     .align(Alignment.TopEnd)

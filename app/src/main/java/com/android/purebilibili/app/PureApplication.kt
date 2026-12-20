@@ -895,7 +895,6 @@ class PureApplication : Application(), SingletonImageLoader.Factory, ComponentCa
         com.android.purebilibili.data.repository.DynamicRepository.clearDetailSeeds()
         com.android.purebilibili.data.repository.SponsorBlockRepository.clearCache()
         com.android.purebilibili.feature.plugin.LocalSponsorDetector.clearCache()
-        com.android.purebilibili.feature.plugin.SponsorFeedBadgeStore.clearCache()
         com.android.purebilibili.feature.home.components.cards.trimVideoCardOnlineCountStoreForBackground()
         com.android.purebilibili.feature.audio.screen.trimMusicArtworkPaletteCacheForBackground()
         com.android.purebilibili.core.plugin.js.ExternalMediaLaunchStore.trimToSize(4)

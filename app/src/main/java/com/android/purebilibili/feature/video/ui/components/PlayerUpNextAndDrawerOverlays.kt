@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.video.ui.components
 
+import com.android.purebilibili.feature.plugin.FeedVideoStatusBadges
 import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterExitState
@@ -506,6 +507,11 @@ internal fun FullscreenSwipeUpRelatedDrawer(
                                             )
                                         }
                                     }
+                                    FeedVideoStatusBadges(
+                                        bvid = item.bvid,
+                                        labels = emptyList(),
+                                        modifier = Modifier.align(Alignment.BottomStart).padding(5.dp),
+                                    )
                                     if (item.duration > 0L) {
                                         Box(
                                             modifier = Modifier
@@ -579,7 +585,8 @@ internal fun FullscreenSwipeUpRelatedDrawer(
                                         contentScale = com.android.purebilibili.feature.home.resolveHomeFeedCoverContentScale(coverAspectRatio),
                                         modifier = Modifier.fillMaxSize(),
                                     )
-                                    com.android.purebilibili.core.ui.components.VideoStatusBadges(
+                                    FeedVideoStatusBadges(
+                                        bvid = video.bvid,
                                         labels = video.statusLabels,
                                         modifier = Modifier
                                             .align(Alignment.TopEnd)
@@ -705,7 +712,8 @@ internal fun EndScreenUpNextCountdownCard(
                                 modifier = Modifier.fillMaxSize(),
                             )
                             if (!compact) {
-                                com.android.purebilibili.core.ui.components.VideoStatusBadges(
+                                FeedVideoStatusBadges(
+                                    bvid = nextVideo.bvid,
                                     labels = nextVideo.statusLabels,
                                     modifier = Modifier
                                         .align(Alignment.TopEnd)

@@ -10,7 +10,11 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import com.android.purebilibili.core.ui.components.VideoStatusBadges
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.purebilibili.core.coroutines.AppScope
 import com.android.purebilibili.core.plugin.BuiltinPluginIds
@@ -19,8 +23,6 @@ import com.android.purebilibili.core.ui.components.LocalListAuxiliaryWorkAllowed
 import com.android.purebilibili.core.ui.components.LocalPageImageLoadingAllowed
 import com.android.purebilibili.core.ui.rememberVisualWorkActive
 import com.android.purebilibili.core.util.Logger
-import com.android.purebilibili.data.model.response.SponsorCategory
-import com.android.purebilibili.data.model.response.SponsorSegment
 import com.android.purebilibili.data.repository.SponsorBlockRepository
 import com.android.purebilibili.feature.home.components.cards.LocalHomeCardAuxiliaryWorkAllowed
 import kotlinx.coroutines.CancellationException
@@ -34,41 +36,34 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 
 /** 本地库或当前社区服务器存在恰饭片段时显示。 */
 internal const val SPONSOR_FEED_BADGE_LABEL = "恰饭"
 
-internal fun resolveSponsorFeedBadgeLabel(segments: List<SponsorSegment>): String? {
-    return if (segments.any { it.category == SponsorCategory.SPONSOR }) {
-        SPONSOR_FEED_BADGE_LABEL
-    } else {
-        null
+private const val FEED_BADGE_RETRY_BASE_MS = 5_000L
+private const val FEED_BADGE_RETRY_MAX_MS = 60_000L
+
+internal data class SponsorFeedBadgeDisplay(
+    val label: String?,
+    val applyLabel: Boolean,
+    val refreshAfterMs: Long? = null,
+    val retryableFailure: Boolean = false,
+)
+
+internal fun sponsorFeedBadgeRetryDelayMs(failureAttempt: Int): Long {
+    var delay = FEED_BADGE_RETRY_BASE_MS
+    repeat((failureAttempt - 1).coerceIn(0, 4)) {
+        delay = (delay * 2).coerceAtMost(FEED_BADGE_RETRY_MAX_MS)
     }
+    return delay
 }
 
-/**
- * 列表恰饭角标的进程内缓存：列表页同屏可能同时出现同一 bvid 的主卡与转发卡，
- * 且空结果（非恰饭）占绝大多数，需要比播放页片段缓存更长的 TTL 避免滚动往返反复请求。
- */
 internal object SponsorFeedBadgeStore {
-    private const val CACHE_LIMIT = 256
-    private const val CACHE_TTL_MS = 30 * 60 * 1000L
-
-    internal data class CachedFeedBadge(val label: String?, val expiresAtMs: Long)
-
     internal data class ActiveGateConfig(
         val config: SponsorBlockFeedBadgeConfig,
         val localRevision: Int?,
+        val remoteRevision: Long?,
     )
-
-    private data class RemoteBadgeKey(val bvid: String, val serverBaseUrl: String)
-
-    private val cache = LinkedHashMap<RemoteBadgeKey, CachedFeedBadge>()
-    // Optional badges are serialized. Waiting callers recheck the cache after acquiring
-    // the permit; cancellation leaves no independent request or stale in-flight owner.
-    private val requests = Mutex()
 
     @Volatile
     private var sharedGate: StateFlow<ActiveGateConfig?>? = null
@@ -87,10 +82,14 @@ internal object SponsorFeedBadgeStore {
                 }.distinctUntilChanged(),
                 sponsorBlockFeedBadgeConfigFlow(appContext),
                 LocalSponsorStore.revision,
-            ) { pluginEnabled, config, revision ->
+                SponsorBlockRepository.feedBadgeRevision,
+            ) { pluginEnabled, config, revision, remoteRevision ->
                 if (!pluginEnabled || !config.enabled) null
                 else ActiveGateConfig(
                     config = config,
+                    remoteRevision = remoteRevision.takeUnless {
+                        config.dataSourceMode == SponsorBlockDataSourceMode.LOCAL_ONLY
+                    },
                     localRevision = revision.takeUnless {
                         config.dataSourceMode == SponsorBlockDataSourceMode.REMOTE_ONLY
                     },
@@ -103,59 +102,75 @@ internal object SponsorFeedBadgeStore {
         }
     }
 
-    internal fun peekCachedRemoteBadge(bvid: String, config: SponsorBlockFeedBadgeConfig): CachedFeedBadge? {
-        if (config.dataSourceMode != SponsorBlockDataSourceMode.REMOTE_ONLY) return null
-        return cachedBadge(RemoteBadgeKey(bvid, config.serverBaseUrl))
-    }
+    fun peekRemote(bvid: String, config: SponsorBlockFeedBadgeConfig): Boolean? =
+        if (config.dataSourceMode == SponsorBlockDataSourceMode.LOCAL_ONLY) null
+        else SponsorBlockRepository.peekFeedBadge(bvid, config.serverBaseUrl)
 
-    private fun cachedBadge(key: RemoteBadgeKey): CachedFeedBadge? = synchronized(cache) {
-        cache[key]?.takeIf { it.expiresAtMs > android.os.SystemClock.elapsedRealtime() }?.also {
-            cache.remove(key)
-            cache[key] = it
-        }
-    }
+    suspend fun badgeLabel(context: Context, bvid: String, config: SponsorBlockFeedBadgeConfig): String? =
+        loadBadge(context, bvid, config).label
 
-    suspend fun badgeLabel(context: Context, bvid: String, config: SponsorBlockFeedBadgeConfig): String? {
+    suspend fun loadBadge(
+        context: Context,
+        bvid: String,
+        config: SponsorBlockFeedBadgeConfig,
+    ): SponsorFeedBadgeDisplay {
+        var retryableFailure = false
         if (config.dataSourceMode != SponsorBlockDataSourceMode.LOCAL_ONLY) {
-            val key = RemoteBadgeKey(bvid, config.serverBaseUrl)
-            val remote = try {
-                val cached = cachedBadge(key)
-                if (cached != null) cached.label else requests.withLock {
-                    val latest = cachedBadge(key)
-                    if (latest != null) latest.label else queryRemoteBadgeLabel(key)
+            try {
+                if (SponsorBlockRepository.hasFeedBadge(bvid, config.serverBaseUrl)) {
+                    return SponsorFeedBadgeDisplay(
+                        label = SPONSOR_FEED_BADGE_LABEL,
+                        applyLabel = true,
+                        refreshAfterMs = SponsorBlockRepository.feedBadgeRefreshDelayMs(bvid, config.serverBaseUrl),
+                    )
+                }
+                if (config.dataSourceMode == SponsorBlockDataSourceMode.REMOTE_ONLY) {
+                    return SponsorFeedBadgeDisplay(
+                        label = null,
+                        applyLabel = true,
+                        refreshAfterMs = SponsorBlockRepository.feedBadgeRefreshDelayMs(bvid, config.serverBaseUrl),
+                    )
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
                 Logger.w("SponsorFeedBadge", "查询社区恰饭角标失败: ${error.message}")
-                null
+                retryableFailure = true
+                if (config.dataSourceMode == SponsorBlockDataSourceMode.REMOTE_ONLY) {
+                    return SponsorFeedBadgeDisplay(
+                        label = null,
+                        applyLabel = false,
+                        refreshAfterMs = FEED_BADGE_RETRY_BASE_MS,
+                        retryableFailure = true,
+                    )
+                }
             }
-            if (remote != null || config.dataSourceMode == SponsorBlockDataSourceMode.REMOTE_ONLY) return remote
         }
-        return SPONSOR_FEED_BADGE_LABEL.takeIf { LocalSponsorStore.hasLocalSponsorBadge(context, bvid) }
-    }
-
-    private suspend fun queryRemoteBadgeLabel(key: RemoteBadgeKey): String? {
-        val label = resolveSponsorFeedBadgeLabel(
-            SponsorBlockRepository.loadSegments(
-                bvid = key.bvid,
-                categories = listOf(SponsorCategory.SPONSOR),
-                baseUrl = key.serverBaseUrl,
+        return try {
+            val localLabel = withContext(Dispatchers.IO) {
+                SPONSOR_FEED_BADGE_LABEL.takeIf { LocalSponsorStore.hasLocalSponsorBadge(context, bvid) }
+            }
+            SponsorFeedBadgeDisplay(
+                label = localLabel,
+                applyLabel = true,
+                refreshAfterMs = if (retryableFailure) {
+                    FEED_BADGE_RETRY_BASE_MS
+                } else {
+                    SponsorBlockRepository.feedBadgeRefreshDelayMs(bvid, config.serverBaseUrl)
+                        .takeIf { config.dataSourceMode != SponsorBlockDataSourceMode.LOCAL_ONLY }
+                },
+                retryableFailure = retryableFailure,
             )
-        )
-        currentCoroutineContext().ensureActive()
-        synchronized(cache) {
-            cache[key] = CachedFeedBadge(label, android.os.SystemClock.elapsedRealtime() + CACHE_TTL_MS)
-            while (cache.size > CACHE_LIMIT) {
-                cache.remove(cache.keys.first())
-            }
-        }
-        return label
-    }
-
-    fun clearCache() {
-        synchronized(cache) {
-            cache.clear()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Logger.w("SponsorFeedBadge", "查询本地恰饭角标失败: ${error.message}")
+            SponsorFeedBadgeDisplay(
+                label = null,
+                applyLabel = false,
+                refreshAfterMs = FEED_BADGE_RETRY_BASE_MS,
+                retryableFailure = true,
+            )
         }
     }
 }
@@ -180,20 +195,19 @@ internal fun rememberSponsorFeedBadgeLabel(bvid: String): String? {
     val gateState = LocalSponsorFeedBadgeGate.current ?: rememberSponsorFeedBadgeGate()
     val gate = gateState.value ?: return null
     val context = LocalContext.current
-    val cachedRemote = remember(bvid, gate) {
-        SponsorFeedBadgeStore.peekCachedRemoteBadge(bvid, gate.config)
-    }
-    if (cachedRemote != null) return cachedRemote.label
     val visualWorkActive = rememberVisualWorkActive()
     val pageImageLoadingAllowed = LocalPageImageLoadingAllowed.current
     val listAuxiliaryWorkAllowed = LocalListAuxiliaryWorkAllowed.current
     val homeCardAuxiliaryWorkAllowed = LocalHomeCardAuxiliaryWorkAllowed.current
     val latestBaseAllowed = rememberUpdatedState(visualWorkActive && pageImageLoadingAllowed)
-    return key(bvid) {
+    val homeVisibility = com.android.purebilibili.feature.home.components.cards.LocalHomeCardVisibility.current
+    return key(bvid, gate) {
+        val initial = remember {
+            SPONSOR_FEED_BADGE_LABEL.takeIf { SponsorFeedBadgeStore.peekRemote(bvid, gate.config) == true }
+        }
         produceState<String?>(
-            initialValue = null,
-            bvid,
-            gate,
+            initialValue = initial,
+            homeVisibility,
             listAuxiliaryWorkAllowed,
             homeCardAuxiliaryWorkAllowed,
         ) {
@@ -205,9 +219,53 @@ internal fun rememberSponsorFeedBadgeLabel(bvid: String): String? {
                 .distinctUntilChanged()
                 .collectLatest { allowed ->
                     if (!allowed) return@collectLatest
-                    delay(180L)
-                    value = SponsorFeedBadgeStore.badgeLabel(context, bvid, gate.config)
+                    var failureAttempt = 0
+                    var firstLookup = true
+                    while (true) {
+                        val cached = SponsorFeedBadgeStore.peekRemote(bvid, gate.config)
+                        // 首页卡片已有滚动停止等待，其他列表仍过滤快速滑过的卡片。
+                        if (firstLookup && homeVisibility == null && cached == null) delay(180L)
+                        firstLookup = false
+                        val display = SponsorFeedBadgeStore.loadBadge(
+                            context.applicationContext,
+                            bvid,
+                            gate.config,
+                        )
+                        currentCoroutineContext().ensureActive()
+                        if (gate.remoteRevision != null &&
+                            gate.remoteRevision != SponsorBlockRepository.feedBadgeRevision.value
+                        ) {
+                            break
+                        }
+                        if (display.applyLabel) value = display.label
+                        val waitMs = display.refreshAfterMs ?: break
+                        if (display.retryableFailure) failureAttempt++
+                        else failureAttempt = 0
+                        delay(
+                            if (display.retryableFailure) {
+                                sponsorFeedBadgeRetryDelayMs(failureAttempt)
+                            } else {
+                                waitMs
+                            }
+                        )
+                    }
                 }
         }.value
     }
+}
+
+internal fun mergeFeedStatusLabels(labels: List<String>, sponsor: String?): List<String> =
+    if (sponsor == null || sponsor in labels) labels else labels + sponsor
+
+@Composable
+internal fun FeedVideoStatusBadges(
+    bvid: String,
+    labels: List<String>,
+    modifier: Modifier,
+) {
+    val sponsor = rememberSponsorFeedBadgeLabel(bvid)
+    VideoStatusBadges(
+        labels = remember(labels, sponsor) { mergeFeedStatusLabels(labels, sponsor) },
+        modifier = modifier,
+    )
 }

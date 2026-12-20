@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.video.ui.components
 
+import com.android.purebilibili.feature.plugin.FeedVideoStatusBadges
 import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.core.ui.AppSpacingTokens
 import com.android.purebilibili.core.ui.components.rememberFollowActionWithConfirmation
@@ -681,7 +682,8 @@ private fun UpPreviewVideoCard(
                 modifier = Modifier.fillMaxSize(),
                 contentScale = com.android.purebilibili.feature.home.resolveHomeFeedCoverContentScale(coverAspectRatio),
             )
-            com.android.purebilibili.core.ui.components.VideoStatusBadges(
+            FeedVideoStatusBadges(
+                bvid = item.bvid,
                 labels = item.statusLabels,
                 modifier = Modifier
                     .align(Alignment.TopEnd)

@@ -7,7 +7,6 @@ import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.R
 import com.android.purebilibili.core.ui.transition.NavigationReturnLandingStyle
 import com.android.purebilibili.core.ui.common.copyPlainTextToClipboard
-import com.android.purebilibili.core.ui.components.VideoStatusBadges
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.ClientAiSummaryIcon
 import com.android.purebilibili.core.ui.rememberAppDownloadIcon
@@ -112,7 +111,7 @@ import com.android.purebilibili.core.ui.transition.VideoCardSourceLayout
 import com.android.purebilibili.data.model.VideoCardStatsTexts
 import com.android.purebilibili.data.model.resolveVideoCardStatsTexts
 import com.android.purebilibili.data.model.response.VideoItem
-import com.android.purebilibili.feature.plugin.rememberSponsorFeedBadgeLabel
+import com.android.purebilibili.feature.plugin.FeedVideoStatusBadges
 import com.android.purebilibili.data.repository.VideoRepository
 import com.android.purebilibili.core.theme.BiliPink
 import com.android.purebilibili.core.store.HomeCardBadgeEffectMode
@@ -2692,14 +2691,9 @@ internal fun VideoCardStatusBadges(
     premiumBadgeLabel: String?,
     modifier: Modifier,
 ) {
-    val sponsorStatusLabel = rememberSponsorFeedBadgeLabel(video.bvid)
-    val statusLabels = video.statusLabels
-    val videoStatusLabels = remember(statusLabels, sponsorStatusLabel, premiumBadgeLabel) {
-        (if (sponsorStatusLabel == null) statusLabels else statusLabels + sponsorStatusLabel)
-            .ifEmpty { listOfNotNull(premiumBadgeLabel) }
-    }
-    VideoStatusBadges(
-        labels = videoStatusLabels,
+    FeedVideoStatusBadges(
+        bvid = video.bvid,
+        labels = video.statusLabels.ifEmpty { listOfNotNull(premiumBadgeLabel) },
         modifier = modifier,
     )
 }

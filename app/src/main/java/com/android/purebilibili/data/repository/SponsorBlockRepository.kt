@@ -170,11 +170,26 @@ object SponsorBlockRepository {
 
     fun clearCache() = segments.clearCache()
 
+    internal val feedBadgeRevision get() = segments.feedRevision
+
+    internal fun peekFeedBadge(bvid: String, baseUrl: String): Boolean? =
+        segments.peekFeedBadge(bvid, baseUrl)
+
+    internal fun feedBadgeRefreshDelayMs(bvid: String, baseUrl: String): Long? =
+        segments.feedBadgeRefreshDelayMs(bvid, baseUrl)
+
+    internal suspend fun hasFeedBadge(bvid: String, baseUrl: String): Boolean =
+        segments.hasFeedBadge(bvid, baseUrl)
+
     internal fun syncFallbackServers(servers: List<String>) {
-        configuredFallbackServers = servers
+        val normalized = servers
             .map { it.trimEnd('/') }
             .filter { it.isNotBlank() }
             .distinct()
+        if (configuredFallbackServers != normalized) {
+            configuredFallbackServers = normalized
+            clearCache()
+        }
     }
 
     internal fun serverRouterStatus(urls: List<String>): Map<String, SponsorBlockNodeRouterStatus> =
