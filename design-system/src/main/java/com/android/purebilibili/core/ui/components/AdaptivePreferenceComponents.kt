@@ -85,10 +85,12 @@ import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.preference.ArrowPreference as MiuixArrowPreference
 import top.yukonga.miuix.kmp.basic.InputField
 import top.yukonga.miuix.kmp.basic.SearchBarDefaults
+import com.android.purebilibili.core.ui.toCachedImageVector
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.basic.ArrowRight as NativeArrowRight
-import top.yukonga.miuix.kmp.icon.basic.Search as NativeSearch
-import top.yukonga.miuix.kmp.icon.basic.SearchCleanup as NativeSearchCleanup
+import top.yukonga.miuix.kmp.icon.symbol.Next as NativeArrowRight
+import top.yukonga.miuix.kmp.icon.symbol.Search as NativeSearch
+import top.yukonga.miuix.kmp.icon.symbol.SearchBoxClear as NativeSearchCleanup
+import top.yukonga.miuix.kmp.symbol.SymbolWeights
 import top.yukonga.miuix.kmp.basic.TextField as MiuixTextField
 import top.yukonga.miuix.kmp.basic.TextFieldDefaults as MiuixTextFieldDefaults
 import top.yukonga.miuix.kmp.squircle.squircleBorder
@@ -1068,7 +1070,7 @@ private fun Md3NativeListItemContent(
                     val useMiuixChevron = phosphorChevron == null && currentAppSemanticIconFamily() == AppSemanticIconFamily.MIUIX
                     Icon(
                         imageVector = phosphorChevron
-                            ?: if (useMiuixChevron) MiuixIcons.Basic.NativeArrowRight else Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            ?: if (useMiuixChevron) MiuixIcons.Symbol.NativeArrowRight.toCachedImageVector(SymbolWeights.Light) else Icons.AutoMirrored.Filled.KeyboardArrowRight,
                         contentDescription = null,
                         tint = valueColor,
                         modifier = if (useMiuixChevron) Modifier.size(width = 10.dp, height = 16.dp) else Modifier.size(20.dp),
@@ -1338,7 +1340,7 @@ internal fun AdaptivePreferenceContent(
                         val useMiuixChevron = phosphorChevron == null && currentAppSemanticIconFamily() == AppSemanticIconFamily.MIUIX
                         Icon(
                             imageVector = phosphorChevron
-                                ?: if (useMiuixChevron) MiuixIcons.Basic.NativeArrowRight else Icons.AutoMirrored.Filled.ArrowForwardIos,
+                                ?: if (useMiuixChevron) MiuixIcons.Symbol.NativeArrowRight.toCachedImageVector(SymbolWeights.Light) else Icons.AutoMirrored.Filled.ArrowForwardIos,
                             contentDescription = null,
                             tint = chevronTint,
                             modifier = if (useMiuixChevron) Modifier.size(width = 10.dp, height = 16.dp) else Modifier.size(rowSpec.trailingIconSizeDp.dp)
@@ -1433,7 +1435,7 @@ internal fun AdaptivePreferenceContent(
                     val useMiuixChevron = phosphorChevron == null && currentAppSemanticIconFamily() == AppSemanticIconFamily.MIUIX
                     Icon(
                         imageVector = phosphorChevron
-                            ?: if (useMiuixChevron) MiuixIcons.Basic.NativeArrowRight else Icons.AutoMirrored.Filled.ArrowForwardIos,
+                            ?: if (useMiuixChevron) MiuixIcons.Symbol.NativeArrowRight.toCachedImageVector(SymbolWeights.Light) else Icons.AutoMirrored.Filled.ArrowForwardIos,
                         contentDescription = null,
                         tint = AppSurfaceTokens.onSurfaceVariantActions(),
                         modifier = if (useMiuixChevron) Modifier.size(width = 10.dp, height = 16.dp) else Modifier.size(rowSpec.trailingIconSizeDp.dp)
@@ -1567,7 +1569,7 @@ internal fun AdaptivePreferenceContent(
                     val useMiuixChevron = phosphorChevron == null && currentAppSemanticIconFamily() == AppSemanticIconFamily.MIUIX
                     Icon(
                         imageVector = phosphorChevron
-                            ?: if (useMiuixChevron) MiuixIcons.Basic.NativeArrowRight else Icons.AutoMirrored.Filled.ArrowForwardIos,
+                            ?: if (useMiuixChevron) MiuixIcons.Symbol.NativeArrowRight.toCachedImageVector(SymbolWeights.Light) else Icons.AutoMirrored.Filled.ArrowForwardIos,
                         contentDescription = null,
                         tint = chevronTint,
                         modifier = if (useMiuixChevron) Modifier.size(width = 10.dp, height = 16.dp) else Modifier.size(16.dp)
@@ -1697,7 +1699,7 @@ fun AdaptiveSearchFieldRenderer(
             val useMiuixIcons = phosphorSearch == null && currentAppSemanticIconFamily() == AppSemanticIconFamily.MIUIX
             AppIcon(
                 imageVector = phosphorSearch
-                    ?: if (useMiuixIcons) MiuixIcons.Basic.NativeSearch else Icons.Default.Search,
+                    ?: if (useMiuixIcons) MiuixIcons.Symbol.NativeSearch.toCachedImageVector() else Icons.Default.Search,
                 contentDescription = null,
                 modifier = Modifier.padding(start = leadingIconHorizontalOffset).size(if (useMiuixIcons || phosphorSearch != null) 20.dp else 22.dp),
             )
@@ -1709,7 +1711,7 @@ fun AdaptiveSearchFieldRenderer(
                 AppIconButton(onClick = onClear, modifier = Modifier.size(32.dp)) {
                     AppIcon(
                         imageVector = phosphorClear
-                            ?: if (useMiuixIcons) MiuixIcons.Basic.NativeSearchCleanup else Icons.Default.Clear,
+                            ?: if (useMiuixIcons) MiuixIcons.Symbol.NativeSearchCleanup.toCachedImageVector() else Icons.Default.Clear,
                         contentDescription = androidx.compose.ui.res.stringResource(com.android.purebilibili.designsystem.R.string.ds_clear_search),
                         modifier = if (useMiuixIcons || phosphorClear != null) Modifier.size(18.dp) else Modifier,
                     )
@@ -1765,7 +1767,7 @@ fun AppSearchEntry(
             )
         } else if (currentAppSemanticIconFamily() == AppSemanticIconFamily.MIUIX) {
             top.yukonga.miuix.kmp.basic.Icon(
-                imageVector = MiuixIcons.Basic.NativeSearch,
+                imageVector = MiuixIcons.Symbol.NativeSearch.toCachedImageVector(),
                 contentDescription = if (showPlaceholder) null else androidx.compose.ui.res.stringResource(com.android.purebilibili.designsystem.R.string.ds_search),
                 tint = hintColor,
             )

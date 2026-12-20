@@ -22,6 +22,7 @@ private const val APP_FONT_DIR_NAME = "app_fonts"
 private const val APP_FONT_FILE_PREFIX = "custom_app_font"
 private val APP_FONT_ALLOWED_EXTENSIONS = setOf("ttf", "otf", "ttc")
 private val storedAppFontFamilyCache = ConcurrentHashMap<String, FontFamily>()
+private val storedAppTypefaceCache = ConcurrentHashMap<String, Typeface>()
 
 data class ImportedAppFontFile(
     val fileName: String,
@@ -119,6 +120,29 @@ fun loadStoredAppFontFamily(context: Context, fileName: String): FontFamily? {
     }
 }
 
+fun loadStoredAppTypeface(
+    context: Context,
+    fileName: String,
+    bold: Boolean = false,
+): Typeface? {
+    val normalizedName = fileName.substringAfterLast('/').trim()
+    if (normalizedName.isBlank()) return null
+    val base = storedAppTypefaceCache[normalizedName] ?: run {
+        val fontFile = resolveStoredAppFontFile(context, normalizedName) ?: return null
+        runCatching { Typeface.createFromFile(fontFile) }.getOrNull()?.also { loaded ->
+            storedAppTypefaceCache[normalizedName] = loaded
+        } ?: return null
+    }
+    if (!bold) return base
+    return runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            Typeface.create(base, 700, base.isItalic)
+        } else {
+            Typeface.create(base, Typeface.BOLD)
+        }
+    }.getOrDefault(base)
+}
+
 fun importAppFontFromUri(
     context: Context,
     uri: Uri,
@@ -142,10 +166,12 @@ fun importAppFontFromUri(
             fontDir.listFiles()?.forEach { existing ->
                 if (existing.name != storedFileName && existing.isFile) {
                     storedAppFontFamilyCache.remove(existing.name)
+                    storedAppTypefaceCache.remove(existing.name)
                     existing.delete()
                 }
             }
             storedAppFontFamilyCache.remove(storedFileName)
+            storedAppTypefaceCache.remove(storedFileName)
             ImportedAppFontFile(
                 fileName = storedFileName,
                 displayName = displayName,
@@ -162,6 +188,7 @@ fun deleteStoredAppFont(context: Context, fileName: String) {
     val normalizedName = fileName.substringAfterLast('/').trim()
     if (normalizedName.isNotBlank()) {
         storedAppFontFamilyCache.remove(normalizedName)
+        storedAppTypefaceCache.remove(normalizedName)
     }
     resolveStoredAppFontFile(context, fileName)?.delete()
 }

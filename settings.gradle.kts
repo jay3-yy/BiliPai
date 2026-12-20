@@ -37,8 +37,8 @@ providers.gradleProperty("bili.miuix.source").orNull?.let { sourcePath ->
                 .using(project(":miuix-preference"))
             substitute(module("top.yukonga.miuix.kmp:miuix-squircle-android"))
                 .using(project(":miuix-squircle"))
-            substitute(module("top.yukonga.miuix.kmp:miuix-icons-android"))
-                .using(project(":miuix-icons"))
+            substitute(module("top.yukonga.miuix.kmp:miuix-icons-symbol-android"))
+                .using(project(":miuix-icons-symbol"))
             substitute(module("top.yukonga.miuix.kmp:miuix-nav-android"))
                 .using(project(":miuix-nav"))
         }

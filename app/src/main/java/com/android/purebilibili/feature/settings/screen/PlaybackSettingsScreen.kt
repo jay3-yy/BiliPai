@@ -2491,6 +2491,26 @@ SettingsItemAnchor("playback.video_tag_size_preset") {
             )
         }
         AppPreferenceDivider()
+        val likeFeedbackBannerEnabled by remember(context) {
+            com.android.purebilibili.core.store.SettingsManager
+                .getLikeFeedbackBannerEnabled(context)
+        }.collectAsStateWithLifecycle(initialValue = true)
+        SettingsItemAnchor("playback.like_feedback_banner_enabled") {
+            AppSwitchPreference(
+                icon = rememberSettingsSemanticIcon(SettingsIconRole.LONG_PRESS_SPEED_LOCK_FEEDBACK),
+                title = playbackSettingTitle("playback.like_feedback_banner_enabled", context),
+                subtitle = "点赞或取消点赞后在屏幕底部弹出提示横条",
+                checked = likeFeedbackBannerEnabled,
+                onCheckedChange = { enabled ->
+                    scope.launch {
+                        com.android.purebilibili.core.store.SettingsManager
+                            .setLikeFeedbackBannerEnabled(context, enabled)
+                    }
+                },
+                iconTint = AppContentColors.secondaryText()
+            )
+        }
+        AppPreferenceDivider()
         val favoriteQuickSaveDefaultFolder by remember(context) {
             com.android.purebilibili.core.store.FavoriteInteractionSettingsStore
                 .getQuickSaveDefaultFolder(context)

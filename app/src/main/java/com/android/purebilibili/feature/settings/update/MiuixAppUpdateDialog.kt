@@ -28,8 +28,9 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
+import com.android.purebilibili.core.ui.toCachedImageVector
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.basic.Close
+import top.yukonga.miuix.kmp.icon.symbol.Close1
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.window.WindowDialog
 import com.android.purebilibili.R
@@ -101,7 +102,7 @@ private fun MiuixUpdateHeader(
             modifier = Modifier.appElasticPress(),
         ) {
             Icon(
-                imageVector = MiuixIcons.Basic.Close,
+                imageVector = MiuixIcons.Symbol.Close1.toCachedImageVector(),
                 contentDescription = localizedString(R.string.w15_off, "关闭"),
                 modifier = Modifier.size(24.dp),
                 tint = MiuixTheme.colorScheme.onSurfaceSecondary,

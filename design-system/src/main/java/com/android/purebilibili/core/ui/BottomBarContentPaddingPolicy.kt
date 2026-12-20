@@ -116,5 +116,11 @@ private fun calculateBottomBarContentPadding(
     } else {
         spec.dockedBodyHeight
     }
-    return safeNavigationBarsBottom + barExtent + spec.contentGap + safeExtraContentPadding
+    // 未开启系统导航条（bottom == 0）时悬浮底栏抬高保底至 20dp（额外抬高 12dp），内容避让同步对齐。
+    val effectiveNavigationBarsBottom = if (isBottomBarFloating) {
+        maxOf(safeNavigationBarsBottom, 12.dp)
+    } else {
+        safeNavigationBarsBottom
+    }
+    return effectiveNavigationBarsBottom + barExtent + spec.contentGap + safeExtraContentPadding
 }

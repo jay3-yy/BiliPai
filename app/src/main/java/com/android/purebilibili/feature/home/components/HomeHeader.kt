@@ -123,9 +123,10 @@ import com.android.purebilibili.core.store.resolveHomeHeaderBlurEnabled
 import com.android.purebilibili.navigation.resolveAppNavigationAppearance
 import java.io.File
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Messages
-import top.yukonga.miuix.kmp.icon.extended.Search
-import top.yukonga.miuix.kmp.icon.extended.Settings
+import com.android.purebilibili.core.ui.toCachedImageVector
+import top.yukonga.miuix.kmp.icon.symbol.Messages
+import top.yukonga.miuix.kmp.icon.symbol.Search
+import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.blur.drawBackdrop as miuixDrawBackdrop
 import top.yukonga.miuix.kmp.blur.blur as miuixBlur
 import top.yukonga.miuix.kmp.blur.ProgressiveBlur
@@ -146,9 +147,9 @@ internal fun resolveHomeTopActionIcons(iconFamily: AppSemanticIconFamily): HomeT
             inbox = resolveAppInboxIcon(),
         )
         AppSemanticIconFamily.MIUIX -> HomeTopActionIcons(
-            search = MiuixIcons.Search,
-            settings = MiuixIcons.Settings,
-            inbox = MiuixIcons.Messages,
+            search = MiuixIcons.Symbol.Search.toCachedImageVector(),
+            settings = MiuixIcons.Symbol.Settings.toCachedImageVector(),
+            inbox = MiuixIcons.Symbol.Messages.toCachedImageVector(),
         )
     }
 

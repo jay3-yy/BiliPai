@@ -15,12 +15,15 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
 import kotlin.coroutines.coroutineContext
 import kotlin.math.min
 import com.android.purebilibili.R
+import com.android.purebilibili.core.store.SettingsManager
+import com.android.purebilibili.core.theme.loadStoredAppTypeface
 import com.android.purebilibili.core.util.localizedString
 
 /** 分页导出限制单张位图内存，不截断正文；预览、保存和分享始终使用同一批文件。 */
@@ -38,6 +41,9 @@ internal suspend fun renderShareImages(context: Context, document: ShareImageDoc
     val secondaryColor = if (isDarkTheme) Color.rgb(180, 187, 180) else Color.GRAY
     val footerColor = if (isDarkTheme) Color.rgb(198, 205, 198) else Color.DKGRAY
     val authorColor = if (isDarkTheme) Color.rgb(255, 126, 166) else Color.rgb(220, 70, 120)
+    val customFontFileName = runCatching { SettingsManager.getAppFontFileName(context).first() }.getOrDefault("")
+    val regularTypeface = loadStoredAppTypeface(context, customFontFileName, bold = false) ?: Typeface.DEFAULT
+    val boldTypeface = loadStoredAppTypeface(context, customFontFileName, bold = true) ?: Typeface.DEFAULT_BOLD
     var bitmap = Bitmap.createBitmap(width, pageHeight, Bitmap.Config.ARGB_8888)
     var canvas = Canvas(bitmap).apply { drawColor(backgroundColor) }
     var y = margin
@@ -78,7 +84,7 @@ internal suspend fun renderShareImages(context: Context, document: ShareImageDoc
         }
         val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = textColor; textSize = if (block.heading) 48f else 40f
-            typeface = if (block.heading) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+            typeface = if (block.heading) boldTypeface else regularTypeface
         }
         val layout = StaticLayout.Builder.obtain(text, 0, text.length, textPaint, innerWidth)
             .setIncludePad(true).setLineSpacing(12f, 1f).build()
@@ -122,9 +128,9 @@ internal suspend fun renderShareImages(context: Context, document: ShareImageDoc
                     if (y + 140 > pageHeight - margin) nextPage()
                     val avatar = image(block.avatar)
                     if (avatar != null) canvas.drawBitmap(avatar, null, RectF(margin.toFloat(), y.toFloat(), margin + 84f, y + 84f), paint)
-                    val name = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = authorColor; textSize = 38f; typeface = Typeface.DEFAULT_BOLD }
+                    val name = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = authorColor; textSize = 38f; typeface = boldTypeface }
                     canvas.drawText(TextUtils.ellipsize(block.name, name, (innerWidth - 110).toFloat(), TextUtils.TruncateAt.END).toString(), margin + 108f, y + 38f, name)
-                    name.textSize = 27f; name.color = secondaryColor
+                    name.textSize = 27f; name.color = secondaryColor; name.typeface = regularTypeface
                     canvas.drawText(TextUtils.ellipsize(block.metadata, name, (innerWidth - 110).toFloat(), TextUtils.TruncateAt.END).toString(), margin + 108f, y + 80f, name)
                     y += 120
                 }
@@ -138,7 +144,7 @@ internal suspend fun renderShareImages(context: Context, document: ShareImageDoc
                 for (x in 0 until 180) for (row in 0 until 180) qr.setPixel(x, row, if (matrix[x, row]) Color.BLACK else Color.WHITE)
                 canvas.drawBitmap(qr, (width - margin - 180).toFloat(), y.toFloat(), paint)
             } finally { qr.recycle() }
-            val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = footerColor; textSize = 32f }
+            val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = footerColor; textSize = 32f; typeface = regularTypeface }
             canvas.drawText(localizedString(R.string.w15_shr_scan_qr_fmt, "识别二维码，查看${document.title}", document.title), margin.toFloat(), y + 60f, textPaint)
             textPaint.textSize = 27f
             canvas.drawText("BiliPai · ${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date())}", margin.toFloat(), y + 110f, textPaint)

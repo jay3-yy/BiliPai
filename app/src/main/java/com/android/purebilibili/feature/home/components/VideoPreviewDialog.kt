@@ -216,11 +216,8 @@ fun VideoPreviewDialog(
         LocalBottomBarContentPadding.current,
         safeDrawingPadding.calculateBottomPadding(),
     )
-    val nowPlayingPadding = if (rememberNowPlayingBarOverlayVisible()) {
-        NowPlayingBarOverlayAvoidancePadding
-    } else {
-        AppSpacingTokens.None
-    }
+    // LocalBottomBarContentPadding 已统一包含悬浮播放条避让高度。
+    val nowPlayingPadding = AppSpacingTokens.None
     val allowBackgroundBlur = backgroundBlurEnabled &&
         shouldAllowRenderEffectBackedHazeEffect(android.os.Build.VERSION.SDK_INT) &&
         !isLowBlurBudgetForced()

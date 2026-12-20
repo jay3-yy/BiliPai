@@ -36,8 +36,9 @@ import androidx.compose.material.icons.outlined.Close
 import com.android.purebilibili.core.ui.AppSemanticIconFamily
 import com.android.purebilibili.core.ui.currentAppSemanticIconFamily
 import com.android.purebilibili.core.ui.rememberAppPhosphorIconOrNull
+import com.android.purebilibili.core.ui.toCachedImageVector
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.basic.Close as NativeClose
+import top.yukonga.miuix.kmp.icon.symbol.Close1 as NativeClose
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -454,7 +455,7 @@ private fun AppFloatingBulletinCard(
                 val phosphorClose = rememberAppPhosphorIconOrNull("Close")
                 AppIcon(
                     imageVector = phosphorClose ?: if (currentAppSemanticIconFamily() == AppSemanticIconFamily.MIUIX) {
-                        MiuixIcons.Basic.NativeClose
+                        MiuixIcons.Symbol.NativeClose.toCachedImageVector()
                     } else {
                         Icons.Outlined.Close
                     },

@@ -67,9 +67,11 @@ import com.android.purebilibili.core.ui.resolveAppContentDialogLayoutPolicy
 import com.android.purebilibili.core.ui.resolveAppContentDialogProperties
 import kotlin.math.round
 import top.yukonga.miuix.kmp.basic.DropdownItem
+import com.android.purebilibili.core.ui.toCachedImageVector
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.basic.ArrowUpDown
-import top.yukonga.miuix.kmp.icon.basic.Check as NativeCheck
+import top.yukonga.miuix.kmp.icon.symbol.CallOutMenu
+import top.yukonga.miuix.kmp.icon.symbol.Ok as NativeCheck
+import top.yukonga.miuix.kmp.symbol.SymbolWeights
 import top.yukonga.miuix.kmp.preference.WindowSpinnerPreference
 
 enum class AppSingleChoicePresentation(val storageValue: String) {
@@ -239,7 +241,7 @@ fun <T> AppSingleChoicePreference(
                             val useMiuixIcons = phosphorUnfold == null && currentAppSemanticIconFamily() == AppSemanticIconFamily.MIUIX
                             Icon(
                                 imageVector = phosphorUnfold
-                                    ?: if (useMiuixIcons) MiuixIcons.Basic.ArrowUpDown else Icons.Default.UnfoldMore,
+                                    ?: if (useMiuixIcons) MiuixIcons.Symbol.CallOutMenu.toCachedImageVector(SymbolWeights.Light) else Icons.Default.UnfoldMore,
                                 contentDescription = null,
                                 tint = AppContentColors.secondaryText(),
                                 modifier = if (useMiuixIcons) Modifier.size(width = 10.dp, height = 16.dp) else Modifier.size(16.dp),
@@ -371,7 +373,7 @@ fun <T> AppSingleChoicePreference(
                                         val useMiuixIcons = phosphorCheck == null && currentAppSemanticIconFamily() == AppSemanticIconFamily.MIUIX
                                         Icon(
                                             imageVector = phosphorCheck
-                                                ?: if (useMiuixIcons) MiuixIcons.Basic.NativeCheck else Icons.Default.Check,
+                                                ?: if (useMiuixIcons) MiuixIcons.Symbol.NativeCheck.toCachedImageVector() else Icons.Default.Check,
                                             contentDescription = null,
                                             tint = AppContentColors.link(),
                                             modifier = if (useMiuixIcons || phosphorCheck != null) Modifier.size(20.dp) else Modifier,

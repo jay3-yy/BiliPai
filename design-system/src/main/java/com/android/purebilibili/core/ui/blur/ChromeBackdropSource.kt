@@ -104,7 +104,7 @@ fun rememberChromeBackdropSource(
         }
     }
     val backdropBackgroundState = rememberUpdatedState(backdropBackground)
-    val backdrop = rememberLayerBackdrop(onDraw = {
+    val backdrop = rememberLayerBackdrop(onDrawUnderlay = {
         // 仅采样底色：透明内容源下的玻璃不会把模糊后的半透明文字放大成色块，屏幕画面不受影响。
         val base = backdropBackgroundState.value
         if (base != Color.Unspecified) drawRect(base)
@@ -113,7 +113,6 @@ fun rememberChromeBackdropSource(
         } else {
             val background = recordingBackgroundState.value
             if (background != Color.Unspecified) drawRect(background)
-            drawContent()
         }
         // Publish once, after the source has actually recorded; never guess using a delay.
         firstRecording.complete(Unit)

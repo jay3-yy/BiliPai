@@ -55,8 +55,9 @@ import com.android.purebilibili.feature.settings.rememberSettingsVector
 import com.android.purebilibili.feature.settings.ui.SettingsPageScaffold
 import com.android.purebilibili.feature.settings.ui.settingsScrollContentPadding
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Reset
-import top.yukonga.miuix.kmp.icon.extended.UploadCloud
+import com.android.purebilibili.core.ui.toCachedImageVector
+import top.yukonga.miuix.kmp.icon.symbol.Reset
+import top.yukonga.miuix.kmp.icon.symbol.UploadCloud
 import com.android.purebilibili.core.util.localizedString
 
 private enum class WebDavEditMode {
@@ -307,7 +308,7 @@ fun WebDavBackupScreen(
                     AppPreferenceGroup {
                         AppPreference(
                             icon = rememberSettingsVector(R.drawable.ph_cloud_check_24) {
-                                rememberOriginalThemeAwareSettingsIcon(R.drawable.ms_cloud_done_24, MiuixIcons.UploadCloud)
+                                rememberOriginalThemeAwareSettingsIcon(R.drawable.ms_cloud_done_24, MiuixIcons.Symbol.UploadCloud.toCachedImageVector())
                             },
                             title = stringResource(R.string.w16a_wd_test_conn),
                             subtitle = stringResource(R.string.w16a_wd_test_conn_sub),
@@ -325,7 +326,7 @@ fun WebDavBackupScreen(
                         AppPreferenceDivider(startIndent = 66.dp)
                         AppPreference(
                             icon = rememberSettingsVector(R.drawable.ph_clock_clockwise_24) {
-                                rememberOriginalThemeAwareSettingsIcon(R.drawable.ms_settings_backup_restore_24, MiuixIcons.Reset)
+                                rememberOriginalThemeAwareSettingsIcon(R.drawable.ms_settings_backup_restore_24, MiuixIcons.Symbol.Reset.toCachedImageVector())
                             },
                             title = stringResource(R.string.w16a_wd_restore_latest),
                             subtitle = stringResource(R.string.w16a_wd_restore_latest_sub),

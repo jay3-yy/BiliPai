@@ -95,6 +95,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import top.yukonga.miuix.kmp.blur.Backdrop
 
 internal val LocalSettingsTopContentPadding = staticCompositionLocalOf { 0.dp }
+internal val LocalSettingsBottomContentPadding = staticCompositionLocalOf { 0.dp }
 
 @Composable
 internal fun settingsScrollContentPadding(
@@ -425,7 +426,17 @@ internal fun SettingsPageScaffold(
                         SettingsPageScrollHost.External -> {
                             val chromeTop = padding.calculateTopPadding()
                             val contentTop = pinnedTop ?: if (header != null) 0.dp else chromeTop
-                            CompositionLocalProvider(LocalSettingsTopContentPadding provides contentTop) {
+                            val externalNowPlayingAvoidance = if (
+                                com.android.purebilibili.core.ui.rememberNowPlayingBarOverlayVisible()
+                            ) {
+                                com.android.purebilibili.core.ui.NowPlayingBarOverlayAvoidancePadding
+                            } else {
+                                0.dp
+                            }
+                            CompositionLocalProvider(
+                                LocalSettingsTopContentPadding provides contentTop,
+                                LocalSettingsBottomContentPadding provides resolvedBottomContentPadding,
+                            ) {
                                 Box(
                                     modifier = scrollModifier,
                                     contentAlignment = Alignment.TopCenter
@@ -443,7 +454,8 @@ internal fun SettingsPageScaffold(
                                         Box(
                                             modifier = Modifier
                                                 .weight(1f, fill = true)
-                                                .fillMaxSize(),
+                                                .fillMaxSize()
+                                                .padding(bottom = externalNowPlayingAvoidance),
                                         ) {
                                             content()
                                         }

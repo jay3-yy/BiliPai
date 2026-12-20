@@ -64,6 +64,7 @@ internal class SystemWindowCardSource internal constructor(
 internal fun resolveSystemWindowCardIdentity(target: BiliPaiNavKey?): String? = when (target) {
     BiliPaiNavKey.Settings -> "settings"
     BiliPaiNavKey.SettingsSearch -> "settings_search"
+    BiliPaiNavKey.SettingsAssistant -> "settings_assistant"
     BiliPaiNavKey.Inbox -> "inbox"
     BiliPaiNavKey.Profile -> "profile"
     BiliPaiNavKey.ProfileAccountEdit -> "profile_account_edit"

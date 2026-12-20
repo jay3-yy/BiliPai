@@ -146,7 +146,8 @@ import kotlinx.coroutines.flow.first
 import top.yukonga.miuix.kmp.theme.LocalContentColor as MiuixLocalContentColor
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Search
+import com.android.purebilibili.core.ui.toCachedImageVector
+import top.yukonga.miuix.kmp.icon.symbol.Search
 
 
 internal val VerticalPhoneDockEdgePadding = 8.dp
@@ -1019,7 +1020,7 @@ private fun VerticalDockAnchorButton(
                     isSearchSelected -> AppIcon(
                         imageVector = com.android.purebilibili.core.ui.rememberAppPhosphorIconOrNull("Search")
                             ?: if (iconStyle == SharedFloatingBottomBarIconStyle.MIUIX) {
-                                MiuixIcons.Search
+                                MiuixIcons.Symbol.Search.toCachedImageVector()
                             } else {
                                 Icons.Outlined.Search
                             },
@@ -1464,7 +1465,7 @@ private fun VerticalDockEntries(
                 val searchLabel = stringResource(R.string.common_search)
                 val searchIcon = com.android.purebilibili.core.ui.rememberAppPhosphorIconOrNull("Search")
                     ?: if (iconStyle == SharedFloatingBottomBarIconStyle.MIUIX) {
-                        MiuixIcons.Search
+                        MiuixIcons.Symbol.Search.toCachedImageVector()
                     } else {
                         Icons.Outlined.Search
                     }

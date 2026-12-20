@@ -34,8 +34,9 @@ import androidx.compose.material3.MaterialTheme
 import com.android.purebilibili.core.ui.AppSemanticIconFamily
 import com.android.purebilibili.core.ui.currentAppSemanticIconFamily
 import com.android.purebilibili.core.ui.rememberAppPhosphorIconOrNull
+import com.android.purebilibili.core.ui.toCachedImageVector
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.basic.Check as NativeCheck
+import top.yukonga.miuix.kmp.icon.symbol.Ok as NativeCheck
 import com.android.purebilibili.core.store.home.GlassMotionStyle
 import com.android.purebilibili.core.store.home.LiquidGlassSettingsStore
 import androidx.compose.ui.platform.LocalContext
@@ -1302,7 +1303,7 @@ private fun AppGlassChoicePopupCard(
                                 val useMiuixIcons = phosphorCheck == null && currentAppSemanticIconFamily() == AppSemanticIconFamily.MIUIX
                                 Icon(
                                     imageVector = phosphorCheck
-                                        ?: if (useMiuixIcons) MiuixIcons.Basic.NativeCheck else Icons.Default.Check,
+                                        ?: if (useMiuixIcons) MiuixIcons.Symbol.NativeCheck.toCachedImageVector() else Icons.Default.Check,
                                     contentDescription = null,
                                     tint = AppContentColors.primaryText(),
                                     modifier = Modifier.size(20.dp),

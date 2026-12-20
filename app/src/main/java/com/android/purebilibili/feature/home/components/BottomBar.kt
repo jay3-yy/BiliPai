@@ -233,7 +233,8 @@ import top.yukonga.miuix.kmp.material.drawEdgeStroke
 import top.yukonga.miuix.kmp.blur.layerBackdrop as miuixLayerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop as rememberMiuixLayerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Search
+import com.android.purebilibili.core.ui.toCachedImageVector
+import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.basic.NavigationBarDefaults as MiuixNavigationBarDefaults
 private val iosIndicatorSpecular = EdgeStroke(
     width = AppSpacingTokens.Micro / 2,
@@ -3705,7 +3706,7 @@ private fun MiuixBottomBar(
             if (dockedInlineSearch) {
                 val searchIcon = com.android.purebilibili.core.ui.rememberAppPhosphorIconOrNull("Search")
                     ?: if (sharedBarIconStyle == SharedFloatingBottomBarIconStyle.MIUIX) {
-                        MiuixIcons.Search
+                        MiuixIcons.Symbol.Search.toCachedImageVector()
                     } else {
                         Icons.Outlined.Search
                     }
@@ -4737,7 +4738,7 @@ private fun BiliPaiFloatingBottomBarChrome(
                             if (hasInlineSearch && onInlineSearchClick != null) {
                                 val inlineSearchIcon = com.android.purebilibili.core.ui.rememberAppPhosphorIconOrNull("Search")
                                     ?: if (iconStyle == SharedFloatingBottomBarIconStyle.MIUIX) {
-                                        MiuixIcons.Search
+                                        MiuixIcons.Symbol.Search.toCachedImageVector()
                                     } else {
                                         Icons.Outlined.Search
                                     }
@@ -5944,7 +5945,7 @@ internal fun BiliPaiBottomBarSearchVisualContent(
             val phosphorSearch = com.android.purebilibili.core.ui.rememberAppPhosphorIconOrNull("Search")
             AppIcon(
                 imageVector = phosphorSearch ?: if (iconStyle == SharedFloatingBottomBarIconStyle.MIUIX) {
-                    MiuixIcons.Search
+                    MiuixIcons.Symbol.Search.toCachedImageVector()
                 } else {
                     Icons.Outlined.Search
                 },

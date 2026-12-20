@@ -400,16 +400,16 @@ fun CommonListScreen(
 
     // 列数共用行为由首页与列表设置控制。
     val columns = pinchListColumns
-    val configuration = LocalConfiguration.current
+    val paneWidthDp = windowSizeClass.widthDp
     val commonListViewportWidthPx = with(density) {
-        configuration.screenWidthDp.dp.roundToPx()
+        paneWidthDp.roundToPx()
     }
     val personalListColumns = columns
     val spacing = rememberResponsiveSpacing()
-    val pinchColumnBounds = remember(windowSizeClass.widthSizeClass, configuration.screenWidthDp) {
+    val pinchColumnBounds = remember(windowSizeClass.widthSizeClass, paneWidthDp) {
         resolveHomeFeedPinchColumnBounds(
             widthSizeClass = windowSizeClass.widthSizeClass,
-            contentWidthDp = configuration.screenWidthDp,
+            contentWidthDp = paneWidthDp.value.toInt(),
         )
     }
     val pinchToZoomColumnsEnabled = homeSettings.gridColumnPinchEnabled
@@ -5277,11 +5277,7 @@ private fun rememberCommonListScrollAndBackToTopState(
         autoHideEnabled = shouldAutoHideBottomBar,
         liveBottomPadding = liveCommonListBottomPadding,
         isBottomBarVisible = isBottomBarVisibleForPadding,
-    ) + if (com.android.purebilibili.core.ui.rememberNowPlayingBarOverlayVisible()) {
-        com.android.purebilibili.core.ui.NowPlayingBarOverlayAvoidancePadding
-    } else {
-        0.dp
-    }
+    )
     val commonListBottomPadding = bottomOverlayPadding + if (isAnyBatchOrSelectionMode) 80.dp else 0.dp
     val activeCommonListScrollState = remember(
         favoriteViewModel,

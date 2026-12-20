@@ -20,7 +20,7 @@ class ChromeBackdropReadinessStructureTest {
     fun readinessComesFromRecordingRatherThanAnAssumedFrameDelay() {
         val source = source("core/ui/blur/ChromeBackdropSource.kt")
         assertTrue(source.contains("firstRecording.await()"))
-        val drawCallback = source.substringAfter("rememberLayerBackdrop(onDraw = {").substringBefore("})")
+        val drawCallback = source.substringAfter("rememberLayerBackdrop(onDrawUnderlay = {").substringBefore("})")
         assertTrue(drawCallback.contains("drawLayer(contentLayer)"))
         assertTrue(drawCallback.contains("firstRecording.complete(Unit)"))
         assertFalse(drawCallback.contains("recorded.value ="))

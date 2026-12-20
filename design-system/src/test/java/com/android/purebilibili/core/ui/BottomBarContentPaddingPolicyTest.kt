@@ -126,4 +126,21 @@ class BottomBarContentPaddingPolicyTest {
             ),
         )
     }
+
+    @Test
+    fun `floating phone without navigation bar reserves elevated bottom lift`() {
+        assertEquals(
+            108.dp,
+            resolveBottomBarContentPadding(
+                navigationBarsBottom = 0.dp,
+                reserveBottomBar = true,
+                isBottomBarFloating = true,
+                bottomBarLabelMode = 0,
+                isTablet = false,
+                uiStyle = AppUiStyle.MATERIAL3,
+                hasUiSkinDecoration = false,
+                extraContentPadding = 8.dp,
+            ),
+        )
+    }
 }
