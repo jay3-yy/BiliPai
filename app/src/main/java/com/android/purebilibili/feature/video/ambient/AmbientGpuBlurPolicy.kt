@@ -28,13 +28,13 @@ import java.util.concurrent.Executor
  *
  * 语义与 CPU 内核对齐：
  * - 模糊源只有内容区域（letterbox 黑边不参与），模糊结果边缘色向外延伸填满全帧；
- * - 高斯 σ 与 CPU 内核一致（σ²=18 → σ=3，RenderEffect 的半径即标准差）。
+ * - 高斯 σ 与 CPU 内核一致（σ²=36 → σ=6，RenderEffect 的半径即标准差）。
  *
  * 每次调用持有独立的渲染器与缓冲，等 GPU 写入完成并读取结果后再释放。
  */
 internal object AmbientGpuBlurPolicy {
 
-    private const val GLOW_BLUR_SIGMA = 3f
+    private const val GLOW_BLUR_SIGMA = 6f
     private const val RENDER_NODE_NAME = "ambient_glow_blur"
     private val callbackExecutor: Executor = Executor { it.run() }
 
@@ -144,7 +144,7 @@ internal object AmbientGpuBlurPolicy {
                     if (!writeFinished || result.status != HardwareBufferRenderer.RenderResult.SUCCESS) {
                         return@withContext null
                     }
-                    Bitmap.wrapHardwareBuffer(buffer, null)
+                    Bitmap.wrapHardwareBuffer(buffer, ColorSpace.get(ColorSpace.Named.SRGB))
                         ?.copy(Bitmap.Config.ARGB_8888, false)
                 }
             }

@@ -153,6 +153,7 @@ import com.android.purebilibili.core.util.calculateWindowSizeClass
 import com.android.purebilibili.core.util.isBilibiliWebHost
 import com.android.purebilibili.core.util.rememberAppWindowAdaptiveInfo
 import com.android.purebilibili.core.util.resolveSafeAndroidPipRational
+import com.android.purebilibili.core.util.trySetPictureInPictureParams
 import com.android.purebilibili.data.repository.VideoRepository
 import com.android.purebilibili.feature.agreement.UserAgreementStore
 import com.android.purebilibili.feature.cast.LocalProxyServer
@@ -1554,7 +1555,7 @@ class MainActivity : AppCompatActivity() {
                                             )
                                         )
                                         .build()
-                                    setPictureInPictureParams(pipParams)
+                                    trySetPictureInPictureParams(pipParams)
                                 }
                             }
                             LaunchedEffect(

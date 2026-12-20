@@ -17,6 +17,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.withContext
 import com.android.purebilibili.R
 import com.android.purebilibili.core.util.localizedString
@@ -38,6 +41,8 @@ object DynamicRepository {
         val users: DynamicUserPaginationRegistry = DynamicUserPaginationRegistry(),
     )
     private var accountPagination: AccountPagination? = null
+    private val _unreadClearedSignal = MutableSharedFlow<AccountSessionIdentity>(extraBufferCapacity = 4)
+    val unreadClearedSignal: SharedFlow<AccountSessionIdentity> = _unreadClearedSignal.asSharedFlow()
     private val feedPagination get() = paginationForAccount().feed
     private val userFeedPagination get() = paginationForAccount().users
     private val detailSeeds = object : LinkedHashMap<String, DynamicItem>(16, 0.75f, true) {
@@ -171,6 +176,9 @@ object DynamicRepository {
             type = type,
             updateBaseline = updateBaseline,
         )
+        if (type == "all") {
+            _unreadClearedSignal.tryEmit(TokenManager.accountIdentity.value)
+        }
     }
     
     /**

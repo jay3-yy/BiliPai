@@ -594,13 +594,15 @@ class VideoEngagementViewModel(
                             )
                         }
                         onResult?.invoke(liked)
-                        val easterEggEnabled = appContext?.let(SettingsManager::isEasterEggEnabledSync) == true
-                        val message = when {
-                            liked && easterEggEnabled -> EasterEggs.getLikeMessage()
-                            liked -> w10bStr(com.android.purebilibili.R.string.w10b_liked, "已点赞")
-                            else -> w10bStr(com.android.purebilibili.R.string.w10b_unliked, "已取消点赞")
+                        if (appContext?.let(SettingsManager::isLikeFeedbackBannerEnabledSync) != false) {
+                            val easterEggEnabled = appContext?.let(SettingsManager::isEasterEggEnabledSync) == true
+                            val message = when {
+                                liked && easterEggEnabled -> EasterEggs.getLikeMessage()
+                                liked -> w10bStr(com.android.purebilibili.R.string.w10b_liked, "已点赞")
+                                else -> w10bStr(com.android.purebilibili.R.string.w10b_unliked, "已取消点赞")
+                            }
+                            emitMessage(message, isLikeFeedback = true)
                         }
-                        emitMessage(message, isLikeFeedback = true)
                     }
                     .onFailure {
                         it.rethrowCancellation()

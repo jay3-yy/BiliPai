@@ -24,6 +24,11 @@ internal fun resolveVideoDetailLocalBackTarget(
         (continuousPlayerPhase == null || continuousPlayerPhase == ContinuousPlayerTransitionPhase.Fullscreen) ->
         if (landscapeCommentsVisible) VideoDetailLocalBackTarget.NAVIGATE_BACK_KEEP_LANDSCAPE
         else VideoDetailLocalBackTarget.SHOW_LANDSCAPE_COMMENTS
+    // 竖屏直达页进入后会把 phase 停在 AwaitingPortrait 以保持横屏宿主收起，
+    // 此时若未处于横屏全屏，返回应直接退出视频页而不是派发无效的 ExitFullscreen。
+    isPortraitFullscreen && directPortraitEntry && !isLandscapeFullscreen &&
+        continuousPlayerPhase == ContinuousPlayerTransitionPhase.AwaitingPortrait ->
+        VideoDetailLocalBackTarget.NAVIGATE_BACK
     // 全屏意图先于横屏配置落地；退出和收起结束前也仍由播放器消费返回。
     continuousPlayerPhase != null && continuousPlayerPhase != ContinuousPlayerTransitionPhase.Inline ->
         VideoDetailLocalBackTarget.EXIT_LANDSCAPE_FULLSCREEN

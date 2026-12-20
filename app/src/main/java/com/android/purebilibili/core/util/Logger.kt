@@ -84,7 +84,7 @@ internal fun hasExportableDiagnostics(
     profilingArtifactCount: Int
 ): Boolean = logCount > 0 || hasCrashSnapshot || processExitCount > 0 || profilingArtifactCount > 0
 
-/** Limits bytes, including multibyte UTF-8 messages and a single oversized entry. */
+/** Limits bytes, keeping complete lines where possible and never cutting mid UTF-8 code point. */
 internal fun appendRollingDiagnosticLog(file: File, text: String, maxBytes: Int) {
     require(maxBytes > 0)
     file.parentFile?.mkdirs()
@@ -96,8 +96,22 @@ internal fun appendRollingDiagnosticLog(file: File, text: String, maxBytes: Int)
     val existing = if (file.isFile) file.readBytes() else byteArrayOf()
     val combined = existing + incoming
     var start = (combined.size - maxBytes / 2).coerceAtLeast(0)
-    // Do not begin a retained file in the middle of a UTF-8 code point.
-    while (start < combined.size && (combined[start].toInt() and 0xC0) == 0x80) start++
+    if (start > 0) {
+        // Prefer starting on a fresh line so rolling retention does not emit broken half-lines.
+        var nextNewline = -1
+        for (i in start until combined.size - 1) {
+            if (combined[i] == '\n'.code.toByte()) {
+                nextNewline = i
+                break
+            }
+        }
+        if (nextNewline >= 0) {
+            start = nextNewline + 1
+        } else {
+            // Single oversized entry without internal newline: avoid cutting mid UTF-8 code point.
+            while (start < combined.size && (combined[start].toInt() and 0xC0) == 0x80) start++
+        }
+    }
     file.writeBytes(combined.copyOfRange(start, combined.size))
 }
 
@@ -135,6 +149,11 @@ internal fun groupDiagnosticLogLines(lines: List<String>): List<String> {
     return entries
 }
 
+internal fun dropLeadingOrphanedLogLines(lines: List<String>): List<String> {
+    val firstTimestampedIndex = lines.indexOfFirst { diagnosticTimestampKey(it) != null }
+    return if (firstTimestampedIndex > 0) lines.drop(firstTimestampedIndex) else lines
+}
+
 internal fun mergeDiagnosticLogEntries(
     persistedEntries: List<String>,
     inMemoryEntries: List<String>,
@@ -146,6 +165,166 @@ internal fun mergeDiagnosticLogEntries(
 private fun diagnosticTimestampKey(entry: String): String? =
     entry.takeIf { it.length >= 25 && it[0] == '[' && it[24] == ']' }
         ?.substring(1, 24)
+
+private val DIAGNOSTIC_LEVEL_TAG_REGEX = Regex("^\\[[^\\]]+\\]\\s+([VDIWEA])/([^:]+):")
+private val DIAGNOSTIC_APP_VERSION_REGEX = Regex("\\bapp=([0-9]+\\.[0-9]+(?:\\.[0-9]+)?\\(\\d+\\))")
+
+internal fun describeStartupStage(stage: String): String = when (stage) {
+    "application_start" -> "应用进程启动"
+    "recovery_entered" -> "进入启动恢复页"
+    "recovery_retry" -> "用户重试启动"
+    "plugin_manager_context_init" -> "初始化插件管理器上下文"
+    "network_module_init" -> "初始化网络模块"
+    "token_manager_init" -> "初始化登录凭证管理器"
+    "wbi_key_restore" -> "恢复接口签名密钥"
+    "video_repository_init" -> "初始化视频仓库"
+    "background_manager_init" -> "初始化后台管理"
+    "player_settings_cache_init" -> "预热播放器设置缓存"
+    "notification_channel_init" -> "创建通知渠道"
+    "playlist_restore" -> "恢复播放列表"
+    "telemetry_init" -> "初始化统计与诊断"
+    "message_notification_sync" -> "同步消息通知状态"
+    "plugin_init" -> "初始化扩展插件"
+    "main_create" -> "创建主界面"
+    "main_resumed" -> "主界面已显示"
+    "startup_stable" -> "启动完成并稳定运行"
+    "dex2oat_profile_install" -> "安装编译优化配置"
+    else -> stage
+}
+
+internal fun buildDiagnosticExportContent(
+    exportedAtText: String,
+    appVersionName: String,
+    versionCode: Int,
+    buildType: String,
+    buildCommit: String,
+    manufacturer: String,
+    model: String,
+    androidRelease: String,
+    apiLevel: Int,
+    fingerprint: String,
+    targetSdkVersion: Int,
+    enhancedLoggingEnabled: Boolean,
+    crashContent: String?,
+    recentProcessExits: List<String>,
+    logEntries: List<String>,
+    hasRawTraceAttachment: Boolean,
+    profilingArtifactCount: Int,
+    persistedLogTruncated: Boolean = false,
+): String {
+    var errorCount = 0
+    var warnCount = 0
+    var infoCount = 0
+    var debugCount = 0
+    val issueTagCounts = linkedMapOf<String, Int>()
+    val seenVersions = linkedSetOf<String>()
+    var sawDataSaverCap = false
+    var sawGrpcCancelled = false
+
+    for (entry in logEntries) {
+        val match = DIAGNOSTIC_LEVEL_TAG_REGEX.find(entry)
+        if (match != null) {
+            val level = match.groupValues[1]
+            val tag = match.groupValues[2].trim()
+            when (level) {
+                "E" -> {
+                    errorCount++
+                    val key = "错误/$tag"
+                    issueTagCounts[key] = (issueTagCounts[key] ?: 0) + 1
+                }
+                "W" -> {
+                    warnCount++
+                    val key = "警告/$tag"
+                    issueTagCounts[key] = (issueTagCounts[key] ?: 0) + 1
+                }
+                "I" -> infoCount++
+                "D" -> debugCount++
+            }
+        }
+        if (entry.contains("StartupDiagnostics:")) {
+            DIAGNOSTIC_APP_VERSION_REGEX.find(entry)?.groupValues?.get(1)?.let(seenVersions::add)
+        }
+        if (!sawDataSaverCap && entry.contains("DATA_SAVER")) sawDataSaverCap = true
+        if (!sawGrpcCancelled && entry.contains("gRPC 1") && entry.contains("context canceled")) {
+            sawGrpcCancelled = true
+        }
+    }
+
+    val firstTime = logEntries.firstNotNullOfOrNull(::diagnosticTimestampKey)
+    val lastTime = logEntries.asReversed().firstNotNullOfOrNull(::diagnosticTimestampKey)
+    val topIssues = issueTagCounts.entries
+        .sortedByDescending { it.value }
+        .take(8)
+    val crashTypeLine = crashContent
+        ?.lineSequence()
+        ?.firstOrNull { it.startsWith("异常类型:") }
+        ?.substringAfter(':')
+        ?.trim()
+    val abnormalExitCount = recentProcessExits.count { line ->
+        line.contains("崩溃") || line.contains("ANR") || line.contains("内存不足") ||
+            line.contains("收到系统信号") || line.contains("初始化失败")
+    }
+
+    return buildString {
+        appendLine("BiliPai 诊断日志")
+        appendLine("导出时间: $exportedAtText")
+        appendLine("应用版本: $appVersionName ($versionCode)")
+        appendLine("构建信息: $buildType / $buildCommit")
+        appendLine("设备型号: $manufacturer $model")
+        appendLine("系统版本: Android $androidRelease (API $apiLevel)")
+        appendLine("系统指纹: $fingerprint")
+        appendLine("目标 API: $targetSdkVersion")
+        appendLine("日志模式: 基础诊断(默认保留，上限 64KB) · 增强诊断(${if (enhancedLoggingEnabled) "已开启，上限 256KB" else "未开启"})")
+        if (firstTime != null && lastTime != null) {
+            appendLine("日志范围: $firstTime ~ $lastTime")
+        }
+        appendLine("日志统计: 共 ${logEntries.size} 条（错误 $errorCount · 警告 $warnCount · 信息 $infoCount · 调试 $debugCount）")
+        appendLine("附件信息: 原始系统回溯 ${if (hasRawTraceAttachment) "另附 .pb 文件" else "未包含"} · 性能诊断附件 $profilingArtifactCount 个")
+        appendLine("隐私说明: 文本日志已自动脱敏；原始系统回溯仅在您明确勾选后随附件分享")
+        appendLine()
+        appendLine("========== 1. 诊断摘要（快速了解） ==========")
+        appendLine(
+            if (crashContent.isNullOrBlank()) "- 崩溃快照: 无已保存的崩溃记录"
+            else "- 崩溃快照: 有${crashTypeLine?.let { "（$it）" }.orEmpty()}，详见下方第 2 节"
+        )
+        appendLine(
+            if (recentProcessExits.isEmpty()) "- 系统退出: 无记录或本次未采集"
+            else "- 系统退出: 最近 ${recentProcessExits.size} 条（疑似异常 $abnormalExitCount 条，其余多为正常退出或系统回收）"
+        )
+        if (seenVersions.size > 1) {
+            appendLine("- 版本变化: 检测到日志跨越多个版本 ${seenVersions.joinToString(" → ")}")
+        }
+        if (persistedLogTruncated) {
+            appendLine("- 滚动提示: 日志已接近保留上限，更早的记录可能已被新日志覆盖")
+        }
+        if (topIssues.isEmpty()) {
+            appendLine("- 错误与警告: 无")
+        } else {
+            appendLine("- 错误与警告分布: ${topIssues.joinToString("、") { "${it.key} ×${it.value}" }}")
+        }
+        if (sawDataSaverCap) {
+            appendLine("- 常见说明: 日志中包含“省流量模式限制画质”记录，这属于主动省流策略，并非播放器故障")
+        }
+        if (sawGrpcCancelled) {
+            appendLine("- 常见说明: 日志中包含消息推送连接被取消（gRPC 1），应用会自动回退为前台定期同步")
+        }
+        appendLine()
+        appendLine("========== 2. 最近一次崩溃 ==========")
+        if (!crashContent.isNullOrBlank()) {
+            appendLine(crashContent.trimEnd())
+        } else {
+            appendLine("无已保存的崩溃快照")
+        }
+        appendLine()
+        appendLine("========== 3. 系统退出记录 ==========")
+        if (recentProcessExits.isEmpty()) appendLine("无记录或本次未采集")
+        recentProcessExits.forEach { appendLine(sanitizeLogMessage(it)) }
+        appendLine()
+        appendLine("========== 4. 运行日志（按时间排序） ==========")
+        if (logEntries.isEmpty()) appendLine("无记录")
+        logEntries.forEach { appendLine(sanitizeLogMessage(it)) }
+    }
+}
 
 /** Keep the last ten minutes before this exit, never the new process' startup entries. */
 internal fun selectLogsBeforeProcessExit(entries: List<String>, exitAtMillis: Long): List<String> {
@@ -245,16 +424,39 @@ object Logger {
     /** Fixed startup stage names only; no links, account identifiers or user input. */
     fun recordStartupStage(stage: String) {
         com.android.purebilibili.core.performance.ProcessExitContextRecorder.stage(stage)
+        val label = describeStartupStage(stage)
+        val includeEnvironment = shouldLogFullStartupEnvironment(stage)
+        val message = if (includeEnvironment) {
+            "stage=$stage ($label), app=${BuildConfig.VERSION_NAME}(${BuildConfig.VERSION_CODE}), " +
+                "build=${BuildConfig.BUILD_TYPE}/${BuildConfig.BUILD_COMMIT_SHA.take(12)}, " +
+                "android=${android.os.Build.VERSION.RELEASE}(API ${android.os.Build.VERSION.SDK_INT}), " +
+                "device=${android.os.Build.MANUFACTURER}/${android.os.Build.MODEL}"
+        } else {
+            "启动阶段：$label (stage=$stage)"
+        }
         LogCollector.add(
             level = "I",
             tag = "StartupDiagnostics",
-            message = "stage=$stage, app=${BuildConfig.VERSION_NAME}(${BuildConfig.VERSION_CODE}), " +
-                "build=${BuildConfig.BUILD_TYPE}/${BuildConfig.BUILD_COMMIT_SHA.take(12)}, " +
-                "android=${android.os.Build.VERSION.RELEASE}(API ${android.os.Build.VERSION.SDK_INT}), " +
-                "device=${android.os.Build.MANUFACTURER}/${android.os.Build.MODEL}",
+            message = message,
             persistToDisk = true,
             basicDiagnostic = true,
         )
+    }
+
+    @Volatile
+    private var startupEnvironmentLogged = false
+
+    private fun shouldLogFullStartupEnvironment(stage: String): Boolean {
+        if (stage == "application_start" || stage == "recovery_entered") {
+            startupEnvironmentLogged = true
+            return true
+        }
+        if (startupEnvironmentLogged) return false
+        synchronized(this) {
+            if (startupEnvironmentLogged) return false
+            startupEnvironmentLogged = true
+            return true
+        }
     }
 
     private val debugVerboseLogsEnabled = shouldEmitVerboseLogcat(
@@ -313,24 +515,19 @@ object Logger {
         LogCollector.add(
             level = "I",
             tag = "Diagnostics",
-            message = "增强诊断已开启；仅保存在应用私有目录，导出前会再次脱敏，滚动上限=256KB",
+            message = "增强诊断已开启（仅保存在应用私有目录，导出前自动脱敏，滚动上限 256KB）",
             persistToDisk = true,
         )
         LogCollector.add(
             level = "I",
             tag = "Diagnostics",
-            message = "app=${BuildConfig.VERSION_NAME}(${BuildConfig.VERSION_CODE}), " +
-                "build=${BuildConfig.BUILD_COMMIT_SHA.take(12)}, debug=${BuildConfig.DEBUG}",
-            persistToDisk = true,
-        )
-        LogCollector.add(
-            level = "I",
-            tag = "Diagnostics",
-            message = "device=${android.os.Build.MANUFACTURER}/${android.os.Build.MODEL}, " +
-                "android=${android.os.Build.VERSION.RELEASE}(API ${android.os.Build.VERSION.SDK_INT}), " +
-                "abis=${android.os.Build.SUPPORTED_ABIS.joinToString()}, locale=${configuration.locales[0]}, " +
-                "densityDpi=${configuration.densityDpi}, memoryClassMb=${activityManager?.memoryClass}, " +
-                "lowRam=${activityManager?.isLowRamDevice}",
+            message = "环境信息：版本=${BuildConfig.VERSION_NAME}(${BuildConfig.VERSION_CODE}) · " +
+                "构建=${BuildConfig.BUILD_TYPE}/${BuildConfig.BUILD_COMMIT_SHA.take(12)} · " +
+                "设备=${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} · " +
+                "系统=Android ${android.os.Build.VERSION.RELEASE}(API ${android.os.Build.VERSION.SDK_INT}) · " +
+                "架构=${android.os.Build.SUPPORTED_ABIS.joinToString()} · 语言=${configuration.locales[0]} · " +
+                "DPI=${configuration.densityDpi} · 应用内存上限=${activityManager?.memoryClass}MB · " +
+                "低内存设备=${if (activityManager?.isLowRamDevice == true) "是" else "否"}",
             persistToDisk = true,
         )
     }
@@ -543,7 +740,23 @@ private object LogRedactionPatterns {
     val phone = Regex("\\b1[3-9]\\d{9}\\b")
     val email = Regex("[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}")
     val ipv4 = Regex("\\b\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\b")
-    val ipv6 = Regex("\\b[0-9a-fA-F:]{15,}\\b")
+    val ipv6 = Regex(
+        "(?<![0-9A-Za-z:])(" +
+            "(?:[0-9A-Fa-f]{1,4}:){7}[0-9A-Fa-f]{1,4}" +
+            "|(?:[0-9A-Fa-f]{1,4}:){1,7}:" +
+            "|(?:[0-9A-Fa-f]{1,4}:){1,6}:[0-9A-Fa-f]{1,4}" +
+            "|(?:[0-9A-Fa-f]{1,4}:){1,5}(?::[0-9A-Fa-f]{1,4}){1,2}" +
+            "|(?:[0-9A-Fa-f]{1,4}:){1,4}(?::[0-9A-Fa-f]{1,4}){1,3}" +
+            "|(?:[0-9A-Fa-f]{1,4}:){1,3}(?::[0-9A-Fa-f]{1,4}){1,4}" +
+            "|(?:[0-9A-Fa-f]{1,4}:){1,2}(?::[0-9A-Fa-f]{1,4}){1,5}" +
+            "|[0-9A-Fa-f]{1,4}:(?:(?::[0-9A-Fa-f]{1,4}){1,6})" +
+            "|:(?::[0-9A-Fa-f]{1,4}){1,7}" +
+            ")(?![0-9A-Za-z:])"
+    )
+    val authKey = Regex("(?i)\\bauth_key=[^&\\s]+")
+    val wbiRid = Regex("(?i)\\bw_rid([=:]\\s*)[0-9a-fA-F]{16,}")
+    val kvAid = Regex("\\baid([=:]\\s*)\\d{4,}")
+    val kvTitle = Regex("(?<![A-Za-z0-9_])title=(?!\\*\\*)[^,\\n\\r&]{3,}")
     val mac = Regex("([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}")
     val androidDataPath = Regex("/data/user/\\d+/[^/]+/")
     val androidStoragePath = Regex("/storage/emulated/\\d+/")
@@ -711,11 +924,15 @@ object LogCollector {
         var hasDigit = false
         var hexColonRun = 0
         var maxHexColonRun = 0
+        var colonCount = 0
         for (i in 0 until message.length) {
             val c = message[i]
             when (c) {
                 '=' -> hasEquals = true
-                ':' -> hasColon = true
+                ':' -> {
+                    hasColon = true
+                    colonCount++
+                }
                 '"' -> hasQuote = true
                 '@' -> hasAt = true
                 '.' -> hasDot = true
@@ -826,8 +1043,14 @@ object LogCollector {
                 }
             }
         }
-        if (maxHexColonRun >= 15) {
-            sanitized = sanitized.replace(LogRedactionPatterns.ipv6, "***:***:***")
+        if (hasColon && colonCount >= 2 && maxHexColonRun >= 4) {
+            sanitized = sanitized.replace(LogRedactionPatterns.ipv6, "[IPv6已脱敏]")
+        }
+        if (hasEquals && sanitized.contains("auth_key", ignoreCase = true)) {
+            sanitized = sanitized.replace(LogRedactionPatterns.authKey, "auth_key=***")
+        }
+        if (hasKeySep && sanitized.contains("w_rid", ignoreCase = true)) {
+            sanitized = sanitized.replace(LogRedactionPatterns.wbiRid, "w_rid$1***")
         }
 
         // ========== MAC 地址脱敏 ==========
@@ -880,6 +1103,9 @@ object LogCollector {
             if (sanitized.length >= 6 && sanitized.contains("av", ignoreCase = true)) {
                 sanitized = sanitized.replace(LogRedactionPatterns.avid, "av***")
             }
+            if (hasKeySep) {
+                sanitized = sanitized.replace(LogRedactionPatterns.kvAid, "aid$1***")
+            }
             if (hasJsonKv) {
                 sanitized = sanitized.replace(LogRedactionPatterns.jsonAid, "\"aid\":***")
             }
@@ -927,6 +1153,11 @@ object LogCollector {
             sanitized = sanitized.replace(LogRedactionPatterns.videoTitle) {
                 val title = it.value.substringAfter("=")
                 "video_title=${title.take(2)}***"
+            }
+            sanitized = sanitized.replace(LogRedactionPatterns.kvTitle) {
+                val title = it.value.substringAfter("=")
+                if (title.equals("null", ignoreCase = true) || title.startsWith("***")) it.value
+                else "title=${title.take(2)}***"
             }
         }
         if (hasJsonKv) {
@@ -1082,12 +1313,15 @@ object LogCollector {
         // File reads, MediaStore writes and trace copies must not block the recovery UI.
         diskWriter.execute {
             try {
-                val persistedEntries = listOf(
-                    resolveBasicLogFile(context.filesDir),
-                    resolveRuntimeLogFile(context.filesDir),
-                ).flatMap { file ->
+                val basicFile = resolveBasicLogFile(context.filesDir)
+                val runtimeFile = resolveRuntimeLogFile(context.filesDir)
+                val persistedLogTruncated =
+                    (basicFile.isFile && basicFile.length() >= MAX_BASIC_LOG_BYTES * 9 / 10) ||
+                        (runtimeFile.isFile && runtimeFile.length() >= MAX_PERSISTED_LOG_BYTES * 9 / 10)
+                val persistedEntries = listOf(basicFile, runtimeFile).flatMap { file ->
                     runCatching { if (file.isFile) file.readLines() else emptyList() }
                         .getOrDefault(emptyList())
+                        .let(::dropLeadingOrphanedLogLines)
                         .let(::groupDiagnosticLogLines)
                 }
                 val logEntries = mergeDiagnosticLogEntries(
@@ -1129,36 +1363,26 @@ object LogCollector {
                     showExportToast(context, "暂无日志记录")
                     return@execute
                 }
-                val content = buildString {
-                    appendLine("BiliPai 诊断日志")
-                    appendLine("导出时间: ${dateFormat.format(exportedAt)}")
-                    appendLine("应用版本: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
-                    appendLine("构建: ${BuildConfig.BUILD_TYPE} / ${BuildConfig.BUILD_COMMIT_SHA}")
-                    appendLine("设备信息: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}")
-                    appendLine("Android版本: ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})")
-                    appendLine("系统构建指纹: ${android.os.Build.FINGERPRINT}")
-                    appendLine("应用目标 API: ${context.applicationInfo.targetSdkVersion}")
-                    appendLine("基础诊断: 默认保留，滚动上限 64KB")
-                    appendLine("增强诊断: ${if (Logger.areVerboseRuntimeLogsEnabled()) "已开启" else "未开启"}")
-                    appendLine("内容: ${if (crashContent.isNullOrBlank()) "无崩溃快照" else "最近崩溃快照"}；" +
-                        "系统退出 ${recentProcessExits.size} 条；运行日志 ${logEntries.size} 条")
-                    appendLine("原始系统回溯: ${if (rawShareFile != null) "另附 .pb 文件" else "未包含"}")
-                    appendLine("性能诊断附件: ${retainedProfiles.size} 个")
-                    appendLine("隐私说明: 文本日志已脱敏；原始回溯仅在明确选择后分享")
-                    appendLine()
-                    appendLine("========== 1. 最近一次崩溃 ==========")
-                    if (!crashContent.isNullOrBlank()) {
-                        appendLine(crashContent)
-                    } else {
-                        appendLine("无已保存的崩溃快照")
-                    }
-                    appendLine("========== 2. 系统退出记录 ==========")
-                    if (recentProcessExits.isEmpty()) appendLine("无记录或本次未采集")
-                    recentProcessExits.forEach { appendLine(sanitizeMessage(it)) }
-                    appendLine("========== 3. 运行日志 ==========")
-                    if (logEntries.isEmpty()) appendLine("无记录")
-                    logEntries.forEach { appendLine(sanitizeMessage(it)) }
-                }
+                val content = buildDiagnosticExportContent(
+                    exportedAtText = dateFormat.format(exportedAt),
+                    appVersionName = BuildConfig.VERSION_NAME,
+                    versionCode = BuildConfig.VERSION_CODE,
+                    buildType = BuildConfig.BUILD_TYPE,
+                    buildCommit = BuildConfig.BUILD_COMMIT_SHA,
+                    manufacturer = android.os.Build.MANUFACTURER,
+                    model = android.os.Build.MODEL,
+                    androidRelease = android.os.Build.VERSION.RELEASE,
+                    apiLevel = android.os.Build.VERSION.SDK_INT,
+                    fingerprint = android.os.Build.FINGERPRINT,
+                    targetSdkVersion = context.applicationInfo.targetSdkVersion,
+                    enhancedLoggingEnabled = Logger.areVerboseRuntimeLogsEnabled(),
+                    crashContent = crashContent,
+                    recentProcessExits = recentProcessExits,
+                    logEntries = logEntries,
+                    hasRawTraceAttachment = rawShareFile != null,
+                    profilingArtifactCount = retainedProfiles.size,
+                    persistedLogTruncated = persistedLogTruncated,
+                )
                 val fileName = "bilipai_log_${exportStamp}.txt"
                 val savedPath = saveToExternalDownload(context, fileName, content)
                 val shareFile = File(shareCacheDir, fileName).apply { writeText(content) }

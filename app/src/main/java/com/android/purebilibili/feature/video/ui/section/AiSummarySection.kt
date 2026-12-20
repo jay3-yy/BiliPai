@@ -48,8 +48,10 @@ import top.yukonga.miuix.kmp.anim.folmeSpring
 import com.android.purebilibili.core.ui.motion.folmeExpandEnterTransition
 import com.android.purebilibili.core.ui.motion.folmeExpandExitTransition
 import top.yukonga.miuix.kmp.basic.BasicComponent
+import com.android.purebilibili.core.ui.toCachedImageVector
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.basic.ArrowRight
+import top.yukonga.miuix.kmp.icon.symbol.Next
+import top.yukonga.miuix.kmp.symbol.SymbolWeights
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import androidx.compose.ui.res.stringResource
@@ -216,7 +218,7 @@ private fun MiuixAiSummaryHeader(
         },
         endActions = {
             AppIcon(
-                imageVector = MiuixIcons.Basic.ArrowRight,
+                imageVector = MiuixIcons.Symbol.Next.toCachedImageVector(SymbolWeights.Light),
                 contentDescription = null,
                 tint = AppSurfaceTokens.onSurfaceVariantActions(),
                 modifier = Modifier

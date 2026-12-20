@@ -34,8 +34,9 @@ import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.AppSemanticIconFamily
 import com.android.purebilibili.core.ui.currentAppSemanticIconFamily
 import com.android.purebilibili.core.ui.rememberAppPhosphorIconOrNull
+import com.android.purebilibili.core.ui.toCachedImageVector
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.basic.Check as NativeCheck
+import top.yukonga.miuix.kmp.icon.symbol.Ok as NativeCheck
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -402,7 +403,7 @@ internal fun PlayerNativeDropdownItem(
                     val useMiuixIcons = phosphorCheck == null && currentAppSemanticIconFamily() == AppSemanticIconFamily.MIUIX
                     Icon(
                         imageVector = phosphorCheck
-                            ?: if (useMiuixIcons) MiuixIcons.Basic.NativeCheck else Icons.Default.Check,
+                            ?: if (useMiuixIcons) MiuixIcons.Symbol.NativeCheck.toCachedImageVector() else Icons.Default.Check,
                         contentDescription = null,
                     )
                 }

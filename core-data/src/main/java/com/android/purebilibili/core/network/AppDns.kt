@@ -9,12 +9,15 @@ import com.android.purebilibili.core.store.NetworkProxyStore
 import okhttp3.Dns
 import okhttp3.DnsCache
 import okhttp3.android.AndroidDns
+import java.io.IOException
 import java.net.InetAddress
 import java.net.UnknownHostException
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutionException
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 
 internal const val APP_DNS_FRESH_TTL_MS = 60_000L
 internal const val APP_DNS_STALE_FALLBACK_TTL_MS = 300_000L
@@ -180,15 +183,123 @@ internal fun buildSwitchingAppDns(
     useSystemMetadataDns: () -> Boolean,
     systemMetadataDns: Dns,
     cachedAppDns: Dns,
+    currentGeneration: () -> Long = ::currentNetworkDnsGeneration,
 ): Dns = object : Dns {
-    private fun activeDelegate(): Dns =
-        if (useSystemMetadataDns()) systemMetadataDns else cachedAppDns
+    // 若当前网络下 AndroidDns（network-bound resNetworkResult）超时/失败而回退解析成功，
+    // 在同网络代次内熔断 systemMetadataDns，避免每次请求重复等待超时；切网推进代次后自动恢复。
+    private val trippedGeneration = AtomicLong(Long.MIN_VALUE)
 
-    override fun lookup(hostname: String): List<InetAddress> =
-        activeDelegate().lookup(hostname)
+    private fun shouldUseSystemMetadata(generation: Long): Boolean =
+        useSystemMetadataDns() && trippedGeneration.get() != generation
 
-    override fun newCall(request: Dns.Request): Dns.Call =
-        activeDelegate().newCall(request)
+    private fun tripForGeneration(generation: Long, hostname: String, reason: Throwable?) {
+        if (trippedGeneration.getAndSet(generation) != generation) {
+            CoreDataLog.w(
+                "ApiClient",
+                "AndroidDns failed for $hostname (${reason?.message ?: "empty"}), " +
+                    "falling back to cachedAppDns for network generation=$generation",
+            )
+        }
+    }
+
+    override fun lookup(hostname: String): List<InetAddress> {
+        val generation = currentGeneration()
+        if (!shouldUseSystemMetadata(generation)) {
+            return cachedAppDns.lookup(hostname)
+        }
+        val failure = try {
+            val resolved = systemMetadataDns.lookup(hostname)
+            if (resolved.isNotEmpty()) return resolved
+            null
+        } catch (error: IOException) {
+            error
+        }
+        val fallback = cachedAppDns.lookup(hostname)
+        if (fallback.isNotEmpty()) {
+            tripForGeneration(generation, hostname, failure)
+        }
+        return fallback
+    }
+
+    override fun newCall(request: Dns.Request): Dns.Call {
+        val generation = currentGeneration()
+        if (!shouldUseSystemMetadata(generation)) {
+            return cachedAppDns.newCall(request)
+        }
+        return FallbackMetadataDnsCall(
+            request = request,
+            primary = systemMetadataDns.newCall(request),
+            createFallback = { cachedAppDns.newCall(request) },
+            onFallbackSucceeded = { cause -> tripForGeneration(generation, request.hostname, cause) },
+        )
+    }
+}
+
+private class FallbackMetadataDnsCall(
+    override val request: Dns.Request,
+    private val primary: Dns.Call,
+    private val createFallback: () -> Dns.Call,
+    private val onFallbackSucceeded: (Throwable?) -> Unit,
+) : Dns.Call {
+    private val canceled = AtomicBoolean(false)
+    private val receivedIpRecord = AtomicBoolean(false)
+    private val fallbackCall = AtomicReference<Dns.Call?>(null)
+
+    override fun enqueue(callback: Dns.Callback) {
+        val outerCall = this
+        primary.enqueue(object : Dns.Callback {
+            override fun onRecords(call: Dns.Call, last: Boolean, records: List<Dns.Record>) {
+                if (records.any { it is Dns.Record.IpAddress }) {
+                    receivedIpRecord.set(true)
+                }
+                if (last && !receivedIpRecord.get() && !canceled.get()) {
+                    startFallback(callback, cause = null)
+                    return
+                }
+                callback.onRecords(outerCall, last, records)
+            }
+
+            override fun onFailure(call: Dns.Call, e: IOException) {
+                if (canceled.get() || receivedIpRecord.get()) {
+                    callback.onFailure(outerCall, e)
+                    return
+                }
+                startFallback(callback, cause = e)
+            }
+        })
+    }
+
+    private fun startFallback(callback: Dns.Callback, cause: IOException?) {
+        val outerCall = this
+        val fallback = createFallback()
+        if (!fallbackCall.compareAndSet(null, fallback)) return
+        if (canceled.get()) {
+            fallback.cancel()
+            callback.onFailure(outerCall, cause ?: IOException("Canceled"))
+            return
+        }
+        fallback.enqueue(object : Dns.Callback {
+            override fun onRecords(call: Dns.Call, last: Boolean, records: List<Dns.Record>) {
+                if (records.any { it is Dns.Record.IpAddress }) {
+                    onFallbackSucceeded(cause)
+                }
+                callback.onRecords(outerCall, last, records)
+            }
+
+            override fun onFailure(call: Dns.Call, e: IOException) {
+                callback.onFailure(outerCall, e)
+            }
+        })
+    }
+
+    override fun cancel() {
+        canceled.set(true)
+        primary.cancel()
+        fallbackCall.get()?.cancel()
+    }
+
+    override fun isCanceled(): Boolean =
+        canceled.get() || primary.isCanceled() || (fallbackCall.get()?.isCanceled() == true)
 }
 
 internal fun buildCachedAppDns(

@@ -2909,11 +2909,11 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 loadedDirectPlayUrlAvailable = currentSuccess.playUrl.isNotBlank(),
                 loadedAdaptiveDashSourceAvailable = currentSuccess.adaptiveDashSource != null,
             )
-        Logger.w(
+        Logger.d(
             "VideoReturnTrace",
-            "load request=${playbackRequest.bvid}/${playbackRequest.cid}, " +
+            "加载视频请求：request=${playbackRequest.bvid}/${playbackRequest.cid}, " +
                 "loaded=${currentSuccess?.info?.bvid}/${currentSuccess?.info?.cid}, " +
-                "keepLoadedUi=$keepLoadedUi, playerAttached=${player != null}"
+                "复用已加载界面=$keepLoadedUi, 已绑定播放器=${player != null}"
         )
 
         if (keepLoadedUi) {
@@ -2923,7 +2923,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 _detailState.update { it.copy(requestToken = currentLoadRequestToken) }
                 loadRelatedVideosForRequest(currentSuccess.info.bvid, currentLoadRequestToken)
             }
-            Logger.w("VideoReturnTrace", "keep Success UI for ${playbackRequest.bvid}")
+            Logger.d("VideoReturnTrace", "复用已加载的视频界面：bvid=${playbackRequest.bvid}")
             // 小横条可能缓存了标签请求完成前的详情；快速恢复不会执行完整的后加载计划。
             if (currentSuccess.videoTags.isEmpty()) {
                 loadVideoTags(playbackRequest.bvid)
@@ -3137,7 +3137,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 Logger.d("PlayerVM", "⏭️ Skip stale load request before start: bvid=${playbackRequest.bvid} token=$requestToken")
                 return@launch
             }
-            Logger.w("VideoReturnTrace", "show Loading.Initial for ${playbackRequest.bvid}")
+            Logger.d("VideoReturnTrace", "显示首次加载状态：bvid=${playbackRequest.bvid}")
             _uiState.value = VideoPlaybackUiState.Loading.Initial
             val primaryLoad = coroutineContext[Job]
             val videoInfoDeferred = async {
@@ -4757,13 +4757,15 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                         )
                     }
                     onResult?.invoke(liked)
-                    //  彩蛋：使用趣味消息（如果设置开启）
-                    val message = if (liked && appContext?.let { ctx -> com.android.purebilibili.core.store.SettingsManager.isEasterEggEnabledSync(ctx) } == true) {
-                        com.android.purebilibili.core.util.EasterEggs.getLikeMessage()
-                    } else {
-                        if (liked) w10bStr(R.string.w10b_liked, "已点赞") else w10bStr(R.string.w10b_unliked, "已取消点赞")
+                    if (appContext?.let(com.android.purebilibili.core.store.SettingsManager::isLikeFeedbackBannerEnabledSync) != false) {
+                        //  彩蛋：使用趣味消息（如果设置开启）
+                        val message = if (liked && appContext?.let { ctx -> com.android.purebilibili.core.store.SettingsManager.isEasterEggEnabledSync(ctx) } == true) {
+                            com.android.purebilibili.core.util.EasterEggs.getLikeMessage()
+                        } else {
+                            if (liked) w10bStr(R.string.w10b_liked, "已点赞") else w10bStr(R.string.w10b_unliked, "已取消点赞")
+                        }
+                        toast(message, PlayerToastPresentation.LikeFeedback)
                     }
-                    toast(message, PlayerToastPresentation.LikeFeedback)
                 }
                 .onFailure {
                     if (it is CancellationException) throw it
@@ -5250,10 +5252,12 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                                 )
                             }
                         }
-                        toast(
-                            if (confirmedLike) w10bStr(R.string.w10b_liked, "已点赞") else w10bStr(R.string.w10b_unliked, "已取消点赞"),
-                            PlayerToastPresentation.LikeFeedback,
-                        )
+                        if (appContext?.let(com.android.purebilibili.core.store.SettingsManager::isLikeFeedbackBannerEnabledSync) != false) {
+                            toast(
+                                if (confirmedLike) w10bStr(R.string.w10b_liked, "已点赞") else w10bStr(R.string.w10b_unliked, "已取消点赞"),
+                                PlayerToastPresentation.LikeFeedback,
+                            )
+                        }
                     }
                     .onFailure { error ->
                         if (error is CancellationException) throw error
@@ -10556,12 +10560,19 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         playbackCdnFallbackJob?.cancel()
         playbackCdnFallbackJob = null
 
+        val reasonLabel = when (reason) {
+            "first_frame_timeout" -> "首帧超时"
+            "playback_error" -> "播放错误"
+            "buffering_timeout" -> "缓冲超时"
+            else -> reason
+        }
+        val audioQualityLabel = if (_audioQualityPreference.value < 0) "自动(${_audioQualityPreference.value})" else _audioQualityPreference.value.toString()
         Logger.w(
             "PlayerVM",
-            "CDN fallback: reason=$reason, measured=${measured != null}, region=${state.regionLabel ?: "unknown"}, " +
-                "selected=${hostForPlaybackLog(state.selectedVideoUrl)}, fallback=${hostForPlaybackLog(fallbackVideoUrl)}, " +
-                "audio=${hostForPlaybackLog(state.selectedAudioUrl)}, fallbackAudio=${hostForPlaybackLog(state.fallbackAudioUrl)}, " +
-                "quality=${_audioQualityPreference.value}"
+            "触发CDN回退：原因=$reasonLabel($reason), 已测速=${measured != null}, 区域=${state.regionLabel ?: "unknown"}, " +
+                "原视频线路=${hostForPlaybackLog(state.selectedVideoUrl)}, 回退视频线路=${hostForPlaybackLog(fallbackVideoUrl)}, " +
+                "原音频线路=${hostForPlaybackLog(state.selectedAudioUrl)}, 回退音频线路=${hostForPlaybackLog(state.fallbackAudioUrl)}, " +
+                "音质偏好=$audioQualityLabel"
         )
         playResolvedPlayback(
             videoUrl = fallbackVideoUrl,
@@ -10678,14 +10689,23 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
             qualityRefetchCooldownRemainingMs = qualityRefetchCooldownRemainingMs,
             initialUnavailableReason = initialUnavailableReason
         )
-        Logger.w(
-            "PlayerVM",
-            "QUALITY_SWITCH_FAILURE requested=$requestedQualityId label=$requestedQualityLabel " +
-                "permission=$permissionResult error=$loadError hasCache=$hasCachedDashTracks " +
-                "containsRequested=$cacheContainsRequestedQuality cooldownMs=${qualityRefetchCooldownRemainingMs ?: 0L} " +
-                "initialReason=$initialUnavailableReason " +
-                "message=${dialogState.message}"
-        )
+        val isExpectedRestriction = initialUnavailableReason == InitialQualityUnavailableReason.DATA_SAVER &&
+            loadError == null &&
+            permissionResult == null
+        val qualityLogMessage =
+            if (isExpectedRestriction) {
+                "画质受省流模式限制：目标=$requestedQualityLabel($requestedQualityId), 原因=$initialUnavailableReason, 提示=${dialogState.message}"
+            } else {
+                "画质切换未生效：目标=$requestedQualityLabel($requestedQualityId), permission=$permissionResult, " +
+                    "error=$loadError, hasCache=$hasCachedDashTracks, containsRequested=$cacheContainsRequestedQuality, " +
+                    "cooldownMs=${qualityRefetchCooldownRemainingMs ?: 0L}, initialReason=$initialUnavailableReason, " +
+                    "message=${dialogState.message}"
+            }
+        if (isExpectedRestriction) {
+            Logger.i("PlayerVM", qualityLogMessage)
+        } else {
+            Logger.w("PlayerVM", qualityLogMessage)
+        }
         _qualitySwitchFailureDialog.value = dialogState
     }
     

@@ -42,6 +42,9 @@ internal fun ambientIntervalMs(
     else -> 125L
 }
 
+internal const val AMBIENT_BLUR_RADIUS = 12
+private const val AMBIENT_BLUR_TWO_SIGMA_SQ = 72f // 2 * σ² with σ = 6
+
 internal data class AmbientCrop(val left: Int, val top: Int, val right: Int, val bottom: Int)
 
 /** Pure pixel analysis; scratch arrays belong to a single controller worker. */
@@ -57,7 +60,10 @@ internal class AmbientFrameAnalyzer {
     private var agreements = 0
     private var crop: AmbientCrop? = null
     private var horizontal = FloatArray(0)
-    private val kernel = FloatArray(13) { exp(-((it - 6) * (it - 6)) / 18f) }.also { k ->
+    private val kernel = FloatArray(AMBIENT_BLUR_RADIUS * 2 + 1) {
+        val d = it - AMBIENT_BLUR_RADIUS
+        exp(-(d * d) / AMBIENT_BLUR_TWO_SIGMA_SQ)
+    }.also { k ->
         val sum = k.sum(); k.indices.forEach { k[it] /= sum }
     }
 
@@ -108,10 +114,10 @@ internal class AmbientFrameAnalyzer {
         if (horizontal.size != pixels.size * 3) horizontal = FloatArray(pixels.size * 3)
         for (y in 0 until height) for (x in 0 until width) for (channel in 0..2) {
             var value = 0f
-            for (k in -6..6) {
+            for (k in -AMBIENT_BLUR_RADIUS..AMBIENT_BLUR_RADIUS) {
                 val sx = (x + k).coerceIn(crop.left, crop.right - 1)
                 val sy = y.coerceIn(crop.top, crop.bottom - 1)
-                value += (pixels[sy * width + sx] shr (channel * 8) and 255) * kernel[k + 6]
+                value += (pixels[sy * width + sx] shr (channel * 8) and 255) * kernel[k + AMBIENT_BLUR_RADIUS]
             }
             horizontal[(y * width + x) * 3 + channel] = value
         }
@@ -120,9 +126,9 @@ internal class AmbientFrameAnalyzer {
             var color = -0x1000000
             for (channel in 0..2) {
                 var value = 0f
-                for (k in -6..6) {
+                for (k in -AMBIENT_BLUR_RADIUS..AMBIENT_BLUR_RADIUS) {
                     val sy = (y + k).coerceIn(crop.top, crop.bottom - 1)
-                    value += horizontal[(sy * width + x) * 3 + channel] * kernel[k + 6]
+                    value += horizontal[(sy * width + x) * 3 + channel] * kernel[k + AMBIENT_BLUR_RADIUS]
                 }
                 color = color or (value.roundToInt().coerceIn(0, 255) shl (channel * 8))
             }

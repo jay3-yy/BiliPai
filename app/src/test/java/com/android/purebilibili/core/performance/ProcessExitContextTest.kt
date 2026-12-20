@@ -35,4 +35,35 @@ class ProcessExitContextTest {
         assertTrue(state.encode().size <= 128)
         assertNull(decoded.foreground)
     }
+
+    @Test
+    fun `compactProcessStageId preserves long startup stages and digits`() {
+        assertEquals("plugin_ctx_init", compactProcessStageId("plugin_manager_context_init"))
+        assertEquals("player_cfg_cache", compactProcessStageId("player_settings_cache_init"))
+        assertEquals("notify_channel_init", compactProcessStageId("notification_channel_init"))
+        assertEquals("msg_notify_sync", compactProcessStageId("message_notification_sync"))
+        assertEquals("dex2oat_profile_install", compactProcessStageId("dex2oat_profile_install"))
+        assertEquals("other", compactProcessStageId("a".repeat(25)))
+    }
+
+    @Test
+    fun `describe formats readable labels and durations`() {
+        val described = ProcessExitContext(
+            versionCode = 681,
+            versionName = "0.14.2",
+            commit = "local",
+            screen = "HomeScreen",
+            event = "app_background",
+            stage = "plugin_ctx_init",
+            foreground = false,
+            updatedAtMillis = 1_797_497_985_508L,
+            processAgeMillis = 222_276L,
+        ).describe()
+
+        assertTrue(described.contains("首页(HomeScreen)"))
+        assertTrue(described.contains("切到后台(app_background)"))
+        assertTrue(described.contains("初始化插件管理器上下文(plugin_ctx_init)"))
+        assertTrue(described.contains("状态=后台"))
+        assertTrue(described.contains("3分42秒"))
+    }
 }

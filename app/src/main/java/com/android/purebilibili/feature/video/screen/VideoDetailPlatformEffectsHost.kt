@@ -29,6 +29,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import com.android.purebilibili.core.util.resolveSafeAndroidPipRational
+import com.android.purebilibili.core.util.trySetPictureInPictureParams
 import com.android.purebilibili.feature.video.player.MiniPlayerManager
 import com.android.purebilibili.feature.video.player.buildPipPlaybackRemoteActions
 import com.android.purebilibili.feature.video.ui.section.shouldKeepVideoPlaybackAwake
@@ -119,7 +120,7 @@ internal fun VideoDetailPipParamsEffect(
         player?.addListener(listener)
         if (!pipModeEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && supportsPip && activity != null) {
             lastAutoEnterEnabled = false
-            activity.setPictureInPictureParams(
+            activity.trySetPictureInPictureParams(
                 buildVideoPictureInPictureParams(
                     context = context,
                     player = player,
@@ -133,7 +134,7 @@ internal fun VideoDetailPipParamsEffect(
             player?.removeListener(listener)
             mini.clearActiveVideoSourceBounds(ownerToken)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && supportsPip && activity != null) {
-                activity.setPictureInPictureParams(
+                activity.trySetPictureInPictureParams(
                     PictureInPictureParams.Builder()
                         .setAutoEnterEnabled(false)
                         .build()
@@ -180,7 +181,7 @@ internal fun VideoDetailPipParamsEffect(
                 autoEnterEnabled = autoEnterEnabled,
                 seamlessResizeEnabled = true,
             )
-            activity.setPictureInPictureParams(params)
+            activity.trySetPictureInPictureParams(params)
         }
     }
 }

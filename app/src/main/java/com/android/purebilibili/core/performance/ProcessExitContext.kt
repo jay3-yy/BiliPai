@@ -7,11 +7,84 @@ import android.os.SystemClock
 import android.util.Log
 import com.android.purebilibili.BuildConfig
 import com.android.purebilibili.core.util.LogCollector
+import com.android.purebilibili.core.util.describeStartupStage
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+
+internal fun formatDiagnosticDuration(millis: Long): String {
+    if (millis < 0L) return "未知"
+    if (millis < 1_000L) return "${millis}ms"
+    val totalSeconds = millis / 1_000L
+    val hours = totalSeconds / 3_600L
+    val minutes = (totalSeconds % 3_600L) / 60L
+    val seconds = totalSeconds % 60L
+    return when {
+        hours > 0L -> "${hours}小时${minutes}分${seconds}秒"
+        minutes > 0L -> "${minutes}分${seconds}秒"
+        else -> String.format(Locale.US, "%.1f秒", millis / 1_000.0)
+    }
+}
+
+internal fun describeProcessScreen(screen: String): String = when (screen) {
+    "HomeScreen" -> "首页"
+    "ProfileScreen" -> "我的"
+    "SearchScreen" -> "搜索页"
+    "VideoDetailScreen" -> "视频详情页"
+    "DynamicScreen" -> "动态页"
+    "SettingsScreen" -> "设置页"
+    "unknown" -> "未知页面"
+    "other" -> "其他页面"
+    else -> screen
+}
+
+internal fun describeProcessEvent(event: String): String = when (event) {
+    "screen_view" -> "浏览页面"
+    "video_play" -> "播放视频"
+    "search" -> "搜索"
+    "app_open" -> "打开应用"
+    "login" -> "登录"
+    "logout" -> "退出登录"
+    "setting_change" -> "修改设置"
+    "video_error" -> "视频异常"
+    "live_error" -> "直播异常"
+    "app_foreground" -> "切回前台"
+    "app_background" -> "切到后台"
+    "daily_active" -> "日活记录"
+    "analytics_on" -> "开启统计"
+    "analytics_off" -> "关闭统计"
+    "unknown" -> "未知事件"
+    "other" -> "其他事件"
+    else -> event
+}
+
+internal fun compactProcessStageId(raw: String): String {
+    val mapped = when (raw) {
+        "plugin_manager_context_init" -> "plugin_ctx_init"
+        "player_settings_cache_init" -> "player_cfg_cache"
+        "notification_channel_init" -> "notify_channel_init"
+        "message_notification_sync" -> "msg_notify_sync"
+        else -> raw
+    }
+    return mapped.takeIf {
+        it.length <= 24 && it.all { c -> c in 'a'..'z' || c in '0'..'9' || c == '_' }
+    } ?: "other"
+}
+
+private fun expandProcessStageLabel(compactStage: String): String = when (compactStage) {
+    "plugin_ctx_init" -> describeStartupStage("plugin_manager_context_init")
+    "player_cfg_cache" -> describeStartupStage("player_settings_cache_init")
+    "notify_channel_init" -> describeStartupStage("notification_channel_init")
+    "msg_notify_sync" -> describeStartupStage("message_notification_sync")
+    "unknown" -> "未知阶段"
+    "other" -> "其他阶段"
+    else -> describeStartupStage(compactStage)
+}
 
 /** Versioned, ASCII-only state; never store content IDs, titles, URLs or input here. */
 internal data class ProcessExitContext(
@@ -40,9 +113,23 @@ internal data class ProcessExitContext(
         }
     }.toByteArray().also { require(it.size <= 128) }
 
-    fun describe(): String = "app=$versionName($versionCode), commit=$commit, " +
-        "screen=$screen, event=$event, stage=$stage, foreground=${foreground ?: "unknown"}, " +
-        "updatedAtMs=$updatedAtMillis, processAgeMs=$processAgeMillis"
+    fun describe(): String {
+        val foregroundLabel = when (foreground) {
+            true -> "前台"
+            false -> "后台"
+            null -> "未知"
+        }
+        val updatedAtLabel = if (updatedAtMillis > 0L) {
+            SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US).format(Date(updatedAtMillis))
+        } else "未记录"
+        val stageLabel = expandProcessStageLabel(stage)
+        val screenLabel = describeProcessScreen(screen)
+        val eventLabel = describeProcessEvent(event)
+        return "版本=$versionName($versionCode), 提交=$commit, " +
+            "页面=$screenLabel($screen), 事件=$eventLabel($event), " +
+            "阶段=$stageLabel($stage), 状态=$foregroundLabel, " +
+            "记录于=$updatedAtLabel, 进程已运行=${formatDiagnosticDuration(processAgeMillis)}"
+    }
 
     companion object {
         private fun token(value: String, limit: Int): String =
@@ -116,21 +203,37 @@ internal object ProcessExitContextRecorder {
         update { copy(event = safe) }
     }
 
-    fun stage(name: String) = update { copy(stage = name.takeIf {
-        it.length <= 24 && it.all { c -> c in 'a'..'z' || c == '_' }
-    } ?: "other") }
+    fun stage(name: String) = update(logRuntimeContext = false) {
+        copy(stage = compactProcessStageId(name))
+    }
 
     fun foreground(value: Boolean) = update { copy(foreground = value) }
 
-    private fun update(change: ProcessExitContext.() -> ProcessExitContext) {
+    private fun update(
+        logRuntimeContext: Boolean = true,
+        change: ProcessExitContext.() -> ProcessExitContext,
+    ) {
         synchronized(lock) {
             val next = state.change()
             if (next == state) return
             state = next.copy(updatedAtMillis = System.currentTimeMillis(),
                 processAgeMillis = SystemClock.elapsedRealtime() - startedAt)
-            LogCollector.add("I", "ProcessContext",
-                "screen=${state.screen}, event=${state.event}, stage=${state.stage}, " +
-                    "foreground=${state.foreground ?: "unknown"}", basicDiagnostic = true)
+            if (logRuntimeContext) {
+                val foregroundLabel = when (state.foreground) {
+                    true -> "前台"
+                    false -> "后台"
+                    null -> "未知"
+                }
+                LogCollector.add(
+                    level = "I",
+                    tag = "ProcessContext",
+                    message = "页面=${describeProcessScreen(state.screen)}(${state.screen}) · " +
+                        "事件=${describeProcessEvent(state.event)}(${state.event}) · " +
+                        "阶段=${expandProcessStageLabel(state.stage)}(${state.stage}) · " +
+                        "状态=$foregroundLabel",
+                    basicDiagnostic = true,
+                )
+            }
             scheduleLocked()
         }
     }

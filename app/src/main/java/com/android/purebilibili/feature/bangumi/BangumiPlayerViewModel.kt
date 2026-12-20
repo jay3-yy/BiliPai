@@ -2061,7 +2061,7 @@ class BangumiPlayerViewModel : BasePlayerViewModel() {
                             coinCount = latestState.coinCount
                         ).copy(likeStatusKnown = true)
                     }
-                    if (applied) {
+                    if (applied && NetworkModule.appContext?.let(com.android.purebilibili.core.store.SettingsManager::isLikeFeedbackBannerEnabledSync) != false) {
                         _likeFeedbackEvents.trySend(if (liked) localizedString(R.string.w12_liked, "已点赞") else localizedString(R.string.w12_unliked, "已取消点赞"))
                     }
                 }.onFailure { error ->

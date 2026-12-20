@@ -104,5 +104,8 @@ class AmbientFramePolicyTest {
         val blurred = analyzer.blur(pixels, w, h, AmbientCrop(0, 8, w, h))
         assertEquals(0xff0000ff.toInt(), blurred[10])
         assertEquals(0xffff8800.toInt(), blurred[85])
+        // σ=6 spreads a sharp center boundary far enough that nearby pixels blend smoothly.
+        val nearBoundaryRed = (blurred[w / 2 - 4] shr 16) and 255
+        assertTrue(nearBoundaryRed in 20..200, "expected blended red channel near boundary, got $nearBoundaryRed")
     }
 }

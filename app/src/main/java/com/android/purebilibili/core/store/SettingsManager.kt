@@ -109,7 +109,10 @@ import com.android.purebilibili.R
 import com.android.purebilibili.core.util.localizedString
 
 // 声明 DataStore 扩展属性
-internal val Context.settingsDataStore by preferencesDataStore(name = "settings_prefs")
+internal val Context.settingsDataStore by preferencesDataStore(
+    name = "settings_prefs",
+    produceMigrations = { listOf(LegacyAssistantPreferences) },
+)
 
 object SettingsManager {
     const val DEFAULT_AUTO_CACHE_CLEAR_THRESHOLD_GB = 5
@@ -7230,6 +7233,33 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun isEasterEggEnabledSync(context: Context): Boolean {
         return context.getSharedPreferences("easter_egg", Context.MODE_PRIVATE)
             .getBoolean("enabled", false)  // 默认关闭
+    }
+
+    // --- 点赞底部提示横条开关（默认开启，关闭后隐藏“已点赞/已取消点赞”底部横条，保留错误提示）---
+    private val KEY_LIKE_FEEDBACK_BANNER_ENABLED = booleanPreferencesKey("like_feedback_banner_enabled")
+    @Volatile
+    private var likeFeedbackBannerEnabledCache: Boolean? = null
+
+    fun getLikeFeedbackBannerEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
+        .map { preferences ->
+            val enabled = preferences[KEY_LIKE_FEEDBACK_BANNER_ENABLED] ?: true
+            likeFeedbackBannerEnabledCache = enabled
+            enabled
+        }
+        .distinctUntilChanged()
+
+    suspend fun setLikeFeedbackBannerEnabled(context: Context, value: Boolean) {
+        likeFeedbackBannerEnabledCache = value
+        context.settingsDataStore.edit { preferences -> preferences[KEY_LIKE_FEEDBACK_BANNER_ENABLED] = value }
+        context.getSharedPreferences("like_feedback_banner", Context.MODE_PRIVATE)
+            .edit().putBoolean("enabled", value).apply()
+    }
+
+    fun isLikeFeedbackBannerEnabledSync(context: Context): Boolean {
+        likeFeedbackBannerEnabledCache?.let { return it }
+        return context.getSharedPreferences("like_feedback_banner", Context.MODE_PRIVATE)
+            .getBoolean("enabled", true)
+            .also { likeFeedbackBannerEnabledCache = it }
     }
     
     // ==========  播放器设置 ==========

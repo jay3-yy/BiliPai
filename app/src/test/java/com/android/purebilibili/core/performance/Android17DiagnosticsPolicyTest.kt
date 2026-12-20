@@ -58,4 +58,12 @@ class Android17DiagnosticsPolicyTest {
         kotlin.test.assertTrue(traceString.contains("----- 系统异常回溯 (Tombstone / Trace) -----"))
         kotlin.test.assertTrue(traceString.contains("libhwui.so"))
     }
+
+    @Test
+    fun `process importance and memory labels are human readable`() {
+        assertEquals("前台服务 (125)", resolveProcessImportanceLabel(125))
+        assertEquals("后台缓存 (400)", resolveProcessImportanceLabel(400))
+        assertEquals("168.9MB", formatDiagnosticMemoryKb(172_960L))
+        assertEquals("512KB", formatDiagnosticMemoryKb(512L))
+    }
 }

@@ -238,7 +238,7 @@ class PlaybackService : MediaSessionService() {
             // 启动时复用最近的媒体通知；尚未生成时使用带 MediaStyle 的准备通知。
             val primaryNotification = owner.currentNotification
             val notification = if (shouldStartForegroundWithFallback(primaryNotification)) {
-                Logger.w(TAG, "Primary notification missing, starting foreground with fallback notification")
+                Logger.d(TAG, "媒体通知尚未就绪，先用占位通知启动前台服务")
                 buildFallbackNotification()
             } else {
                 primaryNotification as Notification
@@ -267,7 +267,7 @@ class PlaybackService : MediaSessionService() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.action
         latestHandledStartId = maxOf(latestHandledStartId, startId)
-        Logger.d(TAG, "onStartCommand: action=$action")
+        Logger.d(TAG, "收到前台服务命令：action=${action ?: "none"}")
 
         when (action) {
             ACTION_START_FOREGROUND, ACTION_MEDIA_CONTROL -> {
@@ -287,7 +287,7 @@ class PlaybackService : MediaSessionService() {
                 if (MiniPlayerManager.getInstanceOrNull()?.playbackServiceRequested == true) {
                     return START_NOT_STICKY
                 }
-                Logger.d(TAG, "Stopping foreground service")
+                Logger.d(TAG, "停止前台播放服务")
                 isForegroundStarted = false
                 detachAllSessions()
                 bindNotificationOwner(null)

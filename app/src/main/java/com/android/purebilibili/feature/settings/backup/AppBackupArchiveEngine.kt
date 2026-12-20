@@ -11,6 +11,7 @@ import com.android.purebilibili.core.plugin.bpx.BpxOfflineCodec
 import com.android.purebilibili.core.plugin.js.InstalledBiliPaiJsPlugin
 import com.android.purebilibili.core.plugin.js.validateBiliPaiJsPluginManifest
 import com.android.purebilibili.core.store.settingsDataStore
+import com.android.purebilibili.core.store.withoutLegacyAssistantConfig
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -210,10 +211,22 @@ internal class AppBackupArchiveEngine(
         nowEpochMs: Long = System.currentTimeMillis(),
     ): ByteArray = BpxInstaller.mutations.withLock { createArchiveLocked(scopes, nowEpochMs) }
 
-    private fun createArchiveLocked(scopes: Set<AppBackupScope>, nowEpochMs: Long): ByteArray {
+    private suspend fun portablePreferences(file: File): ByteArray {
+        val prefs = file.inputStream().use { PreferencesFileSerializer.readFrom(it) }.withoutLegacyAssistantConfig()
+        val output = ByteArrayOutputStream()
+        PreferencesFileSerializer.writeTo(prefs, output)
+        return output.toByteArray()
+    }
+
+    private suspend fun createArchiveLocked(scopes: Set<AppBackupScope>, nowEpochMs: Long): ByteArray {
         val activeScopes = scopes.ifEmpty { AppBackupScope.entries.toSet() }
         val sources = collectSourceEntries(activeScopes)
-        val totalRawBytes = sources.sumOf { it.second.length() }
+        val portableSettings = sources.firstOrNull { it.first == ENTRY_DATASTORE_SETTINGS }
+            ?.second?.let { portablePreferences(it) }
+        val totalRawBytes = sources.sumOf { (name, file) ->
+            if (name == ENTRY_DATASTORE_SETTINGS && portableSettings != null) portableSettings.size.toLong()
+            else file.length()
+        }
         val manifest = AppBackupManifest(
             schemaVersion = APP_BACKUP_SCHEMA_VERSION,
             appVersion = appVersion,
@@ -234,7 +247,9 @@ internal class AppBackupArchiveEngine(
             for ((entryName, file) in sources) {
                 if (!file.exists() || !file.isFile) continue
                 zip.putNextEntry(ZipEntry(entryName))
-                if (entryName.startsWith(DIR_BPX_EXTENSIONS) && entryName.endsWith(".meta.json")) {
+                if (entryName == ENTRY_DATASTORE_SETTINGS) {
+                    zip.write(checkNotNull(portableSettings))
+                } else if (entryName.startsWith(DIR_BPX_EXTENSIONS) && entryName.endsWith(".meta.json")) {
                     val record = backupManifestJson.decodeFromString(InstalledBpxRecord.serializer(), file.readText())
                     zip.write(backupManifestJson.encodeToString(InstalledBpxRecord.serializer(), record.forExport()).toByteArray())
                 } else file.inputStream().use { input -> input.copyTo(zip) }
@@ -339,6 +354,9 @@ internal class AppBackupArchiveEngine(
             check(staged.keys.containsAll(expectedEntries)) { localizedString(R.string.w16a_bak_missing_manifest, "备份缺少清单中选定的文件") }
             check(staged.keys.containsAll(requiredPluginFiles)) { localizedString(R.string.w16a_bak_missing_plg_file, "备份中的插件缺少安装文件") }
             sanitizeBpxRestore(staged)
+            staged[ENTRY_DATASTORE_SETTINGS]?.pending?.let { file ->
+                file.writeBytes(portablePreferences(file))
+            }
             val settingsFile = if (restoreSettings != null) staged[ENTRY_DATASTORE_SETTINGS] else null
             val settings = settingsFile?.pending?.inputStream()?.use { PreferencesFileSerializer.readFrom(it) }
             // 整包校验完以后再保存旧文件并提交，以便任一替换失败时回滚。

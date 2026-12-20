@@ -3023,6 +3023,9 @@ class MiniPlayerManager private constructor(private val context: Context) :
     /**
      * 判断是否应该进入系统画中画模式（按 Home 键时）
      */
+    @Volatile
+    private var lastPipPolicyLogFingerprint: String? = null
+
     fun shouldEnterPip(): Boolean {
         val mode = getCurrentMode()
         val stopPlaybackOnExit = SettingsManager.getStopPlaybackOnExitSync(context)
@@ -3033,7 +3036,15 @@ class MiniPlayerManager private constructor(private val context: Context) :
             stopPlaybackOnExit = stopPlaybackOnExit,
             backgroundPlaybackEnabled = backgroundPlaybackEnabled,
         )
-        Logger.d(TAG, " shouldEnterPip: mode=$mode, bgPlay=$backgroundPlaybackEnabled, isActive=$isActive, result=$result")
+        val fingerprint = "$mode|$backgroundPlaybackEnabled|$isActive|$isPageOwnedSession|$stopPlaybackOnExit|$result"
+        if (fingerprint != lastPipPolicyLogFingerprint) {
+            lastPipPolicyLogFingerprint = fingerprint
+            Logger.d(
+                TAG,
+                "画中画策略变化：mode=$mode, bgPlay=$backgroundPlaybackEnabled, active=$isActive, " +
+                    "pageOwned=$isPageOwnedSession, stopOnExit=$stopPlaybackOnExit, result=$result"
+            )
+        }
         return result
     }
     
@@ -3887,7 +3898,7 @@ class MiniPlayerManager private constructor(private val context: Context) :
         externalPlayer: ExoPlayer,
         fromLeft: Boolean = false  //  [新增] 入场方向
     ) {
-        Logger.d(TAG, "setVideoInfo: bvid=$bvid, title=$title, cid=$cid, aid=$aid, fromLeft=$fromLeft")
+        Logger.d(TAG, "更新小窗视频信息：bvid=$bvid, cid=$cid, aid=$aid, titleLen=${title.length}, fromLeft=$fromLeft")
         currentBvid = bvid
         currentAudioMediaId = null
         currentTitle = title

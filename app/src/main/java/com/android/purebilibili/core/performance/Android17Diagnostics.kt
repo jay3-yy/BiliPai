@@ -138,6 +138,25 @@ internal fun selectLatestAbnormalMainProcessExitIndex(
     return latestIndex.takeIf { isAbnormalProcessExitReason(exits[it].reason) }
 }
 
+internal fun resolveProcessImportanceLabel(importance: Int): String = when (importance) {
+    ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND -> "前台可见 ($importance)"
+    ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND_SERVICE -> "前台服务 ($importance)"
+    ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE -> "界面可见 ($importance)"
+    ActivityManager.RunningAppProcessInfo.IMPORTANCE_PERCEPTIBLE -> "用户可感知 ($importance)"
+    ActivityManager.RunningAppProcessInfo.IMPORTANCE_SERVICE -> "后台服务 ($importance)"
+    ActivityManager.RunningAppProcessInfo.IMPORTANCE_TOP_SLEEPING -> "息屏前台 ($importance)"
+    ActivityManager.RunningAppProcessInfo.IMPORTANCE_CANT_SAVE_STATE -> "无法保存状态 ($importance)"
+    ActivityManager.RunningAppProcessInfo.IMPORTANCE_CACHED -> "后台缓存 ($importance)"
+    ActivityManager.RunningAppProcessInfo.IMPORTANCE_GONE -> "进程已结束 ($importance)"
+    else -> "级别 ($importance)"
+}
+
+internal fun formatDiagnosticMemoryKb(kb: Long): String = when {
+    kb <= 0L -> "0KB"
+    kb >= 1_024L -> String.format(Locale.US, "%.1fMB", kb / 1_024.0)
+    else -> "${kb}KB"
+}
+
 /**
  * 解析 API 31+ 的 ApplicationExitInfo 子原因（subReason）。
  */
@@ -337,21 +356,21 @@ internal object Android17Diagnostics {
                         append(formatter.format(Date(exitInfo.timestamp)))
                         append(" · ")
                         append(resolveProcessExitReasonLabel(exitInfo.reason))
-                        append(" · status=")
+                        append(" · 退出码=")
                         append(exitInfo.status)
-                        append(" · importance=")
-                        append(exitInfo.importance)
-                        append(" · pss=")
-                        append(exitInfo.pss)
-                        append("KB · rss=")
-                        append(exitInfo.rss)
-                        append("KB")
+                        append(" · 进程状态=")
+                        append(resolveProcessImportanceLabel(exitInfo.importance))
+                        append(" · 内存=")
+                        append(formatDiagnosticMemoryKb(exitInfo.pss))
+                        append("(PSS) / ")
+                        append(formatDiagnosticMemoryKb(exitInfo.rss))
+                        append("(RSS)")
                         readExitProcessContext(exitInfo)?.let {
-                            append(" · previousState=").append(it.describe())
+                            append(" · 退出前=[").append(it.describe()).append(']')
                         }
                         val subReasonCode = extractApplicationExitSubReason(exitInfo)
                         if (subReasonCode != 0) {
-                            append(" · subReason=")
+                            append(" · 子原因=")
                             append(resolveProcessExitSubReasonLabel(subReasonCode))
                         }
                         exitInfo.description
@@ -359,7 +378,7 @@ internal object Android17Diagnostics {
                             ?.takeIf(String::isNotEmpty)
                             ?.take(240)
                             ?.let { description ->
-                                append(" · description=")
+                                append(" · 系统说明=")
                                 append(description.replace('\n', ' ').replace('\r', ' '))
                             }
                     }
@@ -465,15 +484,15 @@ internal object Android17Diagnostics {
                 append(localizedString(R.string.w18_exit_time_kv, "；退出时间="))
                 append(SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.getDefault())
                     .format(Date(exitInfo.timestamp)))
-                append("；status=")
+                append("；退出码=")
                 append(exitInfo.status)
-                append("；importance=")
-                append(exitInfo.importance)
-                append("；pss=")
-                append(exitInfo.pss)
-                append("KB；rss=")
-                append(exitInfo.rss)
-                append("KB")
+                append("；进程状态=")
+                append(resolveProcessImportanceLabel(exitInfo.importance))
+                append("；内存=")
+                append(formatDiagnosticMemoryKb(exitInfo.pss))
+                append("(PSS) / ")
+                append(formatDiagnosticMemoryKb(exitInfo.rss))
+                append("(RSS)")
                 append(localizedString(R.string.w18_exit_trace_kv, "；系统回溯="))
                 append(
                     if (trace.isNullOrBlank()) localizedString(R.string.w18_exit_trace_unavail, "不可用（系统未保留、已覆盖或读取失败）")

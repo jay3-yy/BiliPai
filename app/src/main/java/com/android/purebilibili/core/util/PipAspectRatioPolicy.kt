@@ -1,5 +1,8 @@
 package com.android.purebilibili.core.util
 
+import android.app.Activity
+import android.app.PictureInPictureParams
+import android.os.Build
 import android.util.Rational
 
 /**
@@ -53,4 +56,29 @@ internal fun resolveSafePipRational(videoWidth: Int, videoHeight: Int): PipRatio
  */
 internal fun resolveSafeAndroidPipRational(videoWidth: Int, videoHeight: Int): Rational {
     return resolveSafePipRational(videoWidth, videoHeight).toAndroidRational()
+}
+
+internal fun canUpdateActivityPictureInPictureParams(
+    isFinishing: Boolean,
+    isDestroyed: Boolean,
+): Boolean = !isFinishing && !isDestroyed
+
+/**
+ * Activity 销毁阶段（如 onActivityPreDestroyed 触发 Compose onDispose）可能已移除 WindowManager token，
+ * 直接调用 setPictureInPictureParams 会抛出 IllegalStateException("Can't find activity for token")。
+ */
+internal fun Activity.trySetPictureInPictureParams(
+    params: PictureInPictureParams,
+): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+    if (!canUpdateActivityPictureInPictureParams(isFinishing = isFinishing, isDestroyed = isDestroyed)) {
+        return false
+    }
+    return try {
+        setPictureInPictureParams(params)
+        true
+    } catch (e: IllegalStateException) {
+        Logger.w("PipParams", "Ignoring setPictureInPictureParams on invalid activity token: ${e.message}")
+        false
+    }
 }
