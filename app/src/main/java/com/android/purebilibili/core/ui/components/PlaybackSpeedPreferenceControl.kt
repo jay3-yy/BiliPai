@@ -72,6 +72,7 @@ fun LongPressSpeedPreferenceControl(
     titleTrailingContent: (@Composable () -> Unit)? = null,
 ) {
     val displayedSpeed = normalizeLongPressSpeed(currentSpeed)
+    val rowTextStyles = rememberAppPreferenceRowTextStyles()
     var showSpeedEditor by rememberSaveable { mutableStateOf(false) }
     var speedInput by rememberSaveable { mutableStateOf("") }
     val useGlassAnchorMenu = appGlassMenuAvailable()
@@ -97,12 +98,12 @@ fun LongPressSpeedPreferenceControl(
                     if (titleTrailingContent == null) {
                         AppText(
                             text = title,
-                            style = MaterialTheme.typography.bodyLarge,
+                            style = rowTextStyles.title,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                     } else {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            AppText(text = title, style = MaterialTheme.typography.bodyLarge,
+                            AppText(text = title, style = rowTextStyles.title,
                                 color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
                             titleTrailingContent()
                         }
@@ -111,7 +112,7 @@ fun LongPressSpeedPreferenceControl(
                 if (subtitle != null) {
                     AppText(
                         text = subtitle,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = rowTextStyles.subtitle,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -316,6 +317,7 @@ fun PlaybackSpeedPreferenceControl(
     subtitle: String? = null,
     showCurrentValue: Boolean = true
 ) {
+    val rowTextStyles = rememberAppPreferenceRowTextStyles()
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (title != null || subtitle != null || showCurrentValue) {
             Row(
@@ -326,14 +328,14 @@ fun PlaybackSpeedPreferenceControl(
                     if (title != null) {
                         AppText(
                             text = title,
-                            style = MaterialTheme.typography.bodyLarge,
+                            style = rowTextStyles.title,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                     }
                     if (subtitle != null) {
                         AppText(
                             text = subtitle,
-                            style = MaterialTheme.typography.bodySmall,
+                            style = rowTextStyles.subtitle,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
