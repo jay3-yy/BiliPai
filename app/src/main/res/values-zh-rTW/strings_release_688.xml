@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release688_hl_ai_assistant_t">內建 AI 設定助手（早期預覽）</string>
+    <string name="release688_hl_ai_assistant_d">支援 DeepSeek、OpenAI、Claude、Gemini、OpenRouter 等 10 家供應商及自訂/本機介面，支援模型清單取得、連線測試、Markdown 回答、設定直達、白名單開關預覽復原與離線「設定速查」。</string>
+    <string name="release688_hl_dual_engine_t">雙引擎評論過濾與按需下載</string>
+    <string name="release688_hl_dual_engine_d">新增本機 ONNX 執行庫與分類模型依架構分段下載（不打包進安裝包），支援官方來源與鏡像加速切換；並重構下載彈窗為清晰的左對齊元件清單卡片。</string>
+    <string name="release688_hl_glass_clip_t">液態玻璃指示器越界修復</string>
+    <string name="release688_hl_glass_clip_d">統一收口搜尋列、首頁頂欄與各頁共用分段控制項的液態玻璃指示器裁剪邊界，避免滑動和縮放時超出外部 dock 邊框。</string>
+    <string name="release688_hl_search_ellipsis_t">搜尋框長文字顯示最佳化</string>
+    <string name="release688_hl_search_ellipsis_d">為搜尋輸入區與清除按鈕之間增加安全間距；未聚焦且無選取時改用省略號展示長關鍵字，避免文字被 × 硬截斷。</string>
+    <string name="release688_hl_infra_polish_t">圖示相容、網路與診斷最佳化</string>
+    <string name="release688_hl_infra_polish_d">完善 Miuix 圖示相容與底欄避讓間距，最佳化動態環境光影格排程、DNS/網路策略、備份相容性與程序退出診斷。</string>
+</resources>

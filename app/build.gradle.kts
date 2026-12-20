@@ -157,8 +157,8 @@ android {
         targetSdk = 37
         // 版本名按发行计划确定；versionCode 每次发布单调 +1
         // 规范：docs/wiki/VERSIONING.md · 更新日志：CHANGELOG.md
-        versionCode = 687
-        versionName = "0.14.6"
+        versionCode = 688
+        versionName = "0.14.7"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -282,6 +282,13 @@ android {
             excludes += "META-INF/beans.xml"
             // 各依赖自带的 maven 元数据不需要打进 APK（pinyin4j 相关曾因此报 duplicate entry）
             excludes += "META-INF/maven/**"
+        }
+        jniLibs {
+            // Keep only the ONNX Runtime Java API in the APK; native .so files are downloaded on demand.
+            excludes += listOf(
+                "**/libonnxruntime.so",
+                "**/libonnxruntime4j_jni.so",
+            )
         }
     }
     
@@ -460,6 +467,7 @@ dependencies {
     implementation(project(":settings-core"))
     implementation(project(":network-core"))
     implementation(project(":core-data"))
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
     implementation(project(":core-player"))
     implementation(project(":plugin-sdk"))
     implementation(project(":design-system"))

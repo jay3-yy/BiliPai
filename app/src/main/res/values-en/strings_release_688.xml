@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release688_hl_ai_assistant_t">Built-in AI Settings Assistant (Preview)</string>
+    <string name="release688_hl_ai_assistant_d">Supports 10 providers including DeepSeek, OpenAI, Claude, Gemini, and OpenRouter plus custom/local endpoints, with /models fetch, connection test, Markdown replies, setting links, reversible toggle previews, and an offline settings overview.</string>
+    <string name="release688_hl_dual_engine_t">Dual-engine comment filter &amp; on-demand pack</string>
+    <string name="release688_hl_dual_engine_d">Downloads only this ABI’s ONNX Runtime and local filter model on demand (not bundled in the APK), with official/mirror sources and a cleaner left-aligned download dialog layout.</string>
+    <string name="release688_hl_glass_clip_t">Liquid glass indicator clipping fix</string>
+    <string name="release688_hl_glass_clip_d">Clamped shared segmented controls, search tabs, and home top dock glass indicators inside their outer capsule bounds during drags and scaling.</string>
+    <string name="release688_hl_search_ellipsis_t">Long search query display polish</string>
+    <string name="release688_hl_search_ellipsis_d">Added breathing room before the clear button and shows an ellipsized preview while unfocused so long queries are no longer clipped hard against ×.</string>
+    <string name="release688_hl_infra_polish_t">Icons, network &amp; diagnostics polish</string>
+    <string name="release688_hl_infra_polish_d">Refined Miuix icon compatibility and bottom-bar spacing, plus improvements to ambient glow framing, DNS/network handling, backup archive compatibility, and process exit diagnostics.</string>
+</resources>
