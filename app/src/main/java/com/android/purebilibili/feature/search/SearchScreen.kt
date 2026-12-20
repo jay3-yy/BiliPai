@@ -37,6 +37,7 @@ import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
 import com.android.purebilibili.core.ui.components.KeepScrollableTabSelectionVisible
 import com.android.purebilibili.core.ui.components.liquidDockScrollViewport
+import com.android.purebilibili.core.ui.components.liquidDockViewport
 import com.android.purebilibili.navigation.animatePagerSelection
 import com.android.purebilibili.core.util.BilibiliNavigationTarget
 import com.android.purebilibili.data.model.response.MatchContestInfo
@@ -1374,12 +1375,7 @@ fun SearchScreen(
             extraBottomPadding = 16.dp
         ),
         com.android.purebilibili.core.ui.LocalBottomBarContentPadding.current,
-    ) + if (com.android.purebilibili.core.ui.rememberNowPlayingBarOverlayVisible()) {
-        // 听视频小横条悬浮时统一上浮避让（与首页/稍后再看一致）
-        com.android.purebilibili.core.ui.NowPlayingBarOverlayAvoidancePadding
-    } else {
-        0.dp
-    }
+    )
 
     val searchSnackbarHostState = remember { androidx.compose.material3.SnackbarHostState() }
     val bulletinController = com.android.purebilibili.core.ui.components.LocalAppBulletinController.current
@@ -2386,6 +2382,7 @@ private fun SearchResultTypeTabRow(
             continuousFollow = { useScrollableRail && pagerState.isScrollInProgress },
         )
 
+        val liquidGlassEnabled = com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled
         BottomBarLiquidSegmentedControl(
             items = tabLabels,
             // 玻璃槽位按计数上限预留，指示器按当前文字适配；原生路径不使用这些测量参数。
@@ -2393,6 +2390,7 @@ private fun SearchResultTypeTabRow(
             liquidGlassIndicatorMeasurementLabels = tabLabels,
             liquidGlassAdaptIndicatorToLabel = true,
             liquidGlassAnimateLabelWidthChanges = false,
+            liquidGlassAllowHorizontalOverflow = false,
             // Both renderers center on wide devices; each keeps its own sizing and indicator style.
             centerGlassContent = LocalWindowSizeClass.current.let { it.isTabletDevice && it.isTablet },
             centerNativeContent = LocalWindowSizeClass.current.let { it.isTabletDevice && it.isTablet },
@@ -2432,19 +2430,24 @@ private fun SearchResultTypeTabRow(
                 }
             },
             modifier = if (useScrollableRail) {
-                val horizontalBloom = com.android.purebilibili.feature.home.components
-                    .resolveFloatingDockCaptureInsets(
-                        shellHeightDp = AppChromeSizeTokens.BottomBarMatchedSegmentedControlHeightDp.toFloat(),
-                        requestedIndicatorHeightDp = AppChromeSizeTokens.BottomBarMatchedSegmentedIndicatorHeightDp.toFloat(),
-                        indicatorWidthDp = itemWidth.value,
-                        geometryMode = com.android.purebilibili.feature.home.components.FloatingBottomBarGeometryMode.Segmented,
-                    ).horizontalDp.dp
-                Modifier.liquidDockScrollViewport(
-                    scrollState = scrollState,
-                    verticalOverflow = AppChromeSizeTokens.MinimumTouchTarget,
-                    horizontalBloomOverflow = horizontalBloom,
-                    allowNativeOverflow = true,
-                )
+                if (liquidGlassEnabled) {
+                    // 外部 dock 壳不跟随指示器横移，玻璃指示器滑动与缩放严格收口在壳内。
+                    Modifier.liquidDockScrollViewport(
+                        scrollState = scrollState,
+                        verticalOverflow = 0.dp,
+                        allowNativeOverflow = true,
+                    )
+                } else {
+                    Modifier.liquidDockScrollViewport(
+                        scrollState = scrollState,
+                        verticalOverflow = AppChromeSizeTokens.MinimumTouchTarget,
+                        allowNativeOverflow = true,
+                    )
+                }
+            } else if (liquidGlassEnabled) {
+                Modifier
+                    .fillMaxWidth()
+                    .liquidDockViewport(verticalOverflow = 0.dp)
             } else {
                 Modifier.fillMaxWidth()
             },

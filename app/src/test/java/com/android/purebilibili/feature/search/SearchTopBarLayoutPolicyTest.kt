@@ -79,4 +79,54 @@ class SearchTopBarLayoutPolicyTest {
         // Clamped when button is close to or larger than capsule height.
         assertEquals(2f, resolveSearchInputClearEndPaddingDp(inputHeightDp = 40, clearButtonSizeDp = 40f))
     }
+
+    @Test
+    fun textEndGap_reservesBreathingRoomOnlyWhenClearButtonVisible() {
+        assertEquals(0f, resolveSearchInputTextEndGapDp(hasText = false))
+        assertTrue(resolveSearchInputTextEndGapDp(hasText = true) > 0f)
+    }
+
+    @Test
+    fun ellipsisOverlay_onlyActivatesForUnfocusedPlainText() {
+        assertTrue(
+            shouldShowSearchInputEllipsisOverlay(
+                hasText = true,
+                isFocused = false,
+                hasSelection = false,
+                hasComposition = false,
+            )
+        )
+        assertFalse(
+            shouldShowSearchInputEllipsisOverlay(
+                hasText = false,
+                isFocused = false,
+                hasSelection = false,
+                hasComposition = false,
+            )
+        )
+        assertFalse(
+            shouldShowSearchInputEllipsisOverlay(
+                hasText = true,
+                isFocused = true,
+                hasSelection = false,
+                hasComposition = false,
+            )
+        )
+        assertFalse(
+            shouldShowSearchInputEllipsisOverlay(
+                hasText = true,
+                isFocused = false,
+                hasSelection = true,
+                hasComposition = false,
+            )
+        )
+        assertFalse(
+            shouldShowSearchInputEllipsisOverlay(
+                hasText = true,
+                isFocused = false,
+                hasSelection = false,
+                hasComposition = true,
+            )
+        )
+    }
 }

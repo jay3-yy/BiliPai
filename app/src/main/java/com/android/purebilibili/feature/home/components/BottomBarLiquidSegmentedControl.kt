@@ -449,7 +449,7 @@ fun BottomBarLiquidSegmentedControl(
     centerNativeContent: Boolean = false,
     // Glass-only indicator measurement can follow visible labels while slots reserve badge limits.
     liquidGlassIndicatorMeasurementLabels: List<String>? = null,
-    liquidGlassAllowHorizontalOverflow: Boolean = true,
+    liquidGlassAllowHorizontalOverflow: Boolean = false,
 ): Unit = AppExactTouchTargets {
     if (items.isEmpty()) return@AppExactTouchTargets
     val effectiveLabelFontSize = com.android.purebilibili.core.ui.appTabLabelFontSize(labelFontSize)
