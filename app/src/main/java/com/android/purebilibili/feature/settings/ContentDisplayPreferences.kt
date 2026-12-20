@@ -43,9 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import com.android.purebilibili.core.ui.AppAlertDialog
 import com.android.purebilibili.core.ui.AppContentColors
-import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.AppSurfaceTokens
-import com.android.purebilibili.core.ui.ContainerLevel
 import com.android.purebilibili.core.ui.components.AppContentCard
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppIconButton
@@ -446,7 +444,6 @@ private fun DualEngineDownloadDialog(
                 AppContentCard(
                     modifier = Modifier.fillMaxWidth(),
                     containerColor = AppSurfaceTokens.surfaceContainer(),
-                    shape = AppShapes.container(ContainerLevel.Card),
                 ) {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
