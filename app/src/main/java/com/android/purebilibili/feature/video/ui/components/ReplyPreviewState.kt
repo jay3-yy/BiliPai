@@ -162,6 +162,7 @@ internal fun rememberReplyPreviewState(
                         upMid = upMid,
                         currentMid = account.mid ?: 0L,
                         foldDetectedReplies = true,
+                        foldAiReplies = snapshot.aiReplyDisplayMode == com.android.purebilibili.core.store.AiReplyDisplayMode.FOLD,
                         recordHits = true,
                     )
                     replies.mapNotNull { reply ->

@@ -162,7 +162,7 @@ private fun buildPlaybackSettingDirectory(): List<PlaybackSettingItem> = listOf(
                 context.getString(if (rules.hideAiReplies) R.string.ai_reply_filter_on else R.string.ai_reply_filter_off)
             }
         },
-        aliases = listOf("大肥鱼", "AI 评论", "挂机评论", "评论过滤", "评论白名单"),
+        aliases = listOf("大肥鱼", "AI 评论", "挂机评论", "评论过滤", "评论白名单", "双引擎", "本地模型", "ONNX"),
     ),
     PlaybackSettingItem(
         settingId = SUB_REPLY_STYLE_SETTING_ID,

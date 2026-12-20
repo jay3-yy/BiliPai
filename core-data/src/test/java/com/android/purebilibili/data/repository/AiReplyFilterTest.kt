@@ -11,7 +11,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class AiReplyFilterTest {
-    private val enabled = ContentFilterSnapshot()
+    private val enabled = ContentFilterSnapshot(hideAiReplies = true)
 
     @Test
     fun `account and comment evidence hide a bot while ordinary AI discussion survives`() {

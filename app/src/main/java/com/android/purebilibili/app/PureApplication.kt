@@ -569,6 +569,7 @@ class PureApplication : Application(), SingletonImageLoader.Factory, ComponentCa
         when (task.id) {
             "plugin_manager_context_init" -> PluginManager.initialize(this)
             "network_module_init" -> {
+                com.android.purebilibili.feature.comment.dualengine.DualEngineRuntime.install(this)
                 NetworkModule.init(
                     this,
                     com.android.purebilibili.core.network.CoreNetworkConfig(
