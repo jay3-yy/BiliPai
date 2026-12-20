@@ -1,6 +1,7 @@
 package com.android.purebilibili.feature.video.viewmodel
 
 import com.android.purebilibili.core.filter.contentFiltered
+import com.android.purebilibili.core.store.AiReplyDisplayMode
 import com.android.purebilibili.core.store.ContentFilterRules
 import com.android.purebilibili.core.store.ContentFilterSnapshot
 import com.android.purebilibili.core.store.TokenManager
@@ -53,6 +54,7 @@ internal class ReplyListProjection(private val foldDetectedReplies: Boolean = fa
             sequenceOf(content.root, content.anchor).filterNotNull()
         val filter = ReplyContentFilter(
             snapshot, evidence, upMid, currentMid, foldDetectedReplies, detector, repeatedDetector, recordHits = true,
+            foldAiReplies = foldDetectedReplies && snapshot.aiReplyDisplayMode == AiReplyDisplayMode.FOLD,
         )
         output = Content(
             items = filter.filter(content.items),

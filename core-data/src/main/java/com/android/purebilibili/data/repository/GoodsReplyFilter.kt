@@ -39,12 +39,30 @@ class ReplyContentFilter(
     repeatedDetector: RepeatedReplyDetector = RepeatedReplyDetector(),
     private val recordHits: Boolean = false,
     private val foldAiReplies: Boolean = foldDetectedReplies,
+    private val runDualEngineAiBlocking: Boolean = false,
 ) {
     private val historySession = TokenManager.accountIdentity.value
     private val unknownNickname = ReplyMember().uname
     private val aiFilterEnabled = rules.hideAiReplies
+    private val hideAiDirectly = aiFilterEnabled &&
+        rules.aiReplyDisplayMode == com.android.purebilibili.core.store.AiReplyDisplayMode.HIDE
+    private val dualEngineEnabled = aiFilterEnabled &&
+        rules.aiReplyEngineMode == com.android.purebilibili.core.store.AiReplyEngineMode.DUAL_ENGINE
     private val exemptAiAuthors = if (aiFilterEnabled) rules.aiReplyAllowedMids + upMid + currentMid else emptySet()
-    private val aiAuthors = if (aiFilterEnabled) {
+    private val dualEngineHits = if (dualEngineEnabled) {
+        detector.clear()
+        com.android.purebilibili.data.repository.dualengine.DualEngineReplyDetector.scan(
+            evidence,
+            exemptAiAuthors,
+            blockingAi = runDualEngineAiBlocking,
+            config = com.android.purebilibili.data.repository.dualengine.DualEngineFilterConfig(
+                aiThreshold = rules.dualEngineAiThreshold,
+            ),
+        ).foldedRpids
+    } else {
+        emptySet()
+    }
+    private val aiAuthors = if (aiFilterEnabled && !dualEngineEnabled) {
         detector.detectAuthors(evidence, exemptAiAuthors)
     } else {
         detector.clear()
@@ -104,20 +122,28 @@ class ReplyContentFilter(
         val aiManualMatch = aiEligible && mid in rules.aiReplyConfirmedMids
         // 从已投影的预览进入楼中楼时，手动标记仍以当前设置为准。
         val inheritedAiMatch = reply.aiBotFolded && !reply.aiManuallyFolded
-        val isAiBot = aiEligible && (aiManualMatch || mid in aiAuthors || inheritedAiMatch)
+        val dualEngineMatch = dualEngineEnabled && reply.rpid in dualEngineHits
+        val heuristicMatch = !dualEngineEnabled && mid in aiAuthors
+        val isAiBot = aiEligible && (aiManualMatch || dualEngineMatch || heuristicMatch || inheritedAiMatch)
         val isRepeated = repeatedFilterEnabled && (
             reply.rpid in repeatedReplies || (reply.repeatedReplyFolded && mid !in exemptRepeatedAuthors)
         )
-        if (isAiBot && (foldAiReplies || !keepThreadContext)) {
-            record(reply, ContentFilterReason.AI_BOT)
-            if (!foldAiReplies) return null
+        if (isAiBot) {
+            val keepThreadRoot = keepThreadContext && isThreadRoot
+            if (hideAiDirectly) {
+                record(reply, ContentFilterReason.AI_BOT)
+                if (!keepThreadRoot) return null
+            } else if (foldAiReplies || !keepThreadContext) {
+                record(reply, ContentFilterReason.AI_BOT)
+                if (!foldAiReplies) return null
+            }
         }
         if (isRepeated && (foldDetectedReplies || !keepThreadContext)) {
             if (!isAiBot) record(reply, ContentFilterReason.REPEATED_REPLY)
             if (!foldDetectedReplies) return null
         }
 
-        val aiFolded = foldAiReplies && isAiBot
+        val aiFolded = !hideAiDirectly && foldAiReplies && isAiBot
         val aiManuallyFolded = aiFolded && aiManualMatch
         val repeatedFolded = foldDetectedReplies && isRepeated
         val children = reply.replies?.let(::filter)
@@ -189,7 +215,9 @@ internal suspend fun filterCommentRepliesIfEnabled(data: ReplyData): ReplyData {
             data.replies.orEmpty().asSequence() + data.hots.orEmpty().asSequence() +
             data.collectTopReplies().asSequence()
         val filter = ReplyContentFilter(
-            rules, evidence, upMid = data.upper?.mid ?: 0L, recordHits = true, foldAiReplies = true,
+            rules, evidence, upMid = data.upper?.mid ?: 0L, recordHits = true,
+            foldAiReplies = rules.aiReplyDisplayMode == com.android.purebilibili.core.store.AiReplyDisplayMode.FOLD,
+            runDualEngineAiBlocking = true,
         )
         data.copy(
             replies = data.replies?.let(filter::filter),
