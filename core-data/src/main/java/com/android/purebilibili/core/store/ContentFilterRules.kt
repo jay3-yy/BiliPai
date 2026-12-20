@@ -6,6 +6,41 @@ import kotlinx.coroutines.flow.*
 
 private const val DEFAULT_HIDE_AI_REPLIES = true
 
+enum class AiReplyEngineMode(val prefValue: String) {
+    HEURISTIC("heuristic"),
+    DUAL_ENGINE("dual_engine");
+
+    companion object {
+        fun fromPref(raw: String?): AiReplyEngineMode =
+            entries.firstOrNull { it.prefValue == raw } ?: HEURISTIC
+    }
+}
+
+enum class DualEngineDownloadSource(val prefValue: String) {
+    OFFICIAL("official"),
+    MIRROR("mirror");
+
+    companion object {
+        fun fromPref(raw: String?): DualEngineDownloadSource =
+            entries.firstOrNull { it.prefValue == raw } ?: OFFICIAL
+
+        fun fromDialogSelection(
+            selectedPref: String?,
+            fallback: DualEngineDownloadSource = OFFICIAL,
+        ): DualEngineDownloadSource = entries.firstOrNull { it.prefValue == selectedPref } ?: fallback
+    }
+}
+
+enum class AiReplyDisplayMode(val prefValue: String) {
+    FOLD("fold"),
+    HIDE("hide");
+
+    companion object {
+        fun fromPref(raw: String?): AiReplyDisplayMode =
+            entries.firstOrNull { it.prefValue == raw } ?: FOLD
+    }
+}
+
 enum class ContentFilterScope { VIDEO, COMMENT, DANMAKU, DYNAMIC }
 enum class ContentVideoSurface { RECOMMEND, POPULAR, RANK, SEARCH, RELATED, OTHER }
 
@@ -37,6 +72,11 @@ data class ContentFilterSnapshot(
     val danmakuFilteringEnabled: Boolean = false,
     val videoPolicy: ContentVideoKeywordPolicy = ContentVideoKeywordPolicy(),
     val hideAiReplies: Boolean = DEFAULT_HIDE_AI_REPLIES,
+    val aiReplyDisplayMode: AiReplyDisplayMode = AiReplyDisplayMode.FOLD,
+    val aiReplyEngineMode: AiReplyEngineMode = AiReplyEngineMode.HEURISTIC,
+    val dualEngineAiThreshold: Float = com.android.purebilibili.data.repository.dualengine.DualEngineFilterConfig.DEFAULT_AI_THRESHOLD,
+    val dualEngineDownloadSource: DualEngineDownloadSource = DualEngineDownloadSource.OFFICIAL,
+    val dualEngineRevision: Int = 0,
     val filterRepeatedReplies: Boolean = false,
     val aiReplyAllowedMids: Set<Long> = emptySet(),
     val aiReplyConfirmedMids: Set<Long> = emptySet(),
@@ -113,6 +153,10 @@ object ContentFilterRules {
     )
     private val repeatedReplies = booleanPreferencesKey("content.filter_repeated_replies")
     private val hideAiReplies = booleanPreferencesKey("content.hide_ai_replies")
+    private val aiReplyDisplayMode = stringPreferencesKey("content.ai_reply_display_mode")
+    private val aiReplyEngineMode = stringPreferencesKey("content.ai_reply_engine_mode")
+    private val dualEngineAiThreshold = floatPreferencesKey("content.dual_engine_ai_threshold")
+    private val dualEngineDownloadSource = stringPreferencesKey("content.dual_engine_download_source")
     private val aiReplyAllowedMids = stringSetPreferencesKey("content.ai_reply_allowed_mids")
     private val aiReplyConfirmedMids = stringSetPreferencesKey("content.ai_reply_confirmed_mids")
     private val goods = booleanPreferencesKey(ContentDisplaySettings.BLOCK_GOODS_REPLY)
@@ -124,7 +168,12 @@ object ContentFilterRules {
     private val mutableCurrent = MutableStateFlow<ContentFilterSnapshot?>(null)
     val current = mutableCurrent.asStateFlow()
     private val localCommentRules = MutableStateFlow<CommentBlockRules?>(null)
-    val commentSnapshots = mergeCommentFilterSnapshots(current, localCommentRules)
+    val commentSnapshots = kotlinx.coroutines.flow.combine(
+        mergeCommentFilterSnapshots(current, localCommentRules),
+        com.android.purebilibili.data.repository.dualengine.DualEngineAiStore.revision,
+    ) { rules, revision ->
+        rules.copy(dualEngineRevision = revision)
+    }.distinctUntilChanged()
     private val enabled = MutableStateFlow(false)
     private val adEnabled = MutableStateFlow(false)
     private val danmakuEnabled = MutableStateFlow(false)
@@ -147,6 +196,13 @@ object ContentFilterRules {
             recommendationBlocks = RecommendationBlockRules.read(prefs),
             liveBlocks = LiveBlockRules.read(prefs),
             hideAiReplies = prefs[hideAiReplies] ?: DEFAULT_HIDE_AI_REPLIES,
+            aiReplyDisplayMode = AiReplyDisplayMode.fromPref(prefs[aiReplyDisplayMode]),
+            aiReplyEngineMode = AiReplyEngineMode.fromPref(prefs[aiReplyEngineMode]),
+            dualEngineAiThreshold = com.android.purebilibili.data.repository.dualengine.DualEngineFilterConfig.clampAiThreshold(
+                prefs[dualEngineAiThreshold]
+                    ?: com.android.purebilibili.data.repository.dualengine.DualEngineFilterConfig.DEFAULT_AI_THRESHOLD,
+            ),
+            dualEngineDownloadSource = DualEngineDownloadSource.fromPref(prefs[dualEngineDownloadSource]),
             filterRepeatedReplies = prefs[repeatedReplies] ?: false,
             aiReplyAllowedMids = prefs[aiReplyAllowedMids].orEmpty().mapNotNull(String::toLongOrNull).toSet(),
             aiReplyConfirmedMids = prefs[aiReplyConfirmedMids].orEmpty().mapNotNull(String::toLongOrNull).toSet(),
@@ -172,7 +228,13 @@ object ContentFilterRules {
     }
 
     suspend fun commentSnapshot(context: Context): ContentFilterSnapshot =
-        if (processCollectorPrepared) commentSnapshots.first() else snapshot(context)
+        if (processCollectorPrepared) {
+            commentSnapshots.first()
+        } else {
+            snapshot(context).copy(
+                dualEngineRevision = com.android.purebilibili.data.repository.dualengine.DualEngineAiStore.revision.value,
+            )
+        }
 
     /** 由 Application 的进程作用域持有，取消与异常均交还调用方。 */
     suspend fun collect(context: Context, blockedMids: Flow<Set<Long>>) {
@@ -325,6 +387,23 @@ object ContentFilterRules {
 
     suspend fun setAiReplyFilterEnabled(context: Context, enabled: Boolean) {
         store(context).edit { it[hideAiReplies] = enabled }
+    }
+
+    suspend fun setAiReplyDisplayMode(context: Context, mode: AiReplyDisplayMode) {
+        store(context).edit { it[aiReplyDisplayMode] = mode.prefValue }
+    }
+
+    suspend fun setAiReplyEngineMode(context: Context, mode: AiReplyEngineMode) {
+        store(context).edit { it[aiReplyEngineMode] = mode.prefValue }
+    }
+
+    suspend fun setDualEngineAiThreshold(context: Context, threshold: Float) {
+        val clamped = com.android.purebilibili.data.repository.dualengine.DualEngineFilterConfig.clampAiThreshold(threshold)
+        store(context).edit { it[dualEngineAiThreshold] = clamped }
+    }
+
+    suspend fun setDualEngineDownloadSource(context: Context, source: DualEngineDownloadSource) {
+        store(context).edit { it[dualEngineDownloadSource] = source.prefValue }
     }
 
     suspend fun updateAiReplyAllowlist(context: Context, addedMids: Set<Long>, removedMids: Set<Long> = emptySet()) {
