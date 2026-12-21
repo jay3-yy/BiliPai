@@ -135,8 +135,6 @@ internal data class AmbientRunPolicy(
     val refreshGeneration: Int,
     val diagnosticLogging: Boolean,
     val glass: Boolean = false,
-    val interactionRateHz: Float? = null,
-    val interactiveGlass: Boolean = false,
 )
 
 /** A stopped sampler owns no timer; only a new observable policy can wake it. */
@@ -194,7 +192,6 @@ internal class AmbientFrameController(
                         glass = config.glass,
                         glow = config.glow,
                         saving = config.saving,
-                        interactive = config.interactiveGlass,
                     )
                     if (edge != nextEdge) {
                         edge = nextEdge
@@ -340,7 +337,7 @@ internal class AmbientFrameController(
                     }
                     val dueAt = started + ambientIntervalMs(
                         config.glow, config.saving, analyzer.static, config.glass,
-                        interactionRateHz = config.interactionRateHz, sampleCostMs = now - started,
+                        sampleCostMs = now - started,
                     )
                     // Seek/resume/foreground events interrupt the interval, not an in-flight
                     // PixelCopy. Its callback still owns the destination until completion.
@@ -350,8 +347,7 @@ internal class AmbientFrameController(
                             snapshotFlow { policy() }.first { latest ->
                                 latest.active != config.active || latest.refreshGeneration != config.refreshGeneration ||
                                     latest.playing != config.playing || latest.saving != config.saving || latest.glow != config.glow ||
-                                    latest.glass != config.glass || latest.interactionRateHz != config.interactionRateHz ||
-                                    latest.interactiveGlass != config.interactiveGlass
+                                    latest.glass != config.glass
                             }
                         }
                     }

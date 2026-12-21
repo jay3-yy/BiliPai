@@ -1090,9 +1090,7 @@ private fun AppGlassChoicePopupCard(
     val blurRadiusPx = with(density) {
         when {
             lowBlurBudget -> 6.dp
-            themeFrosted -> AppGlassPopupBackdropBlur
-            interactivePanel -> 12.dp
-            else -> 8.dp
+            else -> AppGlassPopupBackdropBlur
         }.toPx()
     }
     val refractionHeightPx = with(density) { (tuning.refractionHeight * MenuLensScale).dp.toPx() }

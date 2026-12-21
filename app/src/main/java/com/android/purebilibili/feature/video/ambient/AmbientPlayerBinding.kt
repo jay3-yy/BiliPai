@@ -37,7 +37,6 @@ internal fun BindPlayerAmbient(
     statusBarFrame: MutableState<ImageBitmap?>? = null,
     glassFrame: MutableState<AmbientRenderFrame?>? = null,
     allowGlow: Boolean = true,
-    glassFeedbackVisible: Boolean = false,
 ) {
     val context = LocalContext.current
     val presentation = LocalAmbientPresentation.current ?: return
@@ -111,12 +110,6 @@ internal fun BindPlayerAmbient(
     }
     val latestGlassTarget = rememberUpdatedState(glassTarget)
     val saving = settings.powerSaving || environment.saving
-    val interactiveGlass = glassTarget != null && motionAllowed && !saving &&
-        (glassFeedbackVisible || com.android.purebilibili.core.ui.components.LocalAppGlassMenuActive.current)
-    val latestInteractiveGlass = rememberUpdatedState(interactiveGlass)
-    val interactionRate = if (interactiveGlass && playing) {
-        rememberGlassPlaybackRate(player, quality)
-    } else null
     // 切集、换输出面和关闭控件时立即撤回旧帧，不能把上一集的颜色带到新画面。
     DisposableEffect(glassTarget, identity, quality, surface, surfaceGeneration) {
         onDispose { glassTarget?.value = null }
@@ -158,29 +151,22 @@ internal fun BindPlayerAmbient(
         var wasReady = false
         var wasStatusBarSampling = false
         var previousGlass: MutableState<AmbientRenderFrame?>? = null
-        var wasInteractiveGlass = false
         snapshotFlow {
-            Pair(
-                Triple(recoveryReady.value(), latestStatusBarSampling.value, latestGlassTarget.value),
-                latestInteractiveGlass.value,
-            )
+            Triple(recoveryReady.value(), latestStatusBarSampling.value, latestGlassTarget.value)
         }
-            .collect { (state, interactive) ->
-                val (ready, sampling, glass) = state
+            .collect { (ready, sampling, glass) ->
                 if (ready && !wasReady) {
                     refresh++
                     presentation.requiredRefresh = refresh
                 } else if (ready && ((sampling && !wasStatusBarSampling) ||
-                        (glass != null && glass !== previousGlass) ||
-                        (interactive && !wasInteractiveGlass))
+                        (glass != null && glass !== previousGlass))
                 ) {
-                    // 暂停时新出现的控件或交互玻璃弹窗也需要一帧清晰底图；既有氛围光保持可见。
+                    // 暂停时新出现的控件也需要一帧底图；既有氛围光保持可见。
                     refresh++
                 }
                 previousGlass = glass
                 wasReady = ready
                 wasStatusBarSampling = sampling
-                wasInteractiveGlass = interactive
             }
     }
     val active = surfaceAvailable && visualActive && foreground && !excluded && !transitioning &&
@@ -195,8 +181,6 @@ internal fun BindPlayerAmbient(
         AmbientRunPolicy(active && !moving && seekReady, glowAllowed, playing && motionAllowed,
             saving, refresh, diagnosticLogging,
             glass = latestGlassTarget.value != null,
-            interactionRateHz = interactionRate,
-            interactiveGlass = latestInteractiveGlass.value,
         )
     }
     val surfaceLocation = remember(surface) { IntArray(2) }
@@ -275,28 +259,4 @@ internal fun BindPlayerAmbient(
             if (presentation.releaseBinding(bindingOwner)) controller.invalidate()
         }
     }
-}
-
-// 只在视频玻璃菜单或手势提示可见时观察帧率，避免接管播放器的逐帧回调。
-@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-@Composable
-private fun rememberGlassPlaybackRate(player: Player, quality: Int): Float {
-    fun rate(): Float {
-        val fps = (player as? androidx.media3.exoplayer.ExoPlayer)?.videoFormat?.frameRate ?: 0f
-        return if (fps.isFinite() && fps > 0f) fps * player.playbackParameters.speed else 0f
-    }
-    var current by remember(player, quality) { mutableFloatStateOf(rate()) }
-    DisposableEffect(player, quality) {
-        val listener = object : Player.Listener {
-            override fun onEvents(player: Player, events: Player.Events) {
-                if (events.containsAny(Player.EVENT_PLAYBACK_PARAMETERS_CHANGED, Player.EVENT_TRACKS_CHANGED,
-                        Player.EVENT_VIDEO_SIZE_CHANGED, Player.EVENT_RENDERED_FIRST_FRAME)) {
-                    current = rate()
-                }
-            }
-        }
-        player.addListener(listener)
-        onDispose { player.removeListener(listener) }
-    }
-    return current
 }

@@ -197,8 +197,9 @@ internal fun shouldUsePlayerPageTexture(
     hdr: Boolean,
     existingTextureRequest: Boolean,
     inWindowFullscreenHost: Boolean = false,
+    glassSupported: Boolean = false,
 ): Boolean = !hdr &&
-    (inWindowFullscreenHost || existingTextureRequest)
+    (inWindowFullscreenHost || glassSupported || existingTextureRequest)
 
 /** 只在是否允许录制发生变化时更新采样层。画质切档不改变视频输出面。 */
 @Composable

@@ -103,13 +103,32 @@ class PlayerPageBackdropPolicyTest {
     }
 
     @Test
-    fun glassRecordingDoesNotRequireTextureOrWindowDanmaku() {
+    fun glassUsesTextureForSdrAndKeepsSurfaceForHdr() {
         assertTrue(shouldCapturePlayerPageBackdrop(true, true, false, true, false, false))
-        val texture = shouldUsePlayerPageTexture(hdr = false, existingTextureRequest = false)
-        assertFalse(texture)
+        val sdrGlassTexture = shouldUsePlayerPageTexture(
+            hdr = false,
+            existingTextureRequest = false,
+            glassSupported = true,
+        )
+        assertTrue(sdrGlassTexture)
+        assertFalse(
+            com.android.purebilibili.feature.video.danmaku.shouldUseIndependentDanmakuSurface(
+                useTextureVideoSurface = sdrGlassTexture,
+                anime4kActive = false,
+                isInPipMode = false,
+                sdkInt = android.os.Build.VERSION_CODES.TIRAMISU,
+                preferCompatibleTextureSurface = false,
+            )
+        )
+        val glassOffTexture = shouldUsePlayerPageTexture(
+            hdr = false,
+            existingTextureRequest = false,
+            glassSupported = false,
+        )
+        assertFalse(glassOffTexture)
         assertTrue(
             com.android.purebilibili.feature.video.danmaku.shouldUseIndependentDanmakuSurface(
-                useTextureVideoSurface = texture,
+                useTextureVideoSurface = glassOffTexture,
                 anime4kActive = false,
                 isInPipMode = false,
                 sdkInt = android.os.Build.VERSION_CODES.TIRAMISU,
@@ -117,7 +136,7 @@ class PlayerPageBackdropPolicyTest {
             )
         )
         assertTrue(shouldUsePlayerPageTexture(hdr = false, existingTextureRequest = true))
-        assertFalse(shouldUsePlayerPageTexture(hdr = true, existingTextureRequest = true))
+        assertFalse(shouldUsePlayerPageTexture(hdr = true, existingTextureRequest = true, glassSupported = true))
     }
 
     @Test

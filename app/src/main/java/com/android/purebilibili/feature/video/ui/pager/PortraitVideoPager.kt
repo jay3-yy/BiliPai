@@ -3786,7 +3786,6 @@ private fun VideoPageItem(
     }
     val portraitAmbient = com.android.purebilibili.feature.video.ambient.rememberStandaloneAmbientPresentation(
         glassFrame = portraitGlassFrame,
-        glassFeedbackVisible = glassFeedbackVisible,
         player = exoPlayer,
         playerView = playerViewRef,
         identity = bvid to snapshotCid,
@@ -4279,6 +4278,7 @@ private fun VideoPageItem(
         // Wait for persisted surface settings while retaining format-aware HDR selection.
         val preferTexture = com.android.purebilibili.feature.video.ui.section.shouldUsePlayerPageTexture(
             hdr = surfaceHdrRequired,
+            glassSupported = portraitGlassSupported,
             existingTextureRequest = shouldUseTextureSurfaceForFlip(
                 isFlippedHorizontal = portraitFlippedHorizontal && !surfaceHdrRequired,
                 isFlippedVertical = portraitFlippedVertical && !surfaceHdrRequired,

@@ -350,6 +350,7 @@ internal fun BangumiPlayerView(
     val bangumiFreeDragDestination = com.android.purebilibili.navigation3.LocalVideoFreeDragRegionState.current != null
     val useTextureSurface = com.android.purebilibili.feature.video.ui.section.shouldUsePlayerPageTexture(
         hdr = requiresHdrSurface,
+        glassSupported = pageGlassSupported,
         existingTextureRequest = com.android.purebilibili.feature.video.ui.section.shouldUseTextureSurfaceForFlip(
             isFlippedHorizontal = features.isFlippedHorizontal,
             isFlippedVertical = features.isFlippedVertical,
@@ -405,7 +406,6 @@ internal fun BangumiPlayerView(
         excluded = features.isInPipMode || features.isAudioOnly,
         allowGlow = !isFullscreen,
         glassFrame = pageBackdropCapture.surfaceFrame,
-        glassFeedbackVisible = pageBackdropCapture.feedbackVisible,
         hdr = com.android.purebilibili.feature.video.ui.section.requiresHdrSurfaceOutput(
             currentQualityId = currentQuality,
             colorTransfer = videoInputFormat?.colorInfo?.colorTransfer ?: 0,

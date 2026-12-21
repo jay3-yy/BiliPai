@@ -17,33 +17,14 @@ class AmbientFramePolicyTest {
         val edge = ambientSampleEdge(glass = true, glow = false, saving = false)
         assertEquals(160 to 90, ambientSampleSize(1920, 1080, edge))
         assertEquals(160, ambientSampleEdge(glass = true, glow = true, saving = false))
-        assertEquals(240, ambientSampleEdge(glass = true, glow = false, saving = false, interactive = true))
-        assertEquals(240, ambientSampleEdge(glass = true, glow = true, saving = false, interactive = true))
         assertEquals(96, ambientSampleEdge(glass = false, glow = false, saving = false))
         assertEquals(96, ambientSampleEdge(glass = true, glow = false, saving = true))
-        assertEquals(96, ambientSampleEdge(glass = true, glow = true, saving = true, interactive = true))
         for (glow in listOf(true, false)) {
             assertEquals(64L, ambientIntervalMs(glow, saving = false, static = false, glass = true))
+            assertEquals(100L, ambientIntervalMs(glow, saving = false, static = false, glass = true, sampleCostMs = 50L))
             assertEquals(250L, ambientIntervalMs(glow, saving = true, static = false, glass = true))
             assertEquals(250L, ambientIntervalMs(glow, saving = false, static = true, glass = true))
         }
-    }
-
-    @Test fun interactiveGlassFollowsPlaybackRateWithinCaptureBudget() {
-        fun interval(rate: Float?, cost: Long = 5L) = ambientIntervalMs(
-            glow = false, saving = false, static = false, glass = true,
-            interactionRateHz = rate, sampleCostMs = cost,
-        )
-        assertEquals(64L, interval(null))
-        assertEquals(42L, interval(0f))
-        assertEquals(42L, interval(23.976f))
-        assertEquals(40L, interval(25f))
-        assertEquals(83L, interval(12f))
-        assertEquals(33L, interval(60f))
-        assertEquals(80L, interval(30f, cost = 40L))
-        assertEquals(33L, ambientIntervalMs(true, false, false, glass = true, interactionRateHz = 30f))
-        assertEquals(250L, ambientIntervalMs(false, true, false, glass = true, interactionRateHz = 30f))
-        assertEquals(250L, ambientIntervalMs(false, false, true, glass = true, interactionRateHz = 30f))
     }
 
     @Test fun defaultsAndIntervalsKeepLegacySamplingAndLimitGlow() {

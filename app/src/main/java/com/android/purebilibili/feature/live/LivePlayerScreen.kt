@@ -650,6 +650,7 @@ private fun LiveRoomScreen(
     }
     val useTextureSurfaceForLivePlayer = com.android.purebilibili.feature.video.ui.section.shouldUsePlayerPageTexture(
         hdr = liveHdrSurfaceRequired,
+        glassSupported = livePageGlassSupported,
         existingTextureRequest = sessionTextureRequest && !liveHdrSurfaceRequired,
     )
     val effectiveSharedSurfaceVisible =
@@ -2767,7 +2768,6 @@ private fun LiveRoomPlaybackEffects(
         hdr = liveHdrSurfaceRequired,
         anime4k = false,
         glassFrame = livePlayerBackdrop.surfaceFrame,
-        glassFeedbackVisible = livePlayerBackdrop.feedbackVisible,
     )
 
     DisposableEffect(exoPlayer, viewModel, playback) {

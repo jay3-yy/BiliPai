@@ -22,7 +22,6 @@ internal fun rememberStandaloneAmbientPresentation(
     hdr: Boolean,
     anime4k: Boolean,
     glassFrame: MutableState<AmbientRenderFrame?>? = null,
-    glassFeedbackVisible: Boolean = false,
 ): AmbientPresentation? {
     if (!enabled && glassFrame == null) return null
     val presentation = remember(player, identity) { AmbientPresentation() }
@@ -46,7 +45,6 @@ internal fun rememberStandaloneAmbientPresentation(
             firstFrameReady = firstFrameReady,
             statusBar = false,
             glassFrame = glassFrame,
-            glassFeedbackVisible = glassFeedbackVisible,
             allowGlow = enabled,
             diagnosticLogging = false,
         )

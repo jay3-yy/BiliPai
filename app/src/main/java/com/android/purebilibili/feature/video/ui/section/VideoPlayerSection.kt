@@ -3530,6 +3530,7 @@ private fun rememberVideoPlayerRevealAndSurfaceState(
         // 平板分栏和同窗全屏共用同一纹理输出，避免独立 SurfaceView 留在旧分栏位置。
         inWindowFullscreenHost = !shouldUseAnime4kPipeline &&
             LocalLargeScreenInWindowFullscreenMotion.current != null,
+        glassSupported = pageGlassSupported,
         existingTextureRequest = shouldUseTextureSurfaceForFlip(
             isFlippedHorizontal = effectiveFlippedHorizontal,
             isFlippedVertical = effectiveFlippedVertical,
