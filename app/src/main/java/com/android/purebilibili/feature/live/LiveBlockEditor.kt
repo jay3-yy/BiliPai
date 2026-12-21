@@ -116,12 +116,12 @@ internal fun LiveBlockEditor(
                         val action = if (quick && changed) {
                             undoLiveBlock(context.applicationContext, field, desired.single())
                         } else null
-                        AppStatusPillBus.showOrToast(context, when {
-                            !changed -> R.string.live_block_unchanged
-                            quick -> R.string.live_block_added
-                            else -> R.string.live_block_saved
-                        }, action = action)
                         onDismiss()
+                        AppStatusPillBus.showOrToastAfterDialogClose(context, when {
+                            !changed -> context.getString(R.string.live_block_unchanged)
+                            quick -> context.getString(R.string.live_block_added)
+                            else -> context.getString(R.string.live_block_saved)
+                        }, action = action, durationMs = 2_400L)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Exception) {

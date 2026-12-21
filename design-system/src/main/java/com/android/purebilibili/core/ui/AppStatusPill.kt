@@ -231,6 +231,38 @@ object AppStatusPillBus {
         )
     }
 
+    /**
+     * 弹窗关闭后不能只延后一帧：玻璃弹窗会先保留 200ms 退出动画，
+     * 期间弹窗内的胶囊宿主仍在宿主栈顶部，事件会被它接收并随弹窗销毁清空。
+     * 等退出动画结束、宿主注销完成后再派发，让提示落到主窗口宿主。
+     */
+    fun showOrToastAfterDialogClose(
+        context: Context?,
+        message: CharSequence?,
+        kind: AppStatusPillKind? = null,
+        action: AppStatusPillAction? = null,
+        longDuration: Boolean = false,
+        replaceKey: String? = null,
+        durationMs: Long = 0L,
+    ) {
+        val text = message?.toString()?.trim().orEmpty()
+        if (text.isEmpty()) return
+        mainHandler.postDelayed(
+            {
+                showOrToast(
+                    context = context,
+                    message = text,
+                    kind = kind,
+                    action = action,
+                    longDuration = longDuration,
+                    replaceKey = replaceKey,
+                    durationMs = durationMs,
+                )
+            },
+            AppGlassPopupMotionSpec.UnanchoredExitMillis + 80L,
+        )
+    }
+
     /** 根据提示文案自动推断语义图标（成功 / 错误 / 警告 / 信息），用于批量收口常规短提示。 */
     fun inferKind(message: String): AppStatusPillKind = resolveStatusPillKindFromMessage(message)
 
@@ -264,12 +296,13 @@ object AppStatusPillBus {
         action: AppStatusPillAction? = null,
         longDuration: Boolean = false,
         replaceKey: String? = null,
+        durationMs: Long = 0L,
     ) {
         val text = message?.toString()?.trim().orEmpty()
         if (text.isEmpty()) return
         if (hasActiveHost) {
             val resolvedKind = kind ?: inferKind(text)
-            val baseDuration = resolveDefaultStatusPillDurationMs(resolvedKind, hasAction = action != null)
+            val baseDuration = durationMs.takeIf { it > 0L } ?: resolveDefaultStatusPillDurationMs(resolvedKind, hasAction = action != null)
             val durationMs = if (longDuration) maxOf(baseDuration, 3_000L) else baseDuration
             show(
                 message = text,
@@ -368,6 +401,8 @@ private fun rememberAppStatusPillHostState(
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             val hostId = AppStatusPillBus.registerHost()
             activeHostId = hostId
+            // 弹窗宿主注册时可能仍复用父窗口的 unfocused WindowInfo；焦点状态仅用于
+            // 分屏路由，不能阻止本窗宿主接收反馈，否则保存后关闭弹窗会让胶囊瞬间取消。
             if (windowInfo.isWindowFocused) {
                 AppStatusPillBus.promoteHost(hostId)
             }
