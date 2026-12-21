@@ -20,6 +20,18 @@ class NavigationBlurBlendTest {
     }
 
     @Test
+    fun lockedDownsampledPreviewFadesSmoothlyIntoClearTailWithoutResolutionSnap() {
+        assertEquals(1f, resolveNavigationBlurDisplayAlpha(1f, radiusPx = 12f, fineRadiusSteps = true, rasterScale = 0.5f))
+        assertEquals(1f, resolveNavigationBlurDisplayAlpha(1f, radiusPx = 3f, fineRadiusSteps = true, rasterScale = 0.5f))
+        val mid = resolveNavigationBlurDisplayAlpha(1f, radiusPx = 1.5f, fineRadiusSteps = true, rasterScale = 0.5f)
+        assertEquals(0.5f, mid, 0.001f)
+        assertEquals(0f, resolveNavigationBlurDisplayAlpha(1f, radiusPx = 0f, fineRadiusSteps = true, rasterScale = 0.5f))
+        // Full-res or non-preview keeps original alpha unchanged.
+        assertEquals(1f, resolveNavigationBlurDisplayAlpha(1f, radiusPx = 1.5f, fineRadiusSteps = true, rasterScale = 1f))
+        assertEquals(1f, resolveNavigationBlurDisplayAlpha(1f, radiusPx = 1.5f, fineRadiusSteps = false, rasterScale = 0.5f))
+    }
+
+    @Test
     fun freeDragShrinksTheRadiusAndOnlyFadesBelowOnePixel() {
         fun at(step: Int) = resolveQuantizedNavigationBlurBlendFrame(
             progress = step / 108f, density = 3f, sdkInt = 35, fineRadiusSteps = true,

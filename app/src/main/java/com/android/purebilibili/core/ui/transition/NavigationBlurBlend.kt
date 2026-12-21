@@ -163,6 +163,22 @@ internal fun navigationBlurRasterScale(radiusPx: Float, viewport: Size, preview:
     if (preview && radiusPx > 2f && radiusPx <= 6f) 0.5f
     else resolveVideoCardBlurRasterScale(radiusPx, viewport)
 
+/**
+ * 锁定降采样倍率时，在 <= 3px 尾段把模糊层平滑淡出到清晰底图上，
+ * 避免 0.5x/0.375x <-> 1.0x 分辨率切换造成文字双线性跳变发抖。
+ */
+internal fun resolveNavigationBlurDisplayAlpha(
+    frameAlpha: Float,
+    radiusPx: Float,
+    fineRadiusSteps: Boolean,
+    rasterScale: Float,
+): Float {
+    val base = if (frameAlpha.isFinite()) frameAlpha.coerceIn(0f, 1f) else 0f
+    if (!fineRadiusSteps || rasterScale >= 0.999f || radiusPx >= 3f) return base
+    if (radiusPx <= 0f) return 0f
+    return minOf(base, navigationBlurSmoothstep(radiusPx / 3f))
+}
+
 /** 正常过渡在不透明覆盖期复用冻结源帧；自由拖拽预览期（fineRadiusSteps）全程复用首帧快照避免边缘折返重录首页。 */
 internal fun shouldRecordNavigationBlurSourceFrame(
     hasSourceSnapshot: Boolean,
@@ -272,8 +288,14 @@ internal fun Modifier.navigationBlurBlend(
                     hasFullAlphaSnapshot = frame.alpha.isFinite() && frame.alpha >= 0.999f
                 }
                 val radiusPx = if (frame.fineRadiusSteps) frame.radiusPx else frame.radiusPx.roundToInt().coerceAtLeast(1).toFloat()
-                val rasterScale = navigationBlurRasterScale(radiusPx, size, frame.fineRadiusSteps)
-                if (raster == null || raster?.scale != rasterScale || raster?.viewport != size) {
+                val existingRaster = raster
+                val rasterScale = if (frame.fineRadiusSteps && existingRaster != null && existingRaster.viewport == size) {
+                    // 手势预览期间锁定首次采样的降采样倍率，避免跨 2/6/12/18px 阈值重录与双线性跳变引发发抖。
+                    existingRaster.scale
+                } else {
+                    navigationBlurRasterScale(radiusPx, size, frame.fineRadiusSteps)
+                }
+                if (existingRaster == null || existingRaster.scale != rasterScale || existingRaster.viewport != size) {
                     val target = NavigationBlurRaster(size, rasterScale)
                     blurred.record(this, layoutDirection, target.size) {
                         scale(target.scaleX, target.scaleY, pivot = Offset.Zero) { drawLayer(source) }
@@ -289,7 +311,13 @@ internal fun Modifier.navigationBlurBlend(
                     hasEffects = true
                     lastRadius = effectRadius
                 }
-                blurred.alpha = frame.alpha
+                val effectiveAlpha = resolveNavigationBlurDisplayAlpha(
+                    frameAlpha = frame.alpha,
+                    radiusPx = radiusPx,
+                    fineRadiusSteps = frame.fineRadiusSteps,
+                    rasterScale = rasterScale,
+                )
+                blurred.alpha = effectiveAlpha
             }
             val zoom = frame.contentScale > 1.0001f
             val canvas = drawContext.canvas
@@ -306,7 +334,8 @@ internal fun Modifier.navigationBlurBlend(
                 if (useBlur) {
                     val source = sourceLayer
                     val blurred = blurredLayer
-                    if (frame.alpha < 1f && source != null && !source.isReleased) drawLayer(source)
+                    val drawSourceUnderBlur = blurred == null || blurred.isReleased || blurred.alpha < 1f
+                    if (drawSourceUnderBlur && source != null && !source.isReleased) drawLayer(source)
                     if (blurred != null && !blurred.isReleased) drawLayer(blurred)
                 } else {
                     drawContent()
