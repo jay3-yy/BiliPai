@@ -32,6 +32,7 @@ internal fun resolveCommentThreadBlurFrame(
         isLightBackground = !isDarkTheme,
         sdkInt = sdkInt,
         scrimAlpha = maxScrim * clamped,
+        fineRadiusSteps = true,
     )
 }
 
@@ -47,7 +48,7 @@ internal fun Modifier.commentThreadNavigationBlur(
     val isDarkTheme = isAppInDarkTheme()
     // 玻璃与原生共用；按屏幕密度换算稳定半径并叠加轻度暗化，
     // 仅在绘制阶段读取连续权重，确保高分屏下楼中楼与主评论分层清晰。
-    return navigationBlurBlend {
+    return navigationBlurBlend(freezeOpaqueSource = true) {
         resolveCommentThreadBlurFrame(
             progress = progress(),
             density = density,

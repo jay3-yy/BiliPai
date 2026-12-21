@@ -2818,6 +2818,7 @@ internal enum class PlaybackFullscreenGroup(private vararg val settingIds: Strin
         "playback.portrait_swipe_down_minimize_enabled",
     ),
     SWIPE(
+        "playback.collection_swipe_switch_enabled",
         "playback.center_swipe_to_fullscreen_enabled",
         "playback.slide_volume_brightness_enabled",
         "playback.set_system_brightness_enabled",
@@ -3384,10 +3385,31 @@ SettingsItemAnchor("playback.seek_backward_seconds") {
 
     fullscreenPreferenceGroup(PlaybackFullscreenGroup.SWIPE) {
         val playerConfiguration = rememberSettingsPlayerConfiguration()
+        val collectionSwipeSwitchEnabled by remember(context) {
+            SettingsManager.getCollectionSwipeSwitchEnabled(context)
+        }.collectAsStateWithLifecycle(initialValue = true)
         val centerSwipeToFullscreenEnabled = playerConfiguration.centerSwipeToFullscreenEnabled
         val slideVolumeBrightnessEnabled = playerConfiguration.slideVolumeBrightnessEnabled
         val setSystemBrightnessEnabled = playerConfiguration.setSystemBrightnessEnabled
         val fullscreenSwipeSeekEnabled = playerConfiguration.fullscreenSwipeSeekEnabled
+
+        AppPreferenceDivider()
+        SettingsItemAnchor("playback.collection_swipe_switch_enabled") {
+            AppSwitchPreference(
+                icon = rememberSettingsSemanticIcon(SettingsIconRole.COLLECTION_SWIPE_SWITCH),
+                title = playbackSettingTitle("playback.collection_swipe_switch_enabled", context),
+                subtitle = if (collectionSwipeSwitchEnabled) {
+                    stringResource(R.string.pb_collection_swipe_switch_on)
+                } else {
+                    stringResource(R.string.pb_collection_swipe_switch_off)
+                },
+                checked = collectionSwipeSwitchEnabled,
+                onCheckedChange = { enabled ->
+                    scope.launch { SettingsManager.setCollectionSwipeSwitchEnabled(context, enabled) }
+                },
+                iconTint = AppContentColors.secondaryText(),
+            )
+        }
 
         AppPreferenceDivider()
             SettingsItemAnchor("playback.center_swipe_to_fullscreen_enabled") {

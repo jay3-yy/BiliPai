@@ -69,4 +69,82 @@ class PlayerAmbientGlowPolicyTest {
         assertFalse(left.flipX)
         assertFalse(left.flipY)
     }
+
+    @Test fun transitionProgressStartsAtZeroForNewFrameAndNeverJumpsBackwards() {
+        // First frame (no previous) renders immediately at full opacity without needing a future drawTime.
+        assertEquals(
+            1f,
+            computeAmbientTransitionProgress(
+                drawTimeMs = 1000L,
+                frameAtMs = 1000L,
+                transitionMs = 180L,
+                hasPrevious = false,
+                motionAllowed = true,
+            ),
+        )
+        // Next frame arrives at 1125ms while drawTime is still at 1000ms (never in the future):
+        // progress starts cleanly at 0f, then advances monotonically on VSync ticks.
+        val p0 = computeAmbientTransitionProgress(
+            drawTimeMs = 1000L,
+            frameAtMs = 1125L,
+            transitionMs = 180L,
+            hasPrevious = true,
+            motionAllowed = true,
+        )
+        val p1 = computeAmbientTransitionProgress(
+            drawTimeMs = 1158L,
+            frameAtMs = 1125L,
+            transitionMs = 180L,
+            hasPrevious = true,
+            motionAllowed = true,
+        )
+        val p2 = computeAmbientTransitionProgress(
+            drawTimeMs = 1305L,
+            frameAtMs = 1125L,
+            transitionMs = 180L,
+            hasPrevious = true,
+            motionAllowed = true,
+        )
+        assertEquals(0f, p0)
+        assertTrue(p1 > p0 && p1 < 1f)
+        assertEquals(1f, p2)
+    }
+
+    @Test fun reducedMotionSkipsCrossfadeAndFailureFadeImmediately() {
+        assertEquals(
+            1f,
+            computeAmbientTransitionProgress(
+                drawTimeMs = 1130L,
+                frameAtMs = 1125L,
+                transitionMs = 180L,
+                hasPrevious = true,
+                motionAllowed = false,
+            ),
+        )
+        assertEquals(
+            0f,
+            computeAmbientFailureFactor(
+                drawTimeMs = 1130L,
+                failureFadeAtMs = 1125L,
+                motionAllowed = false,
+            ),
+        )
+        assertEquals(
+            1f,
+            computeAmbientFailureFactor(
+                drawTimeMs = 1130L,
+                failureFadeAtMs = null,
+                motionAllowed = true,
+            ),
+        )
+        assertEquals(
+            0.5f,
+            computeAmbientFailureFactor(
+                drawTimeMs = 1225L,
+                failureFadeAtMs = 1125L,
+                motionAllowed = true,
+            ),
+            absoluteTolerance = 1e-4f,
+        )
+    }
 }

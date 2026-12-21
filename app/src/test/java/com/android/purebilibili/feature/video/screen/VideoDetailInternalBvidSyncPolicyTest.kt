@@ -205,4 +205,36 @@ class VideoDetailInternalBvidSyncPolicyTest {
             resolveAutoPlayOverrideForInternalBvidSync(forceAutoPlay = true)
         )
     }
+
+    @Test
+    fun staleSeasonCidAbsentFromVideoPages_adoptsLoadedCidInsteadOfReloadLoop() {
+        assertTrue(
+            shouldAdoptLoadedCidInsteadOfReloading(
+                currentBvid = "BV_EP22",
+                currentBvidCid = 111L,
+                loadedBvid = "BV_EP22",
+                loadedCid = 222L,
+                availablePageCids = listOf(222L),
+            )
+        )
+        // Real multi-P target that exists in pages should NOT be silently overwritten.
+        assertFalse(
+            shouldAdoptLoadedCidInsteadOfReloading(
+                currentBvid = "BV_EP22",
+                currentBvidCid = 333L,
+                loadedBvid = "BV_EP22",
+                loadedCid = 222L,
+                availablePageCids = listOf(222L, 333L),
+            )
+        )
+        assertFalse(
+            shouldAdoptLoadedCidInsteadOfReloading(
+                currentBvid = "BV_EP22",
+                currentBvidCid = 222L,
+                loadedBvid = "BV_EP22",
+                loadedCid = 222L,
+                availablePageCids = listOf(222L),
+            )
+        )
+    }
 }

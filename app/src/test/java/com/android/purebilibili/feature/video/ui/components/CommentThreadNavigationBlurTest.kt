@@ -63,4 +63,16 @@ class CommentThreadNavigationBlurTest {
         assertTrue(half.radiusPx < full.radiusPx)
         assertTrue(half.scrimAlpha < full.scrimAlpha)
     }
+
+    @Test
+    fun `fine radius steps keep sub-6px tail crisp without alpha ghosting`() {
+        val nearClear = resolveCommentThreadBlurFrame(
+            progress = 3f / 54f,
+            density = 3f,
+            isDarkTheme = true,
+            sdkInt = Build.VERSION_CODES.S,
+        )
+        assertEquals(3f, nearClear.radiusPx, 0.01f)
+        assertEquals(1f, nearClear.alpha, 0.001f)
+    }
 }

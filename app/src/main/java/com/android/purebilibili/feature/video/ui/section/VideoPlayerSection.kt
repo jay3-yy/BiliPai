@@ -86,6 +86,8 @@ import com.android.purebilibili.feature.video.ui.components.toDanmakuMaskScaleMo
 import com.android.purebilibili.feature.video.ui.components.toFullscreenAspectRatio
 import com.android.purebilibili.feature.video.ui.components.toVideoAspectRatio
 import com.android.purebilibili.feature.video.ui.gesture.GestureLevelOverlayHost
+import com.android.purebilibili.feature.video.ui.gesture.SwipeSwitchEpisodeHint
+import com.android.purebilibili.feature.video.ui.gesture.SwipeSwitchEpisodePreviewSheet
 import com.android.purebilibili.feature.video.ui.gesture.SwipeToFullscreenHint
 import com.android.purebilibili.feature.video.ui.gesture.detectEdgeSafeDragGestures
 import com.android.purebilibili.feature.video.ui.gesture.detectPlayerTapGestures
@@ -1118,6 +1120,13 @@ private fun VideoPlayerSectionContent(
     val currentTwoFingerChapterSkipEnabled by rememberUpdatedState(twoFingerChapterSkipEnabled)
     val currentPortraitSwipeDownMinimizeEnabledState = rememberUpdatedState(portraitSwipeDownMinimizeEnabled)
     val latestOnBackState = rememberUpdatedState(onBack)
+    val fullscreenSwipeEpisodeContextState = rememberFullscreenSwipeEpisodeContextState(
+        context = context,
+        uiState = uiState,
+        collectionSwipeSwitchEnabled = playerInteractionSettings.collectionSwipeSwitchEnabled,
+        onPageSelect = onPageSelect,
+        onRelatedVideoClick = actions.onRelatedVideoClick,
+    )
     val currentDoubleTapJumpAheadEnabledState = rememberUpdatedState(doubleTapJumpAheadEnabled)
     val currentViewPointsState = rememberUpdatedState(viewPoints)
     val currentPbpRidgeSamplesState = rememberUpdatedState(pbpRidgeSamples)
@@ -1436,6 +1445,13 @@ private fun VideoPlayerSectionContent(
     var totalDragDistanceX by dragGestureState.totalDragDistanceX
     // 上滑/下滑进入全屏的拖动跟随提示进度 0..1；手势结束后由 gestureMode 复位渲染。
     var swipeToFullscreenHintFraction by dragGestureState.swipeToFullscreenHintFraction
+    LaunchedEffect(currentPlaybackIdentity) {
+        if (dragGestureState.swipeEpisodeCommitted.value) {
+            dragGestureState.swipeEpisodeCommitted.value = false
+            dragGestureState.swipeEpisodeActiveTarget.value = null
+            dragGestureState.swipeEpisodeDragOffsetY.snapTo(0f)
+        }
+    }
     // 记录手势起点 X（用于锁定分区，避免拖动过程横向漂移导致误判）
     var dragStartX by dragGestureState.dragStartX
 
@@ -1905,6 +1921,7 @@ private fun VideoPlayerSectionContent(
                 isMultiTouchActiveState = isMultiTouchActiveState,
                 sharedSeekSessionState = sharedSeekSessionState,
                 currentPortraitSwipeDownMinimizeEnabledState = currentPortraitSwipeDownMinimizeEnabledState,
+                fullscreenSwipeEpisodeContextState = fullscreenSwipeEpisodeContextState,
                 haptic = haptic,
                 seekSceneHaptic = seekSceneHaptic,
                 danmakuManager = danmakuManager,
@@ -2034,6 +2051,16 @@ private fun VideoPlayerSectionContent(
             forceCoverDuringReturnAnimation = forceCoverDuringReturnAnimation,
             shouldKeepCoverForManualStart = manualStartState.keepCoverForManualStart,
         )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .offset {
+                    androidx.compose.ui.unit.IntOffset(
+                        x = 0,
+                        y = dragGestureState.swipeEpisodeDragOffsetY.value.roundToInt(),
+                    )
+                },
+        ) {
         VideoPlayerOutputAndCoverStage(
             context = context,
             lifecycleOwner = lifecycleOwner,
@@ -2244,6 +2271,7 @@ private fun VideoPlayerSectionContent(
             !(playerState.player.isPlaying && isFirstFrameRendered) &&
             !mediaSourceFailed && waitingForStartup
         VideoPlayerStartupStatus(
+            player = playerState.player,
             overlaysAllowed = startupOverlaysAllowed,
             playerVisualWorkActive = playerVisualWorkActive,
             startupLoadingCandidate = startupLoadingCandidate,
@@ -2357,6 +2385,12 @@ private fun VideoPlayerSectionContent(
                 ),
             )
         }
+        }
+
+        VideoPlayerSwipeEpisodeHintOverlay(
+            gestureMode = gestureMode,
+            dragGestureState = dragGestureState,
+        )
 
         VideoPlayerDesktopContextMenu(
             pointerState = desktopPointerState,
@@ -2481,6 +2515,7 @@ private fun Modifier.withVideoPlayerSectionGestures(
     isMultiTouchActiveState: MutableState<Boolean>,
     sharedSeekSessionState: MutableState<PlaybackSeekSessionState>,
     currentPortraitSwipeDownMinimizeEnabledState: State<Boolean>,
+    fullscreenSwipeEpisodeContextState: State<FullscreenSwipeEpisodeContext>,
     haptic: androidx.compose.ui.hapticfeedback.HapticFeedback,
     seekSceneHaptic: androidx.compose.ui.hapticfeedback.HapticFeedback,
     danmakuManager: com.android.purebilibili.feature.video.danmaku.DanmakuManager,
@@ -2612,6 +2647,7 @@ private fun Modifier.withVideoPlayerSectionGestures(
         isMultiTouchActiveState = isMultiTouchActiveState,
         sharedSeekSessionState = sharedSeekSessionState,
         currentPortraitSwipeDownMinimizeEnabledState = currentPortraitSwipeDownMinimizeEnabledState,
+        fullscreenSwipeEpisodeContextState = fullscreenSwipeEpisodeContextState,
         haptic = haptic,
         seekSceneHaptic = seekSceneHaptic,
         danmakuManager = danmakuManager,
@@ -4608,6 +4644,7 @@ private fun VideoPlayerDanmakuOverlay(
 
 @Composable
 private fun BoxScope.VideoPlayerStartupStatus(
+    player: androidx.media3.common.Player,
     overlaysAllowed: Boolean,
     playerVisualWorkActive: Boolean,
     startupLoadingCandidate: Boolean,
@@ -4630,9 +4667,14 @@ private fun BoxScope.VideoPlayerStartupStatus(
                 .zIndex(coverLayerZIndex + 1f),
         )
     } else if (startupLoadingCandidate && recovery?.finished != false) {
+        val networkSpeedBytesPerSecond =
+            com.android.purebilibili.feature.video.ui.overlay.rememberPlaybackNetworkSpeed(player)
         com.android.purebilibili.feature.video.ui.overlay.PlayerLoadingIndicator(
-            label = if (isBuffering) "正在缓冲" else "正在加载",
-            tint = Color.White,
+            label = stringResource(
+                if (isBuffering) R.string.w9v_buffering_dots else R.string.w9v_loading_dots,
+            ),
+            tint = com.android.purebilibili.core.ui.AppContentColors.accent(),
+            networkSpeedBytesPerSecond = networkSpeedBytesPerSecond,
             modifier = Modifier.align(Alignment.Center)
                 .zIndex(if (manualStartPending) coverLayerZIndex + 1f else 0f),
         )
@@ -4857,7 +4899,168 @@ private class VideoPlayerDragGestureState {
     val totalDragDistanceX = mutableFloatStateOf(0f)
     val totalDragDistanceY = mutableFloatStateOf(0f)
     val swipeToFullscreenHintFraction = mutableFloatStateOf(0f)
+    val swipeEpisodeHintFraction = mutableFloatStateOf(0f)
+    val swipeEpisodeTargetLabel = mutableStateOf<String?>(null)
+    val swipeEpisodeHasTarget = mutableStateOf(false)
+    val swipeEpisodeThresholdCrossed = mutableStateOf(false)
+    val swipeEpisodeActiveTarget = mutableStateOf<FullscreenSwipeEpisodeTarget?>(null)
+    val swipeEpisodeActiveIsSwipeUp = mutableStateOf(true)
+    val swipeEpisodeCommitted = mutableStateOf(false)
+    val swipeEpisodeDragOffsetY = androidx.compose.animation.core.Animatable(0f)
     val dragStartX = mutableFloatStateOf(-1f)
+}
+
+private data class FullscreenSwipeEpisodeContext(
+    val available: Boolean,
+    val resolveTarget: (isSwipeUp: Boolean) -> FullscreenSwipeEpisodeTarget?,
+    val onSwitchTarget: (FullscreenSwipeEpisodeTarget) -> Unit,
+)
+
+@Composable
+private fun rememberFullscreenSwipeEpisodeContextState(
+    context: Context,
+    uiState: VideoPlaybackUiState,
+    collectionSwipeSwitchEnabled: Boolean,
+    onPageSelect: (Int) -> Unit,
+    onRelatedVideoClick: (String, android.os.Bundle?) -> Unit,
+): State<FullscreenSwipeEpisodeContext> {
+    val successInfo = (uiState as? VideoPlaybackUiState.Success)?.info
+    val hasExternalPlaylist by com.android.purebilibili.feature.video.player.PlaylistManager
+        .isExternalPlaylist.collectAsStateWithLifecycle()
+    val ugcSeason = successInfo?.ugc_season
+    val reverseSeason = if (ugcSeason != null && !hasExternalPlaylist) {
+        val sortMode by remember(context, ugcSeason) {
+            SettingsManager.getCollectionSortMode(
+                context,
+                com.android.purebilibili.feature.video.ui.components.resolveCollectionSubscriptionId(ugcSeason),
+            )
+        }.collectAsStateWithLifecycle(
+            initialValue = com.android.purebilibili.feature.video.ui.components.CollectionSortMode.ASCENDING,
+        )
+        sortMode == com.android.purebilibili.feature.video.ui.components.CollectionSortMode.DESCENDING
+    } else {
+        false
+    }
+    val pages = successInfo?.pages.orEmpty()
+    val available = resolveFullscreenCollectionSwipeSwitchAvailable(
+        collectionSwipeSwitchEnabled = collectionSwipeSwitchEnabled,
+        hasExternalPlaylist = hasExternalPlaylist,
+        pagesCount = pages.count { it.cid > 0L },
+        seasonEpisodesCount = ugcSeason?.sections?.sumOf { it.episodes.size } ?: 0,
+    )
+    val latestOnPageSelect by rememberUpdatedState(onPageSelect)
+    val latestOnRelatedVideoClick by rememberUpdatedState(onRelatedVideoClick)
+    val currentBvid = successInfo?.bvid.orEmpty()
+    val currentCid = successInfo?.cid ?: 0L
+    val fallbackCoverUrl = successInfo?.pic.orEmpty()
+    val ownerName = successInfo?.owner?.name.orEmpty()
+    val ownerFace = successInfo?.owner?.face.orEmpty()
+    val contextValue = remember(
+        available,
+        pages,
+        ugcSeason,
+        currentBvid,
+        currentCid,
+        fallbackCoverUrl,
+        ownerName,
+        ownerFace,
+        reverseSeason,
+        hasExternalPlaylist,
+    ) {
+        val nextTarget = if (available) {
+            resolveFullscreenSwipeEpisodeTarget(
+                pages = pages,
+                ugcSeason = ugcSeason,
+                currentBvid = currentBvid,
+                currentCid = currentCid,
+                reverseSeason = reverseSeason,
+                hasExternalPlaylist = hasExternalPlaylist,
+                isSwipeUp = true,
+                fallbackCoverUrl = fallbackCoverUrl,
+                ownerName = ownerName,
+                ownerFace = ownerFace,
+            )
+        } else {
+            null
+        }
+        val prevTarget = if (available) {
+            resolveFullscreenSwipeEpisodeTarget(
+                pages = pages,
+                ugcSeason = ugcSeason,
+                currentBvid = currentBvid,
+                currentCid = currentCid,
+                reverseSeason = reverseSeason,
+                hasExternalPlaylist = hasExternalPlaylist,
+                isSwipeUp = false,
+                fallbackCoverUrl = fallbackCoverUrl,
+                ownerName = ownerName,
+                ownerFace = ownerFace,
+            )
+        } else {
+            null
+        }
+        FullscreenSwipeEpisodeContext(
+            available = available,
+            resolveTarget = { isSwipeUp -> if (isSwipeUp) nextTarget else prevTarget },
+            onSwitchTarget = { target ->
+                val pageIndex = target.entry.pageIndex
+                if (pageIndex != null) {
+                    latestOnPageSelect(pageIndex)
+                } else {
+                    latestOnRelatedVideoClick(
+                        target.entry.bvid,
+                        com.android.purebilibili.feature.video.screen.buildVideoNavigationOptions(
+                            targetCid = target.entry.cid,
+                        ),
+                    )
+                }
+            },
+        )
+    }
+    return rememberUpdatedState(contextValue)
+}
+
+@Composable
+private fun BoxScope.VideoPlayerSwipeEpisodeHintOverlay(
+    gestureMode: VideoGestureMode,
+    dragGestureState: VideoPlayerDragGestureState,
+) {
+    val activeTarget = dragGestureState.swipeEpisodeActiveTarget.value
+    val isActiveMode = gestureMode == VideoGestureMode.SwipeSwitchEpisode
+    if (activeTarget != null) {
+        SwipeSwitchEpisodePreviewSheet(
+            title = activeTarget.displayLabel,
+            coverUrl = activeTarget.coverUrl,
+            ownerName = activeTarget.ownerName,
+            ownerFace = activeTarget.ownerFace,
+            badgeText = activeTarget.badgeText,
+            isSwipeUp = dragGestureState.swipeEpisodeActiveIsSwipeUp.value,
+            offsetYProvider = { dragGestureState.swipeEpisodeDragOffsetY.value },
+        )
+    }
+    // 首/末集无目标封面时，保留轻提示胶囊告知用户已到边界。
+    val showBoundaryHint by remember(isActiveMode, activeTarget) {
+        derivedStateOf {
+            isActiveMode &&
+                activeTarget == null &&
+                kotlin.math.abs(dragGestureState.swipeEpisodeHintFraction.floatValue) > 0.01f
+        }
+    }
+    val isSwipeUp by remember(isActiveMode) {
+        derivedStateOf {
+            dragGestureState.swipeEpisodeHintFraction.floatValue >= 0f
+        }
+    }
+    SwipeSwitchEpisodeHint(
+        visible = showBoundaryHint,
+        progressProvider = {
+            if (isActiveMode) kotlin.math.abs(dragGestureState.swipeEpisodeHintFraction.floatValue) else 0f
+        },
+        isSwipeUp = isSwipeUp,
+        targetLabel = null,
+        hasTarget = false,
+        thresholdReached = false,
+    )
 }
 
 private class VideoPlayerLongPressGestureState(initialSpeed: Float) {
@@ -4895,6 +5098,7 @@ private fun Modifier.withPlayerDragGestures(
     isMultiTouchActiveState: State<Boolean>,
     sharedSeekSessionState: MutableState<PlaybackSeekSessionState>,
     currentPortraitSwipeDownMinimizeEnabledState: State<Boolean>,
+    fullscreenSwipeEpisodeContextState: State<FullscreenSwipeEpisodeContext>,
     haptic: HapticFeedback,
     seekSceneHaptic: HapticFeedback,
     danmakuManager: DanmakuManager,
@@ -4920,6 +5124,10 @@ private fun Modifier.withPlayerDragGestures(
     var totalDragDistanceX by dragGestureState.totalDragDistanceX
     var totalDragDistanceY by dragGestureState.totalDragDistanceY
     var swipeToFullscreenHintFraction by dragGestureState.swipeToFullscreenHintFraction
+    var swipeEpisodeHintFraction by dragGestureState.swipeEpisodeHintFraction
+    var swipeEpisodeTargetLabel by dragGestureState.swipeEpisodeTargetLabel
+    var swipeEpisodeHasTarget by dragGestureState.swipeEpisodeHasTarget
+    var swipeEpisodeThresholdCrossed by dragGestureState.swipeEpisodeThresholdCrossed
     var dragStartX by dragGestureState.dragStartX
     val isLongPressing by longPressGestureState.isLongPressing
     val longPressSpeedLocked by longPressGestureState.longPressSpeedLocked
@@ -4971,6 +5179,16 @@ private fun Modifier.withPlayerDragGestures(
             isGestureVisible = false
             seekCancelPending = false
             swipeToFullscreenHintFraction = 0f
+            swipeEpisodeHintFraction = 0f
+            swipeEpisodeTargetLabel = null
+            swipeEpisodeHasTarget = false
+            swipeEpisodeThresholdCrossed = false
+            if (!dragGestureState.swipeEpisodeCommitted.value) {
+                dragGestureState.swipeEpisodeActiveTarget.value = null
+                settingsScope.launch(kotlinx.coroutines.Dispatchers.Main.immediate) {
+                    dragGestureState.swipeEpisodeDragOffsetY.snapTo(0f)
+                }
+            }
             gestureMode = VideoGestureMode.None
             dragStartX = -1f
         }
@@ -5136,9 +5354,72 @@ private fun Modifier.withPlayerDragGestures(
                             haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.GestureThresholdActivate)
                             latestOnBack()
                         }
+                    } else if (completedGestureMode == VideoGestureMode.SwipeSwitchEpisode) {
+                        val containerHeightPx = size.height.toFloat()
+                        val minThresholdPx = FullscreenSwipeEpisodeDragThresholdDp.toPx()
+                        val isSwipeUp = totalDragDistanceY < 0f
+                        val episodeContext = fullscreenSwipeEpisodeContextState.value
+                        val target = episodeContext.resolveTarget(isSwipeUp)
+                        val shouldCommit = target != null && shouldCommitFullscreenSwipeEpisode(
+                            totalDragDistanceY = totalDragDistanceY,
+                            containerHeightPx = containerHeightPx,
+                            minThresholdPx = minThresholdPx,
+                        )
+                        if (shouldCommit) {
+                            val committedTarget = checkNotNull(target)
+                            dragGestureState.swipeEpisodeCommitted.value = true
+                            dragGestureState.swipeEpisodeActiveTarget.value = committedTarget
+                            dragGestureState.swipeEpisodeActiveIsSwipeUp.value = isSwipeUp
+                            episodeContext.onSwitchTarget(committedTarget)
+                            val finalOffsetY = if (isSwipeUp) -containerHeightPx else containerHeightPx
+                            settingsScope.launch(kotlinx.coroutines.Dispatchers.Main.immediate) {
+                                dragGestureState.swipeEpisodeDragOffsetY.animateTo(
+                                    targetValue = finalOffsetY,
+                                    animationSpec = androidx.compose.animation.core.spring(
+                                        dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
+                                        stiffness = androidx.compose.animation.core.Spring.StiffnessMedium,
+                                    ),
+                                )
+                                kotlinx.coroutines.delay(1500L)
+                                if (dragGestureState.swipeEpisodeCommitted.value) {
+                                    dragGestureState.swipeEpisodeCommitted.value = false
+                                    dragGestureState.swipeEpisodeActiveTarget.value = null
+                                    dragGestureState.swipeEpisodeDragOffsetY.snapTo(0f)
+                                }
+                            }
+                        } else {
+                            if (target == null && kotlin.math.abs(totalDragDistanceY) >= minThresholdPx) {
+                                com.android.purebilibili.core.ui.AppStatusPillBus.showOrToast(
+                                    context,
+                                    context.getString(
+                                        if (isSwipeUp) R.string.vp_ov_last_episode else R.string.vp_ov_first_episode
+                                    ),
+                                )
+                            }
+                            if (dragGestureState.swipeEpisodeDragOffsetY.value != 0f ||
+                                dragGestureState.swipeEpisodeActiveTarget.value != null
+                            ) {
+                                settingsScope.launch(kotlinx.coroutines.Dispatchers.Main.immediate) {
+                                    dragGestureState.swipeEpisodeDragOffsetY.animateTo(
+                                        targetValue = 0f,
+                                        animationSpec = androidx.compose.animation.core.spring(
+                                            dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
+                                            stiffness = androidx.compose.animation.core.Spring.StiffnessMedium,
+                                        ),
+                                    )
+                                    if (!dragGestureState.swipeEpisodeCommitted.value) {
+                                        dragGestureState.swipeEpisodeActiveTarget.value = null
+                                    }
+                                }
+                            }
+                        }
                     }
                     isGestureVisible = false
                     swipeToFullscreenHintFraction = 0f
+                    swipeEpisodeHintFraction = 0f
+                    swipeEpisodeTargetLabel = null
+                    swipeEpisodeHasTarget = false
+                    swipeEpisodeThresholdCrossed = false
                     gestureMode = VideoGestureMode.None
                     dragStartX = -1f
                 },
@@ -5157,6 +5438,27 @@ private fun Modifier.withPlayerDragGestures(
                     }
                     isGestureVisible = false
                     swipeToFullscreenHintFraction = 0f
+                    swipeEpisodeHintFraction = 0f
+                    swipeEpisodeTargetLabel = null
+                    swipeEpisodeHasTarget = false
+                    swipeEpisodeThresholdCrossed = false
+                    if (!dragGestureState.swipeEpisodeCommitted.value &&
+                        (dragGestureState.swipeEpisodeDragOffsetY.value != 0f ||
+                            dragGestureState.swipeEpisodeActiveTarget.value != null)
+                    ) {
+                        settingsScope.launch(kotlinx.coroutines.Dispatchers.Main.immediate) {
+                            dragGestureState.swipeEpisodeDragOffsetY.animateTo(
+                                targetValue = 0f,
+                                animationSpec = androidx.compose.animation.core.spring(
+                                    dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
+                                    stiffness = androidx.compose.animation.core.Spring.StiffnessMedium,
+                                ),
+                            )
+                            if (!dragGestureState.swipeEpisodeCommitted.value) {
+                                dragGestureState.swipeEpisodeActiveTarget.value = null
+                            }
+                        }
+                    }
                     if (gestureMode == VideoGestureMode.Seek) {
                         sharedSeekSession = cancelPlaybackSeekInteraction(sharedSeekSession)
                     }
@@ -5246,6 +5548,7 @@ private fun Modifier.withPlayerDragGestures(
                                     (currentPortraitSwipeDownMinimizeEnabled && !isFullscreen && !isSwipeUp && !fullscreenGestureReverse),
                                 slideVolumeBrightnessEnabled = slideVolumeBrightnessEnabled,
                                 reverseGesture = fullscreenGestureReverse,
+                                fullscreenCollectionSwipeSwitchAvailable = fullscreenSwipeEpisodeContextState.value.available,
                             )
 
                             // Seed level UI with the starting value as soon as the mode locks in,
@@ -5319,6 +5622,40 @@ private fun Modifier.withPlayerDragGestures(
                             } else {
                                 -minimizeFraction
                             }
+                        }
+                        VideoGestureMode.SwipeSwitchEpisode -> {
+                            val isSwipeUp = totalDragDistanceY < 0f
+                            val containerHeightPx = size.height.toFloat()
+                            val minThresholdPx = FullscreenSwipeEpisodeDragThresholdDp.toPx()
+                            val commitThresholdPx = resolveSwipeSwitchEpisodeCommitThresholdPx(
+                                containerHeightPx = containerHeightPx,
+                                minThresholdPx = minThresholdPx,
+                            )
+                            val progress = resolveSwipeSwitchEpisodeProgress(
+                                totalDragDistanceY = totalDragDistanceY,
+                                thresholdPx = commitThresholdPx,
+                            )
+                            val target = fullscreenSwipeEpisodeContextState.value.resolveTarget(isSwipeUp)
+                            swipeEpisodeTargetLabel = target?.displayLabel
+                            swipeEpisodeHasTarget = target != null
+                            dragGestureState.swipeEpisodeActiveTarget.value = target
+                            dragGestureState.swipeEpisodeActiveIsSwipeUp.value = isSwipeUp
+                            swipeEpisodeHintFraction = if (isSwipeUp) progress else -progress
+                            val followOffsetY = resolveSwipeSwitchEpisodeTranslationYPx(
+                                totalDragDistanceY = totalDragDistanceY,
+                                containerHeightPx = containerHeightPx,
+                                hasTarget = target != null,
+                            )
+                            settingsScope.launch(kotlinx.coroutines.Dispatchers.Main.immediate) {
+                                dragGestureState.swipeEpisodeDragOffsetY.snapTo(followOffsetY)
+                            }
+                            val crossed = progress >= 1f && target != null
+                            if (crossed && !swipeEpisodeThresholdCrossed) {
+                                haptic.performHapticFeedback(
+                                    androidx.compose.ui.hapticfeedback.HapticFeedbackType.GestureThresholdActivate
+                                )
+                            }
+                            swipeEpisodeThresholdCrossed = crossed
                         }
                         VideoGestureMode.Seek -> {
                             if (!sharedSeekSession.isSliderMoving) {

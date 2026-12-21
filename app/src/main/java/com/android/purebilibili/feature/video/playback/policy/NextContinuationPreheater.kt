@@ -66,8 +66,9 @@ internal fun shouldPrewarmNextContinuation(
     isAudioOnlyMode: Boolean,
     isPortraitPlaybackSessionActive: Boolean,
     suggestion: NextWatchSuggestion?,
+    isSlowNetwork: Boolean = false,
 ): Boolean {
-    if (!prefetchVideoEnabled || !isOnWifiWithoutCellular || isDataSaverActive) return false
+    if (!prefetchVideoEnabled || !isOnWifiWithoutCellular || isDataSaverActive || isSlowNetwork) return false
     if (isAudioOnlyMode || isPortraitPlaybackSessionActive) return false
     val target = suggestion ?: return false
     return isExplicitContinuationSuggestion(target)
@@ -109,6 +110,7 @@ internal suspend fun prewarmNextContinuationPlayback(
             isAudioOnlyMode = false,
             isPortraitPlaybackSessionActive = false,
             suggestion = suggestion,
+            isSlowNetwork = com.android.purebilibili.core.util.NetworkQualityGuard.isSlowNetwork(),
         )
     ) {
         return false

@@ -308,12 +308,13 @@ private class FirstQuarterAwareLoadControl(
 
 /** 新播放器按当前网络、设备内存档位和缓冲偏好创建；复用中的播放器保持现有配置。 */
 internal fun createVideoLoadControl(context: Context): LoadControl {
-    val isLowRamDevice = (context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager)
-        ?.isLowRamDevice == true
+    val isLowEndDevice = com.android.purebilibili.core.ui.adaptive.resolveLowEndDeviceBaseline(context)
+    val resilient = SettingsManager.getResilientVideoBufferSync(context) ||
+        com.android.purebilibili.core.util.NetworkQualityGuard.isSlowNetwork()
     val policy = resolvePlayerBufferPolicy(
         isOnWifi = DataSaverState.get(context).isOnWifi,
-        resilient = SettingsManager.getResilientVideoBufferSync(context),
-        isLowRamDevice = isLowRamDevice,
+        resilient = resilient,
+        isLowRamDevice = isLowEndDevice,
     )
     return createVideoLoadControl(policy)
 }

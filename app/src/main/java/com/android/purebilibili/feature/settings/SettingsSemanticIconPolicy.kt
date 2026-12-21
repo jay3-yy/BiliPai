@@ -348,6 +348,7 @@ internal enum class SettingsIconRole(
     PINCH_ZOOM_SNAP_BADGE(R.drawable.ms_zoom_out_map_24, R.drawable.ph_arrows_out_24),
     TWO_FINGER_CHAPTER_SKIP(R.drawable.ic_settings_two_finger_chapter_skip_24),
     PORTRAIT_SWIPE_DOWN_MINIMIZE(R.drawable.ms_picture_in_picture_24, R.drawable.ph_picture_in_picture_24),
+    COLLECTION_SWIPE_SWITCH(R.drawable.ms_queue_play_next_24, R.drawable.ph_caret_up_down_24),
     SWIPE_SEEK(R.drawable.ic_settings_swipe_seek_24),
     SCREENSHOT_GESTURE(R.drawable.ic_settings_screenshot_gesture_24),
     APP_SCREENSHOT(R.drawable.ms_screenshot_region_24, R.drawable.ph_selection_24),

@@ -251,4 +251,32 @@ class VideoAspectRatioLayoutPolicyTest {
             ),
         )
     }
+
+    @Test
+    fun `surface viewport sync retries when native host exits fullscreen with stale surfaceFrame`() {
+        assertTrue(
+            shouldRetrySurfaceViewportSync(
+                expectedWidth = 0,
+                expectedHeight = 0,
+                playerViewWidth = 1080,
+                playerViewHeight = 608,
+                surfaceViewWidth = 1080,
+                surfaceViewHeight = 608,
+                surfaceFrameWidth = 2400,
+                surfaceFrameHeight = 1080,
+            ),
+        )
+        assertFalse(
+            shouldRetrySurfaceViewportSync(
+                expectedWidth = 0,
+                expectedHeight = 0,
+                playerViewWidth = 1080,
+                playerViewHeight = 608,
+                surfaceViewWidth = 1080,
+                surfaceViewHeight = 608,
+                surfaceFrameWidth = 1080,
+                surfaceFrameHeight = 608,
+            ),
+        )
+    }
 }

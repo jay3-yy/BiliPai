@@ -2464,15 +2464,27 @@ private fun VideoContentProgressiveBackground(
         ) {}
         return
     }
+    val blurActive = com.android.purebilibili.feature.home.components.shouldUseBiliPaiProgressiveTopBlur(
+        enabled = blur,
+        hasBackdrop = activeBackdrop != null,
+    ) && !com.android.purebilibili.core.ui.performance.isLowBlurBudgetForced()
     Box(
         modifier
+            .then(
+                if (!blurActive && !fade) Modifier.background(surface) else Modifier,
+            )
             .biliPaiProgressiveTopBlur(
                 backdrop = activeBackdrop,
-                enabled = blur && activeBackdrop != null,
+                enabled = blurActive,
+                shape = androidx.compose.ui.graphics.RectangleShape,
                 surfaceColor = Color.Transparent,
                 progressiveCompositeEnabled = false,
             )
-            .topSolidProgressiveFade(surfaceColor = surface, enabled = fade),
+            .topSolidProgressiveFade(
+                surfaceColor = surface,
+                fadeHeight = Dp.Unspecified,
+                enabled = fade,
+            ),
     )
 }
 

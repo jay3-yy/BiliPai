@@ -16,9 +16,12 @@ class AmbientFramePolicyTest {
     @Test fun glassBoostIsLimitedToVisibleConsumersAndRespectsPowerSaving() {
         val edge = ambientSampleEdge(glass = true, glow = false, saving = false)
         assertEquals(160 to 90, ambientSampleSize(1920, 1080, edge))
+        assertEquals(160, ambientSampleEdge(glass = true, glow = true, saving = false))
+        assertEquals(240, ambientSampleEdge(glass = true, glow = false, saving = false, interactive = true))
+        assertEquals(240, ambientSampleEdge(glass = true, glow = true, saving = false, interactive = true))
         assertEquals(96, ambientSampleEdge(glass = false, glow = false, saving = false))
-        assertEquals(96, ambientSampleEdge(glass = true, glow = true, saving = false))
         assertEquals(96, ambientSampleEdge(glass = true, glow = false, saving = true))
+        assertEquals(96, ambientSampleEdge(glass = true, glow = true, saving = true, interactive = true))
         for (glow in listOf(true, false)) {
             assertEquals(64L, ambientIntervalMs(glow, saving = false, static = false, glass = true))
             assertEquals(250L, ambientIntervalMs(glow, saving = true, static = false, glass = true))
@@ -38,7 +41,7 @@ class AmbientFramePolicyTest {
         assertEquals(83L, interval(12f))
         assertEquals(33L, interval(60f))
         assertEquals(80L, interval(30f, cost = 40L))
-        assertEquals(64L, ambientIntervalMs(true, false, false, glass = true, interactionRateHz = 30f))
+        assertEquals(33L, ambientIntervalMs(true, false, false, glass = true, interactionRateHz = 30f))
         assertEquals(250L, ambientIntervalMs(false, true, false, glass = true, interactionRateHz = 30f))
         assertEquals(250L, ambientIntervalMs(false, false, true, glass = true, interactionRateHz = 30f))
     }

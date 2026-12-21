@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.video.ui.components
 
+import androidx.compose.ui.unit.dp
 import com.android.purebilibili.data.model.response.ReplyItem
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -47,6 +48,36 @@ class SubReplyThreadRowsTest {
         assertEquals(listOf(30L, 40L), rows.subList(2, 4).map { row ->
             row.parentSourceIndex?.let { links[it].replyId }
         })
+        assertEquals(listOf(false, false, false, false, false), rows.map { it.hasNextDeepBranchReply() })
+    }
+
+    @Test
+    fun `deep branch continuation rail connects siblings without leaking past branch end`() {
+        val links = listOf(
+            SubReplyThreadLink(20L, 10L),
+            SubReplyThreadLink(30L, 20L),
+            SubReplyThreadLink(40L, 30L),
+            SubReplyThreadLink(50L, 40L),
+            SubReplyThreadLink(60L, 30L),
+            SubReplyThreadLink(70L, 20L),
+        )
+        val rows = buildSubReplyThreadRows(10L, links)
+
+        assertEquals(listOf(20L, 30L, 40L, 50L, 60L, 70L), rows.map { it.replyId })
+        assertEquals(listOf(false, false, true, true, false, false), rows.map { it.hasNextDeepBranchReply(maxIndent = 2) })
+        assertEquals(listOf(true, true, false, false, false, true), rows.map { it.showsParentElbow(maxIndent = 2) })
+        assertEquals(listOf(false, false, false, false, false, false), rows.map { it.hasNextDeepBranchReply(maxIndent = 3) })
+        assertEquals(listOf(true, true, true, false, true, true), rows.map { it.showsParentElbow(maxIndent = 3) })
+        assertEquals(listOf(true, true, true, true, true, true), rows.map { it.showsParentElbow(maxIndent = 4) })
+    }
+
+    @Test
+    fun `max thread indent scales with available panel width`() {
+        assertEquals(2, resolveMaxSubReplyThreadIndent(360.dp))
+        assertEquals(2, resolveMaxSubReplyThreadIndent(440.dp))
+        assertEquals(3, resolveMaxSubReplyThreadIndent(520.dp))
+        assertEquals(4, resolveMaxSubReplyThreadIndent(680.dp))
+        assertEquals(5, resolveMaxSubReplyThreadIndent(840.dp))
     }
 
     @Test

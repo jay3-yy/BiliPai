@@ -32,6 +32,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowDownward
+import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.foundation.Canvas
@@ -1629,6 +1630,217 @@ fun BoxScope.SwipeToFullscreenHint(
                 fontSize = 12.sp,
                 maxLines = 1,
             )
+        }
+    }
+}
+
+/**
+ * 横屏全屏中部上下滑动切换合集/分P的跟手提示胶囊。
+ * 进度读取延后到 graphicsLayer 阶段，避免拖动期间逐帧触发组合重组。
+ */
+@Composable
+fun BoxScope.SwipeSwitchEpisodeHint(
+    visible: Boolean,
+    progressProvider: () -> Float,
+    isSwipeUp: Boolean,
+    targetLabel: String?,
+    hasTarget: Boolean,
+    thresholdReached: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(),
+        exit = fadeOut(),
+        modifier = modifier
+            .align(Alignment.TopCenter)
+            .windowInsetsPadding(
+                WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top)
+            )
+            .padding(top = 48.dp),
+    ) {
+        val text = when {
+            !hasTarget -> stringResource(
+                if (isSwipeUp) R.string.vp_ov_last_episode else R.string.vp_ov_first_episode
+            )
+            isSwipeUp && thresholdReached -> stringResource(
+                R.string.vp_gesture_release_next_episode,
+                targetLabel.orEmpty(),
+            )
+            isSwipeUp -> stringResource(
+                R.string.vp_gesture_swipe_next_episode,
+                targetLabel.orEmpty(),
+            )
+            thresholdReached -> stringResource(
+                R.string.vp_gesture_release_prev_episode,
+                targetLabel.orEmpty(),
+            )
+            else -> stringResource(
+                R.string.vp_gesture_swipe_prev_episode,
+                targetLabel.orEmpty(),
+            )
+        }
+        Row(
+            modifier = Modifier
+                .widthIn(max = 320.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(Color.Black.copy(alpha = 0.68f))
+                .graphicsLayer {
+                    val fraction = progressProvider().coerceIn(0f, 1f)
+                    alpha = 0.50f + 0.50f * fraction
+                    val scale = 0.94f + 0.06f * fraction
+                    scaleX = scale
+                    scaleY = scale
+                }
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            AppIcon(
+                imageVector = if (isSwipeUp) Icons.Outlined.ArrowUpward else Icons.Outlined.ArrowDownward,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(16.dp),
+            )
+            AppText(
+                text = text,
+                color = Color.White,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/**
+ * 横屏全屏上下滑动切换合集/分P时的全屏跟手预览层：
+ * 紧贴当前播放画面上/下边缘同步滑入目标集封面、标题、UP主与集数徽标，
+ * 位移完全在 graphicsLayer 阶段读取，拖动与松手动画期间零重组。
+ */
+@Composable
+fun BoxScope.SwipeSwitchEpisodePreviewSheet(
+    title: String,
+    coverUrl: String,
+    ownerName: String,
+    ownerFace: String,
+    badgeText: String,
+    isSwipeUp: Boolean,
+    offsetYProvider: () -> Float,
+    modifier: Modifier = Modifier,
+) {
+    val fixedCover = remember(coverUrl) {
+        com.android.purebilibili.core.util.FormatUtils.fixImageUrl(coverUrl)
+    }
+    val fixedFace = remember(ownerFace) {
+        com.android.purebilibili.core.util.FormatUtils.fixImageUrl(ownerFace)
+    }
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                val height = size.height
+                val offset = kotlin.math.round(offsetYProvider())
+                translationY = if (isSwipeUp) height + offset else -height + offset
+            }
+            .background(Color.Black),
+    ) {
+        if (fixedCover.isNotEmpty()) {
+            com.android.purebilibili.core.ui.components.PageAwareAsyncImage(
+                model = fixedCover,
+                contentDescription = null,
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(140.dp)
+                .align(Alignment.TopStart)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color.Black.copy(alpha = 0.72f),
+                            Color.Black.copy(alpha = 0.34f),
+                            Color.Transparent,
+                        )
+                    )
+                )
+        )
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .windowInsetsPadding(
+                    WindowInsets.statusBars.union(WindowInsets.displayCutout)
+                )
+                .padding(horizontal = 24.dp, vertical = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            AppText(
+                text = title,
+                color = Color.White,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 2,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 520.dp),
+            )
+            if (ownerName.isNotBlank() || badgeText.isNotBlank()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (ownerName.isNotBlank()) {
+                        Row(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.45f))
+                                .padding(
+                                    start = if (fixedFace.isNotEmpty()) 4.dp else 10.dp,
+                                    end = 10.dp,
+                                    top = 4.dp,
+                                    bottom = 4.dp,
+                                ),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            if (fixedFace.isNotEmpty()) {
+                                com.android.purebilibili.core.ui.components.PageAwareAsyncImage(
+                                    model = fixedFace,
+                                    contentDescription = null,
+                                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .clip(CircleShape),
+                                )
+                            }
+                            AppText(
+                                text = ownerName,
+                                color = Color.White.copy(alpha = 0.92f),
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    if (badgeText.isNotBlank()) {
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.45f))
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                        ) {
+                            AppText(
+                                text = badgeText,
+                                color = Color.White.copy(alpha = 0.92f),
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

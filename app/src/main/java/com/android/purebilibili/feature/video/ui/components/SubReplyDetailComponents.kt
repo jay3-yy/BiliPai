@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -908,7 +909,9 @@ internal fun SubReplyDetailContent(
                 onRefresh = onRefresh,
                 modifier = Modifier.fillMaxSize(),
             ) {
-                LazyColumn(
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val maxThreadIndent = resolveMaxSubReplyThreadIndent(maxWidth)
+                    LazyColumn(
                     state = listState,
                     modifier = listModifier
                         .fillMaxSize()
@@ -1100,6 +1103,7 @@ internal fun SubReplyDetailContent(
                                     }
                                 },
                                 modifier = Modifier.fillMaxWidth(),
+                                maxIndent = maxThreadIndent,
                             ) { indent ->
                                 val itemMenuBindings = resolveSubReplyDetailRowBindings(
                                     item = item,
@@ -1145,7 +1149,7 @@ internal fun SubReplyDetailContent(
                                     onToggleTopClick = itemMenuBindings.onToggleTopClick,
                                     onAvatarClick = { onAvatarClick?.invoke(it) ?: Unit },
                                     enableAiFeedback = true,
-                                    threadReplyToName = threadRow?.takeIf { it.depth > MAX_SUB_REPLY_THREAD_INDENT }
+                                    threadReplyToName = threadRow?.takeIf { it.depth > maxThreadIndent }
                                         ?.parentSourceIndex?.let { visibleReplies[it].member.uname },
                                     threadParentUnavailable = threadRow?.parentUnavailable == true,
                                     onConversationClick = if (shouldRenderSubReplyConversationAction(item, true)) {
@@ -1224,6 +1228,7 @@ internal fun SubReplyDetailContent(
                             }
                         }
                     }
+                }
                 }
             }
         }

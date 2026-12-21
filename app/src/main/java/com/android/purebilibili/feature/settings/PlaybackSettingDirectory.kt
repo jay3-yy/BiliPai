@@ -252,6 +252,7 @@ private fun buildPlaybackSettingDirectory(): List<PlaybackSettingItem> = listOf(
     PlaybackSettingItem("playback.pinch_zoom_snap_and_badge_enabled", localizedString(R.string.pb_title_pinch_zoom_snap_and_badge_enabled, "双指缩放铺满吸附与倍率提示"), SettingsRootCategory.FULLSCREEN_GESTURE, SettingsSearchFocusIds.PLAYBACK_FULLSCREEN, { context -> com.android.purebilibili.core.store.SettingsManager.getPinchZoomSnapAndBadgeEnabled(context).map { if (it) localizedString(R.string.vp_ov_enable, "开启") else localizedString(R.string.w15_off, "关闭") } }, aliases = listOf("双指铺满", "捏合缩放吸附", "倍率胶囊", "缩放还原")),
     PlaybackSettingItem("playback.two_finger_chapter_skip_enabled", localizedString(R.string.pb_title_two_finger_chapter_skip_enabled, "双指双击切换章节"), SettingsRootCategory.FULLSCREEN_GESTURE, SettingsSearchFocusIds.PLAYBACK_FULLSCREEN, { context -> com.android.purebilibili.core.store.SettingsManager.getTwoFingerChapterSkipEnabled(context).map { if (it) localizedString(R.string.vp_ov_enable, "开启") else localizedString(R.string.w15_off, "关闭") } }, aliases = listOf("下一章", "上一章", "章节快跳", "双指双击")),
     PlaybackSettingItem("playback.portrait_swipe_down_minimize_enabled", localizedString(R.string.pb_title_portrait_swipe_down_minimize_enabled, "竖屏播放器下拉收起"), SettingsRootCategory.FULLSCREEN_GESTURE, SettingsSearchFocusIds.PLAYBACK_FULLSCREEN, { context -> com.android.purebilibili.core.store.SettingsManager.getPortraitSwipeDownMinimizeEnabled(context).map { if (it) localizedString(R.string.vp_ov_enable, "开启") else localizedString(R.string.w15_off, "关闭") } }, aliases = listOf("下拉最小化", "下拉收起小窗", "下滑返回")),
+    PlaybackSettingItem("playback.collection_swipe_switch_enabled", localizedString(R.string.pb_title_collection_swipe_switch_enabled, "上下滑动切换合集/分P"), SettingsRootCategory.FULLSCREEN_GESTURE, SettingsSearchFocusIds.PLAYBACK_FULLSCREEN, { context -> com.android.purebilibili.core.store.SettingsManager.getCollectionSwipeSwitchEnabled(context).map { if (it) localizedString(R.string.vp_ov_enable, "开启") else localizedString(R.string.w15_off, "关闭") } }, aliases = listOf("合集上下滑", "分P上下滑", "滑动切集", "滑动切换分P", "全屏滑切合集")),
 )
 
 internal fun playbackSettingTitle(settingId: String): String =
@@ -349,6 +350,7 @@ private val playbackSettingTitleResMap: Map<String, Int> = mapOf(
     "playback.portrait_only_vertical_recommendations" to R.string.pb_title_portrait_only_vertical_recommendations,
     "playback.portrait_player_collapse_mode" to R.string.pb_title_portrait_player_collapse_mode,
     "playback.portrait_swipe_down_minimize_enabled" to R.string.pb_title_portrait_swipe_down_minimize_enabled,
+    "playback.collection_swipe_switch_enabled" to R.string.pb_title_collection_swipe_switch_enabled,
     "playback.portrait_swipe_to_fullscreen_enabled" to R.string.pb_title_portrait_swipe_to_fullscreen_enabled,
     "playback.progress_fine_scrubbing_enabled" to R.string.pb_title_progress_fine_scrubbing_enabled,
     "playback.progress_peak_danmaku_enabled" to R.string.pb_title_progress_peak_danmaku_enabled,

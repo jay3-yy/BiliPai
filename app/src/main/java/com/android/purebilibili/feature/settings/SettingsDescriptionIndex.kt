@@ -209,6 +209,7 @@ internal val settingsStaticDescriptionIndex: Map<String, String>
     "playback.two_finger_vertical_speed_enabled" to localizedString(R.string.pb_two_finger_speed_subtitle, "全屏未放大时双指上下滑动调速，放大后双指拖动画面；开启后自动关闭双指左右调速"),
     "playback.two_finger_horizontal_speed_enabled" to localizedString(R.string.pb_two_finger_horizontal_speed_subtitle, "全屏未放大时双指左右滑动调速，放大后双指拖动画面；开启后自动关闭双指上下调速"),
     "playback.portrait_swipe_down_minimize_enabled" to localizedString(R.string.w16a_sdesc_port_min, "竖屏非全屏时在播放器画面中部向下滑动收起播放页（遵循离开播放页方式设置）；开启全屏手势反向时自动让位"),
+    "playback.collection_swipe_switch_enabled" to localizedString(R.string.pb_collection_swipe_switch_on, "在竖屏沉浸和横屏全屏播放合集或分P视频时，上下滑动切换上一集/下一集；横屏普通视频仍保持下滑退出全屏"),
     "playback.show_video_detail_comment_count" to localizedString(R.string.w16a_sdesc_cmt_cnt, "在视频详情页“评论”标签旁显示视频评论总数；关闭后只显示“评论”"),
     "playback.slide_volume_brightness_enabled" to localizedString(R.string.w16a_sdesc_vol_bright, "左侧上下滑调亮度，右侧上下滑调音量；关闭后仅保留中部全屏手势和左右拖动进度"),
     "playback.space_played_video_locate_prompt_enabled" to localizedString(R.string.w16a_sdesc_space_loc, "在 UP 主主页和投稿中显示“刚刚看过”或“上次观看”的快捷定位提示，播放记录内也可定位投稿"),

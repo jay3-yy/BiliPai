@@ -349,7 +349,9 @@ internal fun shouldRetrySurfaceViewportSync(
     surfaceFrameWidth: Int,
     surfaceFrameHeight: Int,
 ): Boolean {
-    if (shouldRefreshMeasuredPlayerViewport(expectedWidth, expectedHeight, playerViewWidth, playerViewHeight)) {
+    if (expectedWidth > 0 && expectedHeight > 0 &&
+        shouldRefreshMeasuredPlayerViewport(expectedWidth, expectedHeight, playerViewWidth, playerViewHeight)
+    ) {
         return true
     }
     if (surfaceViewWidth > 0 && surfaceViewHeight > 0 &&
@@ -486,11 +488,9 @@ private class PlayerViewportRefreshController(
                 }
             }
             // At most one follow-up, and only when there is a known size or surfaceFrame mismatch.
-            if (!retry && request.width > 0 && request.height > 0 &&
-                needsViewportSyncRetry(request.width, request.height)
-            ) {
+            if (!retry && needsViewportSyncRetry(request.width, request.height)) {
                 enqueue(request, retry = true)
-            } else {
+            } else if (request.width > 0 && request.height > 0) {
                 completed = request
             }
         }

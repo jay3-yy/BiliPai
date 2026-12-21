@@ -111,9 +111,10 @@ internal fun BindPlayerAmbient(
     }
     val latestGlassTarget = rememberUpdatedState(glassTarget)
     val saving = settings.powerSaving || environment.saving
-    val interactionRate = if (glassTarget != null && playing && motionAllowed && !saving && !glowAllowed &&
+    val interactiveGlass = glassTarget != null && motionAllowed && !saving &&
         (glassFeedbackVisible || com.android.purebilibili.core.ui.components.LocalAppGlassMenuActive.current)
-    ) {
+    val latestInteractiveGlass = rememberUpdatedState(interactiveGlass)
+    val interactionRate = if (interactiveGlass && playing) {
         rememberGlassPlaybackRate(player, quality)
     } else null
     // 切集、换输出面和关闭控件时立即撤回旧帧，不能把上一集的颜色带到新画面。
@@ -157,20 +158,29 @@ internal fun BindPlayerAmbient(
         var wasReady = false
         var wasStatusBarSampling = false
         var previousGlass: MutableState<AmbientRenderFrame?>? = null
-        snapshotFlow { Triple(recoveryReady.value(), latestStatusBarSampling.value, latestGlassTarget.value) }
-            .collect { (ready, sampling, glass) ->
+        var wasInteractiveGlass = false
+        snapshotFlow {
+            Pair(
+                Triple(recoveryReady.value(), latestStatusBarSampling.value, latestGlassTarget.value),
+                latestInteractiveGlass.value,
+            )
+        }
+            .collect { (state, interactive) ->
+                val (ready, sampling, glass) = state
                 if (ready && !wasReady) {
                     refresh++
                     presentation.requiredRefresh = refresh
                 } else if (ready && ((sampling && !wasStatusBarSampling) ||
-                        (glass != null && glass !== previousGlass))
+                        (glass != null && glass !== previousGlass) ||
+                        (interactive && !wasInteractiveGlass))
                 ) {
-                    // 暂停时新出现的控件也需要一帧；既有氛围光保持可见。
+                    // 暂停时新出现的控件或交互玻璃弹窗也需要一帧清晰底图；既有氛围光保持可见。
                     refresh++
                 }
                 previousGlass = glass
                 wasReady = ready
                 wasStatusBarSampling = sampling
+                wasInteractiveGlass = interactive
             }
     }
     val active = surfaceAvailable && visualActive && foreground && !excluded && !transitioning &&
@@ -186,6 +196,7 @@ internal fun BindPlayerAmbient(
             saving, refresh, diagnosticLogging,
             glass = latestGlassTarget.value != null,
             interactionRateHz = interactionRate,
+            interactiveGlass = latestInteractiveGlass.value,
         )
     }
     val surfaceLocation = remember(surface) { IntArray(2) }

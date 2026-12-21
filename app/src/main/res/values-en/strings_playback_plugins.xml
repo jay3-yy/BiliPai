@@ -108,6 +108,7 @@
     <string name="pb_title_portrait_only_vertical_recommendations">Vertical-only feed recommendations (Beta)</string>
     <string name="pb_title_launch_to_portrait_feed_on_startup">Launch directly to vertical feed</string>
     <string name="pb_title_portrait_swipe_down_minimize_enabled">Swipe down to minimize portrait player</string>
+    <string name="pb_title_collection_swipe_switch_enabled">Swipe vertically to switch collection/parts</string>
     <string name="pb_title_center_swipe_to_fullscreen_enabled">Center vertical swipe toggles fullscreen</string>
     <string name="pb_title_slide_volume_brightness_enabled">Swipe for brightness and volume</string>
     <string name="pb_title_set_system_brightness_enabled">Adjust system brightness</string>
@@ -386,6 +387,12 @@
     <string name="pb_startup_story_off">Launch to the Home screen as usual</string>
     <string name="pb_portrait_swipe_down_on">Pull down center of portrait video to dismiss/minimize</string>
     <string name="pb_portrait_swipe_down_off">Disable center pull-down minimize in portrait player</string>
+    <string name="pb_collection_swipe_switch_on">Swipe up or down in portrait feed and landscape fullscreen to switch collection or multi-part episodes</string>
+    <string name="pb_collection_swipe_switch_off">Switch collection and multi-part episodes only via the episode menu</string>
+    <string name="vp_gesture_swipe_next_episode">Swipe up for next: %1$s</string>
+    <string name="vp_gesture_release_next_episode">Release for next: %1$s</string>
+    <string name="vp_gesture_swipe_prev_episode">Swipe down for previous: %1$s</string>
+    <string name="vp_gesture_release_prev_episode">Release for previous: %1$s</string>
     <string name="pb_center_swipe_fs_on">Swipe vertically at player center to enter/exit fullscreen</string>
     <string name="pb_center_swipe_fs_off">Disable center vertical swipe fullscreen toggle</string>
     <string name="pb_slide_vb_on">Swipe vertically on left for brightness, right for volume</string>

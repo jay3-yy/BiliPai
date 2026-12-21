@@ -108,6 +108,7 @@
     <string name="pb_title_portrait_only_vertical_recommendations">刷影片時僅推薦直向影片（測試）</string>
     <string name="pb_title_launch_to_portrait_feed_on_startup">開啟應用直接刷影片</string>
     <string name="pb_title_portrait_swipe_down_minimize_enabled">直向播放器下拉收起</string>
+    <string name="pb_title_collection_swipe_switch_enabled">上下滑動切換合集/分P</string>
     <string name="pb_title_center_swipe_to_fullscreen_enabled">中部滑動切換全螢幕</string>
     <string name="pb_title_slide_volume_brightness_enabled">滑動調亮度與音量</string>
     <string name="pb_title_set_system_brightness_enabled">調節系統亮度</string>
@@ -386,6 +387,12 @@
     <string name="pb_startup_story_off">關閉後仍從首頁進入應用</string>
     <string name="pb_portrait_swipe_down_on">直向播放畫面中部下拉收起頁面（開啟手勢反向時自動讓位）</string>
     <string name="pb_portrait_swipe_down_off">關閉後直向播放器中部下拉不再收起頁面</string>
+    <string name="pb_collection_swipe_switch_on">直向沉浸與橫向全螢幕播放合集/分P時，上下滑動切換上一集或下一集</string>
+    <string name="pb_collection_swipe_switch_off">關閉後僅透過選集列表切換合集與分P</string>
+    <string name="vp_gesture_swipe_next_episode">上滑切換下一集：%1$s</string>
+    <string name="vp_gesture_release_next_episode">放開切換下一集：%1$s</string>
+    <string name="vp_gesture_swipe_prev_episode">下滑切換上一集：%1$s</string>
+    <string name="vp_gesture_release_prev_episode">放開切換上一集：%1$s</string>
     <string name="pb_center_swipe_fs_on">在畫面中部上下滑動，進入或退出全螢幕</string>
     <string name="pb_center_swipe_fs_off">關閉後：中部縱向滑動不再觸發全螢幕切換</string>
     <string name="pb_slide_vb_on">左側上下滑調亮度，右側上下滑調音量</string>

@@ -295,6 +295,24 @@ internal fun shouldSyncMainPlayerToInternalBvid(
 }
 
 /**
+ * When the requested [currentBvidCid] (for example a stale cid from a `ugc_season` episode list)
+ * does not match [loadedCid] and is absent from the video's real [availablePageCids], adopt the
+ * server's authoritative [loadedCid] instead of triggering an infinite reload loop.
+ */
+internal fun shouldAdoptLoadedCidInsteadOfReloading(
+    currentBvid: String,
+    currentBvidCid: Long,
+    loadedBvid: String,
+    loadedCid: Long,
+    availablePageCids: List<Long>,
+): Boolean {
+    if (currentBvid.isBlank() || currentBvid != loadedBvid) return false
+    if (currentBvidCid <= 0L || loadedCid <= 0L || currentBvidCid == loadedCid) return false
+    if (availablePageCids.isEmpty()) return true
+    return currentBvidCid !in availablePageCids
+}
+
+/**
  * Whether a mismatch between the presentation identity and the freshly loaded player identity is
  * the *expected* result of a player-initiated in-page advance (season/playlist auto-continue).
  * In that case the detail screen must neither reload the old video nor sync presentation:

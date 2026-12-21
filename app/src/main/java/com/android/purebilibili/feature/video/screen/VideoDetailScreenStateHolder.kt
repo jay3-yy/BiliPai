@@ -758,7 +758,7 @@ internal fun VideoDetailScreenStateHolder(
         }
     }
     val playbackActions = remember(viewModel, engagementViewModel, context, presentationState) {
-        createVideoDetailPlaybackActions(viewModel, engagementViewModel, context)
+        createVideoDetailPlaybackActions(viewModel, engagementViewModel, presentationState, context)
     }
     val engagementActions = remember(engagementViewModel, viewModel) {
         VideoDetailEngagementActions(
@@ -4236,6 +4236,7 @@ private fun VideoDetailInternalBvidSyncEffect(
     isPortraitFullscreen: Boolean,
     isVisible: Boolean,
 ) {
+    var lastSyncedTarget by remember { mutableStateOf<Pair<String, Long>?>(null) }
     LaunchedEffect(uiState, currentBvid, currentBvidCid, isPortraitFullscreen, bvid, isVisible) {
         if (!isVisible) return@LaunchedEffect
         val success = uiState as? VideoPlaybackUiState.Success ?: return@LaunchedEffect
@@ -4251,6 +4252,18 @@ private fun VideoDetailInternalBvidSyncEffect(
                 (managerCid > 0L && currentBvidCid != managerCid))
         ) {
             presentationState.switchVideo(managerBvid, managerCid)
+            return@LaunchedEffect
+        }
+        if (
+            shouldAdoptLoadedCidInsteadOfReloading(
+                currentBvid = currentBvid,
+                currentBvidCid = currentBvidCid,
+                loadedBvid = success.info.bvid,
+                loadedCid = success.info.cid,
+                availablePageCids = success.info.pages.mapNotNull { it.cid.takeIf { cid -> cid > 0L } },
+            )
+        ) {
+            presentationState.switchVideo(success.info.bvid, success.info.cid)
             return@LaunchedEffect
         }
         if (
@@ -4270,8 +4283,14 @@ private fun VideoDetailInternalBvidSyncEffect(
                 loadedCid = success.info.cid,
             )
         ) {
+            lastSyncedTarget = null
             return@LaunchedEffect
         }
+        val syncTarget = currentBvid to currentBvidCid
+        if (lastSyncedTarget == syncTarget) {
+            return@LaunchedEffect
+        }
+        lastSyncedTarget = syncTarget
         viewModel.loadVideo(
             bvid = currentBvid,
             cid = currentBvidCid.takeIf { it > 0L } ?: 0L,
@@ -5367,6 +5386,7 @@ private fun VideoDetailPipPermissionDialog(showPipPermissionDialog: MutableState
 private fun createVideoDetailPlaybackActions(
     viewModel: VideoPlaybackViewModel,
     engagementViewModel: VideoEngagementViewModel,
+    presentationState: VideoDetailPresentationState,
     context: Context,
 ): VideoDetailPlaybackActions = VideoDetailPlaybackActions(
     resolveNextWatch = viewModel::resolveNextWatchSuggestion,
@@ -5380,7 +5400,14 @@ private fun createVideoDetailPlaybackActions(
     probeCdnCandidates = viewModel::probeCurrentCdnCandidates,
     setAudioMode = viewModel::setAudioMode,
     setSleepTimer = viewModel::setSleepTimer,
-    switchPage = { pageIndex -> viewModel.switchPage(pageIndex) },
+    switchPage = { pageIndex ->
+        val successInfo = (viewModel.uiState.value as? VideoPlaybackUiState.Success)?.info
+        val targetPageCid = successInfo?.pages?.getOrNull(pageIndex)?.cid ?: 0L
+        if (successInfo != null && targetPageCid > 0L) {
+            presentationState.switchVideo(successInfo.bvid, targetPageCid)
+        }
+        viewModel.switchPage(pageIndex)
+    },
     jumpToLastPlayedPart = viewModel::jumpToLastPlayedPart,
     dismissPartResumeNotice = viewModel::dismissPartResumeNotice,
     openDownloadDialog = viewModel::openDownloadDialog,

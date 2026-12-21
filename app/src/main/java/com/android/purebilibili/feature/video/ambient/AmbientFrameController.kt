@@ -136,6 +136,7 @@ internal data class AmbientRunPolicy(
     val diagnosticLogging: Boolean,
     val glass: Boolean = false,
     val interactionRateHz: Float? = null,
+    val interactiveGlass: Boolean = false,
 )
 
 /** A stopped sampler owns no timer; only a new observable policy can wake it. */
@@ -167,7 +168,8 @@ internal class AmbientFrameController(
             var edge = 0
             var w = 0
             var h = 0
-            var pixels = IntArray(0)
+            val (aw, ah) = ambientSampleSize(width, height, AMBIENT_ANALYSIS_LONG_EDGE)
+            val analysisPixels = IntArray(aw * ah)
             var failures = 0
             var lastRefresh = -1
             var frames = 0
@@ -188,13 +190,17 @@ internal class AmbientFrameController(
                     }
                     // snapshotFlow waits without a timer while hidden or paused on the final frame.
                     val config = awaitAmbientSamplePolicy(lastRefresh, policy)
-                    val nextEdge = ambientSampleEdge(config.glass, config.glow, config.saving)
+                    val nextEdge = ambientSampleEdge(
+                        glass = config.glass,
+                        glow = config.glow,
+                        saving = config.saving,
+                        interactive = config.interactiveGlass,
+                    )
                     if (edge != nextEdge) {
                         edge = nextEdge
                         val size = ambientSampleSize(width, height, edge)
                         w = size.first
                         h = size.second
-                        pixels = IntArray(w * h)
                     }
                     val started = clock()
                     val capturedBounds = source.boundsInWindow()
@@ -223,43 +229,56 @@ internal class AmbientFrameController(
                     } else {
                         val analyzed = withContext(Dispatchers.Default) {
                             // source 的复用缓冲在本轮处理完成前不会再次采样。
-                            // 像素读取、快照复制和分析在同一 worker 顺序执行。
-                            sample.getPixels(pixels, 0, w, 0, 0, w, h)
+                            // 玻璃保留更高分辨率 raw 帧；黑边分析与光晕模糊始终在 <= 96 边小图上运行，
+                            // 避免高分辨率玻璃底图放大模糊开销或改变光晕半径。
                             val raw = sample.copy(Bitmap.Config.ARGB_8888, false)
                                 ?: return@withContext null
-                            val crop = analyzer.analyze(pixels, w, h, started)
-                            val glow = if (config.glow) {
-                                // HardwareBufferRenderer 仅 API 34+ 可用；一旦本会话失败即锁定回退 CPU，
-                                // 避免逐帧在 GPU 与 CPU 模糊之间反复切换引起亮度/色差闪烁。
-                                val gpuGlow = if (gpuBlurEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                                    val activeSession = gpuBlurSession
-                                        ?: AmbientGpuBlurPolicy.Session().also { gpuBlurSession = it }
-                                    activeSession.glow(raw, crop).also {
-                                        if (it == null) {
-                                            gpuBlurEnabled = false
-                                            releaseGpuSession()
-                                        }
-                                    }
-                                } else {
-                                    null
-                                }
-                                gpuGlow ?: Bitmap.createBitmap(
-                                    analyzer.blur(pixels, w, h, crop), w, h, Bitmap.Config.ARGB_8888
-                                )
+                            val needsDownscale = w != aw || h != ah
+                            val analysisBitmap = if (needsDownscale) {
+                                Bitmap.createScaledBitmap(raw, aw, ah, true)
                             } else {
                                 raw
                             }
-                            Triple(raw, crop, glow)
+                            try {
+                                analysisBitmap.getPixels(analysisPixels, 0, aw, 0, 0, aw, ah)
+                                val crop = analyzer.analyze(analysisPixels, aw, ah, started)
+                                val glow = if (config.glow) {
+                                    // HardwareBufferRenderer 仅 API 34+ 可用；一旦本会话失败即锁定回退 CPU，
+                                    // 避免逐帧在 GPU 与 CPU 模糊之间反复切换引起亮度/色差闪烁。
+                                    val gpuGlow = if (gpuBlurEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                                        val activeSession = gpuBlurSession
+                                            ?: AmbientGpuBlurPolicy.Session().also { gpuBlurSession = it }
+                                        activeSession.glow(analysisBitmap, crop).also {
+                                            if (it == null) {
+                                                gpuBlurEnabled = false
+                                                releaseGpuSession()
+                                            }
+                                        }
+                                    } else {
+                                        null
+                                    }
+                                    gpuGlow ?: Bitmap.createBitmap(
+                                        analyzer.blur(analysisPixels, aw, ah, crop), aw, ah, Bitmap.Config.ARGB_8888
+                                    )
+                                } else {
+                                    raw
+                                }
+                                Triple(raw, crop, glow)
+                            } finally {
+                                if (needsDownscale && analysisBitmap !== raw) {
+                                    analysisBitmap.recycle()
+                                }
+                            }
                         } ?: continue
                         val raw = analyzed.first
                         val result = analyzed.third
                         val contentBounds = capturedBounds?.let { bounds ->
                             val crop = analyzed.second
                             androidx.compose.ui.geometry.Rect(
-                                bounds.left + bounds.width * crop.left / w,
-                                bounds.top + bounds.height * crop.top / h,
-                                bounds.left + bounds.width * crop.right / w,
-                                bounds.top + bounds.height * crop.bottom / h,
+                                bounds.left + bounds.width * crop.left / aw,
+                                bounds.top + bounds.height * crop.top / ah,
+                                bounds.left + bounds.width * crop.right / aw,
+                                bounds.top + bounds.height * crop.bottom / ah,
                             )
                         }
                         currentCoroutineContext().ensureActive()
@@ -331,7 +350,8 @@ internal class AmbientFrameController(
                             snapshotFlow { policy() }.first { latest ->
                                 latest.active != config.active || latest.refreshGeneration != config.refreshGeneration ||
                                     latest.playing != config.playing || latest.saving != config.saving || latest.glow != config.glow ||
-                                    latest.glass != config.glass || latest.interactionRateHz != config.interactionRateHz
+                                    latest.glass != config.glass || latest.interactionRateHz != config.interactionRateHz ||
+                                    latest.interactiveGlass != config.interactiveGlass
                             }
                         }
                     }

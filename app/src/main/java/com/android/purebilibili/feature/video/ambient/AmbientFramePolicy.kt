@@ -16,9 +16,19 @@ internal fun ambientSampleSize(width: Int, height: Int, longEdge: Int = 96): Pai
     else (edge.toFloat() * w / h).roundToInt().coerceAtLeast(1) to edge
 }
 
-// 光晕核与黑边分析按原尺寸工作，单独采集玻璃时提高底图分辨率。
-internal fun ambientSampleEdge(glass: Boolean, glow: Boolean, saving: Boolean): Int =
-    if (glass && !glow && !saving) 160 else 96
+internal const val AMBIENT_ANALYSIS_LONG_EDGE = 96
+
+// 光晕核与黑边分析固定按 96 边工作；玻璃底图保持更高分辨率，交互弹窗/手势期间进一步提升清晰度。
+internal fun ambientSampleEdge(
+    glass: Boolean,
+    glow: Boolean,
+    saving: Boolean,
+    interactive: Boolean = false,
+): Int = when {
+    !glass || saving -> AMBIENT_ANALYSIS_LONG_EDGE
+    interactive -> 240
+    else -> 160
+}
 
 internal fun ambientIntervalMs(
     glow: Boolean,
@@ -29,8 +39,8 @@ internal fun ambientIntervalMs(
     sampleCostMs: Long = 0L,
 ): Long = when {
     glass && !saving && !static -> {
-        // 光晕共用处理链时限制额外模糊开销。采集与处理耗时高时留出至少等长的空档。
-        val target = if (interactionRateHz == null || glow) 64L else {
+        // 交互式玻璃菜单/手势可见时优先跟随视频帧率（最高 30Hz）；耗时高时仍留出等长空档。
+        val target = if (interactionRateHz == null) 64L else {
             val rate = interactionRateHz.takeIf { it.isFinite() && it > 0f } ?: 24f
             (1000f / rate.coerceIn(4f, 30f)).roundToInt().toLong()
         }
