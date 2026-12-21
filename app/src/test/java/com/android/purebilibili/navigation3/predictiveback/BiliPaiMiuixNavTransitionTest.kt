@@ -31,6 +31,34 @@ class BiliPaiMiuixNavTransitionTest {
     }
 
     @Test
+    fun coveredPageBlurUsesFineContinuousStepsDownToOnePixelBeforeFading() {
+        val mid = resolveMiuixNavCoveredBlurFrame(
+            progress = 26.5f / 54f,
+            density = 3f,
+            isLightBackground = false,
+            sdkInt = 35,
+        )
+        val tail = resolveMiuixNavCoveredBlurFrame(
+            progress = 2f / 54f,
+            density = 3f,
+            isLightBackground = false,
+            sdkInt = 35,
+        )
+        val subPixel = resolveMiuixNavCoveredBlurFrame(
+            progress = 0.5f / 54f,
+            density = 3f,
+            isLightBackground = false,
+            sdkInt = 35,
+        )
+        assertEquals(26.5f, mid.radiusPx, 0.01f)
+        assertEquals(1f, mid.alpha, 0.001f)
+        assertEquals(2f, tail.radiusPx, 0.01f)
+        assertEquals(1f, tail.alpha, 0.001f)
+        assertEquals(1f, subPixel.radiusPx, 0.01f)
+        assertTrue(subPixel.alpha in 0.45f..0.55f)
+    }
+
+    @Test
     fun blurWrapperPreservesEachStylesSettleTiming() {
         val styles = listOf(
             BiliPaiPredictiveBackAnimationStyle.AOSP to AospNavTransition,

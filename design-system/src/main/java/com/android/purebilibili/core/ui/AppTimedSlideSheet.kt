@@ -201,7 +201,7 @@ internal fun AppTimedSlideSheet(
                         content()
                     }
                 }
-                AppStatusPillHost()
+                AppStatusPillHost(enabled = !closing && visible)
             }
         }
     }

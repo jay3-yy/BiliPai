@@ -9,9 +9,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.android.purebilibili.core.ui.liquidglass.backdrop.AcquireBackdropConsumer
@@ -28,6 +30,16 @@ import top.yukonga.miuix.kmp.blur.blur
 import top.yukonga.miuix.kmp.blur.drawBackdrop
 import top.yukonga.miuix.kmp.material.EdgeStrokes
 import top.yukonga.miuix.kmp.material.drawEdgeStroke
+
+/**
+ * 在玻璃内容之上绘制纯 `SrcOver` 边缘高光描边，避免通过 `drawBackdrop(onDrawFront = ...)`
+ * 触发 `miuix-blur 0.9.5-rc06` 强制分配 `CompositingStrategy.Offscreen` 离屏纹理。
+ */
+fun Modifier.drawGlassFrontRim(onDrawRim: (DrawScope.() -> Unit)?): Modifier =
+    if (onDrawRim == null) this else drawWithContent {
+        drawContent()
+        onDrawRim()
+    }
 
 /**
  * 统一液态玻璃静态/滚动响应壳层原语：
@@ -110,11 +122,10 @@ fun GlassSurface(
                 }
                 drawRect(containerColor.copy(alpha = alpha))
             },
-            onDrawFront = {
-                if (rimHighlightAlpha > 0.001f) {
-                    drawEdgeStroke(shape, EdgeStrokes.MiddleLight, rimHighlightAlpha)
-                }
-            },
+        ).drawGlassFrontRim(
+            if (rimHighlightAlpha > 0.001f) {
+                { drawEdgeStroke(shape, EdgeStrokes.MiddleLight, rimHighlightAlpha) }
+            } else null,
         )
     }
 

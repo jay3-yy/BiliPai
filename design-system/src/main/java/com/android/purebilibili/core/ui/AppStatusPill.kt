@@ -208,6 +208,12 @@ object AppStatusPillBus {
         hostStack.lastOrNull() == hostId
     }
 
+    /** 弹窗宿主在事件尚未展示完成时注销（如保存后关闭弹窗），将剩余时长无缝接力给下层活跃宿主。 */
+    internal fun handoffToRemainingHost(event: AppStatusPillEvent): Boolean {
+        if (!hasActiveHost) return false
+        return _signals.tryEmit(AppStatusPillSignal.Show(event))
+    }
+
     fun show(
         message: String,
         kind: AppStatusPillKind = AppStatusPillKind.INFO,
@@ -245,6 +251,7 @@ object AppStatusPillBus {
         action: AppStatusPillAction? = null,
         longDuration: Boolean = false,
         replaceKey: String? = null,
+        durationMs: Long = 0L,
     ) {
         val resolvedContext = context ?: return
         showOrToast(
@@ -254,6 +261,7 @@ object AppStatusPillBus {
             action = action,
             longDuration = longDuration,
             replaceKey = replaceKey,
+            durationMs = durationMs,
         )
     }
 
@@ -264,18 +272,20 @@ object AppStatusPillBus {
         action: AppStatusPillAction? = null,
         longDuration: Boolean = false,
         replaceKey: String? = null,
+        durationMs: Long = 0L,
     ) {
         val text = message?.toString()?.trim().orEmpty()
         if (text.isEmpty()) return
         if (hasActiveHost) {
             val resolvedKind = kind ?: inferKind(text)
-            val baseDuration = resolveDefaultStatusPillDurationMs(resolvedKind, hasAction = action != null)
-            val durationMs = if (longDuration) maxOf(baseDuration, 3_000L) else baseDuration
+            val baseDuration = durationMs.takeIf { it > 0L }
+                ?: resolveDefaultStatusPillDurationMs(resolvedKind, hasAction = action != null)
+            val effectiveDurationMs = if (longDuration) maxOf(baseDuration, 3_000L) else baseDuration
             show(
                 message = text,
                 kind = resolvedKind,
                 action = action,
-                durationMs = durationMs,
+                durationMs = effectiveDurationMs,
                 replaceKey = replaceKey,
             )
         } else if (context != null) {
@@ -331,8 +341,24 @@ internal fun shouldDismissActiveStatusPill(
     return expectedEventId == null || activeEventId == expectedEventId
 }
 
+internal const val STATUS_PILL_HANDOFF_MIN_REMAINING_MS = 300L
+
+internal fun resolveStatusPillHandoffEvent(
+    activeEvent: AppStatusPillEvent?,
+    shownAtElapsedMs: Long,
+    nowElapsedMs: Long,
+    minRemainingMs: Long = STATUS_PILL_HANDOFF_MIN_REMAINING_MS,
+): AppStatusPillEvent? {
+    val event = activeEvent ?: return null
+    if (event.durationMs <= 0L) return event
+    val elapsedMs = (nowElapsedMs - shownAtElapsedMs).coerceAtLeast(0L)
+    val remainingMs = event.durationMs - elapsedMs
+    return if (remainingMs >= minRemainingMs) event.copy(durationMs = remainingMs) else null
+}
+
 private class AppStatusPillHostState {
     var activeEvent by mutableStateOf<AppStatusPillEvent?>(null)
+    var activeEventShownAtElapsedMs: Long = 0L
     val visibility = Animatable(0f, visibilityThreshold = 0.002f)
     val dragOffsetY = Animatable(0f, visibilityThreshold = 0.5f)
 }
@@ -392,6 +418,7 @@ private fun rememberAppStatusPillHostState(
                             val event = signal.event
                             val alreadyVisible = state.activeEvent != null && state.visibility.value > 0.5f
                             state.activeEvent = event
+                            state.activeEventShownAtElapsedMs = android.os.SystemClock.elapsedRealtime()
                             state.dragOffsetY.snapTo(0f)
                             if (!alreadyVisible) {
                                 if (latestReducedMotion) {
@@ -424,9 +451,17 @@ private fun rememberAppStatusPillHostState(
                     }
                 }
             } finally {
+                val pendingHandoff = resolveStatusPillHandoffEvent(
+                    activeEvent = state.activeEvent,
+                    shownAtElapsedMs = state.activeEventShownAtElapsedMs,
+                    nowElapsedMs = android.os.SystemClock.elapsedRealtime(),
+                )
                 if (activeHostId == hostId) activeHostId = null
                 AppStatusPillBus.unregisterHost(hostId)
                 state.activeEvent = null
+                if (pendingHandoff != null) {
+                    AppStatusPillBus.handoffToRemainingHost(pendingHandoff)
+                }
                 withContext(NonCancellable) {
                     state.visibility.snapTo(0f)
                     state.dragOffsetY.snapTo(0f)

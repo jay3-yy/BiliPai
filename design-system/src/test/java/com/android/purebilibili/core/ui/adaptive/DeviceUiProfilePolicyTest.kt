@@ -36,4 +36,59 @@ class DeviceUiProfilePolicyTest {
         assertEquals(MotionTier.Normal, profile.motionTier)
         assertFalse(profile.isTablet)
     }
+
+    @Test
+    fun lowEndHardwareClassifierMatchesLowRamSmallHeapAndLegacyQuadCore() {
+        assertTrue(
+            isLowEndDeviceHardware(
+                isLowRamDevice = true,
+                maxHeapBytes = 512L * 1024 * 1024,
+                sdkInt = 35,
+                availableProcessors = 8,
+            )
+        )
+        assertTrue(
+            isLowEndDeviceHardware(
+                isLowRamDevice = false,
+                maxHeapBytes = 128L * 1024 * 1024,
+                sdkInt = 31,
+                availableProcessors = 8,
+            )
+        )
+        assertTrue(
+            isLowEndDeviceHardware(
+                isLowRamDevice = false,
+                maxHeapBytes = 256L * 1024 * 1024,
+                sdkInt = 28,
+                availableProcessors = 4,
+            )
+        )
+        assertFalse(
+            isLowEndDeviceHardware(
+                isLowRamDevice = false,
+                maxHeapBytes = 256L * 1024 * 1024,
+                sdkInt = 34,
+                availableProcessors = 8,
+            )
+        )
+        assertFalse(
+            isLowEndDeviceHardware(
+                isLowRamDevice = false,
+                maxHeapBytes = 256L * 1024 * 1024,
+                sdkInt = 28,
+                availableProcessors = 8,
+            )
+        )
+    }
+
+    @Test
+    fun lowEndDeviceStartsInReducedMotionTierEvenOnLargeScreen() {
+        val profile = resolveDeviceUiProfileSpec(
+            widthClass = AdaptiveWidthClass.Large,
+            isLowEndDevice = true,
+        )
+
+        assertEquals(MotionTier.Reduced, profile.motionTier)
+        assertTrue(profile.isTablet)
+    }
 }

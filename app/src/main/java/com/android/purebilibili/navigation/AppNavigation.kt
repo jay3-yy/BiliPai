@@ -959,6 +959,8 @@ fun AppNavigation(
             key(
                 globalHomeWallpaperUri,
                 effectiveHomeSettings.homeWallpaperEffectMode,
+                effectiveHomeSettings.homeWallpaperCustomBlurDp,
+                effectiveHomeSettings.homeWallpaperDimPercent,
                 wallpaperTransform,
                 backgroundColor,
                 wallpaperViewport.value.width,
@@ -983,6 +985,8 @@ fun AppNavigation(
         val globalHomeWallpaperAppearance = remember(
             globalHomeWallpaperUri,
             effectiveHomeSettings.homeWallpaperEffectMode,
+            effectiveHomeSettings.homeWallpaperCustomBlurDp,
+            effectiveHomeSettings.homeWallpaperDimPercent,
             renderRootWallpaper,
             isLightBackground,
             isDataSaverActiveForGlobalWallpaper
@@ -992,6 +996,8 @@ fun AppNavigation(
                 effectMode = effectiveHomeSettings.homeWallpaperEffectMode,
                 isDarkTheme = !isLightBackground,
                 isDataSaverActive = isDataSaverActiveForGlobalWallpaper,
+                customBlurRadiusDp = effectiveHomeSettings.homeWallpaperCustomBlurDp,
+                customDimPercent = effectiveHomeSettings.homeWallpaperDimPercent,
             )
         }
         val aboutEntry = currentNavigation3Key as? BiliPaiNavKey.SettingsCategory
@@ -7176,7 +7182,12 @@ private fun rememberAppNavigationWallpaperState(
 ): AppNavigationWallpaperState {
     val homeWallpaperSelection by remember(context) { SettingsManager.getHomeWallpaperSelection(context) }
         .collectAsStateWithLifecycle(initialValue = HomeWallpaperSelection())
-    val configuredHomeWallpaperUri = homeWallpaperSelection.uri
+    val backgroundColor = MaterialTheme.colorScheme.background
+    val isLightBackground = remember(backgroundColor) { backgroundColor.luminance() > 0.5f }
+    val effectiveHomeWallpaperSelection = remember(homeWallpaperSelection, isLightBackground) {
+        homeWallpaperSelection.resolveForTheme(isDarkTheme = !isLightBackground)
+    }
+    val configuredHomeWallpaperUri = effectiveHomeWallpaperSelection.uri
     val wallpaperPlaybackCoordinator = remember { WallpaperPlaybackCoordinator() }
     val splashWallpaperUri by remember(context) { SettingsManager.getSplashWallpaperUri(context) }
         .collectAsStateWithLifecycle(initialValue = "")
@@ -7186,10 +7197,9 @@ private fun rememberAppNavigationWallpaperState(
             splashWallpaperUri = splashWallpaperUri,
         )
     }
-    val backgroundColor = MaterialTheme.colorScheme.background
     val wallpaperIsStatic = com.android.purebilibili.core.ui.wallpaper.rememberIsStaticWallpaper(globalHomeWallpaperUri)
-    val wallpaperTransform = if (isTablet) homeWallpaperSelection.tabletTransform
-        else homeWallpaperSelection.mobileTransform
+    val wallpaperTransform = if (isTablet) effectiveHomeWallpaperSelection.tabletTransform
+        else effectiveHomeWallpaperSelection.mobileTransform
     val wallpaperEffectsEnabled = effectiveHomeSettings.homeWallpaperEffectMode !=
         com.android.purebilibili.core.store.HomeWallpaperEffectMode.OFF
     val includeBlurredWallpaperViewport =
@@ -7217,7 +7227,6 @@ private fun rememberAppNavigationWallpaperState(
         deferGlobalWallpaperPalette = deferGlobalWallpaperPalette,
         foregroundSettling = foregroundSettling,
     )
-    val isLightBackground = remember(backgroundColor) { backgroundColor.luminance() > 0.5f }
     val globalWallpaperDataSaverMode by remember(context) {
         SettingsManager.getDataSaverMode(context)
     }.collectAsStateWithLifecycle(initialValue = SettingsManager.DataSaverMode.OFF)
@@ -7230,7 +7239,7 @@ private fun rememberAppNavigationWallpaperState(
         }
     }
     return AppNavigationWallpaperState(
-        homeWallpaperSelection = homeWallpaperSelection,
+        homeWallpaperSelection = effectiveHomeWallpaperSelection,
         configuredHomeWallpaperUri = configuredHomeWallpaperUri,
         wallpaperPlaybackCoordinator = wallpaperPlaybackCoordinator,
         splashWallpaperUri = splashWallpaperUri,

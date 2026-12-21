@@ -229,6 +229,8 @@ class PureApplication : Application(), SingletonImageLoader.Factory, ComponentCa
 
     private fun releaseTransitionVisualCaches() {
         com.android.purebilibili.core.ui.transition.VideoCardTransitionSnapshotRegistry.releaseAll()
+        com.android.purebilibili.core.ui.transition.NavigationBlurBlendRegistry.releaseAll()
+        com.android.purebilibili.feature.settings.SettingsSharedContainerSnapshotRegistry.releaseAll()
         com.android.purebilibili.core.util.CardPositionManager.clearNativeVideoCardLayers()
     }
 
@@ -244,6 +246,7 @@ class PureApplication : Application(), SingletonImageLoader.Factory, ComponentCa
     private fun releaseBackgroundPageImages(): Boolean {
         if (!canReleaseBackgroundVisuals()) return false
         releasePageImageReferences()
+        com.android.purebilibili.core.ui.blur.ChromeBackdropRegistry.releaseAll()
         imageMemoryBudget?.background()
         com.android.purebilibili.core.plugin.feed.PublicContentImageLoader.background()
         return true
@@ -464,6 +467,7 @@ class PureApplication : Application(), SingletonImageLoader.Factory, ComponentCa
                     _imageLoader?.memoryCache?.clear()
                     com.android.purebilibili.core.plugin.feed.PublicContentImageLoader.clearMemoryCache()
                     if (canReleaseBackgroundVisuals()) {
+                        com.android.purebilibili.feature.video.screen.releaseBackgroundReturnCards()
                         com.android.purebilibili.feature.video.danmaku.DanmakuSessionFactory.trimCachesForBackground(
                             releaseParsedData = true,
                         )
@@ -820,7 +824,12 @@ class PureApplication : Application(), SingletonImageLoader.Factory, ComponentCa
         ) {
             releaseTransitionVisualCaches()
         }
-        if (plan.clearImageMemoryCache) releaseBackgroundPageImages()
+        if (plan.clearImageMemoryCache) {
+            releaseBackgroundPageImages()
+            if (canReleaseBackgroundVisuals()) {
+                com.android.purebilibili.feature.video.screen.releaseBackgroundReturnCards()
+            }
+        }
         if (plan.imageCacheTrimLevel != null) {
             _imageLoader?.memoryCache?.apply {
                 if (plan.clearImageMemoryCache) clear() else trimToSize(size / 2)
@@ -916,6 +925,7 @@ class PureApplication : Application(), SingletonImageLoader.Factory, ComponentCa
         )
         releaseTransitionVisualCaches()
         releaseBackgroundPageImages()
+        com.android.purebilibili.feature.video.screen.releaseBackgroundReturnCards()
         _imageLoader?.memoryCache?.clear()
         com.android.purebilibili.core.plugin.feed.PublicContentImageLoader.clearMemoryCache()
         if (canReleaseBackgroundVisuals()) {

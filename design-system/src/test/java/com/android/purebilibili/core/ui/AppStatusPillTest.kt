@@ -88,4 +88,40 @@ class AppStatusPillTest {
         AppStatusPillBus.unregisterHost(-999L)
         assertEquals(initial, AppStatusPillBus.hasActiveHost)
     }
+
+    @Test
+    fun handoffEvent_preservesRemainingDurationAndDropsNearlyFinishedPill() {
+        val action = AppStatusPillAction(label = "撤销", onClick = {})
+        val event = AppStatusPillEvent(
+            id = 42L,
+            message = "已添加直播屏蔽规则",
+            kind = AppStatusPillKind.SUCCESS,
+            action = action,
+            durationMs = 3_600L,
+        )
+
+        val handoff = resolveStatusPillHandoffEvent(
+            activeEvent = event,
+            shownAtElapsedMs = 10_000L,
+            nowElapsedMs = 10_120L,
+        )
+        assertEquals(event.copy(durationMs = 3_480L), handoff)
+
+        val nearlyDone = resolveStatusPillHandoffEvent(
+            activeEvent = event,
+            shownAtElapsedMs = 10_000L,
+            nowElapsedMs = 13_450L,
+        )
+        assertEquals(null, nearlyDone)
+
+        val loading = AppStatusPillEvent(id = 43L, message = "保存中", kind = AppStatusPillKind.LOADING, durationMs = 0L)
+        assertEquals(
+            loading,
+            resolveStatusPillHandoffEvent(activeEvent = loading, shownAtElapsedMs = 10_000L, nowElapsedMs = 20_000L),
+        )
+        assertEquals(
+            null,
+            resolveStatusPillHandoffEvent(activeEvent = null, shownAtElapsedMs = 10_000L, nowElapsedMs = 10_050L),
+        )
+    }
 }

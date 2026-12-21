@@ -164,7 +164,9 @@ internal fun Modifier.sharedContainerSourceCaptureAndHide(
     val graphicsContext = LocalGraphicsContext.current
     val layerHolder = remember(origin, graphicsContext) { SharedSourceLayerHolder(graphicsContext) }
     DisposableEffect(origin, layerHolder) {
+        com.android.purebilibili.feature.settings.SettingsSharedContainerSnapshotRegistry.register(origin)
         onDispose {
+            com.android.purebilibili.feature.settings.SettingsSharedContainerSnapshotRegistry.unregister(origin)
             layerHolder.release(origin)
             if (origin.sharedBounds == null) {
                 origin.capturedSourceBitmap = null

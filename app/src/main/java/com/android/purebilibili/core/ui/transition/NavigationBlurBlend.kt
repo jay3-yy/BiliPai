@@ -10,11 +10,41 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import com.android.purebilibili.core.ui.adaptive.MotionTier
+import java.util.Collections
+import java.util.WeakHashMap
 import kotlin.math.round
 import kotlin.math.roundToInt
+
+internal class NavigationBlurBlendReleaseHandle(
+    private val releaseAction: () -> Unit,
+) {
+    fun release() = releaseAction()
+}
+
+/** 主线程登记活跃的转场背景模糊层，供退后台与内存裁剪主动归还全屏离屏层。 */
+internal object NavigationBlurBlendRegistry {
+    private val handles = Collections.newSetFromMap(
+        WeakHashMap<NavigationBlurBlendReleaseHandle, Boolean>(),
+    )
+
+    fun register(handle: NavigationBlurBlendReleaseHandle) {
+        handles.add(handle)
+    }
+
+    fun unregister(handle: NavigationBlurBlendReleaseHandle) {
+        handles.remove(handle)
+    }
+
+    fun releaseAll() {
+        handles.toList().forEach { it.release() }
+    }
+}
 
 private const val QUANTIZED_NAVIGATION_BLUR_MAX_DP_DARK = 18f
 private const val QUANTIZED_NAVIGATION_BLUR_MAX_DP_LIGHT = 16f
@@ -157,8 +187,12 @@ internal fun Modifier.navigationBlurBlend(
 ): Modifier {
     return drawWithCache {
         // 页面可能始终只用缩放和遮罩。首次真正模糊时才向当前绘制缓存申请图层。
-        val source by lazy(LazyThreadSafetyMode.NONE) { obtainGraphicsLayer() }
-        val blurred by lazy(LazyThreadSafetyMode.NONE) { obtainGraphicsLayer() }
+        var sourceLayer: GraphicsLayer? = null
+        var blurredLayer: GraphicsLayer? = null
+        fun ensureSource(): GraphicsLayer =
+            sourceLayer?.takeUnless { it.isReleased } ?: obtainGraphicsLayer().also { sourceLayer = it }
+        fun ensureBlurred(): GraphicsLayer =
+            blurredLayer?.takeUnless { it.isReleased } ?: obtainGraphicsLayer().also { blurredLayer = it }
         val effects by lazy(LazyThreadSafetyMode.NONE) { VideoCardTransitionBlurEffectCache() }
         // 手势坐标每次都在变。同一半径、遮罩与缩放下不重复触发背景录制。
         val visualFrame = derivedStateOf(structuralEqualityPolicy(), frameProvider)
@@ -168,7 +202,39 @@ internal fun Modifier.navigationBlurBlend(
         var lastRadius = 0f
         var hasSourceSnapshot = false
         var hasFullAlphaSnapshot = false
+        fun releaseLayers(
+            density: Density = Density(1f),
+            layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+            clearEffects: Boolean = true,
+        ) {
+            blurredLayer?.let { layer ->
+                if (!layer.isReleased) {
+                    layer.renderEffect = null
+                    if (layer.size.width > 1 || layer.size.height > 1) {
+                        layer.record(density, layoutDirection, IntSize(1, 1)) {}
+                    }
+                }
+            }
+            sourceLayer?.let { layer ->
+                if (!layer.isReleased && (layer.size.width > 1 || layer.size.height > 1)) {
+                    layer.record(density, layoutDirection, IntSize(1, 1)) {}
+                }
+            }
+            raster = null
+            lastRadius = 0f
+            hasSourceSnapshot = false
+            hasFullAlphaSnapshot = false
+            if (clearEffects && hasEffects) {
+                effects.clear()
+                hasEffects = false
+            }
+        }
+        val releaseHandle = NavigationBlurBlendReleaseHandle { releaseLayers() }
+        NavigationBlurBlendRegistry.register(releaseHandle)
         onDrawWithContent {
+            // 保持 releaseHandle 与当前绘制缓存同寿，避免未失效前被 WeakHashMap 回收。
+            @Suppress("UNUSED_VARIABLE")
+            val retainedHandle = releaseHandle
             val frame = visualFrame.value
             val settledCovered = hidden.value
             val useBlur = !settledCovered &&
@@ -176,23 +242,21 @@ internal fun Modifier.navigationBlurBlend(
                 frame.alpha > 0f && frame.radiusPx.isFinite() && frame.radiusPx > 0.01f &&
                 size.width > 0f && size.height > 0f
             if (!useBlur) {
-                if (raster != null) {
-                    if (!blurred.isReleased) {
-                        blurred.renderEffect = null
-                        blurred.record(this, layoutDirection, IntSize(1, 1)) {}
-                    }
-                    if (!source.isReleased) source.record(this, layoutDirection, IntSize(1, 1)) {}
-                    raster = null
-                    lastRadius = 0f
+                if (raster != null || hasSourceSnapshot) {
+                    releaseLayers(
+                        density = this,
+                        layoutDirection = layoutDirection,
+                        clearEffects = false,
+                    )
                 }
-                hasSourceSnapshot = false
-                hasFullAlphaSnapshot = false
                 // 清晰区不保留页面图层。仅在手势存续时保留有界的效果缓存，供折返复用。
                 if (hasEffects && (!frame.fineRadiusSteps || settledCovered)) {
                     effects.clear()
                     hasEffects = false
                 }
             } else {
+                val source = ensureSource()
+                val blurred = ensureBlurred()
                 val viewportChanged = raster == null || raster?.viewport != size
                 if (shouldRecordNavigationBlurSourceFrame(
                         hasSourceSnapshot = hasSourceSnapshot,
@@ -240,8 +304,10 @@ internal fun Modifier.navigationBlurBlend(
             }
             try {
                 if (useBlur) {
-                    if (frame.alpha < 1f) drawLayer(source)
-                    drawLayer(blurred)
+                    val source = sourceLayer
+                    val blurred = blurredLayer
+                    if (frame.alpha < 1f && source != null && !source.isReleased) drawLayer(source)
+                    if (blurred != null && !blurred.isReleased) drawLayer(blurred)
                 } else {
                     drawContent()
                 }

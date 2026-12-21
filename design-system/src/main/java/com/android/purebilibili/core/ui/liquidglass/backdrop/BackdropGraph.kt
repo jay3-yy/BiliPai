@@ -69,9 +69,8 @@ class BackdropRecordingController(
 
 /**
  * 基于 `miuix-blur` 封装的统一背景源：
- * - 底层仍复用 `rememberChromeBackdropSource`（单点隔离 `rememberLayerBackdrop`）；
- * - 上层统一提供引用计数按需录制与就绪状态查询；
- * - 后续升级 `miuix-blur` 至 `0.9.5-rc06+` 的 `onDrawUnderlay` 时仅修改适配器单点。
+ * - 底层仍复用 `rememberChromeBackdropSource`（单点隔离 `rememberLayerBackdrop(onDrawUnderlay = ...)`）；
+ * - 上层统一提供引用计数按需录制与就绪状态查询。
  */
 @Stable
 class BackdropGraphSource internal constructor(

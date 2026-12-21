@@ -5,6 +5,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -12,6 +13,7 @@ import com.android.purebilibili.core.ui.LocalAppThemeConfig
 import com.android.purebilibili.core.ui.adaptive.MotionTier
 import com.android.purebilibili.core.ui.adaptive.RuntimeVisualGuardDecision
 import com.android.purebilibili.core.ui.adaptive.resolveDeviceUiProfile
+import com.android.purebilibili.core.ui.adaptive.resolveLowEndDeviceBaseline
 import com.android.purebilibili.core.util.LocalWindowSizeClass
 import com.android.purebilibili.core.util.WindowWidthSizeClass
 
@@ -45,16 +47,21 @@ internal fun ProvideRuntimeVisualGuard(
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
+    val isLowEndDevice = remember(context) { resolveLowEndDeviceBaseline(context) }
     LaunchedEffect(context) {
         DeviceThermalMonitor.ensureStarted(context)
     }
 
     // 设备基线档位只能在拿到 window metrics 之后才知道，而 Tracker 是进程单例、
     // 在 Activity 之前就已加载。放在组合根注入还能让折叠屏展开/分屏自动跟随。
-    LaunchedEffect(widthSizeClass, guardEnabled) {
+    LaunchedEffect(widthSizeClass, guardEnabled, isLowEndDevice) {
         AppRuntimeVisualGuardTracker.setBaseTier(
-            resolveDeviceUiProfile(widthSizeClass).motionTier
+            resolveDeviceUiProfile(
+                widthSizeClass = widthSizeClass,
+                isLowEndDevice = isLowEndDevice,
+            ).motionTier
         )
+        AppRuntimeVisualGuardTracker.setLowEndDevice(isLowEndDevice)
         AppRuntimeVisualGuardTracker.setEnabled(guardEnabled)
     }
 

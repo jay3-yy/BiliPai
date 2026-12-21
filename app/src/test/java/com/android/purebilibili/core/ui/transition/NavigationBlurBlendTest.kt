@@ -228,4 +228,28 @@ class NavigationBlurBlendTest {
             ),
         )
     }
+
+    @Test
+    fun blurRegistryReleasesActiveHandlesAndIgnoresUnregisteredOnes() {
+        var activeReleases = 0
+        var removedReleases = 0
+        val active = NavigationBlurBlendReleaseHandle { activeReleases++ }
+        val removed = NavigationBlurBlendReleaseHandle { removedReleases++ }
+
+        NavigationBlurBlendRegistry.register(active)
+        NavigationBlurBlendRegistry.register(removed)
+        try {
+            NavigationBlurBlendRegistry.releaseAll()
+            assertEquals(1, activeReleases)
+            assertEquals(1, removedReleases)
+
+            NavigationBlurBlendRegistry.unregister(removed)
+            NavigationBlurBlendRegistry.releaseAll()
+            assertEquals(2, activeReleases)
+            assertEquals(1, removedReleases)
+        } finally {
+            NavigationBlurBlendRegistry.unregister(active)
+            NavigationBlurBlendRegistry.unregister(removed)
+        }
+    }
 }

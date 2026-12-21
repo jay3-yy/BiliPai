@@ -72,6 +72,35 @@ internal class SettingsSharedContainerOrigin(
         coverFractionInSource = null
         videoCardSourceLayout = null
     }
+
+    /** 退后台或内存裁剪时归还来源快照图层与位图，保留几何归属供回前台后重录或平滑降级。 */
+    fun releaseBackgroundSnapshots() {
+        releaseCapturedLayer?.invoke()
+        releaseCapturedLayer = null
+        capturedSourceLayer = null
+        capturedSourceBitmap = null
+        capturedSourceLayerWidth = 0f
+        capturedSourceLayerHeight = 0f
+    }
+}
+
+/** 主线程登记存活的共享容器来源，供退后台与内存裁剪统一释放快照图层与位图。 */
+internal object SettingsSharedContainerSnapshotRegistry {
+    private val origins = java.util.Collections.newSetFromMap(
+        java.util.WeakHashMap<SettingsSharedContainerOrigin, Boolean>(),
+    )
+
+    fun register(origin: SettingsSharedContainerOrigin) {
+        origins.add(origin)
+    }
+
+    fun unregister(origin: SettingsSharedContainerOrigin) {
+        origins.remove(origin)
+    }
+
+    fun releaseAll() {
+        origins.toList().forEach { it.releaseBackgroundSnapshots() }
+    }
 }
 
 /**
@@ -325,6 +354,7 @@ internal class SettingsSharedContainerSources(
     }
 
     fun capture(target: BiliPaiNavKey, origin: SettingsSharedContainerOrigin) {
+        SettingsSharedContainerSnapshotRegistry.register(origin)
         origin.returnLanding.clear()
         val coordinates = origin.coordinates
         origin.pressedRectInHost = null

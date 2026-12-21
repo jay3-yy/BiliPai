@@ -83,14 +83,19 @@ private fun realtimeCoveredBlurTransition(
             }
             // 模糊只作用于被覆盖页；开关关闭或进入/退出的顶层页不挂额外效果图层。
             if (!blurEnabled || scope.role != NavRole.Covered) return transformed
-            return transformed.navigationBlurBlend(freezeOpaqueSource = true) {
+            return transformed.navigationBlurBlend(
+                freezeOpaqueSource = true,
+                isSettledCoveredProvider = {
+                    !scope.isRunning && scope.relativeDepth.isFinite() && scope.relativeDepth >= 1f
+                },
+            ) {
                 val progress = if (scope.gesture != null || scope.settle != null) {
                     val coveredDepth = if (progressControlEnabled && scope.relativeDepth > 0f) {
                         resolveMiuixPredictiveBackCoveredDepth(scope, maxPreviewFraction)
                     } else scope.relativeDepth
                     resolveMiuixNavCoveredBlurProgress(coveredDepth)
                 } else 0f
-                resolveQuantizedNavigationBlurBlendFrame(
+                resolveMiuixNavCoveredBlurFrame(
                     progress = progress,
                     density = scope.density.density,
                     motionTier = motionTierProvider(),
@@ -100,6 +105,23 @@ private fun realtimeCoveredBlurTransition(
         }
     }
 }
+
+internal fun resolveMiuixNavCoveredBlurFrame(
+    progress: Float,
+    density: Float,
+    motionTier: MotionTier = MotionTier.Normal,
+    isLightBackground: Boolean = false,
+    sdkInt: Int = android.os.Build.VERSION.SDK_INT,
+): com.android.purebilibili.core.ui.transition.NavigationBlurBlendFrame =
+    resolveQuantizedNavigationBlurBlendFrame(
+        progress = progress,
+        density = density,
+        motionTier = motionTier,
+        isLightBackground = isLightBackground,
+        sdkInt = sdkInt,
+        // 侧滑手势与松手回弹全程采用 0.5px 细步长，避免 2dp 阶梯跳档与 6px 尾段文字重影。
+        fineRadiusSteps = true,
+    )
 
 /** Depth 0 is fully revealed; depth 1 is fully covered by the current page. */
 internal fun resolveMiuixNavCoveredBlurProgress(relativeDepth: Float): Float {

@@ -199,7 +199,7 @@ internal fun AdaptiveAlertDialog(
                                         contentAlignment = Alignment.Center,
                                     ) { surface() }
                                 }
-                                AppStatusPillHost()
+                                AppStatusPillHost(enabled = !exit.isClosing)
                             }
                         }
                     }

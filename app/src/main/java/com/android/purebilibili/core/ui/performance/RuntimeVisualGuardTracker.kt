@@ -37,6 +37,9 @@ internal class RuntimeVisualGuardTracker(
     @Volatile
     private var thermalTier: DeviceThermalTier = DeviceThermalTier.NORMAL
 
+    @Volatile
+    private var lowEndDevice: Boolean = false
+
     private val _decision = MutableStateFlow(normalDecision())
     val decision: StateFlow<RuntimeVisualGuardDecision> = _decision.asStateFlow()
 
@@ -91,6 +94,13 @@ internal class RuntimeVisualGuardTracker(
     fun setThermalTier(tier: DeviceThermalTier) {
         if (thermalTier == tier) return
         thermalTier = tier
+        publish()
+    }
+
+    /** 标记老旧 / 低端硬件基线：视觉守卫开启时直接以低模糊预算起步，无需等连续掉帧才降档。 */
+    fun setLowEndDevice(value: Boolean) {
+        if (lowEndDevice == value) return
+        lowEndDevice = value
         publish()
     }
 
@@ -394,11 +404,19 @@ internal class RuntimeVisualGuardTracker(
             }
             mergeRuntimeVisualGuardDecisions(downgradedDecisions, baseTier)
         }
-        val next = applyThermalTierToVisualGuardDecision(
+        val thermalAdjusted = applyThermalTierToVisualGuardDecision(
             jankDecision = merged,
             thermalTier = thermalTier,
             enabled = enabled,
         )
+        val next = if (lowEndDevice) {
+            thermalAdjusted.copy(
+                effectiveMotionTier = MotionTier.Reduced,
+                forceLowBlurBudget = true,
+            )
+        } else {
+            thermalAdjusted
+        }
         if (_decision.value != next) {
             _decision.value = next
         }

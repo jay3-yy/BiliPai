@@ -1,5 +1,7 @@
 package com.android.purebilibili.core.ui.popup
 
+import com.android.purebilibili.core.ui.liquidglass.primitives.drawGlassFrontRim
+
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -243,10 +245,10 @@ internal fun MetaballGlassPopupSurface(
                         )
                     },
                     effects = effects,
-                    onDrawFront = onDrawRim,
                     layerBlock = materialLayer,
                     onDrawSurface = onDrawSurface,
-                ),
+                )
+                .drawGlassFrontRim(onDrawRim),
         )
     }
 }

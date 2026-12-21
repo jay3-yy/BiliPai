@@ -1,5 +1,7 @@
 package com.android.purebilibili.core.ui.components
 
+import com.android.purebilibili.core.ui.liquidglass.primitives.drawGlassFrontRim
+
 import com.android.purebilibili.core.ui.animation.LiquidIndicatorMotion
 import com.android.purebilibili.core.ui.animation.LiquidIndicatorVelocity
 
@@ -405,7 +407,6 @@ private fun LiquidValueThumb(
                         )
                     }
                 },
-                onDrawFront = { drawEdgeStroke(CircleShape, liquidValueThumbRim, motion.press.value.coerceIn(0f, 1f)) },
                 layerBlock = {
                     val velocity = motion.stretchVelocity
                     scaleX = LiquidIndicatorMotion.scaleX(motion.scaleX.value, velocity)
@@ -415,6 +416,9 @@ private fun LiquidValueThumb(
                     drawRect(thumbColor().copy(alpha = 1f - motion.press.value.coerceIn(0f, 1f)))
                 },
             )
+            .drawGlassFrontRim {
+                drawEdgeStroke(CircleShape, liquidValueThumbRim, motion.press.value.coerceIn(0f, 1f))
+            }
             .innerShadow(CircleShape) {
                 radius = 4.dp.toPx() * motion.press.value
                 alpha = motion.press.value.coerceIn(0f, 1f)
