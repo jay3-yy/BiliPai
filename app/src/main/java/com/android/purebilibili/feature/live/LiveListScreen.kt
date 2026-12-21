@@ -162,7 +162,7 @@ data class LiveListUiState(
 
 class LiveListViewModel(application: Application) : AndroidViewModel(application) {
     private val _uiState = MutableStateFlow(LiveListUiState(isLoading = true, accountIdentity = com.android.purebilibili.core.store.TokenManager.accountIdentity.value))
-    val uiState = _uiState.filteredLiveContent(application, viewModelScope)
+    val uiState = _uiState.filteredLiveContent(viewModelScope)
     private val requests = LiveBrowseRequestPolicy()
     private var refreshEpoch = 0L
     private var refreshJob: kotlinx.coroutines.Job? = null

@@ -1,6 +1,5 @@
 package com.android.purebilibili.feature.live
 
-import android.content.Context
 import com.android.purebilibili.core.filter.ContentListProjection
 import com.android.purebilibili.core.filter.contentFiltered
 import com.android.purebilibili.core.store.ContentFilterHistory
@@ -12,11 +11,11 @@ import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.filterNotNull
 
 internal fun StateFlow<LiveListUiState>.filteredLiveContent(
-    context: Context,
     scope: CoroutineScope,
-    snapshots: Flow<ContentFilterSnapshot> = ContentFilterRules.observeSettings(context),
+    snapshots: Flow<ContentFilterSnapshot> = ContentFilterRules.current.filterNotNull(),
 ): StateFlow<LiveListUiState> {
     val contentRooms = ContentListProjection<LiveRoomItem>()
     val followedRooms = ContentListProjection<LiveRoomItem>()

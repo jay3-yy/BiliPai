@@ -13,7 +13,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
-import io.mockk.mockk
 import org.junit.Test
 import kotlin.test.assertEquals
 
@@ -36,11 +35,7 @@ class LiveContentFilterProjectionTest {
         val snapshots = MutableStateFlow(ContentFilterSnapshot())
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
-            val ui = raw.filteredLiveContent(
-                context = applicationContextForTest(),
-                scope = scope,
-                snapshots = snapshots,
-            )
+            val ui = raw.filteredLiveContent(scope, snapshots)
             suspend fun waitFor(vararg ids: Long): LiveListUiState = withTimeout(5000L) {
                 ui.first { state ->
                     state.contentItems.map { it.roomId } == ids.toList() &&
@@ -69,5 +64,4 @@ class LiveContentFilterProjectionTest {
         }
     }
 
-    private fun applicationContextForTest(): android.content.Context = mockk()
 }
