@@ -465,6 +465,7 @@ internal fun BoxScope.VideoDetailPhoneInlineLayout(
                 region.playerBottomPx = freeDragPlayerBottomPx
                 region.allowHorizontalSwipe = freeDragPageAllowed
                 region.allowPullDown = freeDragPageAllowed && freeDragAllowPullDown
+                region.allowBottomSwipeUp = freeDragPageAllowed
             }
         }
         DisposableEffect(videoFreeDragRegion) {
