@@ -2,14 +2,18 @@
 <resources>
     <string name="live_block_title">屏蔽标题</string>
     <string name="live_block_up">屏蔽主播名</string>
+    <string name="live_block_area">屏蔽分区</string>
     <string name="live_block_title_rules">直播标题屏蔽</string>
     <string name="live_block_up_rules">直播主播名屏蔽</string>
+    <string name="live_block_area_rules">直播分区屏蔽</string>
     <string name="live_block_manage_hint">仅本地过滤直播列表，可编辑或删除关键词</string>
     <string name="live_block_count">%1$d 条</string>
     <string name="live_block_title_contains">标题包含</string>
     <string name="live_block_up_contains">主播名包含</string>
+    <string name="live_block_area_contains">分区包含</string>
     <string name="live_block_lines">每行一个关键词，删除对应行即可取消屏蔽。</string>
     <string name="live_block_up_hint">可删改主播名。只在直播列表隐藏昵称包含此词的直播，不拉黑账号。</string>
+    <string name="live_block_area_hint">可删改分区名。只在直播列表隐藏分区名包含此词的直播。</string>
     <string name="live_block_title_hint">可删改标题。只在直播列表隐藏标题包含此词的直播。</string>
     <string name="live_block_confirm">确认屏蔽</string>
     <string name="live_block_unchanged">屏蔽规则未变化</string>

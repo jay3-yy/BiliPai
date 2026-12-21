@@ -303,6 +303,7 @@ private fun ContentFilterReason.labelResource(): Int = when (this) {
     ContentFilterReason.RECOMMEND_UP_NAME -> R.string.rec_block_up_contains
     ContentFilterReason.LIVE_TITLE -> R.string.live_block_title_contains
     ContentFilterReason.LIVE_UP_NAME -> R.string.live_block_up_contains
+    ContentFilterReason.LIVE_AREA -> R.string.live_block_area_contains
     ContentFilterReason.LIVE_DANMAKU_KEYWORD -> R.string.filtered_content_reason_live_danmaku_keyword
     ContentFilterReason.LIVE_DANMAKU_USER -> R.string.filtered_content_reason_live_danmaku_user
     ContentFilterReason.DURATION -> R.string.filtered_content_reason_duration

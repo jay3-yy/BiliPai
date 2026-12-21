@@ -23,8 +23,8 @@ internal fun StateFlow<LiveListUiState>.filteredLiveContent(
         state.copy(
             // 仅过滤展示列表；原始分页保留，撤销或删除规则后可直接恢复。
             contentItems = contentRooms.filter(state.contentItems, rules) { room ->
-                // 直播标题/主播名名单在内容过滤插件中管理，也必须随插件开关生效。
-                val match = rules.liveBlockMatch(room.title, room.uname)
+                // 直播标题/主播名/分区名单在内容过滤插件中管理，也必须随插件开关生效。
+                val match = rules.liveBlockMatch(room.title, room.uname, room.areaName)
                 if (match != null) {
                     recordFilteredLiveRoom(room, match.first.reason, match.second)
                     false
@@ -33,7 +33,7 @@ internal fun StateFlow<LiveListUiState>.filteredLiveContent(
                 }
             }.toImmutableList(),
             followItems = followedRooms.filter(state.followItems, rules) { room ->
-                val match = rules.liveBlockMatch(room.title, room.uname)
+                val match = rules.liveBlockMatch(room.title, room.uname, room.areaName)
                 if (match != null) {
                     recordFilteredLiveRoom(room, match.first.reason, match.second)
                     false
@@ -48,8 +48,9 @@ internal fun StateFlow<LiveListUiState>.filteredLiveContent(
 internal fun ContentFilterSnapshot.liveBlockMatch(
     title: String,
     upName: String,
+    areaName: String = "",
 ): Pair<com.android.purebilibili.core.store.LiveBlockField, String>? =
-    if (keywordFilteringEnabled) liveBlocks.firstMatch(title, upName) else null
+    if (keywordFilteringEnabled) liveBlocks.firstMatch(title, upName, areaName) else null
 
 internal fun recordFilteredLiveRoom(
     room: LiveRoomItem,

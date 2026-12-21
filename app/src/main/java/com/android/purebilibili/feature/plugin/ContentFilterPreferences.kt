@@ -85,6 +85,7 @@ internal fun SharedContentFilterPreferences() {
     RecommendationBlockPreference(RecommendationBlockField.UP_NAME)
     LiveBlockPreference(LiveBlockField.TITLE)
     LiveBlockPreference(LiveBlockField.UP_NAME)
+    LiveBlockPreference(LiveBlockField.AREA)
     LegacyContentKeywordEditorDialog(
         editor = editor,
         text = text,

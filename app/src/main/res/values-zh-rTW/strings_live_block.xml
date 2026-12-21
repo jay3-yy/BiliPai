@@ -2,14 +2,18 @@
 <resources>
     <string name="live_block_title">封鎖標題</string>
     <string name="live_block_up">封鎖主播名</string>
+    <string name="live_block_area">封鎖分區</string>
     <string name="live_block_title_rules">直播標題封鎖</string>
     <string name="live_block_up_rules">直播主播名封鎖</string>
+    <string name="live_block_area_rules">直播分區封鎖</string>
     <string name="live_block_manage_hint">僅本地篩選直播列表，可編輯或刪除關鍵字</string>
     <string name="live_block_count">%1$d 條</string>
     <string name="live_block_title_contains">標題包含</string>
     <string name="live_block_up_contains">主播名包含</string>
+    <string name="live_block_area_contains">分區包含</string>
     <string name="live_block_lines">每行一個關鍵字，刪除對應行即可取消封鎖。</string>
     <string name="live_block_up_hint">可刪改主播名。僅在直播列表隱藏暱稱含此詞的直播，不封鎖帳號。</string>
+    <string name="live_block_area_hint">可刪改分區名。僅在直播列表隱藏分區名含此詞的直播。</string>
     <string name="live_block_title_hint">可刪改標題。僅在直播列表隱藏標題含此詞的直播。</string>
     <string name="live_block_confirm">確認封鎖</string>
     <string name="live_block_unchanged">封鎖規則未變更</string>
