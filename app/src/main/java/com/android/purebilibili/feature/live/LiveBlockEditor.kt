@@ -31,17 +31,20 @@ internal val LiveBlockField.actionLabel: Int
     get() = when (this) {
         LiveBlockField.TITLE -> R.string.live_block_title
         LiveBlockField.UP_NAME -> R.string.live_block_up
+        LiveBlockField.AREA -> R.string.live_block_area
     }
 
 internal val LiveBlockField.settingsLabel: Int
     get() = when (this) {
         LiveBlockField.TITLE -> R.string.live_block_title_rules
         LiveBlockField.UP_NAME -> R.string.live_block_up_rules
+        LiveBlockField.AREA -> R.string.live_block_area_rules
     }
 
 internal fun LiveBlockField.prefill(card: LiveRoomCardUiModel): String = when (this) {
     LiveBlockField.TITLE -> card.title
     LiveBlockField.UP_NAME -> card.hostName
+    LiveBlockField.AREA -> card.areaName
 }.trim().replace('\r', ' ').replace('\n', ' ')
 
 @Composable
@@ -88,8 +91,11 @@ internal fun LiveBlockEditor(
                 value = text,
                 onValueChange = { if (!saving) { text = it; failed = false } },
                 modifier = Modifier.fillMaxWidth(),
-                label = stringResource(if (field == LiveBlockField.TITLE)
-                    R.string.live_block_title_contains else R.string.live_block_up_contains),
+                label = stringResource(when (field) {
+                    LiveBlockField.TITLE -> R.string.live_block_title_contains
+                    LiveBlockField.UP_NAME -> R.string.live_block_up_contains
+                    LiveBlockField.AREA -> R.string.live_block_area_contains
+                }),
                 singleLine = quick,
                 minLines = if (quick) 1 else 3,
                 maxLines = if (quick) 1 else 8,
@@ -99,6 +105,7 @@ internal fun LiveBlockEditor(
                         failed -> R.string.w15_save_failed
                         !quick -> R.string.live_block_lines
                         field == LiveBlockField.UP_NAME -> R.string.live_block_up_hint
+                        field == LiveBlockField.AREA -> R.string.live_block_area_hint
                         else -> R.string.live_block_title_hint
                     }))
                 },

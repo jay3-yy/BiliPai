@@ -308,17 +308,16 @@ private fun LiveAreaRoomPage(
     val scope = rememberCoroutineScope()
     val grid = state.grid
     val context = LocalContext.current
-    val filterSnapshot by remember(context) { ContentFilterRules.observeSettings(context) }
-        .collectAsStateWithLifecycle(initialValue = null)
+    val filterSnapshot by ContentFilterRules.current.collectAsStateWithLifecycle()
     val visibleRooms = remember(state.rooms, filterSnapshot) {
         val rules = filterSnapshot
         if (rules == null) state.rooms
-        else state.rooms.filter { rules.liveBlockMatch(it.title, it.uname) == null }
+        else state.rooms.filter { rules.liveBlockMatch(it.title, it.uname, it.areaName) == null }
     }
     LaunchedEffect(state.rooms, filterSnapshot) {
         val rules = filterSnapshot ?: return@LaunchedEffect
         state.rooms.forEach { room ->
-            val match = rules.liveBlockMatch(room.title, room.uname) ?: return@forEach
+            val match = rules.liveBlockMatch(room.title, room.uname, room.areaName) ?: return@forEach
             recordFilteredLiveRoom(room, match.first.reason, match.second)
         }
     }
