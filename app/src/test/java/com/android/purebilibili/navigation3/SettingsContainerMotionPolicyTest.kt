@@ -1451,6 +1451,12 @@ class SettingsContainerMotionPolicyTest {
         assertTrue(flatMid > 30f)
         // 有物理圆角的分屏贴边角（windowHasNoCorners=false）：贴边 0px 仍保持 0px 不脱离分割线。
         assertEquals(0f, resolveSharedContainerCornerRadiusPx(0f, 0f, open = 0.5f, floatingFloorPx = 54f, windowHasNoCorners = false), 0.01f)
+        // 自由跟手拖拽悬浮态：即使来源行是 0px 直角或拖远（open=0f），也始终保持至少悬浮圆角下限。
+        assertEquals(54f, resolveSharedContainerCornerRadiusPx(0f, 80f, open = 0f, floatingFloorPx = 54f, windowHasNoCorners = false, freeDragActive = true), 0.01f)
+        assertEquals(80f, resolveSharedContainerCornerRadiusPx(0f, 80f, open = 1f, floatingFloorPx = 54f, windowHasNoCorners = false, freeDragActive = true), 0.01f)
+        assertEquals(67f, resolveSharedContainerCornerRadiusPx(0f, 80f, open = 0.5f, floatingFloorPx = 54f, windowHasNoCorners = false, freeDragActive = true), 0.01f)
+        assertEquals(72f, resolveSharedContainerCornerRadiusPx(72f, 80f, open = 0f, floatingFloorPx = 54f, windowHasNoCorners = false, freeDragActive = true), 0.01f)
+        assertEquals(54f, resolveSharedContainerCornerRadiusPx(0f, 0f, open = 0f, floatingFloorPx = 54f, windowHasNoCorners = true, freeDragActive = true), 0.01f)
     }
 
     @Test
