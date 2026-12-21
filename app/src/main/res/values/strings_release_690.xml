@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release690_hl_swipe_episode_t">上下滑动切换合集/分 P</string>
+    <string name="release690_hl_swipe_episode_d">竖屏沉浸与横屏全屏播放合集或分 P 时，可在画面中部上下滑动预览并松手切换上一集/下一集；播放设置内提供独立开关。</string>
+    <string name="release690_hl_dark_wallpaper_t">深色模式壁纸与模糊/压暗滑块</string>
+    <string name="release690_hl_dark_wallpaper_d">支持为深色模式单独选择壁纸或跟随默认，并新增模糊半径与遮罩压暗自定义滑块，支持一键恢复预设与省电模式上限提示。</string>
+    <string name="release690_hl_live_area_block_t">直播分区关键词屏蔽</string>
+    <string name="release690_hl_live_area_block_d">在直播标题与主播名之外新增分区屏蔽规则，支持本地编辑管理并在直播列表与分区页实时过滤。</string>
+    <string name="release690_hl_pinch_crossfade_t">首页缩放与动态视觉过渡升级</string>
+    <string name="release690_hl_pinch_crossfade_d">首页双指缩放跨档升级为双层光学模糊交接，优化动态详情图片布局过渡、关注列表后台重排与卡片表现。</string>
+    <string name="release690_hl_network_backdrop_t">弱网护航与背景模糊层回收</string>
+    <string name="release690_hl_network_backdrop_d">引入弱网列表图片降质保护并加固 DNS 元数据超时回退；退后台与内存裁剪时统一归还液态玻璃与转场模糊离屏层。</string>
+</resources>

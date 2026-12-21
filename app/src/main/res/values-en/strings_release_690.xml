@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release690_hl_swipe_episode_t">Swipe to switch collection/episodes</string>
+    <string name="release690_hl_swipe_episode_d">Swipe up or down in the center area to preview and switch episodes in portrait immersive and landscape fullscreen modes, with a dedicated playback toggle.</string>
+    <string name="release690_hl_dark_wallpaper_t">Dark-mode wallpaper &amp; blur/dim sliders</string>
+    <string name="release690_hl_dark_wallpaper_d">Choose a separate wallpaper for dark mode or follow the default, and fine-tune blur radius and dim opacity with preset reset and data-saver limit hints.</string>
+    <string name="release690_hl_live_area_block_t">Live area keyword blocking</string>
+    <string name="release690_hl_live_area_block_d">Adds local area keyword rules alongside live title and host blocking, filtering consistently across live lists and area pages.</string>
+    <string name="release690_hl_pinch_crossfade_t">Home pinch crossfade &amp; dynamic polish</string>
+    <string name="release690_hl_pinch_crossfade_d">Upgrades home pinch-to-zoom tier switches to a dual-layer blur crossfade, and refines dynamic image layout transitions and background user-list sorting.</string>
+    <string name="release690_hl_network_backdrop_t">Weak-network guard &amp; blur layer release</string>
+    <string name="release690_hl_network_backdrop_d">Lowers list image quality under slow networks, hardens DNS metadata timeout fallbacks, and centrally releases glass backdrop and transition blur layers in background.</string>
+</resources>
