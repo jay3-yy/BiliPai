@@ -122,33 +122,37 @@ internal fun BiliTvAnimatedBufferingIndicator(
     )
 }
 
-/** 播放器起播与再缓冲共用同一套小电视动画和文案。 */
+internal fun formatPlayerLoadingText(
+    label: String,
+    networkSpeedBytesPerSecond: Long?,
+): String {
+    val trimmed = label.trim()
+    val base = if (trimmed.endsWith("...") || trimmed.endsWith("…")) trimmed else "$trimmed..."
+    val speedLabel = formatPlaybackNetworkSpeed(networkSpeedBytesPerSecond) ?: "0.00 KB/s"
+    return "$base $speedLabel"
+}
+
+/** 播放器起播与再缓冲共用同一套小电视动画和单行网速文案。 */
 @Composable
 internal fun PlayerLoadingIndicator(
     label: String,
     tint: Color,
     networkSpeedBytesPerSecond: Long? = null,
     modifier: Modifier = Modifier,
-    size: Dp = 32.dp,
+    size: Dp = 36.dp,
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier,
     ) {
         BiliTvAnimatedBufferingIndicator(tint = tint, size = size)
+        Spacer(modifier = Modifier.height(8.dp))
         AppText(
-            text = label,
+            text = formatPlayerLoadingText(label, networkSpeedBytesPerSecond),
             color = Color.White,
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 1,
         )
-        formatPlaybackNetworkSpeed(networkSpeedBytesPerSecond)?.let { speedLabel ->
-            Spacer(modifier = Modifier.height(2.dp))
-            AppText(
-                text = speedLabel,
-                color = tint,
-                style = MaterialTheme.typography.labelSmall,
-            )
-        }
     }
 }
 

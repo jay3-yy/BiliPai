@@ -33,19 +33,40 @@ internal fun ImageRequest.withBiliImageQuality(
     targetWidthPx: Int? = null,
     maxWidthPx: Int? = null,
     disableCrossfade: Boolean = false,
+    slowNetwork: Boolean = NetworkQualityGuard.isSlowNetwork(),
 ): ImageRequest {
     if (extras[OriginalBiliImage] == true) {
         return if (disableCrossfade) newBuilder().crossfade(false).build() else this
     }
-    val normalizedQuality = com.android.purebilibili.core.store.ContentDisplayPreferences.normalizeQuality(listQuality)
-    val selectedQuality = if (dataSaver) BiliImageQualityPolicy.DATA_SAVER_QUALITY
-        else normalizedQuality.takeIf { it > 0 } ?: BiliImageQualityPolicy.HIGH_QUALITY
+    val selectedQuality = resolveEffectiveBiliListImageQuality(
+        dataSaver = dataSaver,
+        listQuality = listQuality,
+        slowNetwork = slowNetwork,
+    )
     return applyBiliImageQualityTransform(
         selectedQuality = selectedQuality,
         targetWidthPx = targetWidthPx,
         maxWidthPx = maxWidthPx,
         disableCrossfade = disableCrossfade,
     )
+}
+
+internal fun resolveEffectiveBiliListImageQuality(
+    dataSaver: Boolean,
+    listQuality: Int,
+    slowNetwork: Boolean,
+): Int {
+    val normalizedQuality = com.android.purebilibili.core.store.ContentDisplayPreferences.normalizeQuality(listQuality)
+    val baseQuality = if (dataSaver) {
+        BiliImageQualityPolicy.DATA_SAVER_QUALITY
+    } else {
+        normalizedQuality.takeIf { it > 0 } ?: BiliImageQualityPolicy.HIGH_QUALITY
+    }
+    return if (!dataSaver && slowNetwork) {
+        minOf(baseQuality, BiliImageQualityPolicy.SLOW_NETWORK_QUALITY)
+    } else {
+        baseQuality
+    }
 }
 
 private fun ImageRequest.applyBiliImageQualityTransform(

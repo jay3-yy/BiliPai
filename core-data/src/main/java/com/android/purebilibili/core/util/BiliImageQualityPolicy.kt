@@ -8,6 +8,7 @@ object BiliImageQualityPolicy {
     )
 
     const val HIGH_QUALITY = 100
+    const val SLOW_NETWORK_QUALITY = 40
     const val DATA_SAVER_QUALITY = 10
     const val DATA_SAVER_COVER_MAX_WIDTH_PX = 240
     private val cdnWidthBuckets = intArrayOf(240, 320, 480, 672, 960, 1280)

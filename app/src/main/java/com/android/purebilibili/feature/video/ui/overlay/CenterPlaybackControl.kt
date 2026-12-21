@@ -14,6 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
@@ -30,6 +31,8 @@ import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppIconButton
 import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.core.ui.motion.continuityTween
+import com.android.purebilibili.feature.video.ui.section.LocalPlayerFeedbackCapture
+import com.android.purebilibili.feature.video.ui.section.playerBackdropRecordingAllowed
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.R
 
@@ -54,7 +57,7 @@ internal fun CenterPlaybackControl(
     viewportTopInset: Dp = 0.dp,
     loading: Boolean = false,
 ) {
-    val glass = LocalAppThemeConfig.current.liquidGlassEnabled
+    val glassEnabled = LocalAppThemeConfig.current.playerGlassEnabled
     // Inline chrome also covers the status-bar backdrop; that band is not part of the video viewport.
     Box(
         modifier = modifier.fillMaxSize().padding(top = viewportTopInset),
@@ -66,16 +69,31 @@ internal fun CenterPlaybackControl(
             enter = fadeIn(continuityTween(200)),
             exit = fadeOut(continuityTween(200)),
         ) {
+            val capture = LocalPlayerFeedbackCapture.current
+            val backdropAllowed = glassEnabled && playerBackdropRecordingAllowed()
+            if (backdropAllowed && capture != null) {
+                DisposableEffect(capture) {
+                    capture.feedbackConsumers++
+                    onDispose { capture.feedbackConsumers-- }
+                }
+            }
+            val resolvedBackdrop = if (backdropAllowed) {
+                capture?.readyBackdrop ?: LocalPlayerPageBackdrop.current
+            } else null
+            val glassSurfaceActive = glassEnabled && resolvedBackdrop != null
+
             PlayerControlTouchBounds(height = diameter) {
                 PlayerControlGlassDock(
                     enabled = true,
                     shape = CircleShape,
+                    feedbackBackdrop = resolvedBackdrop,
+                    minimumReadabilityScrimAlpha = 0.22f,
                     modifier = Modifier.size(diameter),
                 ) {
                     AppSurface(
                         shape = CircleShape,
-                        color = if (glass) Color.Transparent else Color.Black.copy(alpha = 0.38f),
-                        border = if (glass) null else BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
+                        color = if (glassSurfaceActive) Color.Transparent else Color.Black.copy(alpha = 0.38f),
+                        border = if (glassSurfaceActive) null else BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
                         modifier = Modifier.fillMaxSize(),
                     ) {
                         AppIconButton(
