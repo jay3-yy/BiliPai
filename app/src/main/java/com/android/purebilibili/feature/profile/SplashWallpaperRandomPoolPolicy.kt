@@ -7,6 +7,7 @@ internal const val ALPINE_PAGE_WALLPAPER_URI = "file:///android_asset/wallpapers
 enum class WallpaperPickerTarget {
     SPLASH,
     HOME,
+    HOME_DARK,
     SUBSCRIPTION_ARTICLE
 }
 

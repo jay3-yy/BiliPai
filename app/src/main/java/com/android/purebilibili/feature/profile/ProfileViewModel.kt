@@ -1314,6 +1314,7 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
         saveToGallery: Boolean = false,
         mobileTransform: WallpaperTransform = WallpaperTransform(),
         tabletTransform: WallpaperTransform = WallpaperTransform(),
+        isDarkVariant: Boolean = false,
         onComplete: () -> Unit = {}
     ) {
         if (_splashSaveState.value is WallpaperSaveState.Loading) return
@@ -1331,7 +1332,7 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
                 }
                 val directory = File(context.filesDir, "home_wallpaper")
                 check(directory.isDirectory || directory.mkdirs()) { localizedString(R.string.w14_wp_mkdir_err, "无法创建壁纸目录") }
-                val file = File.createTempFile("home_bg_", ".jpg", directory)
+                val file = File.createTempFile(if (isDarkVariant) "home_dark_bg_" else "home_bg_", ".jpg", directory)
                 pendingFile = file
                 file.outputStream().use { it.write(bytes) }
                 val options = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -1340,11 +1341,21 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
                 if (saveToGallery) saveImageToGallery(context, bytes, "bili_home_${System.currentTimeMillis()}.jpg")
                 kotlinx.coroutines.currentCoroutineContext().ensureActive()
                 withContext(kotlinx.coroutines.NonCancellable) {
-                    SettingsManager.setHomeWallpaperSelection(context, HomeWallpaperSelection(
-                        uri = Uri.fromFile(file).toString(),
-                        mobileTransform = mobileTransform,
-                        tabletTransform = tabletTransform,
-                    ))
+                    val savedUri = Uri.fromFile(file).toString()
+                    if (isDarkVariant) {
+                        SettingsManager.setHomeWallpaperDarkSelection(
+                            context = context,
+                            darkUri = savedUri,
+                            mobileTransform = mobileTransform,
+                            tabletTransform = tabletTransform,
+                        )
+                    } else {
+                        SettingsManager.setHomeWallpaperSelection(context, HomeWallpaperSelection(
+                            uri = savedUri,
+                            mobileTransform = mobileTransform,
+                            tabletTransform = tabletTransform,
+                        ))
+                    }
                     committed = true
                 }
                 withContext(Dispatchers.Main.immediate) {
@@ -1366,6 +1377,7 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
         uri: String,
         mobileTransform: WallpaperTransform,
         tabletTransform: WallpaperTransform,
+        isDarkVariant: Boolean = false,
         onComplete: () -> Unit,
     ) {
         if (_splashSaveState.value is WallpaperSaveState.Loading) return
@@ -1384,15 +1396,25 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
                     Uri.fromFile(file).toString()
                 }
                 withContext(kotlinx.coroutines.NonCancellable) {
-                    SettingsManager.setHomeWallpaperSelection(
-                        context = context,
-                        selection = HomeWallpaperSelection(
-                            uri = savedUri,
+                    if (isDarkVariant) {
+                        SettingsManager.setHomeWallpaperDarkSelection(
+                            context = context,
+                            darkUri = savedUri,
                             mobileTransform = mobileTransform,
                             tabletTransform = tabletTransform,
-                        ),
-                        enableOriginalIfOff = isBundled,
-                    )
+                            enableOriginalIfOff = isBundled,
+                        )
+                    } else {
+                        SettingsManager.setHomeWallpaperSelection(
+                            context = context,
+                            selection = HomeWallpaperSelection(
+                                uri = savedUri,
+                                mobileTransform = mobileTransform,
+                                tabletTransform = tabletTransform,
+                            ),
+                            enableOriginalIfOff = isBundled,
+                        )
+                    }
                     committed = true
                 }
                 withContext(Dispatchers.Main.immediate) {

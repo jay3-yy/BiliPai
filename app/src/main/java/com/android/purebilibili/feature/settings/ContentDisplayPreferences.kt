@@ -32,23 +32,28 @@ import com.android.purebilibili.feature.comment.dualengine.DualEngineDownloadSta
 import com.android.purebilibili.feature.comment.dualengine.DualEngineModelStatus
 import com.android.purebilibili.feature.comment.dualengine.DualEngineModelStore
 import com.android.purebilibili.feature.comment.dualengine.DualEngineOrtLoader
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
 import com.android.purebilibili.core.ui.AppAlertDialog
 import com.android.purebilibili.core.ui.AppContentColors
-import com.android.purebilibili.core.ui.AppSurfaceTokens
 import com.android.purebilibili.core.ui.components.AppContentCard
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppIconButton
 import com.android.purebilibili.core.ui.components.AppPreferenceDivider
-import com.android.purebilibili.core.ui.components.AppPreferenceGroup
 import com.android.purebilibili.core.ui.components.AppSwitchPreference
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
@@ -426,6 +431,7 @@ private fun DualEngineDownloadDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val sectionContainerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
     AppAlertDialog(
         onDismissRequest = onDismiss,
         title = { AppText(stringResource(R.string.ai_reply_filter_model_download_title)) },
@@ -436,25 +442,28 @@ private fun DualEngineDownloadDialog(
             ) {
                 AppText(
                     text = stringResource(R.string.ai_reply_filter_model_download_intro),
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 20.sp),
                     color = AppContentColors.secondaryText(),
                     textAlign = TextAlign.Start,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 AppContentCard(
                     modifier = Modifier.fillMaxWidth(),
-                    containerColor = AppSurfaceTokens.surfaceContainer(),
+                    containerColor = sectionContainerColor,
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
                 ) {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         DualEngineDownloadPayloadRow(
                             name = stringResource(R.string.ai_reply_filter_model_download_runtime_name),
                             files = "libonnxruntime.so · libonnxruntime4j_jni.so",
                             size = stringResource(R.string.ai_reply_filter_model_download_approx_size, runtimeSize),
                         )
-                        AppPreferenceDivider()
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                        )
                         DualEngineDownloadPayloadRow(
                             name = stringResource(R.string.ai_reply_filter_model_download_model_name),
                             files = "builtin_yubagu_onnx_v4.zip",
@@ -462,7 +471,10 @@ private fun DualEngineDownloadDialog(
                         )
                     }
                 }
-                AppPreferenceGroup {
+                AppContentCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    containerColor = sectionContainerColor,
+                ) {
                     SettingsSingleChoicePreference(
                         title = stringResource(R.string.ai_reply_filter_download_source_title),
                         options = listOf(
@@ -500,31 +512,43 @@ private fun DualEngineDownloadPayloadRow(
     files: String,
     size: String,
 ) {
+    val accentColor = AppContentColors.accent()
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             AppText(
                 text = name,
                 style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
+                fontWeight = FontWeight.SemiBold,
                 color = AppContentColors.primaryText(),
                 textAlign = TextAlign.Start,
             )
             AppText(
                 text = files,
-                style = MaterialTheme.typography.bodySmall,
-                color = AppContentColors.secondaryText(),
+                style = MaterialTheme.typography.bodySmall.copy(lineHeight = 16.sp),
+                color = AppContentColors.secondaryText().copy(alpha = 0.8f),
                 textAlign = TextAlign.Start,
             )
         }
-        AppText(
-            text = size,
-            style = MaterialTheme.typography.labelLarge,
-            color = AppContentColors.accent(),
-        )
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .background(accentColor.copy(alpha = 0.12f))
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            AppText(
+                text = size,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Medium,
+                color = accentColor,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
     }
 }
 

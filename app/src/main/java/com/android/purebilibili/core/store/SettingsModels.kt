@@ -1281,6 +1281,8 @@ data class HomeSettings(
     val homeCardInfoGlassMode: HomeCardInfoGlassMode = HomeCardInfoGlassMode.OFF,
     val homeWallpaperEffectMode: HomeWallpaperEffectMode = HomeWallpaperEffectMode.OFF,
     val homeWallpaperEffectScope: HomeWallpaperEffectScope = HomeWallpaperEffectScope.DEFAULT,
+    val homeWallpaperCustomBlurDp: Float = UNSET_HOME_WALLPAPER_BLUR_DP,
+    val homeWallpaperDimPercent: Int = UNSET_HOME_WALLPAPER_DIM_PERCENT,
     val showHomeUpBadges: Boolean = false, // 首页和相关推荐 UP 主标识显示(默认关闭,设置后全局生效)
     val showHomeUpAvatars: Boolean = false, // 首页视频卡片 UP 主头像显示(默认关闭,设置后全局生效)
     val showHomePublishTime: Boolean = true, // 首页视频卡片发布时间（默认显示，可关闭）
@@ -1439,6 +1441,19 @@ enum class BottomBarSearchLayoutMode(val value: Int, private val defaultLabel: S
             entries.find { it.value == value } ?: FULL_DOCK
     }
 }
+
+const val UNSET_HOME_WALLPAPER_BLUR_DP = -1f
+const val MAX_HOME_WALLPAPER_BLUR_DP = 60f
+const val UNSET_HOME_WALLPAPER_DIM_PERCENT = -1
+const val MAX_HOME_WALLPAPER_DIM_PERCENT = 80
+
+fun sanitizeHomeWallpaperCustomBlurDp(value: Float): Float =
+    if (!value.isFinite() || value < 0f) UNSET_HOME_WALLPAPER_BLUR_DP
+    else value.coerceIn(0f, MAX_HOME_WALLPAPER_BLUR_DP)
+
+fun sanitizeHomeWallpaperDimPercent(value: Int): Int =
+    if (value < 0) UNSET_HOME_WALLPAPER_DIM_PERCENT
+    else value.coerceIn(0, MAX_HOME_WALLPAPER_DIM_PERCENT)
 
 enum class HomeWallpaperEffectMode(val value: Int, private val defaultLabel: String) {
     OFF(0, "关闭"),
@@ -1991,5 +2006,6 @@ data class PlayerInteractionSettings(
     val endScreenNextPromptMode: EndScreenNextPromptMode = EndScreenNextPromptMode.BOTTOM_RIGHT_COUNTDOWN,
     val pinchZoomSnapAndBadgeEnabled: Boolean = true,
     val twoFingerChapterSkipEnabled: Boolean = true,
-    val portraitSwipeDownMinimizeEnabled: Boolean = true
+    val portraitSwipeDownMinimizeEnabled: Boolean = true,
+    val collectionSwipeSwitchEnabled: Boolean = true
 )

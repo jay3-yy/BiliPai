@@ -998,6 +998,7 @@ private fun LiquidGlassHomeSample(
                 .biliPaiProgressiveTopBlur(
                     backdrop = backdrop,
                     enabled = true,
+                    shape = androidx.compose.ui.graphics.RectangleShape,
                     blurRadiusDp = tuning.progressiveBlurRadius,
                     gradient = ProgressiveBlur.Top.copy(
                         startFraction = tuning.progressiveBlurStartFraction,

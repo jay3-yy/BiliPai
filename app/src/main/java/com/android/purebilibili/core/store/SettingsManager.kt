@@ -481,8 +481,17 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     internal val KEY_HOME_WALLPAPER_SCALE_TABLET = floatPreferencesKey("home_wallpaper_scale_tablet")
     internal val KEY_HOME_WALLPAPER_OFFSET_X_TABLET = floatPreferencesKey("home_wallpaper_offset_x_tablet")
     internal val KEY_HOME_WALLPAPER_OFFSET_Y_TABLET = floatPreferencesKey("home_wallpaper_offset_y_tablet")
+    internal val KEY_HOME_WALLPAPER_DARK_URI = stringPreferencesKey("home_wallpaper_dark_uri")
+    internal val KEY_HOME_WALLPAPER_DARK_SCALE_MOBILE = floatPreferencesKey("home_wallpaper_dark_scale_mobile")
+    internal val KEY_HOME_WALLPAPER_DARK_OFFSET_X_MOBILE = floatPreferencesKey("home_wallpaper_dark_offset_x_mobile")
+    internal val KEY_HOME_WALLPAPER_DARK_OFFSET_Y_MOBILE = floatPreferencesKey("home_wallpaper_dark_offset_y_mobile")
+    internal val KEY_HOME_WALLPAPER_DARK_SCALE_TABLET = floatPreferencesKey("home_wallpaper_dark_scale_tablet")
+    internal val KEY_HOME_WALLPAPER_DARK_OFFSET_X_TABLET = floatPreferencesKey("home_wallpaper_dark_offset_x_tablet")
+    internal val KEY_HOME_WALLPAPER_DARK_OFFSET_Y_TABLET = floatPreferencesKey("home_wallpaper_dark_offset_y_tablet")
     internal val KEY_HOME_WALLPAPER_EFFECT_MODE = intPreferencesKey("home_wallpaper_effect_mode")
     internal val KEY_HOME_WALLPAPER_EFFECT_SCOPE = intPreferencesKey("home_wallpaper_effect_scope")
+    internal val KEY_HOME_WALLPAPER_CUSTOM_BLUR_DP = floatPreferencesKey("home_wallpaper_custom_blur_dp")
+    internal val KEY_HOME_WALLPAPER_DIM_PERCENT = intPreferencesKey("home_wallpaper_dim_percent")
     internal val KEY_HOME_UP_BADGES_VISIBLE = booleanPreferencesKey("home_up_badges_visible")
     internal val KEY_HOME_REFRESH_TIP_VISIBLE = booleanPreferencesKey("home_refresh_tip_visible")
     internal val KEY_REFRESH_LOCATOR_BUTTON_VISIBLE = booleanPreferencesKey("refresh_locator_button_visible")
@@ -755,6 +764,12 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             homeWallpaperEffectScope = HomeWallpaperEffectScope.fromValue(
                 preferences[KEY_HOME_WALLPAPER_EFFECT_SCOPE] ?: HomeWallpaperEffectScope.DEFAULT.value
             ),
+            homeWallpaperCustomBlurDp = sanitizeHomeWallpaperCustomBlurDp(
+                preferences[KEY_HOME_WALLPAPER_CUSTOM_BLUR_DP] ?: UNSET_HOME_WALLPAPER_BLUR_DP
+            ),
+            homeWallpaperDimPercent = sanitizeHomeWallpaperDimPercent(
+                preferences[KEY_HOME_WALLPAPER_DIM_PERCENT] ?: UNSET_HOME_WALLPAPER_DIM_PERCENT
+            ),
             showHomeUpBadges = preferences[KEY_HOME_UP_BADGES_VISIBLE] ?: false,
             showHomeUpAvatars = preferences[KEY_HOME_UP_AVATARS_VISIBLE] ?: false,
             showHomePublishTime = preferences[KEY_HOME_PUBLISH_TIME_VISIBLE] ?: true,
@@ -902,7 +917,8 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             ),
             pinchZoomSnapAndBadgeEnabled = preferences[KEY_PINCH_ZOOM_SNAP_AND_BADGE_ENABLED] ?: true,
             twoFingerChapterSkipEnabled = preferences[KEY_TWO_FINGER_CHAPTER_SKIP_ENABLED] ?: true,
-            portraitSwipeDownMinimizeEnabled = preferences[KEY_PORTRAIT_SWIPE_DOWN_MINIMIZE_ENABLED] ?: true
+            portraitSwipeDownMinimizeEnabled = preferences[KEY_PORTRAIT_SWIPE_DOWN_MINIMIZE_ENABLED] ?: true,
+            collectionSwipeSwitchEnabled = preferences[KEY_COLLECTION_SWIPE_SWITCH_ENABLED] ?: true
         )
     }
 
@@ -3172,6 +3188,17 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                     offsetX = preferences[KEY_HOME_WALLPAPER_OFFSET_X_TABLET] ?: 0f,
                     offsetY = preferences[KEY_HOME_WALLPAPER_OFFSET_Y_TABLET] ?: 0f,
                 )),
+                darkUri = preferences[KEY_HOME_WALLPAPER_DARK_URI].orEmpty(),
+                darkMobileTransform = sanitizeWallpaperTransform(WallpaperTransform(
+                    scale = preferences[KEY_HOME_WALLPAPER_DARK_SCALE_MOBILE] ?: 1f,
+                    offsetX = preferences[KEY_HOME_WALLPAPER_DARK_OFFSET_X_MOBILE] ?: 0f,
+                    offsetY = preferences[KEY_HOME_WALLPAPER_DARK_OFFSET_Y_MOBILE] ?: 0f,
+                )),
+                darkTabletTransform = sanitizeWallpaperTransform(WallpaperTransform(
+                    scale = preferences[KEY_HOME_WALLPAPER_DARK_SCALE_TABLET] ?: 1f,
+                    offsetX = preferences[KEY_HOME_WALLPAPER_DARK_OFFSET_X_TABLET] ?: 0f,
+                    offsetY = preferences[KEY_HOME_WALLPAPER_DARK_OFFSET_Y_TABLET] ?: 0f,
+                )),
             )
         }.distinctUntilChanged()
 
@@ -3201,6 +3228,42 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         }
     }
 
+    suspend fun setHomeWallpaperDarkSelection(
+        context: Context,
+        darkUri: String,
+        mobileTransform: WallpaperTransform,
+        tabletTransform: WallpaperTransform,
+        enableOriginalIfOff: Boolean = false,
+    ) {
+        val mobile = sanitizeWallpaperTransform(mobileTransform)
+        val tablet = sanitizeWallpaperTransform(tabletTransform)
+        context.settingsDataStore.edit { preferences ->
+            preferences[KEY_HOME_WALLPAPER_DARK_URI] = darkUri
+            val effectMode = preferences[KEY_HOME_WALLPAPER_EFFECT_MODE] ?: HomeWallpaperEffectMode.OFF.value
+            if (enableOriginalIfOff && effectMode == HomeWallpaperEffectMode.OFF.value) {
+                preferences[KEY_HOME_WALLPAPER_EFFECT_MODE] = HomeWallpaperEffectMode.ORIGINAL.value
+            }
+            preferences[KEY_HOME_WALLPAPER_DARK_SCALE_MOBILE] = mobile.scale
+            preferences[KEY_HOME_WALLPAPER_DARK_OFFSET_X_MOBILE] = mobile.offsetX
+            preferences[KEY_HOME_WALLPAPER_DARK_OFFSET_Y_MOBILE] = mobile.offsetY
+            preferences[KEY_HOME_WALLPAPER_DARK_SCALE_TABLET] = tablet.scale
+            preferences[KEY_HOME_WALLPAPER_DARK_OFFSET_X_TABLET] = tablet.offsetX
+            preferences[KEY_HOME_WALLPAPER_DARK_OFFSET_Y_TABLET] = tablet.offsetY
+        }
+    }
+
+    suspend fun clearHomeWallpaperDarkSelection(context: Context) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[KEY_HOME_WALLPAPER_DARK_URI] = ""
+            preferences[KEY_HOME_WALLPAPER_DARK_SCALE_MOBILE] = 1f
+            preferences[KEY_HOME_WALLPAPER_DARK_OFFSET_X_MOBILE] = 0f
+            preferences[KEY_HOME_WALLPAPER_DARK_OFFSET_Y_MOBILE] = 0f
+            preferences[KEY_HOME_WALLPAPER_DARK_SCALE_TABLET] = 1f
+            preferences[KEY_HOME_WALLPAPER_DARK_OFFSET_X_TABLET] = 0f
+            preferences[KEY_HOME_WALLPAPER_DARK_OFFSET_Y_TABLET] = 0f
+        }
+    }
+
     fun getHomeWallpaperEffectMode(context: Context): Flow<HomeWallpaperEffectMode> = context.settingsDataStore.data
         .map { preferences ->
             HomeWallpaperEffectMode.fromValue(
@@ -3208,9 +3271,50 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             )
         }.distinctUntilChanged()
 
-    suspend fun setHomeWallpaperEffectMode(context: Context, mode: HomeWallpaperEffectMode) {
+    suspend fun setHomeWallpaperEffectMode(
+        context: Context,
+        mode: HomeWallpaperEffectMode,
+        resetCustomSliders: Boolean = false,
+    ) {
         context.settingsDataStore.edit { preferences ->
             preferences[KEY_HOME_WALLPAPER_EFFECT_MODE] = mode.value
+            if (resetCustomSliders) {
+                preferences[KEY_HOME_WALLPAPER_CUSTOM_BLUR_DP] = UNSET_HOME_WALLPAPER_BLUR_DP
+                preferences[KEY_HOME_WALLPAPER_DIM_PERCENT] = UNSET_HOME_WALLPAPER_DIM_PERCENT
+            }
+        }
+    }
+
+    fun getHomeWallpaperCustomBlurDp(context: Context): Flow<Float> = context.settingsDataStore.data
+        .map { preferences ->
+            sanitizeHomeWallpaperCustomBlurDp(
+                preferences[KEY_HOME_WALLPAPER_CUSTOM_BLUR_DP] ?: UNSET_HOME_WALLPAPER_BLUR_DP
+            )
+        }.distinctUntilChanged()
+
+    suspend fun setHomeWallpaperCustomBlurDp(context: Context, blurDp: Float) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[KEY_HOME_WALLPAPER_CUSTOM_BLUR_DP] = sanitizeHomeWallpaperCustomBlurDp(blurDp)
+        }
+    }
+
+    fun getHomeWallpaperDimPercent(context: Context): Flow<Int> = context.settingsDataStore.data
+        .map { preferences ->
+            sanitizeHomeWallpaperDimPercent(
+                preferences[KEY_HOME_WALLPAPER_DIM_PERCENT] ?: UNSET_HOME_WALLPAPER_DIM_PERCENT
+            )
+        }.distinctUntilChanged()
+
+    suspend fun setHomeWallpaperDimPercent(context: Context, dimPercent: Int) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[KEY_HOME_WALLPAPER_DIM_PERCENT] = sanitizeHomeWallpaperDimPercent(dimPercent)
+        }
+    }
+
+    suspend fun resetHomeWallpaperCustomAdjustments(context: Context) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[KEY_HOME_WALLPAPER_CUSTOM_BLUR_DP] = UNSET_HOME_WALLPAPER_BLUR_DP
+            preferences[KEY_HOME_WALLPAPER_DIM_PERCENT] = UNSET_HOME_WALLPAPER_DIM_PERCENT
         }
     }
 
@@ -7323,6 +7427,8 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         booleanPreferencesKey("two_finger_chapter_skip_enabled")
     internal val KEY_PORTRAIT_SWIPE_DOWN_MINIMIZE_ENABLED =
         booleanPreferencesKey("portrait_swipe_down_minimize_enabled")
+    internal val KEY_COLLECTION_SWIPE_SWITCH_ENABLED =
+        booleanPreferencesKey("collection_swipe_switch_enabled")
     internal val KEY_SHOW_CARD_ONLINE_COUNT = booleanPreferencesKey("show_card_online_count")
     internal val KEY_SHOW_ONLINE_COUNT = booleanPreferencesKey("show_online_count")
     internal val KEY_SHOW_VIDEO_DETAIL_COMMENT_COUNT =
@@ -7974,6 +8080,15 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     suspend fun setPortraitSwipeDownMinimizeEnabled(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
             preferences[KEY_PORTRAIT_SWIPE_DOWN_MINIMIZE_ENABLED] = enabled
+        }
+    }
+
+    fun getCollectionSwipeSwitchEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
+        .map { preferences -> preferences[KEY_COLLECTION_SWIPE_SWITCH_ENABLED] ?: true }.distinctUntilChanged()
+
+    suspend fun setCollectionSwipeSwitchEnabled(context: Context, enabled: Boolean) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[KEY_COLLECTION_SWIPE_SWITCH_ENABLED] = enabled
         }
     }
 

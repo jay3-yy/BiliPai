@@ -91,7 +91,9 @@ fun SplashWallpaperPickerSheet(
     val saveState by viewModel.splashSaveState.collectAsStateWithLifecycle()
 
     var selectedUrl by remember { mutableStateOf<String?>(null) }
-    val offersBundledWallpaper = target == WallpaperPickerTarget.HOME
+    val isHomeTarget = target == WallpaperPickerTarget.HOME || target == WallpaperPickerTarget.HOME_DARK
+    val isDarkHomeTarget = target == WallpaperPickerTarget.HOME_DARK
+    val offersBundledWallpaper = isHomeTarget
     val bundledWallpaperSelected = selectedUrl == ALPINE_PAGE_WALLPAPER_URI
     var saveToGallery by remember { mutableStateOf(false) }
     var showSplashAdjustmentSheet by remember { mutableStateOf(false) }
@@ -100,6 +102,10 @@ fun SplashWallpaperPickerSheet(
         .collectAsStateWithLifecycle(initialValue = com.android.purebilibili.core.store.home.HomeWallpaperSelection())
     val homeEffectMode by SettingsManager.getHomeWallpaperEffectMode(context)
         .collectAsStateWithLifecycle(initialValue = HomeWallpaperEffectMode.SOFT_BLUR)
+    val homeCustomBlurDp by SettingsManager.getHomeWallpaperCustomBlurDp(context)
+        .collectAsStateWithLifecycle(initialValue = com.android.purebilibili.core.store.UNSET_HOME_WALLPAPER_BLUR_DP)
+    val homeDimPercent by SettingsManager.getHomeWallpaperDimPercent(context)
+        .collectAsStateWithLifecycle(initialValue = com.android.purebilibili.core.store.UNSET_HOME_WALLPAPER_DIM_PERCENT)
     var isImportingWallpaper by remember { mutableStateOf(false) }
     var importedWallpaper by remember { mutableStateOf<File?>(null) }
     val importScope = rememberCoroutineScope()
@@ -121,7 +127,7 @@ fun SplashWallpaperPickerSheet(
             showSplashAdjustmentSheet = false
             importScope.launch {
                 try {
-                    val file = if (target == WallpaperPickerTarget.HOME) importWallpaperMedia(
+                    val file = if (isHomeTarget) importWallpaperMedia(
                         context, uri, File(context.cacheDir, "wallpaper_imports"),
                     ) else importWallpaperImage(
                         context = context,
@@ -132,7 +138,7 @@ fun SplashWallpaperPickerSheet(
                     selectedUrl = Uri.fromFile(file).toString()
                     saveToGallery = false
                     showSplashAdjustmentSheet = target == WallpaperPickerTarget.SPLASH
-                    showHomeAdjustmentSheet = target == WallpaperPickerTarget.HOME
+                    showHomeAdjustmentSheet = isHomeTarget
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
@@ -147,18 +153,20 @@ fun SplashWallpaperPickerSheet(
     val openCustomWallpaperPicker = {
         if (!isImportingWallpaper) {
             customWallpaperPickerLauncher.launch(
-                PickVisualMediaRequest(if (target == WallpaperPickerTarget.HOME) ActivityResultContracts.PickVisualMedia.ImageAndVideo else ActivityResultContracts.PickVisualMedia.ImageOnly)
+                PickVisualMediaRequest(if (isHomeTarget) ActivityResultContracts.PickVisualMedia.ImageAndVideo else ActivityResultContracts.PickVisualMedia.ImageOnly)
             )
         }
     }
     val titleText = when (target) {
         WallpaperPickerTarget.SPLASH -> localizedString(R.string.w14_wp_choose_splash, "选择开屏壁纸")
         WallpaperPickerTarget.HOME -> stringResource(R.string.appearance_home_wallpaper_choose)
+        WallpaperPickerTarget.HOME_DARK -> stringResource(R.string.appearance_home_wallpaper_dark_choose)
         WallpaperPickerTarget.SUBSCRIPTION_ARTICLE -> localizedString(R.string.w14_wp_choose_article, "选择正文壁纸")
     }
     val actionText = when (target) {
         WallpaperPickerTarget.SPLASH -> localizedString(R.string.w14_wp_set_splash_title, "设为开屏壁纸")
         WallpaperPickerTarget.HOME -> stringResource(R.string.appearance_home_wallpaper_apply)
+        WallpaperPickerTarget.HOME_DARK -> stringResource(R.string.appearance_home_wallpaper_dark_apply)
         WallpaperPickerTarget.SUBSCRIPTION_ARTICLE -> localizedString(R.string.w14_wp_set_article_title, "设为正文壁纸")
     }
 
@@ -360,7 +368,7 @@ fun SplashWallpaperPickerSheet(
                 }
             }
 
-            if (target == WallpaperPickerTarget.HOME && isUserSelectedSplashWallpaperUri(selectedUrl) && !showHomeAdjustmentSheet) {
+            if (isHomeTarget && isUserSelectedSplashWallpaperUri(selectedUrl) && !showHomeAdjustmentSheet) {
                 com.android.purebilibili.core.ui.wallpaper.WallpaperMedia(
                     uri = selectedUrl.orEmpty(),
                     playbackPriority = 5,
@@ -391,7 +399,8 @@ fun SplashWallpaperPickerSheet(
                                     }
                                 }
 
-                                WallpaperPickerTarget.HOME -> {
+                                WallpaperPickerTarget.HOME,
+                                WallpaperPickerTarget.HOME_DARK -> {
                                     showHomeAdjustmentSheet = true
                                 }
                             }
@@ -400,16 +409,21 @@ fun SplashWallpaperPickerSheet(
 
                     if (showHomeAdjustmentSheet && selectedUrl != null) {
                         val previewUri = normalizeSplashWallpaperUrl(selectedUrl)
-                        val sameSelection = previewUri == homeSelection.uri
+                        val sameSelection = if (isDarkHomeTarget) previewUri == homeSelection.darkUri
+                            else previewUri == homeSelection.uri
                         HomeWallpaperAdjustmentSheet(
                             uri = previewUri,
-                            initialMobileTransform = if (sameSelection) homeSelection.mobileTransform
-                                else com.android.purebilibili.core.ui.wallpaper.WallpaperTransform(),
-                            initialTabletTransform = if (sameSelection) homeSelection.tabletTransform
-                                else com.android.purebilibili.core.ui.wallpaper.WallpaperTransform(),
+                            initialMobileTransform = if (sameSelection) {
+                                if (isDarkHomeTarget) homeSelection.darkMobileTransform else homeSelection.mobileTransform
+                            } else com.android.purebilibili.core.ui.wallpaper.WallpaperTransform(),
+                            initialTabletTransform = if (sameSelection) {
+                                if (isDarkHomeTarget) homeSelection.darkTabletTransform else homeSelection.tabletTransform
+                            } else com.android.purebilibili.core.ui.wallpaper.WallpaperTransform(),
                             effectMode = if (bundledWallpaperSelected && homeEffectMode == HomeWallpaperEffectMode.OFF) {
                                 HomeWallpaperEffectMode.ORIGINAL
                             } else homeEffectMode,
+                            customBlurRadiusDp = homeCustomBlurDp,
+                            customDimPercent = homeDimPercent,
                             saving = isSaving,
                             saveError = (saveState as? WallpaperSaveState.Error)?.message,
                             onDismiss = {
@@ -420,13 +434,20 @@ fun SplashWallpaperPickerSheet(
                                 val done = {
                                     showHomeAdjustmentSheet = false
                                     onDismiss()
-                                    AppStatusPillBus.showOrToast(context, context.getString(R.string.w14_wp_bg_set_ok))
+                                    AppStatusPillBus.showOrToast(
+                                        context,
+                                        context.getString(
+                                            if (isDarkHomeTarget) R.string.appearance_home_wallpaper_dark_set_ok
+                                            else R.string.w14_wp_bg_set_ok
+                                        ),
+                                    )
                                 }
                                 if (bundledWallpaperSelected || isUserSelectedSplashWallpaperUri(previewUri)) {
                                     viewModel.setLocalHomeWallpaper(
                                         uri = previewUri,
                                         mobileTransform = mobile,
                                         tabletTransform = tablet,
+                                        isDarkVariant = isDarkHomeTarget,
                                         onComplete = done,
                                     )
                                 } else {
@@ -435,6 +456,7 @@ fun SplashWallpaperPickerSheet(
                                         saveToGallery = saveToGallery,
                                         mobileTransform = mobile,
                                         tabletTransform = tablet,
+                                        isDarkVariant = isDarkHomeTarget,
                                         onComplete = done,
                                     )
                                 }
