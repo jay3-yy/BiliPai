@@ -3,6 +3,8 @@
 // no legacy backdrop / BottomBarGlassMaterialPreset / LiquidIndicator mix-ins.
 package com.android.purebilibili.feature.home.components
 
+import com.android.purebilibili.core.ui.liquidglass.primitives.drawGlassFrontRim
+
 import com.android.purebilibili.core.ui.animation.rememberLiquidIndicatorWobble
 import com.android.purebilibili.core.ui.animation.liquidWobbleScaleX
 import com.android.purebilibili.core.ui.animation.liquidWobbleScaleY
@@ -224,12 +226,12 @@ internal fun Modifier.biliPaiFloatingDockShell(
                 backdrop = samplingBackdrop,
                 shape = shapeBlock,
                 effects = effects,
-                // Inline capsules (search/input) disable the shell lens and its rim highlight
-                // together; keeping the highlight alone leaves a one-pixel "shrimp line".
-                onDrawFront = drawRim,
                 layerBlock = interactionLayerBlock ?: layerBlock,
                 onDrawSurface = onDrawSurface,
             )
+            // Inline capsules (search/input) disable the shell lens and its rim highlight
+            // together; keeping the highlight alone leaves a one-pixel "shrimp line".
+            .drawGlassFrontRim(drawRim)
     }
 
     if (blurEnabled) {
@@ -537,10 +539,11 @@ internal fun Modifier.floatingDockIndicatorOptics(
         backdrop = backdrop,
         shape = shapeBlock,
         effects = effects,
-        onDrawFront = onDrawFront,
         layerBlock = layerBlock,
         onDrawSurface = onDrawSurface,
-    ).innerShadow(shape = shape, shadow = shadowBlock)
+    )
+        .drawGlassFrontRim(onDrawFront)
+        .innerShadow(shape = shape, shadow = shadowBlock)
 }
 
 /**

@@ -245,18 +245,28 @@ internal fun BangumiCommentPanel(
                 onSearchClick = { showSearch = true },
             )
             if (progressiveHeaderEnabled || solidHeaderEnabled) {
+                val surface = MaterialTheme.colorScheme.surface
+                val blurActive = com.android.purebilibili.feature.home.components.shouldUseBiliPaiProgressiveTopBlur(
+                    enabled = progressiveHeaderEnabled,
+                    hasBackdrop = backdrop != null,
+                ) && !com.android.purebilibili.core.ui.performance.isLowBlurBudgetForced()
                 // 渐变从标签顶部开始，延伸到排序栏的可见底边，整段只采样评论列表。
                 // 原生标签在分页外，传入的顶部占位为 0，渐变从排序栏开始。
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .videoContentHeight { topContentInsetPx() + visibleHeaderHeight() }
+                        .then(
+                            if (!blurActive && !solidHeaderEnabled) Modifier.background(surface) else Modifier,
+                        )
                         .biliPaiProgressiveTopBlur(
                             backdrop = backdrop,
-                            enabled = progressiveHeaderEnabled,
+                            enabled = blurActive,
+                            shape = androidx.compose.ui.graphics.RectangleShape,
                         )
                         .topSolidProgressiveFade(
-                            surfaceColor = MaterialTheme.colorScheme.surface,
+                            surfaceColor = surface,
+                            fadeHeight = androidx.compose.ui.unit.Dp.Unspecified,
                             enabled = solidHeaderEnabled,
                         ),
                 )

@@ -2053,8 +2053,8 @@ private fun SubscriptionArticleScreen(
     }
     val wallpaperEnabled by remember(context) { SettingsManager.getSubscriptionArticleWallpaperEnabled(context) }
         .collectAsStateWithLifecycle(initialValue = false)
-    val configuredWallpaperUri by remember(context) { SettingsManager.getHomeWallpaperUri(context) }
-        .collectAsStateWithLifecycle(initialValue = "")
+    val configuredWallpaperSelection by remember(context) { SettingsManager.getHomeWallpaperSelection(context) }
+        .collectAsStateWithLifecycle(initialValue = com.android.purebilibili.core.store.home.HomeWallpaperSelection())
     val splashWallpaperUri by remember(context) { SettingsManager.getSplashWallpaperUri(context) }
         .collectAsStateWithLifecycle(initialValue = "")
     val customArticleWallpaperUri by remember(context) {
@@ -2062,19 +2062,34 @@ private fun SubscriptionArticleScreen(
     }.collectAsStateWithLifecycle(initialValue = "")
     val wallpaperMode by remember(context) { SettingsManager.getHomeWallpaperEffectMode(context) }
         .collectAsStateWithLifecycle(initialValue = HomeWallpaperEffectMode.SOFT_BLUR)
-    //  [独立壁纸] RSS 阅读页可设置专属壁纸；为空时回退首页壁纸链。
-    val wallpaperUri = customArticleWallpaperUri.ifBlank {
-        resolveHomeWallpaperUri(configuredWallpaperUri, splashWallpaperUri)
-    }
+    val wallpaperCustomBlurDp by remember(context) { SettingsManager.getHomeWallpaperCustomBlurDp(context) }
+        .collectAsStateWithLifecycle(initialValue = com.android.purebilibili.core.store.UNSET_HOME_WALLPAPER_BLUR_DP)
+    val wallpaperDimPercent by remember(context) { SettingsManager.getHomeWallpaperDimPercent(context) }
+        .collectAsStateWithLifecycle(initialValue = com.android.purebilibili.core.store.UNSET_HOME_WALLPAPER_DIM_PERCENT)
     val articleBackground = MaterialTheme.colorScheme.surface
+    val isArticleDark = articleBackground.luminance() < 0.5f
+    //  [独立壁纸] RSS 阅读页可设置专属壁纸；为空时回退首页壁纸链（支持深浅色双壁纸）。
+    val wallpaperUri = customArticleWallpaperUri.ifBlank {
+        resolveHomeWallpaperUri(configuredWallpaperSelection.activeUri(isArticleDark), splashWallpaperUri)
+    }
     val dataSaverActive = remember(context) { SettingsManager.isDataSaverActive(context) }
-    val wallpaperAppearance = remember(wallpaperEnabled, wallpaperUri, wallpaperMode, articleBackground, dataSaverActive) {
+    val wallpaperAppearance = remember(
+        wallpaperEnabled,
+        wallpaperUri,
+        wallpaperMode,
+        wallpaperCustomBlurDp,
+        wallpaperDimPercent,
+        articleBackground,
+        dataSaverActive,
+    ) {
         resolveHomeWallpaperBackdropAppearance(
             hasWallpaper = wallpaperEnabled && wallpaperUri.isNotBlank(),
             effectMode = if (wallpaperMode == HomeWallpaperEffectMode.OFF) HomeWallpaperEffectMode.SOFT_BLUR else wallpaperMode,
             isDarkTheme = articleBackground.luminance() < 0.5f,
             isDataSaverActive = dataSaverActive,
             globalWallpaper = true,
+            customBlurRadiusDp = wallpaperCustomBlurDp,
+            customDimPercent = wallpaperDimPercent,
         )
     }
     var actionsExpanded by remember { mutableStateOf(false) }

@@ -1848,106 +1848,120 @@ private fun DynamicOpusMedia(
 
         // 显示图片 (转换为 DrawItem 格式复用现有组件)
         if (hasFullOpusDetailContent) {
-            DynamicOpusFullBody(
-                item = item,
-                content = content,
-                renderableOpusPics = renderableOpusPics,
-                fullOpusContentBlocks = fullOpusContentBlocks,
-                preferredBodyDesc = preferredBodyDesc,
-                gifImageLoader = gifImageLoader,
-                isDetail = isDetail,
-                detailImageLayout = detailImageLayout,
-                navigation = navigation,
-                openDynamicDetail = openDynamicDetail,
-                dynamicCardEmoteMap = dynamicCardEmoteMap,
-                showWebLinkPreviews = showWebLinkPreviews,
-                dynamicPreviewTextVisible = dynamicPreviewTextVisible,
-                onReserveClick = onReserveClick,
-                onVoteClick = onVoteClick,
-                openLinkCardTarget = openLinkCardTarget,
-                openContentUrl = openContentUrl,
-                opus = opus,
-                opusPreviewText = opusPreviewText,
-                opusExpandedImageShape = opusExpandedImageShape,
-                opusExpandedImageCornerRadiusDp = opusExpandedImageCornerRadiusDp,
-                opusExpandedSourceRects = opusExpandedSourceRects,
-            )
+            DynamicDetailImageLayoutContentTransition(
+                layout = detailImageLayout,
+                enabled = isDetail,
+            ) { animatedLayout ->
+                DynamicOpusFullBody(
+                    item = item,
+                    content = content,
+                    renderableOpusPics = renderableOpusPics,
+                    fullOpusContentBlocks = fullOpusContentBlocks,
+                    preferredBodyDesc = preferredBodyDesc,
+                    gifImageLoader = gifImageLoader,
+                    isDetail = isDetail,
+                    detailImageLayout = animatedLayout,
+                    navigation = navigation,
+                    openDynamicDetail = openDynamicDetail,
+                    dynamicCardEmoteMap = dynamicCardEmoteMap,
+                    showWebLinkPreviews = showWebLinkPreviews,
+                    dynamicPreviewTextVisible = dynamicPreviewTextVisible,
+                    onReserveClick = onReserveClick,
+                    onVoteClick = onVoteClick,
+                    openLinkCardTarget = openLinkCardTarget,
+                    openContentUrl = openContentUrl,
+                    opus = opus,
+                    opusPreviewText = opusPreviewText,
+                    opusExpandedImageShape = opusExpandedImageShape,
+                    opusExpandedImageCornerRadiusDp = opusExpandedImageCornerRadiusDp,
+                    opusExpandedSourceRects = opusExpandedSourceRects,
+                )
+            }
         } else if (renderableOpusPics.isNotEmpty()) {
             val expandOpusFallbackImages = shouldExpandDynamicOpusFallbackImages(
                 isDetail = isDetail,
                 imageLayout = detailImageLayout,
             )
-            if (expandOpusFallbackImages) {
-                val context = LocalContext.current
-                renderableOpusPics.forEachIndexed { index, pic ->
-                    val expandedImageSourceRect = rememberImagePreviewSourceRect()
-                    val aspectRatio = if (pic.width > 0 && pic.height > 0) {
-                        pic.width.toFloat() / pic.height.toFloat()
-                    } else {
-                        4f / 3f
+            DynamicDetailImageLayoutContentTransition(
+                layout = detailImageLayout,
+                enabled = isDetail,
+            ) { animatedLayout ->
+                val expandAnimatedFallbackImages = shouldExpandDynamicOpusFallbackImages(
+                    isDetail = isDetail,
+                    imageLayout = animatedLayout,
+                )
+                if (expandAnimatedFallbackImages) {
+                    val context = LocalContext.current
+                    renderableOpusPics.forEachIndexed { index, pic ->
+                        val expandedImageSourceRect = rememberImagePreviewSourceRect()
+                        val aspectRatio = if (pic.width > 0 && pic.height > 0) {
+                            pic.width.toFloat() / pic.height.toFloat()
+                        } else {
+                            4f / 3f
+                        }
+                        val imageRequest = remember(context, pic.url) {
+                            val cacheKey = resolveImagePreviewPlaceholderCacheKey(pic.url) ?: pic.url
+                            coil3.request.ImageRequest.Builder(context)
+                                .data(pic.url)
+                                .memoryCacheKey(cacheKey)
+                                .httpHeaders(DYNAMIC_BILIBILI_REFERER_HEADERS)
+                                .build()
+                        }
+                        PageAwareAsyncImage(
+                            dimInDarkTheme = true,
+                            model = imageRequest,
+                            contentDescription = opus.title.orEmpty(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(aspectRatio)
+                                .clip(opusExpandedImageShape)
+                                .imagePreviewSourceBounds(expandedImageSourceRect)
+                                .imagePreviewGallerySourceBounds(
+                                    target = opusExpandedSourceRects,
+                                    pageIndex = index,
+                                )
+                                .alpha(if (isImagePreviewSourceHidden(expandedImageSourceRect.value)) 0f else 1f)
+                                .appActionClickable(interactionSource = null, indication = null) {
+                                    selectedImageIndex = index
+                                    val sourceKey = resolveImagePreviewPlaceholderCacheKey(pic.url)
+                                    val anchor = expandedImageSourceRect.value?.let {
+                                        ImagePreviewSourceAnchor(
+                                            rect = it,
+                                            cornerRadiusDp = opusExpandedImageCornerRadiusDp,
+                                            galleryRects = opusExpandedSourceRects.toMap(),
+                                            sourceKey = sourceKey,
+                                        )
+                                    }
+                                    prepareImagePreviewSourceTransition(anchor?.rect, sourceKey)
+                                    sourceAnchor = anchor
+                                },
+                            contentScale = ContentScale.FillWidth,
+                        )
+                        Spacer(modifier = Modifier.height(AppSpacingTokens.Medium))
                     }
-                    val imageRequest = remember(context, pic.url) {
-                        val cacheKey = resolveImagePreviewPlaceholderCacheKey(pic.url) ?: pic.url
-                        coil3.request.ImageRequest.Builder(context)
-                            .data(pic.url)
-                            .memoryCacheKey(cacheKey)
-                            .httpHeaders(DYNAMIC_BILIBILI_REFERER_HEADERS)
-                            .build()
+                } else {
+                    val drawItems = renderableOpusPics.map { pic ->
+                        DrawItem(
+                            src = pic.url,
+                            width = pic.width,
+                            height = pic.height,
+                            live_url = pic.live_url
+                        )
                     }
-                    PageAwareAsyncImage(
-                        dimInDarkTheme = true,
-                        model = imageRequest,
-                        contentDescription = opus.title.orEmpty(),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(aspectRatio)
-                            .clip(opusExpandedImageShape)
-                            .imagePreviewSourceBounds(expandedImageSourceRect)
-                            .imagePreviewGallerySourceBounds(
-                                target = opusExpandedSourceRects,
-                                pageIndex = index,
-                            )
-                            .alpha(if (isImagePreviewSourceHidden(expandedImageSourceRect.value)) 0f else 1f)
-                            .appActionClickable(interactionSource = null, indication = null) {
-                                selectedImageIndex = index
-                                val sourceKey = resolveImagePreviewPlaceholderCacheKey(pic.url)
-                                val anchor = expandedImageSourceRect.value?.let {
-                                    ImagePreviewSourceAnchor(
-                                        rect = it,
-                                        cornerRadiusDp = opusExpandedImageCornerRadiusDp,
-                                        galleryRects = opusExpandedSourceRects.toMap(),
-                                        sourceKey = sourceKey,
-                                    )
-                                }
-                                prepareImagePreviewSourceTransition(anchor?.rect, sourceKey)
+                    DrawGridV2(
+                        items = drawItems,
+                        gifImageLoader = gifImageLoader,
+                        maxDisplayImages = resolveDynamicOpusPreviewImageLimit(isDetail),
+                        onImagePreviewClick = { index, anchor ->
+                            val action = resolveDynamicCardMediaAction(item, index)
+                            if (action is DynamicCardMediaAction.PreviewImages) {
+                                selectedImageIndex = action.initialIndex
                                 sourceAnchor = anchor
-                            },
-                        contentScale = ContentScale.FillWidth,
+                            }
+                        }
                     )
                     Spacer(modifier = Modifier.height(AppSpacingTokens.Medium))
                 }
-            } else {
-                val drawItems = renderableOpusPics.map { pic ->
-                    DrawItem(
-                        src = pic.url,
-                        width = pic.width,
-                        height = pic.height,
-                        live_url = pic.live_url
-                    )
-                }
-                DrawGridV2(
-                    items = drawItems,
-                    gifImageLoader = gifImageLoader,
-                    maxDisplayImages = resolveDynamicOpusPreviewImageLimit(isDetail),
-                    onImagePreviewClick = { index, anchor ->
-                        val action = resolveDynamicCardMediaAction(item, index)
-                        if (action is DynamicCardMediaAction.PreviewImages) {
-                            selectedImageIndex = action.initialIndex
-                            sourceAnchor = anchor
-                        }
-                    }
-                )
-                Spacer(modifier = Modifier.height(AppSpacingTokens.Medium))
             }
 
             // 全屏图片预览

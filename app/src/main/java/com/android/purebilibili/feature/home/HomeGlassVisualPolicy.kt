@@ -6,11 +6,18 @@ import androidx.compose.ui.graphics.Color
 import com.android.purebilibili.core.store.HomeCardInfoGlassMode
 import com.android.purebilibili.core.store.HomeWallpaperEffectMode
 import com.android.purebilibili.core.store.HomeWallpaperEffectScope
+import com.android.purebilibili.core.store.MAX_HOME_WALLPAPER_BLUR_DP
+import com.android.purebilibili.core.store.MAX_HOME_WALLPAPER_DIM_PERCENT
+import com.android.purebilibili.core.store.UNSET_HOME_WALLPAPER_BLUR_DP
+import com.android.purebilibili.core.store.UNSET_HOME_WALLPAPER_DIM_PERCENT
+import com.android.purebilibili.core.store.sanitizeHomeWallpaperCustomBlurDp
+import com.android.purebilibili.core.store.sanitizeHomeWallpaperDimPercent
 import com.android.purebilibili.core.ui.AppSurfaceTokens
 import com.android.purebilibili.core.ui.transition.VideoCardTransitionBackgroundPhase
 import com.android.purebilibili.navigation3.BiliPaiNavKey
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 private const val HOME_WALLPAPER_MAIN_HOST_ROUTE = "main_host"
 private const val DYNAMIC_WALLPAPER_LOW_BUDGET_MIN_BLUR_DP = 10f
@@ -398,7 +405,9 @@ internal fun resolveHomeWallpaperBackdropAppearance(
     effectMode: HomeWallpaperEffectMode = HomeWallpaperEffectMode.SOFT_BLUR,
     isDarkTheme: Boolean,
     isDataSaverActive: Boolean,
-    globalWallpaper: Boolean = false
+    globalWallpaper: Boolean = false,
+    customBlurRadiusDp: Float = UNSET_HOME_WALLPAPER_BLUR_DP,
+    customDimPercent: Int = UNSET_HOME_WALLPAPER_DIM_PERCENT,
 ): HomeWallpaperBackdropAppearance {
     if (!hasWallpaper || effectMode == HomeWallpaperEffectMode.OFF) {
         return HomeWallpaperBackdropAppearance(
@@ -411,6 +420,94 @@ internal fun resolveHomeWallpaperBackdropAppearance(
         )
     }
 
+    val sanitizedBlur = sanitizeHomeWallpaperCustomBlurDp(customBlurRadiusDp)
+    val sanitizedDim = sanitizeHomeWallpaperDimPercent(customDimPercent)
+    val preset = resolvePresetHomeWallpaperBackdropAppearance(
+        effectMode = effectMode,
+        isDarkTheme = isDarkTheme,
+        isDataSaverActive = isDataSaverActive,
+        globalWallpaper = globalWallpaper,
+    )
+    val withBlur = if (sanitizedBlur >= 0f) {
+        val original = resolvePresetHomeWallpaperBackdropAppearance(
+            effectMode = HomeWallpaperEffectMode.ORIGINAL,
+            isDarkTheme = isDarkTheme,
+            isDataSaverActive = isDataSaverActive,
+            globalWallpaper = globalWallpaper,
+        )
+        val soft = resolvePresetHomeWallpaperBackdropAppearance(
+            effectMode = HomeWallpaperEffectMode.SOFT_BLUR,
+            isDarkTheme = isDarkTheme,
+            isDataSaverActive = isDataSaverActive,
+            globalWallpaper = globalWallpaper,
+        )
+        val strong = resolvePresetHomeWallpaperBackdropAppearance(
+            effectMode = HomeWallpaperEffectMode.STRONG_BLUR,
+            isDarkTheme = isDarkTheme,
+            isDataSaverActive = isDataSaverActive,
+            globalWallpaper = globalWallpaper,
+        )
+        val maxAllowedBlur = when {
+            isDataSaverActive && globalWallpaper -> 8f
+            isDataSaverActive -> 18f
+            else -> MAX_HOME_WALLPAPER_BLUR_DP
+        }
+        val effectiveBlur = sanitizedBlur.coerceIn(0f, maxAllowedBlur)
+        val softAnchor = soft.blurRadiusDp.coerceAtLeast(1f)
+        val strongAnchor = strong.blurRadiusDp.coerceAtLeast(softAnchor + 1f)
+        val interpolated = when {
+            effectiveBlur <= softAnchor -> lerpBackdropAppearance(original, soft, effectiveBlur / softAnchor)
+            else -> lerpBackdropAppearance(
+                soft,
+                strong,
+                ((effectiveBlur - softAnchor) / (strongAnchor - softAnchor)).coerceIn(0f, 1f),
+            )
+        }
+        interpolated.copy(blurRadiusDp = effectiveBlur)
+    } else {
+        preset
+    }
+
+    return if (sanitizedDim >= 0) {
+        val dim = sanitizedDim.coerceIn(0, MAX_HOME_WALLPAPER_DIM_PERCENT) / 100f
+        withBlur.copy(
+            baseBackgroundAlpha = (dim * 0.85f).coerceIn(0f, 0.85f),
+            scrimAlpha = (dim * if (isDarkTheme) 0.65f else 0.35f).coerceIn(0f, 0.65f),
+            bottomScrimAlpha = (dim * if (isDarkTheme) 0.80f else 0.50f).coerceIn(0f, 0.80f),
+        )
+    } else {
+        withBlur
+    }
+}
+
+internal fun estimateHomeWallpaperDimPercent(appearance: HomeWallpaperBackdropAppearance): Int =
+    ((appearance.baseBackgroundAlpha / 0.85f) * 100f)
+        .roundToInt()
+        .coerceIn(0, MAX_HOME_WALLPAPER_DIM_PERCENT)
+
+private fun lerpBackdropAppearance(
+    start: HomeWallpaperBackdropAppearance,
+    end: HomeWallpaperBackdropAppearance,
+    fraction: Float,
+): HomeWallpaperBackdropAppearance {
+    val t = fraction.coerceIn(0f, 1f)
+    fun lerp(a: Float, b: Float): Float = a + (b - a) * t
+    return HomeWallpaperBackdropAppearance(
+        visible = true,
+        baseBackgroundAlpha = lerp(start.baseBackgroundAlpha, end.baseBackgroundAlpha),
+        detailAlpha = lerp(start.detailAlpha, end.detailAlpha),
+        scrimAlpha = lerp(start.scrimAlpha, end.scrimAlpha),
+        bottomScrimAlpha = lerp(start.bottomScrimAlpha, end.bottomScrimAlpha),
+        blurRadiusDp = lerp(start.blurRadiusDp, end.blurRadiusDp),
+    )
+}
+
+private fun resolvePresetHomeWallpaperBackdropAppearance(
+    effectMode: HomeWallpaperEffectMode,
+    isDarkTheme: Boolean,
+    isDataSaverActive: Boolean,
+    globalWallpaper: Boolean,
+): HomeWallpaperBackdropAppearance {
     if (globalWallpaper) {
         if (isDataSaverActive) {
             return HomeWallpaperBackdropAppearance(

@@ -3841,6 +3841,8 @@ private fun rememberHomeWallpaperBackdropState(
     val homeWallpaperBackdropAppearance = remember(
         homeWallpaperUri,
         homeSettings.homeWallpaperEffectMode,
+        homeSettings.homeWallpaperCustomBlurDp,
+        homeSettings.homeWallpaperDimPercent,
         isLightBackground,
         isDataSaverActive,
     ) {
@@ -3849,6 +3851,8 @@ private fun rememberHomeWallpaperBackdropState(
             effectMode = homeSettings.homeWallpaperEffectMode,
             isDarkTheme = !isLightBackground,
             isDataSaverActive = isDataSaverActive,
+            customBlurRadiusDp = homeSettings.homeWallpaperCustomBlurDp,
+            customDimPercent = homeSettings.homeWallpaperDimPercent,
         )
     }
     val rootOwnsMovingWallpaper = LocalRootOwnsMovingWallpaper.current &&

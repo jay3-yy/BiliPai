@@ -101,7 +101,6 @@ import androidx.compose.runtime.derivedStateOf
 import com.android.purebilibili.feature.dynamic.prefetchDynamicSidebarNeighborAvatars
 import com.android.purebilibili.feature.dynamic.resolveDynamicSidebarFlingDampingFactor
 import com.android.purebilibili.feature.dynamic.resolveDynamicSidebarUserAvatarUrl
-import com.android.purebilibili.feature.dynamic.shouldAnimateSidebarItemCascade
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.R
 
@@ -248,16 +247,6 @@ fun DynamicSidebar(
         }
     }
 
-    var initialEntranceActive by remember { mutableStateOf(true) }
-    LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay(400)
-        initialEntranceActive = false
-    }
-    val hasScrolled by remember {
-        derivedStateOf {
-            userListState.firstVisibleItemIndex > 0 || userListState.firstVisibleItemScrollOffset > 0
-        }
-    }
     val flingBehavior = rememberDynamicSidebarFlingBehavior()
 
     val context = LocalContext.current
@@ -409,29 +398,18 @@ fun DynamicSidebar(
                         }
                     }
                 }
-                itemsIndexed(visibleUsers, key = { _, u -> "sidebar_${u.uid}" }, contentType = { _, _ -> "sidebar_user" }) { index, user ->
-                    val shouldAnimate = shouldAnimateSidebarItemCascade(
-                        index = index,
-                        hasScrolled = hasScrolled,
-                        initialEntranceActive = initialEntranceActive
-                    )
-                    CascadeSidebarItem(
-                        index = index,
-                        enabled = shouldAnimate,
-                        content = {
-                            SidebarUserItem(
-                                user = user,
-                                selfUid = selfUid,
-                                selectedUserId = selectedUserId,
-                                isSelected = isDynamicUpPanelItemSelected(selectedUserId, user.uid),
-                                showLabel = isExpanded,
-                                showUnreadBadge = user.uid in uplistUpdateMids,
-                                onClick = appActionWithFeedback { onUserClick(user.uid) },
-                                onLiveClick = onLiveClick,
-                                onTogglePin = { onTogglePin(user.uid) },
-                                onToggleHidden = { onToggleHidden(user.uid) }
-                            )
-                        }
+                itemsIndexed(visibleUsers, key = { _, u -> "sidebar_${u.uid}" }, contentType = { _, _ -> "sidebar_user" }) { _, user ->
+                    SidebarUserItem(
+                        user = user,
+                        selfUid = selfUid,
+                        selectedUserId = selectedUserId,
+                        isSelected = isDynamicUpPanelItemSelected(selectedUserId, user.uid),
+                        showLabel = isExpanded,
+                        showUnreadBadge = user.uid in uplistUpdateMids,
+                        onClick = appActionWithFeedback { onUserClick(user.uid) },
+                        onLiveClick = onLiveClick,
+                        onTogglePin = { onTogglePin(user.uid) },
+                        onToggleHidden = { onToggleHidden(user.uid) }
                     )
                 }
             }
@@ -496,54 +474,6 @@ fun DynamicSidebar(
                 .width(AppSpacingTokens.Micro / 4)
                 .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
         )
-    }
-}
-
-/**
- *  [新增] 瀑布入场动画包装器
- * 仅在首次入场且未滑动时对前几个项目使用递增延迟，形成瀑布展开效果
- */
-@Composable
-private fun CascadeSidebarItem(
-    index: Int,
-    enabled: Boolean = true,
-    content: @Composable () -> Unit
-) {
-    val animateEntrance = remember { enabled }
-    if (!animateEntrance) {
-        Box {
-            content()
-        }
-        return
-    }
-
-    var visible by remember { mutableStateOf(false) }
-    val delay = 30 * index  // 每个项目延迟 30ms
-
-    LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay(delay.toLong())
-        visible = true
-    }
-
-    val offsetYState = animateFloatAsState(
-        targetValue = if (visible) 0f else 20f,
-        animationSpec = AppMotionTokens.emphasizedSpec(),
-        label = "cascadeOffsetY"
-    )
-
-    val alphaState = animateFloatAsState(
-        targetValue = if (visible) 1f else 0f,
-        animationSpec = AppMotionTokens.standardSpec(),
-        label = "cascadeAlpha"
-    )
-
-    Box(
-        modifier = Modifier.graphicsLayer {
-            translationY = offsetYState.value
-            this.alpha = alphaState.value
-        }
-    ) {
-        content()
     }
 }
 

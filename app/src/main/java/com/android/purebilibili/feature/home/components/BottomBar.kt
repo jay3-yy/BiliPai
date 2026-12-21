@@ -1,6 +1,8 @@
 // 文件路径: feature/home/components/BottomBar.kt
 package com.android.purebilibili.feature.home.components
 
+import com.android.purebilibili.core.ui.liquidglass.primitives.drawGlassFrontRim
+
 import com.android.purebilibili.core.ui.animation.rememberLiquidIndicatorWobble
 import com.android.purebilibili.core.ui.animation.liquidWobbleScaleX
 import com.android.purebilibili.core.ui.animation.liquidWobbleScaleY
@@ -1350,10 +1352,10 @@ internal fun Modifier.biliPaiMiuixFloatingDockSurface(
                         backdrop = samplingBackdrop,
                         shape = backdropShape,
                         effects = backdropEffects,
-                        onDrawFront = drawBackdropRim,
                         layerBlock = backdropLayer,
                         onDrawSurface = backdropSurface
                     )
+                    .drawGlassFrontRim(drawBackdropRim)
                     .run {
                         val innerRimGlow = materialSpec.innerRimGlow
                         if (renderGlassEffects && innerRimGlow != null) {

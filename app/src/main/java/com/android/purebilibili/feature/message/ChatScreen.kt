@@ -817,6 +817,10 @@ private fun ChatWallpaperHost(
         .collectAsStateWithLifecycle(initialValue = "")
     val wallpaperEffectMode by SettingsManager.getHomeWallpaperEffectMode(context)
         .collectAsStateWithLifecycle(initialValue = HomeWallpaperEffectMode.SOFT_BLUR)
+    val wallpaperCustomBlurDp by SettingsManager.getHomeWallpaperCustomBlurDp(context)
+        .collectAsStateWithLifecycle(initialValue = com.android.purebilibili.core.store.UNSET_HOME_WALLPAPER_BLUR_DP)
+    val wallpaperDimPercent by SettingsManager.getHomeWallpaperDimPercent(context)
+        .collectAsStateWithLifecycle(initialValue = com.android.purebilibili.core.store.UNSET_HOME_WALLPAPER_DIM_PERCENT)
     val wallpaperUri = remember(configuredHomeWallpaperUri, splashWallpaperUri) {
         resolveHomeWallpaperUri(
             homeWallpaperUri = configuredHomeWallpaperUri,
@@ -833,6 +837,8 @@ private fun ChatWallpaperHost(
     val wallpaperAppearance = remember(
         wallpaperUri,
         wallpaperEffectMode,
+        wallpaperCustomBlurDp,
+        wallpaperDimPercent,
         wallpaperAllowed,
         isLightBackground,
         isDataSaverActive,
@@ -842,6 +848,8 @@ private fun ChatWallpaperHost(
             effectMode = wallpaperEffectMode,
             isDarkTheme = !isLightBackground,
             isDataSaverActive = isDataSaverActive,
+            customBlurRadiusDp = wallpaperCustomBlurDp,
+            customDimPercent = wallpaperDimPercent,
         )
     }
     val wallpaperVisible = wallpaperAppearance.visible && wallpaperUri.isNotBlank()

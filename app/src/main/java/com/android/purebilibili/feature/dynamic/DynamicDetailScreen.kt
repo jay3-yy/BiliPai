@@ -87,6 +87,7 @@ import com.android.purebilibili.feature.dynamic.components.DynamicCardPresentati
 import com.android.purebilibili.feature.dynamic.components.DynamicManageAction
 import com.android.purebilibili.feature.dynamic.components.dispatchDynamicManageAction
 import com.android.purebilibili.feature.dynamic.components.DynamicPublishComposer
+import com.android.purebilibili.feature.dynamic.components.DynamicDetailImageLayoutIconTransition
 import com.android.purebilibili.feature.dynamic.components.shouldShowDynamicDetailImageLayoutToggle
 import com.android.purebilibili.feature.dynamic.components.toggleDynamicDetailImageLayout
 import com.android.purebilibili.feature.dynamic.components.resolveDynamicReportReasons
@@ -372,16 +373,23 @@ fun DynamicDetailScreen(
                                 detailImageLayoutOverrideName = nextImageLayout.name
                             }
                         ) {
-                            AppIcon(
-                                imageVector = if (effectiveDetailImageLayout ==
-                                    SettingsManager.DynamicDetailImageLayout.EXPANDED
-                                ) {
-                                    rememberAppGridLayoutIcon()
-                                } else {
-                                    rememberAppListLayoutIcon()
-                                },
-                                contentDescription = stringResource(R.string.w11_switch_img_layout_cd_fmt, effectiveDetailImageLayout.label),
-                            )
+                            DynamicDetailImageLayoutIconTransition(
+                                layout = effectiveDetailImageLayout,
+                            ) { targetLayout ->
+                                AppIcon(
+                                    imageVector = if (targetLayout ==
+                                        SettingsManager.DynamicDetailImageLayout.EXPANDED
+                                    ) {
+                                        rememberAppGridLayoutIcon()
+                                    } else {
+                                        rememberAppListLayoutIcon()
+                                    },
+                                    contentDescription = stringResource(
+                                        R.string.w11_switch_img_layout_cd_fmt,
+                                        targetLayout.label,
+                                    ),
+                                )
+                            }
                         }
                     }
                 }

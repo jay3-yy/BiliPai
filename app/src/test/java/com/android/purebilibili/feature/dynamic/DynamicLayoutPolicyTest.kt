@@ -125,40 +125,21 @@ class DynamicLayoutPolicyTest {
     }
 
     @Test
-    fun `dynamic sidebar cascade animation only animates initial visible items before scroll`() {
-        // Initial entrance on first visible items
-        assertTrue(
+    fun `dynamic sidebar cascade animation is disabled on initial entrance and scroll`() {
+        assertFalse(
             shouldAnimateSidebarItemCascade(
                 index = 0,
                 hasScrolled = false,
                 initialEntranceActive = true
             )
         )
-        assertTrue(
+        assertFalse(
             shouldAnimateSidebarItemCascade(
                 index = 7,
                 hasScrolled = false,
                 initialEntranceActive = true
             )
         )
-
-        // Beyond max cascade items - should not delay or animate
-        assertFalse(
-            shouldAnimateSidebarItemCascade(
-                index = 8,
-                hasScrolled = false,
-                initialEntranceActive = true
-            )
-        )
-        assertFalse(
-            shouldAnimateSidebarItemCascade(
-                index = 25,
-                hasScrolled = false,
-                initialEntranceActive = true
-            )
-        )
-
-        // After user scrolled - should never delay or animate
         assertFalse(
             shouldAnimateSidebarItemCascade(
                 index = 0,
@@ -166,15 +147,6 @@ class DynamicLayoutPolicyTest {
                 initialEntranceActive = true
             )
         )
-        assertFalse(
-            shouldAnimateSidebarItemCascade(
-                index = 3,
-                hasScrolled = true,
-                initialEntranceActive = true
-            )
-        )
-
-        // After initial entrance window elapsed
         assertFalse(
             shouldAnimateSidebarItemCascade(
                 index = 0,

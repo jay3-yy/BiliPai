@@ -13,6 +13,8 @@
 // BiliPai-only knobs: nullable backdrop, shellHeight / indicatorHeight parameters.
 package com.android.purebilibili.feature.home.components
 
+import com.android.purebilibili.core.ui.liquidglass.primitives.drawGlassFrontRim
+
 import com.android.purebilibili.core.ui.animation.rememberLiquidIndicatorWobble
 import com.android.purebilibili.core.ui.animation.liquidWobbleScaleX
 import com.android.purebilibili.core.ui.animation.liquidWobbleScaleY
@@ -1871,11 +1873,6 @@ private fun BoxScope.FloatingBottomBarShellLayer(
                         backdrop = materialBackdrop,
                         shape = shapeBlock,
                         effects = shellEffects,
-                        onDrawFront = {
-                            if (!hasParentGlass) baseHighlight?.value?.let {
-                                drawEdgeStroke(pillShape, it, 0.75f)
-                            }
-                        },
                         layerBlock = {
                             if (!inheritDeformation) {
                                 val width = size.width.coerceAtLeast(1f)
@@ -1904,7 +1901,11 @@ private fun BoxScope.FloatingBottomBarShellLayer(
                                 )
                             }
                         },
-                    )
+                    ).drawGlassFrontRim {
+                        if (!hasParentGlass) baseHighlight?.value?.let {
+                            drawEdgeStroke(pillShape, it, 0.75f)
+                        }
+                    }
                 }
                 isBlurMode && backdrop != null -> {
                     Modifier.drawBackdrop(

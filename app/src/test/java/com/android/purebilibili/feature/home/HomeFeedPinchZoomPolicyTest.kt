@@ -149,4 +149,74 @@ class HomeFeedPinchZoomPolicyTest {
         // 1.0 - (1.0 - 0.60) * 0.25 = 0.90
         assertEquals(0.90f, dampedOut)
     }
+
+    @Test
+    fun resolvePinchAnticipationBlurDp_rampsOnlyBeforeValidStepAndStaysZeroAtBounds() {
+        val bounds = 1..4
+        // 未到 55% 逼近区间保持绝对清晰。
+        assertEquals(0f, resolvePinchAnticipationBlurDp(1.10f, 2, bounds, blurAllowed = true))
+        // 临近换档阈值平滑预热，到达阈值达到峰值 3.5dp。
+        val mid = resolvePinchAnticipationBlurDp(1.20f, 2, bounds, blurAllowed = true)
+        kotlin.test.assertTrue(mid > 0f && mid < PINCH_ANTICIPATION_BLUR_MAX_DP)
+        assertEquals(
+            PINCH_ANTICIPATION_BLUR_MAX_DP,
+            resolvePinchAnticipationBlurDp(PINCH_ZOOM_IN_FACTOR, 2, bounds, blurAllowed = true),
+            0.001f,
+        )
+        // 已在最小/最大列数边界继续拉扯时，不施加无意义的预热模糊。
+        assertEquals(0f, resolvePinchAnticipationBlurDp(1.30f, 1, bounds, blurAllowed = true))
+        assertEquals(0f, resolvePinchAnticipationBlurDp(0.75f, 4, bounds, blurAllowed = true))
+        // 禁止模糊时恒为 0。
+        assertEquals(0f, resolvePinchAnticipationBlurDp(PINCH_ZOOM_IN_FACTOR, 2, bounds, blurAllowed = false))
+    }
+
+    @Test
+    fun resolvePinchCrossfadeFrame_transitionsSmoothlyAndSettlesSharp() {
+        val start = resolvePinchCrossfadeFrame(
+            progress = 0f,
+            expandedCards = true,
+            outgoingStartScale = 1.25f,
+            blurAllowed = true,
+        )
+        assertEquals(1f, start.outgoingAlpha, 0.001f)
+        assertEquals(1.25f, start.outgoingScale, 0.001f)
+        assertEquals(PINCH_ANTICIPATION_BLUR_MAX_DP, start.outgoingBlurDp, 0.001f)
+        assertEquals(0.86f, start.incomingScale, 0.001f)
+        assertEquals(PINCH_INCOMING_BLUR_MAX_DP, start.incomingBlurDp, 0.001f)
+
+        val mid = resolvePinchCrossfadeFrame(
+            progress = 0.35f,
+            expandedCards = true,
+            outgoingStartScale = 1.25f,
+            blurAllowed = true,
+        )
+        kotlin.test.assertTrue(mid.outgoingAlpha in 0.01f..0.99f)
+        kotlin.test.assertTrue(mid.outgoingScale > start.outgoingScale)
+        kotlin.test.assertTrue(mid.outgoingBlurDp > start.outgoingBlurDp)
+        kotlin.test.assertTrue(mid.incomingScale > start.incomingScale && mid.incomingScale < 1f)
+        kotlin.test.assertTrue(mid.incomingBlurDp < start.incomingBlurDp && mid.incomingBlurDp > 0f)
+
+        val end = resolvePinchCrossfadeFrame(
+            progress = 1f,
+            expandedCards = true,
+            outgoingStartScale = 1.25f,
+            blurAllowed = true,
+        )
+        assertEquals(0f, end.outgoingAlpha, 0.001f)
+        assertEquals(0f, end.outgoingBlurDp, 0.001f)
+        assertEquals(1f, end.incomingScale, 0.001f)
+        assertEquals(0f, end.incomingBlurDp, 0.001f)
+
+        // 低模糊预算 / 老系统降级：保留缩放与透明度交接，但零模糊开销。
+        val noBlur = resolvePinchCrossfadeFrame(
+            progress = 0.35f,
+            expandedCards = false,
+            outgoingStartScale = 0.80f,
+            blurAllowed = false,
+        )
+        assertEquals(0f, noBlur.outgoingBlurDp, 0.001f)
+        assertEquals(0f, noBlur.incomingBlurDp, 0.001f)
+        kotlin.test.assertTrue(noBlur.outgoingScale < 0.80f)
+        kotlin.test.assertTrue(noBlur.incomingScale > 1.0f && noBlur.incomingScale < 1.14f)
+    }
 }

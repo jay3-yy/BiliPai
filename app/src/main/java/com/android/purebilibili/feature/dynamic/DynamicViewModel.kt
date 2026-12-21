@@ -213,6 +213,8 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
     private var cacheSaveJob: Job? = null
     private var backgroundTrimJob: Job? = null
     private var followedLiveRefreshJob: Job? = null
+    private var followedUsersRebuildJob: Job? = null
+    private var followedUsersRebuildVersion: Long = 0L
     private var startupFollowingsHydrationScheduled: Boolean = false
     private var startupLoadsActivated: Boolean = false
     private val pageActivity = MutableStateFlow(false)
@@ -392,6 +394,8 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
                 isFollowingsLoading = false
                 _authorSearchLoading.value = false
                 selfProfileRefreshJob = null
+                followedUsersRebuildJob = null
+                followedUsersRebuildVersion++
                 followingsFullyLoaded = false
                 completeFollowingsLoadRequested = false
                 startupFollowingsHydrationScheduled = false
@@ -939,12 +943,40 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private fun rebuildFollowedUsers() {
-        val mergedUsers = resolveMergedFollowedUsers(
-            followingUsers = extractUsersFromFollowings(cachedFollowings),
-            liveUsers = extractUsersFromLive(cachedLiveRooms),
-            dynamicUsers = extractUsersFromDynamics(_uiState.value.timelinePage("all").items)
-        )
-        _followedUsers.value = applyUserPreferences(mergedUsers)
+        val requestedAccount = activeAccountIdentity
+        val rebuildVersion = ++followedUsersRebuildVersion
+        val followingsSnapshot = cachedFollowings.toList()
+        val liveRoomsSnapshot = cachedLiveRooms.toList()
+        val dynamicItemsSnapshot = _uiState.value.timelinePage("all").items
+        val pinnedIdsSnapshot = _pinnedUserIds.value
+        val hiddenIdsSnapshot = _hiddenUserIds.value
+        val showHiddenSnapshot = _showHiddenUsers.value
+        val sortUpdateMidsSnapshot = sortAnchorUpdateMids.toSet()
+        val sortModeSnapshot = upListSortMode
+
+        followedUsersRebuildJob?.cancel()
+        followedUsersRebuildJob = launchAccount(Dispatchers.Default) {
+            val mergedUsers = resolveMergedFollowedUsers(
+                followingUsers = extractUsersFromFollowings(followingsSnapshot),
+                liveUsers = extractUsersFromLive(liveRoomsSnapshot),
+                dynamicUsers = extractUsersFromDynamics(dynamicItemsSnapshot),
+            )
+            val sortedUsers = sortDynamicFollowedUsers(
+                users = mergedUsers,
+                pinnedUserIds = pinnedIdsSnapshot,
+                hiddenUserIds = hiddenIdsSnapshot,
+                showHidden = showHiddenSnapshot,
+                sortUpdateMids = sortUpdateMidsSnapshot,
+                sortMode = sortModeSnapshot,
+            )
+            withContext(Dispatchers.Main.immediate) {
+                if (rebuildVersion == followedUsersRebuildVersion &&
+                    requestedAccount == activeAccountIdentity
+                ) {
+                    _followedUsers.value = sortedUsers
+                }
+            }
+        }
     }
 
     private fun applyAuthorUnfollow(authorMid: Long) {

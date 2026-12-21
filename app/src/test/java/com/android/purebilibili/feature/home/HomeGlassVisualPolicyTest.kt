@@ -217,6 +217,113 @@ class HomeGlassVisualPolicyTest {
     }
 
     @Test
+    fun homeWallpaperCustomBlurInterpolatesBetweenPresetsAndRespectsDataSaver() {
+        val original = resolveHomeWallpaperBackdropAppearance(
+            hasWallpaper = true,
+            effectMode = HomeWallpaperEffectMode.ORIGINAL,
+            isDarkTheme = false,
+            isDataSaverActive = false,
+        )
+        val soft = resolveHomeWallpaperBackdropAppearance(
+            hasWallpaper = true,
+            effectMode = HomeWallpaperEffectMode.SOFT_BLUR,
+            isDarkTheme = false,
+            isDataSaverActive = false,
+        )
+        val strong = resolveHomeWallpaperBackdropAppearance(
+            hasWallpaper = true,
+            effectMode = HomeWallpaperEffectMode.STRONG_BLUR,
+            isDarkTheme = false,
+            isDataSaverActive = false,
+        )
+        val atZero = resolveHomeWallpaperBackdropAppearance(
+            hasWallpaper = true,
+            effectMode = HomeWallpaperEffectMode.SOFT_BLUR,
+            isDarkTheme = false,
+            isDataSaverActive = false,
+            customBlurRadiusDp = 0f,
+        )
+        val atSoft = resolveHomeWallpaperBackdropAppearance(
+            hasWallpaper = true,
+            effectMode = HomeWallpaperEffectMode.ORIGINAL,
+            isDarkTheme = false,
+            isDataSaverActive = false,
+            customBlurRadiusDp = soft.blurRadiusDp,
+        )
+        val mid = resolveHomeWallpaperBackdropAppearance(
+            hasWallpaper = true,
+            effectMode = HomeWallpaperEffectMode.SOFT_BLUR,
+            isDarkTheme = false,
+            isDataSaverActive = false,
+            customBlurRadiusDp = 11f,
+        )
+        val cappedInDataSaver = resolveHomeWallpaperBackdropAppearance(
+            hasWallpaper = true,
+            effectMode = HomeWallpaperEffectMode.SOFT_BLUR,
+            isDarkTheme = false,
+            isDataSaverActive = true,
+            customBlurRadiusDp = 50f,
+        )
+        val off = resolveHomeWallpaperBackdropAppearance(
+            hasWallpaper = true,
+            effectMode = HomeWallpaperEffectMode.OFF,
+            isDarkTheme = false,
+            isDataSaverActive = false,
+            customBlurRadiusDp = 30f,
+            customDimPercent = 50,
+        )
+
+        assertEquals(original, atZero)
+        assertEquals(soft, atSoft)
+        assertEquals(11f, mid.blurRadiusDp)
+        assertTrue(mid.baseBackgroundAlpha in original.baseBackgroundAlpha..soft.baseBackgroundAlpha)
+        assertEquals(18f, cappedInDataSaver.blurRadiusDp)
+        assertEquals(false, off.visible)
+        assertTrue(strong.blurRadiusDp > mid.blurRadiusDp)
+    }
+
+    @Test
+    fun homeWallpaperCustomDimOverridesScrimWithoutChangingBlur() {
+        val appearance = resolveHomeWallpaperBackdropAppearance(
+            hasWallpaper = true,
+            effectMode = HomeWallpaperEffectMode.SOFT_BLUR,
+            isDarkTheme = true,
+            isDataSaverActive = false,
+            customBlurRadiusDp = 28f,
+            customDimPercent = 60,
+        )
+
+        assertEquals(28f, appearance.blurRadiusDp)
+        assertTrue(kotlin.math.abs(appearance.baseBackgroundAlpha - 0.51f) < 0.001f)
+        assertTrue(kotlin.math.abs(appearance.scrimAlpha - 0.39f) < 0.001f)
+        assertTrue(kotlin.math.abs(appearance.bottomScrimAlpha - 0.48f) < 0.001f)
+    }
+
+    @Test
+    fun homeWallpaperCustomSliderSanitizationClampsOutOfRangeValues() {
+        assertEquals(
+            com.android.purebilibili.core.store.UNSET_HOME_WALLPAPER_BLUR_DP,
+            com.android.purebilibili.core.store.sanitizeHomeWallpaperCustomBlurDp(Float.NaN),
+        )
+        assertEquals(
+            com.android.purebilibili.core.store.UNSET_HOME_WALLPAPER_BLUR_DP,
+            com.android.purebilibili.core.store.sanitizeHomeWallpaperCustomBlurDp(-5f),
+        )
+        assertEquals(
+            com.android.purebilibili.core.store.MAX_HOME_WALLPAPER_BLUR_DP,
+            com.android.purebilibili.core.store.sanitizeHomeWallpaperCustomBlurDp(120f),
+        )
+        assertEquals(
+            com.android.purebilibili.core.store.UNSET_HOME_WALLPAPER_DIM_PERCENT,
+            com.android.purebilibili.core.store.sanitizeHomeWallpaperDimPercent(-1),
+        )
+        assertEquals(
+            com.android.purebilibili.core.store.MAX_HOME_WALLPAPER_DIM_PERCENT,
+            com.android.purebilibili.core.store.sanitizeHomeWallpaperDimPercent(99),
+        )
+    }
+
+    @Test
     fun staticWallpaperKeepsBlurUnderLowBlurBudgetAndDynamicNeverDropsToOriginal() {
         // 静态壁纸不受滚动触发的低模糊预算影响，始终保持设定模糊半径。
         assertEquals(
