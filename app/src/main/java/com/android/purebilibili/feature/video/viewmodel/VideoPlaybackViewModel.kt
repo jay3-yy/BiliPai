@@ -1074,6 +1074,13 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
     }
 
     private var playerInfoJob: Job? = null
+    private val officialVibrationTrackPlayer =
+        com.android.purebilibili.feature.video.haptics.OfficialVibrationTrackPlayer(
+            context = application.applicationContext,
+            scope = viewModelScope,
+            positionProvider = { exoPlayer?.currentPosition },
+            isPlayingProvider = { exoPlayer?.isPlaying == true },
+        )
     private var aiSummaryJob: Job? = null
     private var videoshotJob: Job? = null
     private var videoshotRequest: VideoUiWorkMedia? = null
@@ -3546,6 +3553,13 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                             videoDurationMs = result.duration
                         )
                         _uiState.value = readyState
+                        result.vibrationFileUrl?.let { vibrationUrl ->
+                            officialVibrationTrackPlayer.load(
+                                bvid = result.info.bvid,
+                                cid = result.info.cid,
+                                rawUrl = vibrationUrl,
+                            )
+                        }
                         result.qualitySupplement?.let { supplement ->
                             applyQualitySupplement(supplement, requestToken, preparationAccount, preparationGeneration, readyState)
                         }
@@ -6272,6 +6286,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
             "SUB_DBG loadPlayerInfo start: request=$bvid/$cid, token=$requestToken, current=$currentBvid/$currentCid"
         )
         playerInfoJob?.cancel()
+        officialVibrationTrackPlayer.clear()
         _pbpProgressData.value = null
         densityFallbackJob?.cancel()
         densityFallbackLoadedCid = 0L
@@ -6352,6 +6367,10 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                                 latest.info.bvid == bvid && latest.info.cid == cid
                             ) latest.copy(partResumeNotice = notice) else latest
                         }
+                    }
+
+                    data.vibrationFileUrl?.let { vibrationUrl ->
+                        officialVibrationTrackPlayer.load(bvid, cid, vibrationUrl)
                     }
 
                     // 1. 处理章节信息
@@ -8519,6 +8538,9 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                     audioLang = current.currentAudioLang
                 )
                 if (playUrlData != null) {
+                    playUrlData.vibrationFileUrl?.let { vibrationUrl ->
+                        officialVibrationTrackPlayer.load(targetBvid, page.cid, vibrationUrl)
+                    }
                     //  [新增] 获取音频/视频偏好
                     val settingsCodecPreference = appContext?.let { 
                         com.android.purebilibili.core.store.SettingsManager.getVideoCodecSync(it) 
@@ -8883,6 +8905,9 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 qn = current.currentQuality,
                 audioLang = current.currentAudioLang
             ) ?: return false
+            playUrlData.vibrationFileUrl?.let { vibrationUrl ->
+                officialVibrationTrackPlayer.load(currentBvid, targetCid, vibrationUrl)
+            }
 
             val settingsCodecPreference = appContext?.let {
                 com.android.purebilibili.core.store.SettingsManager.getVideoCodecSync(it)
@@ -10940,6 +10965,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         videoNoteJob?.cancel()
         activeLoadJob?.cancel()
         playerInfoJob?.cancel()
+        officialVibrationTrackPlayer.release()
         appContext?.let { context ->
             val miniPlayerManager = MiniPlayerManager.getInstance(context)
             if (miniPlayerManager.onNavigateNextCallback === registeredNavigateNextCallback) {

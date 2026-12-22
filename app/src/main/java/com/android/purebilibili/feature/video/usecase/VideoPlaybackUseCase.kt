@@ -99,6 +99,7 @@ sealed class VideoLoadResult {
         val serverPositionMs: Long? = null,
         val vipQualityIds: Set<Int> = emptySet(),
         val qualitySupplement: Deferred<PlayUrlData?>? = null,
+        val vibrationFileUrl: String? = null,
     ) : VideoLoadResult()
     
     data class Error(
@@ -664,7 +665,8 @@ class VideoPlaybackUseCase(
                         adaptiveDashSource = selection.adaptiveDashSource,
                         lastPlayCid = history?.lastPlayCid ?: playData.lastPlayCid ?: 0L,
                         qualitySupplement = qualitySupplement,
-                        serverPositionMs = history?.resumePositionMs(info.cid)
+                        serverPositionMs = history?.resumePositionMs(info.cid),
+                        vibrationFileUrl = playData.vibrationFileUrl ?: history?.vibrationFileUrl,
                     )
                 },
                 onFailure = { e ->
