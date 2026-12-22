@@ -2,21 +2,8 @@ package com.android.purebilibili.feature.settings
 
 import java.util.Locale
 
-internal val SETTINGS_ASSISTANT_OVERVIEW_CATEGORIES: List<SettingsRootCategory> = listOf(
-    SettingsRootCategory.APPEARANCE_THEME,
-    SettingsRootCategory.ANIMATION_HAPTICS,
-    SettingsRootCategory.PLAYBACK_QUALITY,
-    SettingsRootCategory.FULLSCREEN_GESTURE,
-    SettingsRootCategory.HOME_RECOMMENDATION,
-    SettingsRootCategory.NAVIGATION_INTERACTION,
-    SettingsRootCategory.COMMENTS_CONTENT,
-    SettingsRootCategory.MESSAGE_NOTIFICATION,
-    SettingsRootCategory.PRIVACY_PERMISSION,
-    SettingsRootCategory.STORAGE_BACKUP,
-    SettingsRootCategory.PLUGINS_EXTENSIONS,
-    SettingsRootCategory.GAMEPAD_CONTROL,
-    SettingsRootCategory.SYSTEM_ABOUT,
-)
+internal val SETTINGS_ASSISTANT_OVERVIEW_CATEGORIES: List<SettingsRootCategory> =
+    resolveSettingsRootCategoryOrder()
 
 internal const val SETTINGS_CROSS_DOMAIN_GUIDE = """关键规则与联动说明：
 - 后台播放与「退出时停止播放」互斥；开启后台播放会自动关闭「退出时停止播放」。
@@ -50,9 +37,10 @@ internal fun groupSettingsCatalogByCategory(
     for (entry in entries) {
         if (entry.settingId == SETTINGS_ASSISTANT_SETTING_ID) continue
         if (!seenIds.add(entry.settingId)) continue
-        val category = entry.page
+        val rawCategory = entry.page
             ?: resolveSettingsRootCategoryForSearchTarget(entry.target)
             ?: SettingsRootCategory.SYSTEM_ABOUT
+        val category = canonicalSettingsRootCategory(rawCategory)
         grouped.getOrPut(category) { mutableListOf() }.add(entry)
     }
     val ordered = mutableListOf<SettingsCatalogGroup>()

@@ -253,6 +253,7 @@ internal val settingsStaticDescriptionIndex: Map<String, String>
     "animation.modal_sheet_depth_enabled" to "Miuix 与液态玻璃下打开大屏底部弹窗时，底层页面随拖动微缩退让",
     "animation.interactive_ime_scroll_enabled" to "私信等对话列表支持手指沿边缘推拉收放软键盘（需 Android 11+）",
     "animation.seek_preview_pendulum_enabled" to "拖动视频进度条时，预览气泡按拖动速度轻度惯性倾斜；关闭后保持水平稳定",
+    "animation.official_vibration_track_enabled" to "跟随视频官方 .ahap / RichTap 振动轨播放（Android 16 支持逐点包络）",
     SETTINGS_ICON_GLYPHS_SETTING_ID to "切换设置页或全局 Phosphor 与主题原版图标",
     "privacy.search_autocomplete_enabled" to "输入关键词时显示下拉联想词；关闭后不再请求和展示搜索联想",
 )

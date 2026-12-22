@@ -15,7 +15,8 @@ class PlaybackPreferencesSettingsTest {
     fun absentPreferencesUsePersistedDefaults() {
         val settings = SettingsManager.mapPlaybackPreferencesSettings(mutablePreferencesOf())
         assertEquals(SettingsManager.MiniPlayerMode.OFF, settings.miniPlayerMode)
-        assertTrue(settings.backgroundPlaybackEnabled)
+        assertTrue(settings.stopPlaybackOnExit)
+        assertFalse(settings.backgroundPlaybackEnabled)
         assertTrue(settings.superIslandMediaShareEnabled)
         assertTrue(settings.audioNowPlayingBarEnabled)
         assertEquals(80, settings.wifiQuality)
@@ -23,7 +24,7 @@ class PlaybackPreferencesSettingsTest {
         assertEquals("hev1", settings.videoCodecPreference)
         assertEquals("avc1", settings.videoSecondCodecPreference)
         assertEquals(DEFAULT_AUDIO_QUALITY_FOLLOW_LAST, settings.defaultAudioQuality)
-        assertEquals(SettingsManager.DataSaverMode.MOBILE_ONLY, settings.dataSaverMode)
+        assertEquals(SettingsManager.DataSaverMode.OFF, settings.dataSaverMode)
         assertEquals(SettingsManager.MusicPlayerUiStyle.ALBUM, settings.musicPlayerUiStyle)
     }
 

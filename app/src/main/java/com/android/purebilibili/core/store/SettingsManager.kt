@@ -171,6 +171,7 @@ object SettingsManager {
     internal val KEY_LIQUID_GLASS_SCENES_DISABLED = intPreferencesKey("liquid_glass_scenes_disabled")
     internal val KEY_HAPTIC_SCENES_DISABLED = intPreferencesKey("haptic_scenes_disabled")
     internal val KEY_HAPTIC_FEEDBACK_ENABLED = booleanPreferencesKey("haptic_feedback_enabled")
+    internal val KEY_OFFICIAL_VIBRATION_TRACK_ENABLED = booleanPreferencesKey("official_vibration_track_enabled")
     internal val KEY_HAPTIC_TEXTURE = stringPreferencesKey("haptic_texture")
     internal val KEY_GLOBAL_TEXT_TAP_COPY_ENABLED =
         booleanPreferencesKey("global_text_tap_copy_enabled")
@@ -708,7 +709,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             ),
             commonListHeaderCollapseMode = CommonListHeaderCollapseMode.fromValue(
                 preferences[KEY_COMMON_LIST_HEADER_COLLAPSE_MODE]
-                    ?: CommonListHeaderCollapseMode.SHOW_AT_TOP_ONLY.value
+                    ?: CommonListHeaderCollapseMode.SHOW_ON_REVERSE_SCROLL.value
             ),
             isHeaderCollapseEnabled = headerCollapseMode.hasAnyCollapse,
             showPgcTimeline = preferences[KEY_SHOW_PGC_TIMELINE] ?: true,
@@ -774,7 +775,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             showHomeUpAvatars = preferences[KEY_HOME_UP_AVATARS_VISIBLE] ?: false,
             showHomePublishTime = preferences[KEY_HOME_PUBLISH_TIME_VISIBLE] ?: true,
             showFullVideoCardContent = preferences[KEY_FULL_VIDEO_CARD_CONTENT_VISIBLE] ?: false,
-            videoCardLongPressActionEnabled = preferences[KEY_VIDEO_CARD_LONG_PRESS_ACTION_ENABLED] ?: false,
+            videoCardLongPressActionEnabled = preferences[KEY_VIDEO_CARD_LONG_PRESS_ACTION_ENABLED] ?: true,
             videoCardOpenUpSpace = preferences[KEY_VIDEO_CARD_OPEN_UP_SPACE] ?: true,
             homeCardDynamicTintEnabled = preferences[KEY_HOME_CARD_DYNAMIC_TINT_ENABLED] ?: false,
             homeCardFixedBlurEnabled = preferences[KEY_HOME_CARD_FIXED_BLUR_ENABLED] ?: false,
@@ -2026,6 +2027,16 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             .edit().putBoolean("enabled", value).apply()
     }
 
+    fun getOfficialVibrationTrackEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
+        .map { preferences -> preferences[KEY_OFFICIAL_VIBRATION_TRACK_ENABLED] ?: true }
+        .distinctUntilChanged()
+
+    suspend fun setOfficialVibrationTrackEnabled(context: Context, value: Boolean) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[KEY_OFFICIAL_VIBRATION_TRACK_ENABLED] = value
+        }
+    }
+
     fun isHapticFeedbackEnabledSync(context: Context): Boolean {
         // 优先读取缓存
         return context.getSharedPreferences("haptic_cache", Context.MODE_PRIVATE)
@@ -2573,7 +2584,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         context.settingsDataStore.data.map { preferences ->
             CommonListHeaderCollapseMode.fromValue(
                 preferences[KEY_COMMON_LIST_HEADER_COLLAPSE_MODE]
-                    ?: CommonListHeaderCollapseMode.SHOW_AT_TOP_ONLY.value
+                    ?: CommonListHeaderCollapseMode.SHOW_ON_REVERSE_SCROLL.value
             )
         }.distinctUntilChanged()
 
@@ -3406,7 +3417,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getVideoCardLongPressActionEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_VIDEO_CARD_LONG_PRESS_ACTION_ENABLED] ?: false }.distinctUntilChanged()
+        .map { preferences -> preferences[KEY_VIDEO_CARD_LONG_PRESS_ACTION_ENABLED] ?: true }.distinctUntilChanged()
 
     fun getVideoCardOpenUpSpace(context: Context): Flow<Boolean> = context.settingsDataStore.data
         .map { preferences -> preferences[KEY_VIDEO_CARD_OPEN_UP_SPACE] ?: true }
@@ -6315,8 +6326,8 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     internal fun mapPlaybackPreferencesSettings(preferences: Preferences): PlaybackPreferencesSettings =
         PlaybackPreferencesSettings(
             miniPlayerMode = MiniPlayerMode.fromValue(preferences[KEY_MINI_PLAYER_MODE] ?: MiniPlayerMode.OFF.value),
-            stopPlaybackOnExit = preferences[KEY_STOP_PLAYBACK_ON_EXIT] ?: false,
-            backgroundPlaybackEnabled = preferences[KEY_BACKGROUND_PLAYBACK_ENABLED] ?: true,
+            stopPlaybackOnExit = preferences[KEY_STOP_PLAYBACK_ON_EXIT] ?: true,
+            backgroundPlaybackEnabled = preferences[KEY_BACKGROUND_PLAYBACK_ENABLED] ?: false,
             audioFocusEnabled = preferences[KEY_AUDIO_FOCUS_ENABLED] ?: true,
             audioModeAutoPipEnabled = preferences[KEY_AUDIO_MODE_AUTO_PIP_ENABLED] ?: false,
             audioNowPlayingBarEnabled = preferences[KEY_AUDIO_NOW_PLAYING_BAR_ENABLED] ?: true,
@@ -6333,7 +6344,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             autoHighestQualityEnabled = preferences[KEY_AUTO_HIGHEST_QUALITY] ?: false,
             videoCodecPreference = preferences[KEY_VIDEO_CODEC] ?: "hev1",
             videoSecondCodecPreference = preferences[KEY_VIDEO_SECOND_CODEC] ?: "avc1",
-            dataSaverMode = DataSaverMode.fromValue(preferences[KEY_DATA_SAVER_MODE] ?: DataSaverMode.MOBILE_ONLY.value),
+            dataSaverMode = DataSaverMode.fromValue(preferences[KEY_DATA_SAVER_MODE] ?: DataSaverMode.OFF.value),
             defaultAudioQuality = preferences[com.android.purebilibili.core.store.player.defaultAudioQualityPreferenceKey] ?: com.android.purebilibili.core.store.player.DEFAULT_AUDIO_QUALITY_FOLLOW_LAST,
             superIslandMediaShareEnabled = preferences[KEY_SUPER_ISLAND_MEDIA_SHARE_ENABLED] ?: true,
         )
@@ -6376,11 +6387,11 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     /**
      * 离开播放页后停止播放（优先级高于后台播放模式）
-     * - true: 离开播放页立即停止，不进入小窗/画中画/后台播放
-     * - false: 按后台播放模式执行（默认）
+     * - true: 离开播放页立即停止，不进入小窗/画中画/后台播放（默认）
+     * - false: 按后台播放模式执行
      */
     fun getStopPlaybackOnExit(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_STOP_PLAYBACK_ON_EXIT] ?: false }.distinctUntilChanged()
+        .map { preferences -> preferences[KEY_STOP_PLAYBACK_ON_EXIT] ?: true }.distinctUntilChanged()
 
     suspend fun setStopPlaybackOnExit(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -6393,14 +6404,14 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     fun getStopPlaybackOnExitSync(context: Context): Boolean {
         return context.getSharedPreferences("mini_player", Context.MODE_PRIVATE)
-            .getBoolean("stop_playback_on_exit", false)
+            .getBoolean("stop_playback_on_exit", true)
     }
 
     fun getBackgroundPlaybackEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_BACKGROUND_PLAYBACK_ENABLED] ?: true }.distinctUntilChanged()
+        .map { preferences -> preferences[KEY_BACKGROUND_PLAYBACK_ENABLED] ?: false }.distinctUntilChanged()
 
     fun effectiveBackgroundPlayback(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { it[KEY_STOP_PLAYBACK_ON_EXIT] != true && it[KEY_BACKGROUND_PLAYBACK_ENABLED] != false }
+        .map { (it[KEY_STOP_PLAYBACK_ON_EXIT] ?: true) == false && (it[KEY_BACKGROUND_PLAYBACK_ENABLED] ?: false) }
         .distinctUntilChanged()
 
     suspend fun setBackgroundPlaybackEnabled(context: Context, value: Boolean) {
@@ -6417,7 +6428,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     fun getBackgroundPlaybackEnabledSync(context: Context): Boolean {
         return context.getSharedPreferences("mini_player", Context.MODE_PRIVATE)
-            .getBoolean("background_playback_enabled", true)
+            .getBoolean("background_playback_enabled", false)
     }
 
     fun getSuperIslandMediaShareEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
@@ -6516,7 +6527,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getSleepReminderConfig(context: Context): Flow<com.android.purebilibili.feature.home.SleepReminderConfig> =
         context.settingsDataStore.data.map { preferences ->
             com.android.purebilibili.feature.home.SleepReminderConfig(
-                enabled = preferences[KEY_SLEEP_REMINDER_ENABLED] ?: true,
+                enabled = preferences[KEY_SLEEP_REMINDER_ENABLED] ?: false,
                 bedtimeMinutesOfDay = preferences[KEY_SLEEP_REMINDER_BEDTIME_MINUTES] ?: -1,
                 dismissedNightKey = preferences[KEY_SLEEP_REMINDER_DISMISSED_NIGHT].orEmpty(),
             )
@@ -7210,14 +7221,14 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         }?.let { localizedString(it, defaultDescription) } ?: defaultDescription
 
     companion object {
-            fun fromValue(value: Int): DataSaverMode = entries.find { it.value == value } ?: MOBILE_ONLY
+            fun fromValue(value: Int): DataSaverMode = entries.find { it.value == value } ?: OFF
         }
     }
     
     // --- 省流量模式设置 ---
     fun getDataSaverMode(context: Context): Flow<DataSaverMode> = context.settingsDataStore.data
         .map { preferences -> 
-            DataSaverMode.fromValue(preferences[KEY_DATA_SAVER_MODE] ?: DataSaverMode.MOBILE_ONLY.value)
+            DataSaverMode.fromValue(preferences[KEY_DATA_SAVER_MODE] ?: DataSaverMode.OFF.value)
         }.distinctUntilChanged()
 
     suspend fun setDataSaverMode(context: Context, mode: DataSaverMode) {
@@ -7232,7 +7243,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     //  同步读取省流量模式
     fun getDataSaverModeSync(context: Context): DataSaverMode {
         val value = context.getSharedPreferences("data_saver", Context.MODE_PRIVATE)
-            .getInt("mode", DataSaverMode.MOBILE_ONLY.value)
+            .getInt("mode", DataSaverMode.OFF.value)
         return DataSaverMode.fromValue(value)
     }
     
@@ -7389,7 +7400,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         booleanPreferencesKey("tablet_secondary_danmaku_actions_enabled")
     internal val KEY_AUTO_ENTER_FULLSCREEN = booleanPreferencesKey("auto_enter_fullscreen")
     internal val KEY_AUTO_EXIT_FULLSCREEN = booleanPreferencesKey("auto_exit_fullscreen")
-    private val KEY_AUTO_EXIT_FULLSCREEN_MODE = intPreferencesKey("auto_exit_fullscreen_mode")
+    internal val KEY_AUTO_EXIT_FULLSCREEN_MODE = intPreferencesKey("auto_exit_fullscreen_mode")
     internal val KEY_SHOW_FULLSCREEN_LOCK_BUTTON = booleanPreferencesKey("show_fullscreen_lock_button")
     internal val KEY_SHOW_FULLSCREEN_SCREENSHOT_BUTTON = booleanPreferencesKey("show_fullscreen_screenshot_button")
     private val KEY_APP_GESTURE_SCREENSHOT_ENABLED =
@@ -7469,7 +7480,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     ): PortraitPlayerCollapseMode {
         return rawMode?.let(PortraitPlayerCollapseMode::fromValue)
             ?: legacySwipeHide?.let(PortraitPlayerCollapseMode::fromLegacySwipeHide)
-            ?: PortraitPlayerCollapseMode.BOTH
+            ?: PortraitPlayerCollapseMode.PORTRAIT_ALWAYS_LANDSCAPE_PAUSED
     }
 
     internal fun resolveSwipeHidePlayerEnabledPreference(

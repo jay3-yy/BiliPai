@@ -104,6 +104,7 @@ internal fun settingsFocusKey(
         "animation_page" -> when {
             settingId == "animation.haptic_feedback_enabled" -> "animation_switches"
             settingId == HAPTIC_TEXTURE_SETTING_ID || settingId == HAPTIC_SCENES_SETTING_ID ||
+                settingId == OFFICIAL_VIBRATION_TRACK_SETTING_ID ||
                 settingId?.startsWith("animation.haptic_scene.") == true -> "animation_touch"
             settingId?.startsWith("animation.foldable_unfold_") == true -> "animation_fold"
             else -> sectionKey
@@ -133,7 +134,6 @@ internal fun settingsFocusKey(
             PROGRESSIVE_BLUR_RENDERER_SETTING_ID,
             "animation.progressive_top_fade_enabled" -> ANIMATION_GLASS_HEADER
             "animation.bottom_bar_blur_enabled",
-            "appearance.home_card_frosted_glass_enabled",
             "animation.video_transition_realtime_blur_enabled",
             "animation.blur_intensity" -> ANIMATION_GLASS_SURFACES
             else -> if (settingId?.startsWith("glass.") == true) ANIMATION_GLASS_PREVIEW else sectionKey

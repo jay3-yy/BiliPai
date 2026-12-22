@@ -260,13 +260,13 @@ internal fun collectCustomizedPlaybackSettings(
     twoFingerVerticalSpeedEnabled: Boolean,
     twoFingerHorizontalSpeedEnabled: Boolean = false,
 ): List<CustomizedSettingSummary> = buildList {
-    if (completion != PlaybackCompletionBehavior.STOP_AFTER_CURRENT) {
+    if (completion != PlaybackCompletionBehavior.CONTINUE_CURRENT_LOGIC) {
         add(CustomizedSettingSummary(
             localizedString(R.string.pb_title_playback_completion_behavior, "视频播完后"),
-            completion.label, PlaybackCompletionBehavior.STOP_AFTER_CURRENT.label,
+            completion.label, PlaybackCompletionBehavior.CONTINUE_CURRENT_LOGIC.label,
         ))
     }
-    if (autoPlayEnabled) add(enabledSetting(localizedString(R.string.w9v_auto_play_next, "自动连播")))
+    if (!autoPlayEnabled) add(disabledSetting(localizedString(R.string.w9v_auto_play_next, "自动连播")))
     if (bgPlayEnabled) add(enabledSetting(localizedString(R.string.w12_live_ctrl_bg_play, "后台播放")))
     if (!stopOnExit) add(disabledSetting(localizedString(R.string.pb_title_stop_playback_on_exit, "离开播放页后停止")))
     if (ambientEnabled) add(enabledSetting(localizedString(R.string.pb_title_video_ambient_settings_enabled, "动态环境光")))

@@ -251,14 +251,18 @@ internal fun PlaybackSceneRecipesSection(
     val guidesEnabled by remember(context) {
         SettingsManager.getSettingsRecipeGuidesEnabled(context)
     }.collectAsStateWithLifecycle(initialValue = true)
-    if (!guidesEnabled) return
+    val playbackUndo by viewModel.playbackUndo.collectAsStateWithLifecycle()
+    if (!guidesEnabled) {
+        playbackUndo?.let { PlaybackUndoButton(viewModel, it) }
+        return
+    }
 
     val scope = rememberCoroutineScope()
     val haptics = rememberAppHapticFeedback(AppHapticScene.CONTROLS)
     val autoPlayEnabled by remember(context) { SettingsManager.getAutoPlay(context) }
         .collectAsStateWithLifecycle(initialValue = remember(context) { SettingsManager.getAutoPlaySync(context) })
     val completion by remember(context) { SettingsManager.getPlaybackCompletionBehavior(context) }
-        .collectAsStateWithLifecycle(initialValue = PlaybackCompletionBehavior.STOP_AFTER_CURRENT)
+        .collectAsStateWithLifecycle(initialValue = PlaybackCompletionBehavior.CONTINUE_CURRENT_LOGIC)
     val bgPlayEnabled by remember(context) { SettingsManager.getBackgroundPlaybackEnabled(context) }
         .collectAsStateWithLifecycle(initialValue = remember(context) { SettingsManager.getBackgroundPlaybackEnabledSync(context) })
     val loudnessEnabled by remember(context) { SettingsManager.getLoudnessNormalizationEnabled(context) }
@@ -333,33 +337,7 @@ internal fun PlaybackSceneRecipesSection(
                     subtitle = recipe.subtitle,
                     onClick = {
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        viewModel.applySceneRecipe { context ->
-                            when (recipe) {
-                                PlaybackSceneRecipe.BINGE_IMMERSIVE -> {
-                                    SettingsManager.setPlaybackCompletionBehavior(context, PlaybackCompletionBehavior.CONTINUE_CURRENT_LOGIC)
-                                    SettingsManager.setAutoPlay(context, true)
-                                    SettingsManager.setVideoAmbientEnabled(context, true)
-                                }
-                                PlaybackSceneRecipe.LATE_NIGHT_PODCAST -> {
-                                    SettingsManager.setStopPlaybackOnExit(context, false)
-                                    SettingsManager.setBackgroundPlaybackEnabled(context, true)
-                                    SettingsManager.setLoudnessNormalizationEnabled(context, true)
-                                    SettingsManager.setSleepTimerFadeOutEnabled(context, true)
-                                    SettingsManager.setSleepTimerFadeDurationSec(context, 20)
-                                }
-                                PlaybackSceneRecipe.SPEED_RUNNER -> {
-                                    SettingsManager.setPlaybackCompletionBehavior(context, PlaybackCompletionBehavior.CONTINUE_CURRENT_LOGIC)
-                                    SettingsManager.setAutoPlay(context, true)
-                                    SettingsManager.setLongPressSpeedLockEnabled(context, true)
-                                    SettingsManager.setTwoFingerVerticalSpeedEnabled(context, true)
-                                }
-                            }
-                            com.android.purebilibili.core.util.AnalyticsHelper.logRecipeApplied(
-                                category = "playback",
-                                recipeId = recipe.name.lowercase(),
-                            )
-                            AppStatusPillBus.showOrToast(context, recipe.summaryToast)
-                        }
+                        viewModel.applyPlaybackRecipe(recipe)
                     },
                 )
             }
@@ -373,6 +351,7 @@ internal fun PlaybackSceneRecipesSection(
                 },
             )
         }
+        playbackUndo?.let { PlaybackUndoButton(viewModel, it) }
     }
 
     if (confirmReset) {
@@ -382,16 +361,18 @@ internal fun PlaybackSceneRecipesSection(
             onDismiss = { confirmReset = false },
             onReset = {
                 viewModel.applySceneRecipe { context ->
-                    SettingsManager.setPlaybackCompletionBehavior(context, PlaybackCompletionBehavior.STOP_AFTER_CURRENT)
-                    SettingsManager.setAutoPlay(context, false)
+                    SettingsManager.setPlaybackCompletionBehavior(context, PlaybackCompletionBehavior.CONTINUE_CURRENT_LOGIC)
+                    SettingsManager.setAutoPlay(context, true)
                     SettingsManager.setBackgroundPlaybackEnabled(context, false)
                     SettingsManager.setStopPlaybackOnExit(context, true)
                     SettingsManager.setVideoAmbientEnabled(context, false)
                     SettingsManager.setLoudnessNormalizationEnabled(context, false)
                     SettingsManager.setLongPressSpeedLockEnabled(context, false)
                     SettingsManager.setTwoFingerVerticalSpeedEnabled(context, false)
+                    SettingsManager.setTwoFingerHorizontalSpeedEnabled(context, false)
                     SettingsManager.setSleepTimerFadeOutEnabled(context, true)
                     SettingsManager.setSleepTimerFadeDurationSec(context, SLEEP_TIMER_FADE_DURATION_DEFAULT_SEC)
+                    viewModel.clearPlaybackUndo()
                     AppStatusPillBus.showOrToast(context, localizedString(R.string.w16b_recipe_reset_pb_msg, "已恢复默认播放配方项"))
                 }
             },
@@ -404,6 +385,16 @@ internal fun PlaybackSceneRecipesSection(
             items = customizedItems,
             onDismiss = { showCustomizedDialog = false },
         )
+    }
+}
+
+@Composable
+private fun PlaybackUndoButton(viewModel: SettingsViewModel, change: SettingsViewModel.PlaybackUndo) {
+    AppTextButton(
+        onClick = { viewModel.undoPlaybackRecipe(change) },
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        AppText(stringResource(R.string.recipe_undo, change.recipe.title))
     }
 }
 

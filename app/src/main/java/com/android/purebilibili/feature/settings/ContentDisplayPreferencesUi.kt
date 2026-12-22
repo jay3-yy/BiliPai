@@ -127,30 +127,6 @@ internal fun ContentImagePreferences(modifier: Modifier = Modifier) {
                 onSelectionChange = { scope.savePreference(context) { ContentDisplayPreferences.setImage(context, ContentDisplayPreferences.darkDimKey, it) } },
             )
         }
-        AppPreferenceDivider()
-        SettingsItemAnchor(ContentDisplaySetting.PREVIEW_ROTATE_BUTTON) {
-            AppSwitchPreference(
-                title = ContentDisplaySetting.title(ContentDisplaySetting.PREVIEW_ROTATE_BUTTON),
-                subtitle = "全局图片预览中显示 360° 旋转按钮，关闭后隐藏",
-                icon = rememberSettingsSemanticIcon(SettingsIconRole.PREVIEW_IMAGE_ROTATE),
-                checked = previewRotateButtonVisible,
-                onCheckedChange = { scope.savePreference(context) { ContentDisplayPreferences.setPreviewRotateButtonVisible(context, it) } },
-            )
-        }
-        AppPreferenceDivider()
-        SettingsItemAnchor(ContentDisplaySetting.PROFILE_SPACE_PULL_EXPAND_FULL_IMAGE) {
-            AppSwitchPreference(
-                title = ContentDisplaySetting.title(ContentDisplaySetting.PROFILE_SPACE_PULL_EXPAND_FULL_IMAGE),
-                subtitle = "个人主页与 UP 主主页顶部继续下拉时直接展开全图预览；关闭后仍可点击头像或头图查看大图",
-                icon = rememberSettingsSemanticIcon(SettingsIconRole.PROFILE_SPACE_PULL_EXPAND_FULL_IMAGE),
-                checked = profileSpacePullExpandFullImage,
-                onCheckedChange = {
-                    scope.savePreference(context) {
-                        ContentDisplayPreferences.setProfileSpacePullExpandFullImage(context, it)
-                    }
-                },
-            )
-        }
     }
 }
 

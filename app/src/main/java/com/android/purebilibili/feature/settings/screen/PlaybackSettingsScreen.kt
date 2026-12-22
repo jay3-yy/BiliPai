@@ -355,18 +355,6 @@ private fun PlaybackSettingsContent(
                         }
                         AppPreferenceDivider()
 
-                        SettingsItemAnchor("playback.directed_traffic_enabled") {
-                            AppPreference(
-                                icon = rememberSettingsSemanticIcon(SettingsIconRole.DIRECTED_TRAFFIC),
-                                title = playbackSettingTitle("playback.directed_traffic_enabled", context),
-                                subtitle = stringResource(R.string.pb_directed_traffic_subtitle),
-                                value = stringResource(R.string.pb_comp_auto),
-                                showChevron = false,
-                            )
-                        }
-
-                        AppPreferenceDivider()
-
                             SettingsItemAnchor("playback.auto_highest_quality_enabled") {
                                 val dataSaverForAutoHighest = playbackPreferences.dataSaverMode
                                 AppSwitchPreference(
@@ -704,8 +692,20 @@ SettingsItemAnchor("playback.data_saver_mode") {
                                 iconTint = AppContentColors.secondaryText(),
                             )
                         }
+                        var showSpeedHintAppearance by rememberSaveable { mutableStateOf(false) }
+                        if (!longPressSpeedHintHidden) {
+                            AppPreferenceDivider()
+                            AppPreference(
+                                icon = rememberSettingsSemanticIcon(SettingsIconRole.LONG_PRESS_SPEED_HINT),
+                                title = "高级倍速提示样式",
+                                subtitle = if (showSpeedHintAppearance) "收起提示大小与透明度调节" else "展开提示大小与透明度调节",
+                                showChevron = false,
+                                onClick = { showSpeedHintAppearance = !showSpeedHintAppearance },
+                                iconTint = AppContentColors.secondaryText(),
+                            )
+                        }
                         androidx.compose.animation.AnimatedVisibility(
-                            visible = !longPressSpeedHintHidden,
+                            visible = !longPressSpeedHintHidden && showSpeedHintAppearance,
                             enter = androidx.compose.animation.expandVertically() + androidx.compose.animation.fadeIn(),
                             exit = androidx.compose.animation.shrinkVertically() + androidx.compose.animation.fadeOut(),
                         ) {
@@ -894,42 +894,38 @@ SettingsItemAnchor("playback.data_saver_mode") {
                 }
             }
             miniPlayerPreferenceGroup(PlaybackMiniPlayerGroup.BACKGROUND) {
-                val miniPlayerOptions = SettingsManager.MiniPlayerMode.entries.map { mode ->
-                    AppSegmentOption(mode, localizedMiniPlayerLabel(mode), description = localizedMiniPlayerDescription(mode))
-                }
                 SettingsItemAnchor("playback.stop_playback_on_exit") {
-                    AppSwitchPreference(
-                        icon = rememberSettingsSemanticIcon(SettingsIconRole.STOP_ON_EXIT),
-                        title = playbackSettingTitle("playback.stop_playback_on_exit", context),
-                        subtitle = stringResource(R.string.pb_stop_on_exit_subtitle),
-                        checked = stopPlaybackOnExit,
-                        onCheckedChange = {
-                            settingsScope.launch {
-                                com.android.purebilibili.core.store.SettingsManager
-                                    .setStopPlaybackOnExit(context, it)
+                    SettingsItemAnchor("playback.background_playback_enabled") {
+                        SettingsItemAnchor("playback.mini_player_mode") {
+                            val currentExitBehavior = resolvePlaybackExitBehavior(
+                                stopPlaybackOnExit = stopPlaybackOnExit,
+                                backgroundPlaybackEnabled = backgroundPlaybackEnabled,
+                                miniPlayerMode = miniPlayerMode,
+                            )
+                            val exitOptions = remember {
+                                PlaybackExitBehavior.entries.map { mode ->
+                                    AppSegmentOption(mode, mode.label, description = mode.description)
+                                }
                             }
-                        },
-                        iconTint = AppContentColors.secondaryText()
-                    )
-                }
-                AppPreferenceDivider()
-                SettingsItemAnchor("playback.background_playback_enabled") {
-                    AppSwitchPreference(
-                        icon = rememberSettingsSemanticIcon(SettingsIconRole.BACKGROUND_PLAYBACK),
-                        title = playbackSettingTitle("playback.background_playback_enabled", context),
-                        subtitle = if (backgroundPlaybackEnabled) {
-                            stringResource(R.string.pb_bg_play_on)
-                        } else {
-                            stringResource(R.string.pb_bg_play_off)
-                        },
-                        checked = backgroundPlaybackEnabled,
-                        onCheckedChange = { enabled ->
-                            settingsScope.launch {
-                                SettingsManager.setBackgroundPlaybackEnabled(context, enabled)
-                            }
-                        },
-                        iconTint = AppContentColors.secondaryText()
-                    )
+                            SettingsSingleChoicePreference(
+                                icon = rememberSettingsSemanticIcon(SettingsIconRole.EXIT_PLAYER_MODE),
+                                title = "离开播放页行为",
+                                subtitle = currentExitBehavior.description,
+                                options = exitOptions,
+                                selectedValue = currentExitBehavior,
+                                onSelectionChange = { behavior ->
+                                    settingsScope.launch {
+                                        applyPlaybackExitBehavior(context, behavior)
+                                    }
+                                    if (behavior.supportsSystemPip &&
+                                        !isPictureInPicturePermissionGranted(context)
+                                    ) {
+                                        showPipPermissionDialog = true
+                                    }
+                                },
+                            )
+                        }
+                    }
                 }
                 AppPreferenceDivider()
                 SettingsItemAnchor("playback.audio_focus_enabled") {
@@ -969,36 +965,6 @@ SettingsItemAnchor("playback.data_saver_mode") {
                             }
                         },
                         iconTint = AppContentColors.secondaryText()
-                    )
-                }
-                AppPreferenceDivider()
-                SettingsItemAnchor("playback.mini_player_mode") {
-                    SettingsSingleChoicePreference(
-                        icon = rememberSettingsSemanticIcon(SettingsIconRole.EXIT_PLAYER_MODE),
-                        title = settingItemTitle("playback.mini_player_mode", context),
-                        subtitle = if (stopPlaybackOnExit) {
-                            stringResource(R.string.pb_mini_disabled_stop_notice)
-                        } else if (!backgroundPlaybackEnabled) {
-                            stringResource(R.string.pb_mini_disabled_bg_notice)
-                        } else {
-                            localizedMiniPlayerDescription(miniPlayerMode)
-                        },
-                        options = miniPlayerOptions,
-                        selectedValue = miniPlayerMode,
-                        enabled = true,
-                        onSelectionChange = { mode ->
-                            settingsScope.launch {
-                                if (mode != SettingsManager.MiniPlayerMode.OFF && !backgroundPlaybackEnabled) {
-                                    SettingsManager.setBackgroundPlaybackEnabled(context, true)
-                                }
-                                SettingsManager.setMiniPlayerMode(context, mode)
-                            }
-                            if (mode.supportsSystemPip &&
-                                !isPictureInPicturePermissionGranted(context)
-                            ) {
-                                showPipPermissionDialog = true
-                            }
-                        }
                     )
                 }
             }
@@ -1058,47 +1024,6 @@ SettingsItemAnchor("playback.data_saver_mode") {
                         onCheckedChange = {
                             settingsScope.launch {
                                 SettingsManager.setAudioNowPlayingBarOpensAudioMode(context, it)
-                            }
-                        },
-                        iconTint = AppContentColors.secondaryText()
-                    )
-                }
-                AppPreferenceDivider()
-                SettingsItemAnchor("playback.audio_now_playing_bar_delete_button") {
-                    AppSwitchPreference(
-                        icon = rememberSettingsSemanticIcon(SettingsIconRole.AUDIO_BAR_DELETE_BUTTON),
-                        title = playbackSettingTitle("playback.audio_now_playing_bar_delete_button", context),
-                        subtitle = if (audioNowPlayingBarEnabled) {
-                            stringResource(R.string.pb_now_playing_delete_subtitle)
-                        } else {
-                            stringResource(R.string.w9u_require_now_playing_bar)
-                        },
-                        checked = audioNowPlayingBarDeleteButton,
-                        enabled = audioNowPlayingBarEnabled,
-                        onCheckedChange = { enabled ->
-                            settingsScope.launch { SettingsManager.setAudioNowPlayingBarDeleteButton(context, enabled) }
-                        },
-                        iconTint = AppContentColors.secondaryText(),
-                    )
-                }
-                AppPreferenceDivider()
-                SettingsItemAnchor("playback.audio_now_playing_bar_immersive_enabled") {
-                    AppSwitchPreference(
-                        icon = rememberSettingsSemanticIcon(SettingsIconRole.AUDIO_TITLE_AUTO_HIDE),
-                        title = playbackSettingTitle("playback.audio_now_playing_bar_immersive_enabled", context),
-                        subtitle = if (!audioNowPlayingBarEnabled) {
-                            stringResource(R.string.w9u_require_now_playing_bar)
-                        } else if (audioNowPlayingBarImmersiveEnabled) {
-                            stringResource(R.string.pb_now_playing_immersive_on)
-                        } else {
-                            stringResource(R.string.pb_now_playing_immersive_off)
-                        },
-                        checked = audioNowPlayingBarImmersiveEnabled,
-                        enabled = audioNowPlayingBarEnabled,
-                        onCheckedChange = {
-                            settingsScope.launch {
-                                com.android.purebilibili.core.store.SettingsManager
-                                    .setAudioNowPlayingBarImmersiveEnabled(context, it)
                             }
                         },
                         iconTint = AppContentColors.secondaryText()
@@ -2434,46 +2359,30 @@ SettingsItemAnchor("playback.video_tag_size_preset") {
         }
         AppPreferenceDivider()
         SettingsItemAnchor("playback.video_note_enabled") {
-            AppSwitchPreference(
-                icon = rememberSettingsSemanticIcon(SettingsIconRole.VIDEO_NOTE),
-                title = playbackSettingTitle("playback.video_note_enabled", context),
-                subtitle = if (videoNoteEnabled) {
-                    stringResource(R.string.pb_video_note_on)
-                } else {
-                    stringResource(R.string.pb_video_note_off)
-                },
-                checked = videoNoteEnabled,
-                onCheckedChange = {
-                    scope.launch {
-                        com.android.purebilibili.core.store.SettingsManager
-                            .setVideoNoteEnabled(context, it)
-                    }
-                },
-                iconTint = AppContentColors.secondaryText()
-            )
-        }
-
-            AppPreferenceDivider()
             SettingsItemAnchor("playback.video_note_default_collapsed") {
-                AppSwitchPreference(
-                    icon = rememberSettingsSemanticIcon(SettingsIconRole.VIDEO_NOTE_COLLAPSE),
-                    title = playbackSettingTitle("playback.video_note_default_collapsed", context),
-                    enabled = videoNoteEnabled,
-                    subtitle = if (!videoNoteEnabled) stringResource(R.string.pb_note_collapse_need_note) else if (videoNoteDefaultCollapsed) {
-                        stringResource(R.string.pb_note_collapse_collapsed)
-                    } else {
-                        stringResource(R.string.pb_note_collapse_expanded)
-                    },
-                    checked = videoNoteDefaultCollapsed,
-                    onCheckedChange = {
+                val noteDisplayMode = resolveVideoNoteDisplayMode(
+                    noteEnabled = videoNoteEnabled,
+                    defaultCollapsed = videoNoteDefaultCollapsed,
+                )
+                val noteOptions = remember {
+                    VideoNoteDisplayMode.entries.map { mode ->
+                        AppSegmentOption(mode, mode.label, description = mode.description)
+                    }
+                }
+                SettingsSingleChoicePreference(
+                    icon = rememberSettingsSemanticIcon(SettingsIconRole.VIDEO_NOTE),
+                    title = playbackSettingTitle("playback.video_note_enabled", context),
+                    subtitle = noteDisplayMode.description,
+                    options = noteOptions,
+                    selectedValue = noteDisplayMode,
+                    onSelectionChange = { mode ->
                         scope.launch {
-                            com.android.purebilibili.core.store.SettingsManager
-                                .setVideoNoteDefaultCollapsed(context, it)
+                            applyVideoNoteDisplayMode(context, mode)
                         }
                     },
-                    iconTint = AppContentColors.secondaryText()
                 )
             }
+        }
 
         AppPreferenceDivider()
         SettingsItemAnchor("playback.double_tap_like") {
@@ -2601,59 +2510,30 @@ SettingsItemAnchor("playback.comment_collapsed_reply_preview_limit") {
             SettingsItemAnchor("playback.comment_fraud_detection_enabled") {
                 AppSwitchPreference(
                     icon = rememberSettingsSemanticIcon(SettingsIconRole.COMMENT_VISIBILITY_CHECK),
-                title = playbackSettingTitle("playback.comment_fraud_detection_enabled", context),
-                subtitle = stringResource(R.string.pb_comment_fraud_subtitle),
-                checked = commentFraudDetectionEnabled,
-                onCheckedChange = { enabled ->
-                    scope.launch {
-                        com.android.purebilibili.core.store.SettingsManager
-                            .setCommentFraudDetectionEnabled(context, enabled)
-                    }
-                },
-                iconTint = AppContentColors.secondaryText()
-            )
-            }
-        AppPreferenceDivider()
-            SettingsItemAnchor("playback.comment_avatar_push_enabled") {
-                AppSwitchPreference(
-                    icon = rememberSettingsSemanticIcon(SettingsIconRole.COMMENT_AVATAR_PUSH),
-                    title = playbackSettingTitle("playback.comment_avatar_push_enabled", context),
-                    subtitle = stringResource(R.string.pb_avatar_push_subtitle),
-                    checked = commentAvatarPushEnabled,
+                    title = playbackSettingTitle("playback.comment_fraud_detection_enabled", context),
+                    subtitle = stringResource(R.string.pb_comment_fraud_subtitle),
+                    checked = commentFraudDetectionEnabled,
                     onCheckedChange = { enabled ->
-                        scope.launch { SettingsManager.setCommentAvatarPushEnabled(context, enabled) }
+                        scope.launch {
+                            com.android.purebilibili.core.store.SettingsManager
+                                .setCommentFraudDetectionEnabled(context, enabled)
+                        }
                     },
                     iconTint = AppContentColors.secondaryText()
                 )
             }
-        AppPreferenceDivider()
-            SettingsItemAnchor("playback.sub_reply_preview_likes_enabled") {
-                AppSwitchPreference(
-                    icon = rememberSettingsSemanticIcon(SettingsIconRole.SUB_REPLY_PREVIEW_LIKES),
-                    title = playbackSettingTitle("playback.sub_reply_preview_likes_enabled", context),
-                    subtitle = stringResource(R.string.pb_preview_likes_subtitle),
-                    checked = subReplyPreviewLikesEnabled,
-                    onCheckedChange = { enabled ->
-                        scope.launch { SettingsManager.setSubReplyPreviewLikesEnabled(context, enabled) }
+            val pushCommentHistory = LocalSettingsSectionPush.current
+            if (commentFraudDetectionEnabled && pushCommentHistory != null) {
+                AppPreferenceDivider()
+                AppPreference(
+                    icon = rememberSettingsSemanticIcon(SettingsIconRole.COMMENT_CHECK_HISTORY),
+                    title = stringResource(R.string.privacy_comment_check_history_title),
+                    subtitle = stringResource(R.string.privacy_comment_check_history_summary),
+                    onClick = {
+                        pushCommentHistory(com.android.purebilibili.navigation3.BiliPaiNavKey.CommentFraudHistorySettings)
                     },
-                    iconTint = AppContentColors.secondaryText()
+                    iconTint = AppContentColors.secondaryText(),
                 )
-            }
-        AppPreferenceDivider()
-            SettingsItemAnchor("playback.comment_member_decorations_enabled") {
-                AppSwitchPreference(
-                    icon = rememberSettingsSemanticIcon(SettingsIconRole.COMMENT_DECORATION),
-                title = playbackSettingTitle("playback.comment_member_decorations_enabled", context),
-                subtitle = stringResource(R.string.pb_member_decor_subtitle),
-                checked = commentMemberDecorationsEnabled,
-                onCheckedChange = { enabled ->
-                    scope.launch {
-                        com.android.purebilibili.core.store.SettingsManager
-                            .setCommentMemberDecorationsEnabled(context, enabled)
-                    }
-                },
-                iconTint = AppContentColors.secondaryText()
-            )
             }
         AppPreferenceDivider()
             SettingsItemAnchor("playback.comment_hide_search_keywords") {
@@ -2695,31 +2575,85 @@ SettingsItemAnchor("playback.comment_collapsed_reply_preview_limit") {
             )
             }
         AppPreferenceDivider()
+        var showCommentVisualTweaks by rememberSaveable { mutableStateOf(false) }
+        AppPreference(
+            icon = rememberSettingsSemanticIcon(SettingsIconRole.COMMENT_DECORATION),
+            title = "更多评论与图片微调",
+            subtitle = if (showCommentVisualTweaks) "收起头像推挤、楼中楼点赞、装扮与立体翻页" else "展开头像推挤、楼中楼点赞、装扮与立体翻页",
+            showChevron = false,
+            onClick = { showCommentVisualTweaks = !showCommentVisualTweaks },
+            iconTint = AppContentColors.secondaryText(),
+        )
+        if (showCommentVisualTweaks) {
+            AppPreferenceDivider()
+            SettingsItemAnchor("playback.comment_avatar_push_enabled") {
+                AppSwitchPreference(
+                    icon = rememberSettingsSemanticIcon(SettingsIconRole.COMMENT_AVATAR_PUSH),
+                    title = playbackSettingTitle("playback.comment_avatar_push_enabled", context),
+                    subtitle = stringResource(R.string.pb_avatar_push_subtitle),
+                    checked = commentAvatarPushEnabled,
+                    onCheckedChange = { enabled ->
+                        scope.launch { SettingsManager.setCommentAvatarPushEnabled(context, enabled) }
+                    },
+                    iconTint = AppContentColors.secondaryText()
+                )
+            }
+            AppPreferenceDivider()
+            SettingsItemAnchor("playback.sub_reply_preview_likes_enabled") {
+                AppSwitchPreference(
+                    icon = rememberSettingsSemanticIcon(SettingsIconRole.SUB_REPLY_PREVIEW_LIKES),
+                    title = playbackSettingTitle("playback.sub_reply_preview_likes_enabled", context),
+                    subtitle = stringResource(R.string.pb_preview_likes_subtitle),
+                    checked = subReplyPreviewLikesEnabled,
+                    onCheckedChange = { enabled ->
+                        scope.launch { SettingsManager.setSubReplyPreviewLikesEnabled(context, enabled) }
+                    },
+                    iconTint = AppContentColors.secondaryText()
+                )
+            }
+            AppPreferenceDivider()
+            SettingsItemAnchor("playback.comment_member_decorations_enabled") {
+                AppSwitchPreference(
+                    icon = rememberSettingsSemanticIcon(SettingsIconRole.COMMENT_DECORATION),
+                    title = playbackSettingTitle("playback.comment_member_decorations_enabled", context),
+                    subtitle = stringResource(R.string.pb_member_decor_subtitle),
+                    checked = commentMemberDecorationsEnabled,
+                    onCheckedChange = { enabled ->
+                        scope.launch {
+                            com.android.purebilibili.core.store.SettingsManager
+                                .setCommentMemberDecorationsEnabled(context, enabled)
+                        }
+                    },
+                    iconTint = AppContentColors.secondaryText()
+                )
+            }
+            AppPreferenceDivider()
             SettingsItemAnchor("playback.image_preview3d_page_enabled") {
                 AppSwitchPreference(
                     icon = rememberSettingsSemanticIcon(SettingsIconRole.IMAGE_3D_PAGE),
-                title = playbackSettingTitle("playback.image_preview3d_page_enabled", context),
-                subtitle = if (imagePreview3dPageEnabled) {
-                    stringResource(R.string.pb_img_3d_on)
-                } else {
-                    stringResource(R.string.pb_img_3d_off)
-                },
-                checked = imagePreview3dPageEnabled,
-                onCheckedChange = { enabled ->
-                    scope.launch {
-                        com.android.purebilibili.core.store.SettingsManager
-                            .setImagePreview3dPageEnabled(context, enabled)
-                    }
-                },
-                titleTrailingContent = {
-                    SettingsFeaturePreviewEntry(
-                        feature = SettingsFeaturePreview.IMAGE_PAGE,
-                        currentEnabled = imagePreview3dPageEnabled,
-                    )
-                },
-                iconTint = AppContentColors.secondaryText()
-            )
+                    title = playbackSettingTitle("playback.image_preview3d_page_enabled", context),
+                    subtitle = if (imagePreview3dPageEnabled) {
+                        stringResource(R.string.pb_img_3d_on)
+                    } else {
+                        stringResource(R.string.pb_img_3d_off)
+                    },
+                    checked = imagePreview3dPageEnabled,
+                    onCheckedChange = { enabled ->
+                        scope.launch {
+                            com.android.purebilibili.core.store.SettingsManager
+                                .setImagePreview3dPageEnabled(context, enabled)
+                        }
+                    },
+                    titleTrailingContent = {
+                        SettingsFeaturePreviewEntry(
+                            feature = SettingsFeaturePreview.IMAGE_PAGE,
+                            currentEnabled = imagePreview3dPageEnabled,
+                        )
+                    },
+                    iconTint = AppContentColors.secondaryText()
+                )
             }
+        }
     }
 }
 
@@ -5169,30 +5103,30 @@ private fun TwoFingerSpeedPreferences(context: Context, scope: CoroutineScope) {
     val twoFingerHorizontalSpeedEnabled by remember(context) {
         SettingsManager.getTwoFingerHorizontalSpeedEnabled(context)
     }.collectAsStateWithLifecycle(initialValue = false)
-    SettingsItemAnchor("playback.two_finger_vertical_speed_enabled") {
-        AppSwitchPreference(
-            icon = rememberSettingsSemanticIcon(SettingsIconRole.TWO_FINGER_VERTICAL_SPEED),
-            title = playbackSettingTitle("playback.two_finger_vertical_speed_enabled", context),
-            subtitle = stringResource(R.string.pb_two_finger_speed_subtitle),
-            checked = twoFingerVerticalSpeedEnabled,
-            onCheckedChange = { enabled ->
-                scope.launch { SettingsManager.setTwoFingerVerticalSpeedEnabled(context, enabled) }
-            },
-            iconTint = AppContentColors.secondaryText(),
-        )
+    val currentMode = resolveTwoFingerSpeedGestureMode(
+        verticalEnabled = twoFingerVerticalSpeedEnabled,
+        horizontalEnabled = twoFingerHorizontalSpeedEnabled,
+    )
+    val options = remember {
+        TwoFingerSpeedGestureMode.entries.map { mode ->
+            AppSegmentOption(mode, mode.label, description = mode.description)
+        }
     }
-    AppPreferenceDivider()
-    SettingsItemAnchor("playback.two_finger_horizontal_speed_enabled") {
-        AppSwitchPreference(
-            icon = rememberSettingsSemanticIcon(SettingsIconRole.TWO_FINGER_HORIZONTAL_SPEED),
-            title = playbackSettingTitle("playback.two_finger_horizontal_speed_enabled", context),
-            subtitle = stringResource(R.string.pb_two_finger_horizontal_speed_subtitle),
-            checked = twoFingerHorizontalSpeedEnabled,
-            onCheckedChange = { enabled ->
-                scope.launch { SettingsManager.setTwoFingerHorizontalSpeedEnabled(context, enabled) }
-            },
-            iconTint = AppContentColors.secondaryText(),
-        )
+    SettingsItemAnchor("playback.two_finger_vertical_speed_enabled") {
+        SettingsItemAnchor("playback.two_finger_horizontal_speed_enabled") {
+            SettingsSingleChoicePreference(
+                icon = rememberSettingsSemanticIcon(SettingsIconRole.TWO_FINGER_VERTICAL_SPEED),
+                title = "双指滑动调速",
+                subtitle = currentMode.description,
+                options = options,
+                selectedValue = currentMode,
+                onSelectionChange = { mode ->
+                    scope.launch {
+                        applyTwoFingerSpeedGestureMode(context, mode)
+                    }
+                },
+            )
+        }
     }
 }
 

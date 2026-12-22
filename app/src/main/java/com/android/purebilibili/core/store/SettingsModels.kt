@@ -1240,7 +1240,7 @@ data class HomeSettings(
     val homeHeaderCollapseMode: HomeHeaderCollapseMode = HomeHeaderCollapseMode.BOTH,
     val homeBarHideType: HomeBarHideType = HomeBarHideType.SYNC,
     val commonListHeaderCollapseMode: CommonListHeaderCollapseMode =
-        CommonListHeaderCollapseMode.SHOW_AT_TOP_ONLY,
+        CommonListHeaderCollapseMode.SHOW_ON_REVERSE_SCROLL,
     val isHeaderCollapseEnabled: Boolean = true,
     val showPgcTimeline: Boolean = true,
     val gridColumnCount: Int = 0, // 宽屏横屏列数 (0=自动, 1-7=固定)
@@ -1287,7 +1287,7 @@ data class HomeSettings(
     val showHomeUpAvatars: Boolean = false, // 首页视频卡片 UP 主头像显示(默认关闭,设置后全局生效)
     val showHomePublishTime: Boolean = true, // 首页视频卡片发布时间（默认显示，可关闭）
     val showFullVideoCardContent: Boolean = false, // 视频卡片标题完整展示(默认关闭,设置后全局生效)
-    val videoCardLongPressActionEnabled: Boolean = false, // 长按视频卡片快捷操作与预览（默认关闭）
+    val videoCardLongPressActionEnabled: Boolean = true, // 长按视频卡片快捷操作与预览（默认开启）
     val videoCardOpenUpSpace: Boolean = true,
     val homeCardDynamicTintEnabled: Boolean = false, // 卡片动态取色
     val homeCardFixedBlurEnabled: Boolean = false,
@@ -1628,7 +1628,7 @@ enum class CommonListHeaderCollapseMode(
 
     companion object {
         fun fromValue(value: Int): CommonListHeaderCollapseMode =
-            entries.find { it.value == value } ?: SHOW_AT_TOP_ONLY
+            entries.find { it.value == value } ?: SHOW_ON_REVERSE_SCROLL
     }
 }
 

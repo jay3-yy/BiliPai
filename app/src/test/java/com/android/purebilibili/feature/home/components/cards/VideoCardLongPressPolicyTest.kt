@@ -27,8 +27,8 @@ class VideoCardLongPressPolicyTest {
     }
 
     @Test
-    fun defaultVideoCardLongPressActionEnabled_isFalse() {
-        assertFalse(com.android.purebilibili.core.store.HomeSettings().videoCardLongPressActionEnabled)
+    fun defaultVideoCardLongPressActionEnabled_isTrue() {
+        assertTrue(com.android.purebilibili.core.store.HomeSettings().videoCardLongPressActionEnabled)
     }
 
     @Test

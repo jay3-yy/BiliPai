@@ -24,7 +24,7 @@ internal val SLEEP_REMINDER_PRESET_MINUTES = listOf(
 
 /** 首页深夜睡眠提醒配置。 */
 data class SleepReminderConfig(
-    val enabled: Boolean = true,
+    val enabled: Boolean = false,
     val bedtimeMinutesOfDay: Int = -1,
     val dismissedNightKey: String = "",
 )

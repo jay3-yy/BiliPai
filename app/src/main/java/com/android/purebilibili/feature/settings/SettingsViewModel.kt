@@ -98,8 +98,8 @@ data class SettingsUiState(
     val appIcon: String = DEFAULT_APP_ICON_KEY,
     val appIconStyle: AppIconStyle = AppIconStyle.AUTO,
     val appListItemStyle: AppListItemStyle = AppListItemStyle.AUTO,
-    val isBottomBarFloating: Boolean = true,
-    val bottomBarLabelMode: Int = 1,  // 0=图标+文字, 1=仅图标, 2=仅文字
+    val isBottomBarFloating: Boolean = false,
+    val bottomBarLabelMode: Int = 0,  // 0=图标+文字, 1=仅图标, 2=仅文字
     val headerBlurEnabled: Boolean = false,
     val progressiveTopBlurEnabled: Boolean = false,
     val progressiveTopFadeEnabled: Boolean = true,
@@ -128,7 +128,7 @@ data class SettingsUiState(
     val hapticFeedbackEnabled: Boolean = true,
     val topBarLiquidGlassEnabled: Boolean = false,
     val homeSearchLiquidGlassEnabled: Boolean = false,
-    val bottomBarLiquidGlassEnabled: Boolean = true,
+    val bottomBarLiquidGlassEnabled: Boolean = false,
     val bottomBarSearchEnabled: Boolean = false,
     val bottomBarSearchAutoExpandMode: BottomBarSearchAutoExpandMode =
         BottomBarSearchAutoExpandMode.EXPAND_AT_HOME_TOP,
@@ -193,7 +193,7 @@ data class ExtraSettings(
     val hapticFeedbackEnabled: Boolean, // [Restored]
     val topBarLiquidGlassEnabled: Boolean = false,
     val homeSearchLiquidGlassEnabled: Boolean = false,
-    val bottomBarLiquidGlassEnabled: Boolean = true,
+    val bottomBarLiquidGlassEnabled: Boolean = false,
     val bottomBarSearchEnabled: Boolean = false,
     val bottomBarSearchAutoExpandMode: BottomBarSearchAutoExpandMode =
         BottomBarSearchAutoExpandMode.EXPAND_AT_HOME_TOP,
@@ -896,6 +896,104 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     internal fun clearAppearanceUndo() {
         lastAppearanceChange.value = null
+    }
+
+    internal data class PlaybackUndo(
+        val recipe: PlaybackSceneRecipe,
+        val completionBehavior: com.android.purebilibili.core.store.PlaybackCompletionBehavior,
+        val autoPlay: Boolean,
+        val videoAmbientEnabled: Boolean,
+        val stopPlaybackOnExit: Boolean,
+        val backgroundPlaybackEnabled: Boolean,
+        val loudnessNormalizationEnabled: Boolean,
+        val sleepTimerFadeOutEnabled: Boolean,
+        val sleepTimerFadeDurationSec: Int,
+        val longPressSpeedLockEnabled: Boolean,
+        val twoFingerVerticalSpeedEnabled: Boolean,
+        val twoFingerHorizontalSpeedEnabled: Boolean,
+    )
+
+    private val lastPlaybackChange = MutableStateFlow<PlaybackUndo?>(null)
+    internal val playbackUndo = lastPlaybackChange.asStateFlow()
+
+    internal fun applyPlaybackRecipe(recipe: PlaybackSceneRecipe) = applySceneRecipe { context ->
+        val snapshot = PlaybackUndo(
+            recipe = recipe,
+            completionBehavior = SettingsManager.getPlaybackCompletionBehavior(context).first(),
+            autoPlay = SettingsManager.getAutoPlay(context).first(),
+            videoAmbientEnabled = SettingsManager.getVideoAmbientSettings(context).first().enabled,
+            stopPlaybackOnExit = SettingsManager.getStopPlaybackOnExit(context).first(),
+            backgroundPlaybackEnabled = SettingsManager.getBackgroundPlaybackEnabled(context).first(),
+            loudnessNormalizationEnabled = SettingsManager.getLoudnessNormalizationEnabled(context).first(),
+            sleepTimerFadeOutEnabled = SettingsManager.getSleepTimerFadeOutEnabled(context).first(),
+            sleepTimerFadeDurationSec = SettingsManager.getSleepTimerFadeDurationSec(context).first(),
+            longPressSpeedLockEnabled = SettingsManager.getLongPressSpeedLockEnabled(context).first(),
+            twoFingerVerticalSpeedEnabled = SettingsManager.getTwoFingerVerticalSpeedEnabled(context).first(),
+            twoFingerHorizontalSpeedEnabled = SettingsManager.getTwoFingerHorizontalSpeedEnabled(context).first(),
+        )
+        when (recipe) {
+            PlaybackSceneRecipe.BINGE_IMMERSIVE -> {
+                SettingsManager.setPlaybackCompletionBehavior(
+                    context,
+                    com.android.purebilibili.core.store.PlaybackCompletionBehavior.CONTINUE_CURRENT_LOGIC,
+                )
+                SettingsManager.setAutoPlay(context, true)
+                SettingsManager.setVideoAmbientEnabled(context, true)
+            }
+            PlaybackSceneRecipe.LATE_NIGHT_PODCAST -> {
+                SettingsManager.setStopPlaybackOnExit(context, false)
+                SettingsManager.setBackgroundPlaybackEnabled(context, true)
+                SettingsManager.setLoudnessNormalizationEnabled(context, true)
+                SettingsManager.setSleepTimerFadeOutEnabled(context, true)
+                SettingsManager.setSleepTimerFadeDurationSec(context, 20)
+            }
+            PlaybackSceneRecipe.SPEED_RUNNER -> {
+                SettingsManager.setPlaybackCompletionBehavior(
+                    context,
+                    com.android.purebilibili.core.store.PlaybackCompletionBehavior.CONTINUE_CURRENT_LOGIC,
+                )
+                SettingsManager.setAutoPlay(context, true)
+                SettingsManager.setLongPressSpeedLockEnabled(context, true)
+                SettingsManager.setTwoFingerVerticalSpeedEnabled(context, true)
+            }
+        }
+        lastPlaybackChange.value = snapshot
+        com.android.purebilibili.core.util.AnalyticsHelper.logRecipeApplied(
+            category = "playback",
+            recipeId = recipe.name.lowercase(),
+        )
+        AppStatusPillBus.showOrToast(context, recipe.summaryToast)
+    }
+
+    internal fun undoPlaybackRecipe(change: PlaybackUndo) = applySceneRecipe { context ->
+        if (lastPlaybackChange.value !== change) return@applySceneRecipe
+        when (change.recipe) {
+            PlaybackSceneRecipe.BINGE_IMMERSIVE -> {
+                SettingsManager.setPlaybackCompletionBehavior(context, change.completionBehavior)
+                SettingsManager.setAutoPlay(context, change.autoPlay)
+                SettingsManager.setVideoAmbientEnabled(context, change.videoAmbientEnabled)
+            }
+            PlaybackSceneRecipe.LATE_NIGHT_PODCAST -> {
+                SettingsManager.setBackgroundPlaybackEnabled(context, change.backgroundPlaybackEnabled)
+                SettingsManager.setStopPlaybackOnExit(context, change.stopPlaybackOnExit)
+                SettingsManager.setLoudnessNormalizationEnabled(context, change.loudnessNormalizationEnabled)
+                SettingsManager.setSleepTimerFadeOutEnabled(context, change.sleepTimerFadeOutEnabled)
+                SettingsManager.setSleepTimerFadeDurationSec(context, change.sleepTimerFadeDurationSec)
+            }
+            PlaybackSceneRecipe.SPEED_RUNNER -> {
+                SettingsManager.setPlaybackCompletionBehavior(context, change.completionBehavior)
+                SettingsManager.setAutoPlay(context, change.autoPlay)
+                SettingsManager.setLongPressSpeedLockEnabled(context, change.longPressSpeedLockEnabled)
+                SettingsManager.setTwoFingerVerticalSpeedEnabled(context, change.twoFingerVerticalSpeedEnabled)
+                SettingsManager.setTwoFingerHorizontalSpeedEnabled(context, change.twoFingerHorizontalSpeedEnabled)
+            }
+        }
+        lastPlaybackChange.value = null
+        AppStatusPillBus.showOrToast(context, context.getString(R.string.recipe_restored))
+    }
+
+    internal fun clearPlaybackUndo() {
+        lastPlaybackChange.value = null
     }
 
     private fun reportRecipeFailure(error: IOException) {

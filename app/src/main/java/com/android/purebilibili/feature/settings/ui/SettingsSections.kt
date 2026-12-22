@@ -263,7 +263,7 @@ internal fun SettingsRootCategoryListSection(
     )
     val completion by remember(context) {
         com.android.purebilibili.core.store.SettingsManager.getPlaybackCompletionBehavior(context)
-    }.collectAsStateWithLifecycle(initialValue = com.android.purebilibili.core.store.PlaybackCompletionBehavior.STOP_AFTER_CURRENT)
+    }.collectAsStateWithLifecycle(initialValue = com.android.purebilibili.core.store.PlaybackCompletionBehavior.CONTINUE_CURRENT_LOGIC)
     val dynamicColorEnabled by remember(context) {
         com.android.purebilibili.core.store.SettingsManager.getDynamicColor(context)
     }.collectAsStateWithLifecycle(initialValue = true)
@@ -956,6 +956,8 @@ private fun SettingsAboutCategoryContent(
                     onTelegramClick = actions.onTelegramClick,
                     onTelegramGroupClick = actions.onTelegramGroupClick,
                     onDisclaimerClick = actions.onDisclaimerClick,
+                    onTwitterClick = actions.onTwitterClick,
+                    onDonateClick = actions.onDonateClick,
                 )
             },
         )
@@ -974,7 +976,7 @@ private fun SettingsAboutCategoryContent(
             )
         }
     }
-    val pageContent: @Composable (() -> Unit) -> Unit = { onHeaderAppearanceClick ->
+    val pageContent: @Composable () -> Unit = {
         about()
         help()
         SettingsDetailGroup(title = stringResource(R.string.onboarding_section_agreement)) {
@@ -982,34 +984,9 @@ private fun SettingsAboutCategoryContent(
         }
         diagnostics()
         performance()
-        SettingsDetailGroup(title = stringResource(R.string.settings_group_page_appearance)) {
-            SettingsCardGroup {
-                SettingClickableItem(
-                    icon = rememberSettingsSemanticIcon(
-                        if (LocalAppUiStyle.current == AppUiStyle.MIUIX) SettingsIconRole.APPEARANCE
-                        else SettingsIconRole.ABOUT_CARD_SHAPE,
-                    ),
-                    title = stringResource(
-                        if (LocalAppUiStyle.current == AppUiStyle.MIUIX) {
-                            R.string.settings_about_custom_bg_title
-                        } else {
-                            R.string.settings_about_custom_card_shape_title
-                        }
-                    ),
-                    subtitle = stringResource(
-                        if (LocalAppUiStyle.current == AppUiStyle.MIUIX) {
-                            R.string.settings_about_custom_bg_summary
-                        } else {
-                            R.string.settings_about_custom_card_shape_summary
-                        }
-                    ),
-                    onClick = onHeaderAppearanceClick,
-                )
-            }
-        }
         Spacer(Modifier.height(24.dp))
     }
-    pageContent(onHeaderAppearanceClick)
+    pageContent()
 }
 
 @Composable
@@ -1062,7 +1039,7 @@ fun SupportToolsSection(
             icon = openLinksVisual.icon,
             iconPainter = openLinksVisual.iconResId?.let { painterResource(id = it) },
             title = settingsDestinationCopy(SettingsSearchTarget.OPEN_LINKS).title,
-            value = settingsDestinationCopy(SettingsSearchTarget.OPEN_LINKS).summary,
+            subtitle = settingsDestinationCopy(SettingsSearchTarget.OPEN_LINKS).summary,
             onClick = onOpenLinksClick,
             iconTint = siblingTints[2]
         )
@@ -1451,6 +1428,9 @@ internal fun SearchLandingPreferencesSection() {
     val searchSuggestionsEnabled by remember(context) {
         SettingsManager.getSearchSuggestionsEnabled(context)
     }.collectAsStateWithLifecycle(initialValue = true)
+    val searchAutocompleteEnabled by remember(context) {
+        SettingsManager.getSearchAutocompleteEnabled(context)
+    }.collectAsStateWithLifecycle(initialValue = true)
     val searchSuggestionCompactStyleEnabled by remember(context) {
         com.android.purebilibili.core.store.SearchSuggestionCompactStyleStore.isEnabled(context)
     }.collectAsStateWithLifecycle(initialValue = false)
@@ -1523,6 +1503,19 @@ internal fun SearchLandingPreferencesSection() {
                 checked = searchSuggestionsEnabled,
                 onCheckedChange = { enabled ->
                     scope.launch { SettingsManager.setSearchSuggestionsEnabled(context, enabled) }
+                },
+                iconTint = AppContentColors.secondaryText(),
+            )
+        }
+        SettingsAdaptiveDivider()
+        SettingsItemAnchor("privacy.search_autocomplete_enabled") {
+            SettingSwitchItem(
+                icon = rememberSettingsSemanticIcon(SettingsIconRole.SEARCH_AUTOCOMPLETE),
+                title = settingItemTitle("privacy.search_autocomplete_enabled"),
+                subtitle = settingSearchDescription("privacy.search_autocomplete_enabled"),
+                checked = searchAutocompleteEnabled,
+                onCheckedChange = { enabled ->
+                    scope.launch { SettingsManager.setSearchAutocompleteEnabled(context, enabled) }
                 },
                 iconTint = AppContentColors.secondaryText(),
             )
@@ -1725,9 +1718,6 @@ fun PrivacySection(
     val linkPreviewEnabled by remember(context) {
         SettingsManager.getLinkPreviewEnabled(context)
     }.collectAsStateWithLifecycle(initialValue = true)
-    val searchAutocompleteEnabled by remember(context) {
-        SettingsManager.getSearchAutocompleteEnabled(context)
-    }.collectAsStateWithLifecycle(initialValue = true)
     val personalRecapEnabled by remember(context) {
         SettingsManager.getSubscriptionRecapEnabled(context)
     }.collectAsStateWithLifecycle(initialValue = false)
@@ -1790,19 +1780,6 @@ fun PrivacySection(
                         scope.launch { SettingsManager.setLinkPreviewEnabled(context, enabled) }
                     },
                     iconTint = siblingTints[0],
-                )
-            }
-            SettingsAdaptiveDivider()
-            SettingsItemAnchor("privacy.search_autocomplete_enabled") {
-                SettingSwitchItem(
-                    icon = rememberSettingsSemanticIcon(SettingsIconRole.SEARCH_AUTOCOMPLETE),
-                    title = settingItemTitle("privacy.search_autocomplete_enabled"),
-                    subtitle = settingSearchDescription("privacy.search_autocomplete_enabled"),
-                    checked = searchAutocompleteEnabled,
-                    onCheckedChange = { enabled ->
-                        scope.launch { SettingsManager.setSearchAutocompleteEnabled(context, enabled) }
-                    },
-                    iconTint = siblingTints[1],
                 )
             }
         }
@@ -1891,7 +1868,7 @@ fun PrivacySection(
                     icon = blockedListVisual.icon,
                     iconPainter = blockedListVisual.iconResId?.let { painterResource(id = it) },
                     title = settingsDestinationCopy(SettingsSearchTarget.BLOCKED_LIST).title,
-                    value = settingsDestinationCopy(SettingsSearchTarget.BLOCKED_LIST).summary,
+                    subtitle = settingsDestinationCopy(SettingsSearchTarget.BLOCKED_LIST).summary,
                     contentModifier = contentModifier,
                     onClick = open,
                     iconTint = siblingTints[3]
@@ -1907,7 +1884,7 @@ fun PrivacySection(
                 SettingClickableItem(
                     icon = rememberSettingsSemanticIcon(SettingsIconRole.COMMENT_CHECK_HISTORY),
                     title = stringResource(R.string.privacy_comment_check_history_title),
-                    value = stringResource(R.string.privacy_comment_check_history_summary),
+                    subtitle = stringResource(R.string.privacy_comment_check_history_summary),
                     contentModifier = contentModifier,
                     onClick = open,
                     iconTint = AppContentColors.secondaryText()
@@ -2115,8 +2092,7 @@ private fun DiagnosticsSection(
             icon = exportLogsVisual.icon,
             iconPainter = exportLogsVisual.iconResId?.let { painterResource(id = it) },
             title = settingsDestinationCopy(SettingsSearchTarget.EXPORT_LOGS).title,
-            subtitle = exportLogsDescription.takeIf { useMd3ExportLogsDescription },
-            value = exportLogsDescription.takeUnless { useMd3ExportLogsDescription },
+            subtitle = exportLogsDescription,
             onClick = onExportLogsClick,
             iconTint = siblingTints[1],
         )

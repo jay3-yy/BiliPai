@@ -119,10 +119,10 @@ class SettingsDiscoveryPolicyTest {
     @Test
     fun playbackSummaryIncludesCompletionAndHiddenFadeDuration() {
         fun summary(defaults: Boolean) = collectCustomizedPlaybackSettings(
-            autoPlayEnabled = !defaults,
+            autoPlayEnabled = defaults,
             bgPlayEnabled = !defaults,
-            completion = if (defaults) PlaybackCompletionBehavior.STOP_AFTER_CURRENT
-                else PlaybackCompletionBehavior.CONTINUE_CURRENT_LOGIC,
+            completion = if (defaults) PlaybackCompletionBehavior.CONTINUE_CURRENT_LOGIC
+                else PlaybackCompletionBehavior.STOP_AFTER_CURRENT,
             stopOnExit = defaults,
             ambientEnabled = !defaults,
             loudnessEnabled = false,
@@ -134,7 +134,7 @@ class SettingsDiscoveryPolicyTest {
         assertTrue(summary(true).isEmpty())
         val changes = summary(false)
         assertEquals(7, changes.size)
-        assertTrue(changes.any { it.title == "视频播完后" && it.defaultValue == "播完暂停" })
+        assertTrue(changes.any { it.title == "视频播完后" && it.defaultValue == PlaybackCompletionBehavior.CONTINUE_CURRENT_LOGIC.label })
         assertTrue(changes.any { it.title == "渐弱淡出时长" && it.currentValue == "25 秒" })
     }
 }

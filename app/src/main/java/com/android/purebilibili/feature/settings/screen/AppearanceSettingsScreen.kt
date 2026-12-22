@@ -773,28 +773,6 @@ private fun AppearanceSettingsContent(
                     }
                     AppPreferenceDivider()
 
-                    SettingsItemAnchor("appearance.app_list_item_style") {
-                        SettingsSingleChoicePreference(
-                            icon = rememberSettingsSemanticIcon(SettingsIconRole.LIST_ITEM_STYLE),
-                            title = context.getString(R.string.appearance_list_item_style_title),
-                            subtitle = context.getString(R.string.appearance_list_item_style_summary),
-                            options = appListItemStyleOptions,
-                            selectedValue = state.appListItemStyle,
-                            optionLeading = { style ->
-                                SettingsOptionPreviewThumb(SettingsOptionPreview.ListItem(mode = when (style) {
-                                    AppListItemStyle.AUTO -> 0
-                                    AppListItemStyle.CUSTOM -> 1
-                                    AppListItemStyle.NATIVE -> 2
-                                }))
-                            },
-                            onSelectionChange = { style ->
-                                viewModel.setAppListItemStyle(style)
-                            }
-                        )
-                    }
-
-                    AppPreferenceDivider()
-
                     SettingsItemAnchor("appearance.app_icon_style") {
                         SettingsSingleChoicePreference(
                             icon = rememberSettingsSemanticIcon(SettingsIconRole.ICON_STYLE),
@@ -844,25 +822,57 @@ private fun AppearanceSettingsContent(
 
                     AppPreferenceDivider()
 
-                    SettingsItemAnchor("appearance.single_choice_presentation") {
-                        SettingsSingleChoicePreference(
-                            icon = rememberSettingsSemanticIcon(SettingsIconRole.CHOICE_MENU_STYLE),
-                            title = context.getString(R.string.appearance_single_choice_title),
-                            subtitle = context.getString(R.string.appearance_single_choice_summary),
-                            options = singleChoicePresentationOptions,
-                            selectedValue = singleChoicePresentation,
-                            optionLeading = { value -> SettingsOptionPreviewThumb(SettingsOptionPreview.Choice(
-                                anchored = value == com.android.purebilibili.core.ui.components.AppSingleChoicePresentation.WINDOW_POPUP,
-                            )) },
-                            onSelectionChange = { presentation ->
-                                scope.launch {
-                                    SettingsManager.setSingleChoicePresentation(
-                                        context = context,
-                                        presentation = presentation,
-                                    )
+                    var showAdvancedControlsStyle by rememberSaveable { mutableStateOf(false) }
+                    AppPreference(
+                        icon = rememberSettingsSemanticIcon(SettingsIconRole.CHOICE_MENU_STYLE),
+                        title = "高级控件样式",
+                        subtitle = if (showAdvancedControlsStyle) "收起列表条目与选项弹窗风格" else "展开列表条目与选项弹窗风格",
+                        showChevron = false,
+                        onClick = { showAdvancedControlsStyle = !showAdvancedControlsStyle },
+                        iconTint = AppContentColors.secondaryText(),
+                    )
+                    if (showAdvancedControlsStyle) {
+                        AppPreferenceDivider()
+                        SettingsItemAnchor("appearance.app_list_item_style") {
+                            SettingsSingleChoicePreference(
+                                icon = rememberSettingsSemanticIcon(SettingsIconRole.LIST_ITEM_STYLE),
+                                title = context.getString(R.string.appearance_list_item_style_title),
+                                subtitle = context.getString(R.string.appearance_list_item_style_summary),
+                                options = appListItemStyleOptions,
+                                selectedValue = state.appListItemStyle,
+                                optionLeading = { style ->
+                                    SettingsOptionPreviewThumb(SettingsOptionPreview.ListItem(mode = when (style) {
+                                        AppListItemStyle.AUTO -> 0
+                                        AppListItemStyle.CUSTOM -> 1
+                                        AppListItemStyle.NATIVE -> 2
+                                    }))
+                                },
+                                onSelectionChange = { style ->
+                                    viewModel.setAppListItemStyle(style)
                                 }
-                            },
-                        )
+                            )
+                        }
+                        AppPreferenceDivider()
+                        SettingsItemAnchor("appearance.single_choice_presentation") {
+                            SettingsSingleChoicePreference(
+                                icon = rememberSettingsSemanticIcon(SettingsIconRole.CHOICE_MENU_STYLE),
+                                title = context.getString(R.string.appearance_single_choice_title),
+                                subtitle = context.getString(R.string.appearance_single_choice_summary),
+                                options = singleChoicePresentationOptions,
+                                selectedValue = singleChoicePresentation,
+                                optionLeading = { value -> SettingsOptionPreviewThumb(SettingsOptionPreview.Choice(
+                                    anchored = value == com.android.purebilibili.core.ui.components.AppSingleChoicePresentation.WINDOW_POPUP,
+                                )) },
+                                onSelectionChange = { presentation ->
+                                    scope.launch {
+                                        SettingsManager.setSingleChoicePresentation(
+                                            context = context,
+                                            presentation = presentation,
+                                        )
+                                    }
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -1520,74 +1530,29 @@ private fun AppearanceSettingsContent(
                             AppPreferenceDivider()
 
                             SettingsItemAnchor("appearance.app_ui_scale_preset") {
-                                val useFineTuning = state.appDpiOverridePercent > 0
+                                val currentScaleOption = resolveUnifiedDisplayScaleOption(
+                                    uiScalePreset = state.appUiScalePreset,
+                                    dpiOverridePercent = state.appDpiOverridePercent,
+                                )
+                                val scaleOptions = remember {
+                                    UnifiedDisplayScaleOption.entries.map { option ->
+                                        AppSegmentOption(option, option.label)
+                                    }
+                                }
                                 SettingsSingleChoicePreference(
                                     icon = rememberSettingsSemanticIcon(SettingsIconRole.DISPLAY_SCALE),
                                     title = context.getString(R.string.appearance_setting_ui_scale_title),
-                                    subtitle = if (useFineTuning) {
-                                        context.getString(R.string.appearance_ui_scale_fine_tuning_active)
-                                    } else {
-                                        context.getString(R.string.appearance_ui_scale_summary)
+                                    subtitle = resolveDisplayMetricsSummary(context, displayMetricsSnapshot),
+                                    options = scaleOptions,
+                                    selectedValue = currentScaleOption,
+                                    optionLeading = { value ->
+                                        SettingsOptionPreviewThumb(SettingsOptionPreview.Density(value.densityMultiplier))
                                     },
-                                    options = resolveAppUiScaleSegmentOptions().map { it.copy(label = context.getString(when (it.value) {
-                                        AppUiScalePreset.COMPACT -> R.string.appearance_ui_scale_compact
-                                        AppUiScalePreset.STANDARD -> R.string.appearance_ui_scale_standard
-                                        AppUiScalePreset.COMFORTABLE -> R.string.appearance_ui_scale_comfortable
-                                        AppUiScalePreset.LARGE -> R.string.appearance_ui_scale_large
-                                    })) },
-                                    selectedValue = state.appUiScalePreset.takeUnless { useFineTuning },
-                                    optionLeading = { value -> SettingsOptionPreviewThumb(SettingsOptionPreview.Density(value.densityMultiplier)) },
-                                    onSelectionChange = { preset ->
-                                        viewModel.setAppUiScalePreset(preset)
-                                    }
+                                    onSelectionChange = { option ->
+                                        viewModel.setAppUiScalePreset(option.uiScalePreset)
+                                        viewModel.setAppDpiOverridePercent(option.dpiOverridePercent)
+                                    },
                                 )
-                            }
-
-                            AppPreferenceDivider()
-
-                                AppSwitchPreference(
-                                    icon = rememberSettingsSemanticIcon(SettingsIconRole.DISPLAY_SCALE),
-                                title = context.getString(R.string.appearance_display_scale_title),
-                                subtitle = resolveDpiOverrideSubtitle(
-                                    context = context,
-                                    systemDensityDpi = displayMetricsSnapshot.systemDensityDpi,
-                                    systemSmallestWidthDp = displayMetricsSnapshot.systemSmallestWidthDp,
-                                    currentOverridePercent = state.appDpiOverridePercent,
-                                ),
-                                checked = state.appDpiOverridePercent > 0,
-                                onCheckedChange = { enabled ->
-                                    viewModel.setAppDpiOverridePercent(
-                                        if (enabled) DEFAULT_APP_DPI_OVERRIDE_PERCENT else 0
-                                    )
-                                },
-                                iconTint = AppContentColors.secondaryText()
-                            )
-
-                            AnimatedVisibility(
-                                visible = state.appDpiOverridePercent > 0,
-                                enter = androidx.compose.animation.expandVertically() + androidx.compose.animation.fadeIn(),
-                                exit = androidx.compose.animation.shrinkVertically() + androidx.compose.animation.fadeOut()
-                            ) {
-                                Column(modifier = Modifier.padding(top = 16.dp)) {
-                                    SettingsSingleChoicePreference(
-                                        icon = rememberSettingsSemanticIcon(SettingsIconRole.DISPLAY_SCALE_LARGE),
-                                        title = context.getString(R.string.appearance_display_scale_title_percent, resolveDisplayedAppDpiPercent(state.appDpiOverridePercent)),
-                                        subtitle = context.getString(R.string.appearance_display_scale_summary),
-                                        options = resolveAppDpiOverrideSegmentOptions(),
-                                        selectedValue = resolveDisplayedAppDpiPercent(state.appDpiOverridePercent),
-                                        onSelectionChange = { percent ->
-                                            viewModel.setAppDpiOverridePercent(percent)
-                                        }
-                                    )
-
-                                    Spacer(modifier = Modifier.height(16.dp))
-                                    AppText(
-                                        text = resolveDisplayMetricsSummary(context, displayMetricsSnapshot),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = AppContentColors.secondaryText(),
-                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                                    )
-                                }
                             }
                             AppPreferenceDivider()
                             SettingsTextCopyPreference()
@@ -2637,23 +2602,24 @@ private fun AppearanceSettingsContent(
                             }
                         }
 
-                        // 「卡片背景模糊」位于「动效与反馈」的模糊效果页。
                         AppPreferenceDivider(modifier = Modifier.padding(start = 16.dp))
                         SettingsItemAnchor("appearance.home_card_dynamic_tint_enabled") {
-                            SettingsSingleChoicePreference(
-                                icon = rememberSettingsSemanticIcon(SettingsIconRole.HOME_CARD_DYNAMIC_TINT),
-                                title = settingItemTitle("appearance.home_card_dynamic_tint_enabled"),
-                                subtitle = stringResource(when (homeCardBackgroundMode) {
-                                    HomeCardBackgroundMode.OFF -> R.string.appearance_wallpaper_card_tint_off
-                                    HomeCardBackgroundMode.FOLLOW_IMAGE -> R.string.appearance_wallpaper_card_tint_on
-                                    HomeCardBackgroundMode.FIXED_BLUR -> R.string.appearance_card_background_fixed_summary
-                                }),
-                                options = homeCardBackgroundOptions,
-                                selectedValue = homeCardBackgroundMode,
-                                onSelectionChange = { mode ->
-                                    scope.launch { SettingsManager.setHomeCardBackgroundMode(context, mode) }
-                                },
-                            )
+                            SettingsItemAnchor("appearance.home_card_frosted_glass_enabled") {
+                                SettingsSingleChoicePreference(
+                                    icon = rememberSettingsSemanticIcon(SettingsIconRole.HOME_CARD_DYNAMIC_TINT),
+                                    title = settingItemTitle("appearance.home_card_dynamic_tint_enabled"),
+                                    subtitle = stringResource(when (homeCardBackgroundMode) {
+                                        HomeCardBackgroundMode.OFF -> R.string.appearance_wallpaper_card_tint_off
+                                        HomeCardBackgroundMode.FOLLOW_IMAGE -> R.string.appearance_wallpaper_card_tint_on
+                                        HomeCardBackgroundMode.FIXED_BLUR -> R.string.appearance_card_background_fixed_summary
+                                    }),
+                                    options = homeCardBackgroundOptions,
+                                    selectedValue = homeCardBackgroundMode,
+                                    onSelectionChange = { mode ->
+                                        scope.launch { SettingsManager.setHomeCardBackgroundMode(context, mode) }
+                                    },
+                                )
+                            }
                         }
                     }
                 }

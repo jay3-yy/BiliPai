@@ -416,19 +416,33 @@ private fun BottomBarSettingsContent(
                     Box(modifier = Modifier.entrance()) {
                         AppPreferenceGroup {
                             SettingsItemAnchor("navigation.visibility_mode") {
-                                SettingsSingleChoicePreference(
-                                    icon = rememberSettingsVector(R.drawable.ph_eye_24, R.drawable.ms_visibility_24),
-                                    iconTint = AppContentColors.secondaryText(),
-                                    title = settingItemTitle("navigation.visibility_mode"),
-                                    subtitle = visibilityMode.description,
-                                    options = SettingsManager.BottomBarVisibilityMode.entries.map { mode ->
-                                        AppSegmentOption(mode, mode.label)
-                                    },
-                                    selectedValue = visibilityMode,
-                                    onSelectionChange = { mode ->
-                                        scope.launch { SettingsManager.setBottomBarVisibilityMode(context, mode) }
-                                    },
-                                )
+                                SettingsItemAnchor("navigation.bottom_bar_scroll_compact_enabled") {
+                                    SettingsItemAnchor("navigation.linked_dock_merge_on_scroll_enabled") {
+                                        val currentScrollDisplayMode = resolveBottomBarScrollDisplayMode(
+                                            visibilityMode = visibilityMode,
+                                            scrollCompactEnabled = bottomBarScrollCompactEnabled,
+                                            linkedDockMergeEnabled = linkedDockMergeOnScrollEnabled,
+                                        )
+                                        val scrollDisplayOptions = remember {
+                                            BottomBarScrollDisplayMode.entries.map { mode ->
+                                                AppSegmentOption(mode, mode.label, description = mode.description)
+                                            }
+                                        }
+                                        SettingsSingleChoicePreference(
+                                            icon = rememberSettingsVector(R.drawable.ph_eye_24, R.drawable.ms_visibility_24),
+                                            iconTint = AppContentColors.secondaryText(),
+                                            title = settingItemTitle("navigation.visibility_mode"),
+                                            subtitle = currentScrollDisplayMode.description,
+                                            options = scrollDisplayOptions,
+                                            selectedValue = currentScrollDisplayMode,
+                                            onSelectionChange = { mode ->
+                                                scope.launch {
+                                                    applyBottomBarScrollDisplayMode(context, mode)
+                                                }
+                                            },
+                                        )
+                                    }
+                                }
                             }
                             AppPreferenceDivider()
                             SettingsSingleChoicePreference(
@@ -614,22 +628,6 @@ private fun BottomBarSettingsContent(
                                 )
                             }
                             AppPreferenceDivider()
-                            val scrollBarBehaviorEnabled =
-                                visibilityMode == SettingsManager.BottomBarVisibilityMode.ALWAYS_VISIBLE
-                            SettingsItemAnchor("navigation.bottom_bar_scroll_compact_enabled") {
-                                AppSwitchPreference(
-                                    icon = rememberSettingsSemanticIcon(SettingsIconRole.BOTTOM_BAR_SCROLL_COMPACT),
-                                    title = settingItemTitle("navigation.bottom_bar_scroll_compact_enabled"),
-                                    subtitle = stringResource(R.string.nav_scroll_compact_summary),
-                                    checked = bottomBarScrollCompactEnabled,
-                                    enabled = scrollBarBehaviorEnabled,
-                                    onCheckedChange = { enabled ->
-                                        scope.launch { SettingsManager.setBottomBarScrollCompactEnabled(context, enabled) }
-                                    },
-                                    iconTint = AppContentColors.secondaryText(),
-                                )
-                            }
-                            AppPreferenceDivider()
                             SettingsItemAnchor("navigation.navigation_icon_cross_scale_enabled") {
                                 AppSwitchPreference(
                                     icon = rememberSettingsSemanticIcon(SettingsIconRole.NAV_ICON_CROSS_SCALE),
@@ -653,22 +651,6 @@ private fun BottomBarSettingsContent(
                                     checked = bottomBarSearchEnabled,
                                     onCheckedChange = { enabled ->
                                         scope.launch { SettingsManager.setBottomBarSearchEnabled(context, enabled) }
-                                    },
-                                    iconTint = AppContentColors.secondaryText(),
-                                )
-                            }
-                            AppPreferenceDivider()
-                            SettingsItemAnchor("navigation.linked_dock_merge_on_scroll_enabled") {
-                                AppSwitchPreference(
-                                    icon = rememberSettingsSemanticIcon(SettingsIconRole.LINKED_DOCK_MERGE),
-                                    title = settingItemTitle("navigation.linked_dock_merge_on_scroll_enabled"),
-                                    subtitle = stringResource(R.string.nav_linked_dock_merge_summary),
-                                    checked = linkedDockMergeOnScrollEnabled,
-                                    enabled = scrollBarBehaviorEnabled,
-                                    onCheckedChange = { enabled ->
-                                        scope.launch {
-                                            SettingsManager.setLinkedDockMergeOnScrollEnabled(context, enabled)
-                                        }
                                     },
                                     iconTint = AppContentColors.secondaryText(),
                                 )

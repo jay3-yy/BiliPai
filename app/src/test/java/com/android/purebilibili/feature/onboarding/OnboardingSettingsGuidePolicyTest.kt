@@ -10,7 +10,7 @@ import kotlin.test.assertTrue
 class OnboardingSettingsGuidePolicyTest {
 
     @Test
-    fun recommendedProfileAppliesRequestedFirstInstallDefaults() {
+    fun recommendedProfileUsesBalancedDefaultsWithoutForcedDataSaver() {
         val preset = resolveOnboardingSettingsGuidePreset(OnboardingSettingsProfile.RECOMMENDED)
 
         assertFalse(preset.bottomBarFloating)
@@ -25,13 +25,22 @@ class OnboardingSettingsGuidePolicyTest {
         assertEquals(5, preset.topTabVisibleIds.size)
         assertTrue(OnboardingSettingsProfile.RECOMMENDED.subtitle.contains("五个"))
         assertEquals(HomeTopLayoutOrder.SEARCH_THEN_TABS, preset.homeTopLayoutOrder)
+        assertEquals(SettingsManager.DataSaverMode.OFF, preset.dataSaverMode)
+        assertTrue(preset.cardTransitionEnabled)
+        assertTrue(preset.uiEntranceAnimationEnabled)
     }
 
     @Test
-    fun allProfilesEnableCardTransitionsAndKeepGlassOptIn() {
+    fun performanceProfileDisablesHeavyTransitionsAndDiffersFromRecommended() {
+        val recommended = resolveOnboardingSettingsGuidePreset(OnboardingSettingsProfile.RECOMMENDED)
+        val performance = resolveOnboardingSettingsGuidePreset(OnboardingSettingsProfile.PERFORMANCE)
+
+        assertFalse(performance.cardTransitionEnabled)
+        assertFalse(performance.uiEntranceAnimationEnabled)
+        assertEquals(SettingsManager.DataSaverMode.OFF, performance.dataSaverMode)
+        assertFalse(recommended.cardTransitionEnabled == performance.cardTransitionEnabled)
         OnboardingSettingsProfile.entries.forEach { profile ->
             val preset = resolveOnboardingSettingsGuidePreset(profile)
-            assertTrue(preset.cardTransitionEnabled, profile.name)
             assertFalse(preset.androidNativeLiquidGlassEnabled, profile.name)
             assertFalse(preset.bottomBarLiquidGlassEnabled, profile.name)
         }

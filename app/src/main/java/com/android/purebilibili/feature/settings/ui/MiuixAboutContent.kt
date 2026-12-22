@@ -491,6 +491,8 @@ internal fun AboutCommunitySection(
     onTelegramClick: () -> Unit,
     onTelegramGroupClick: () -> Unit,
     onDisclaimerClick: () -> Unit,
+    onTwitterClick: (() -> Unit)? = null,
+    onDonateClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier) {
@@ -508,6 +510,24 @@ internal fun AboutCommunitySection(
                 subtitle = stringResource(R.string.w16b_about_tg_group_sub),
                 onClick = onTelegramGroupClick,
             )
+            if (onTwitterClick != null) {
+                val copy = settingsDestinationCopy(SettingsSearchTarget.TWITTER)
+                AppPreference(
+                    icon = com.android.purebilibili.core.ui.AppIcons.Twitter,
+                    title = copy.title,
+                    subtitle = copy.summary,
+                    onClick = onTwitterClick,
+                )
+            }
+            if (onDonateClick != null) {
+                val copy = settingsDestinationCopy(SettingsSearchTarget.DONATE)
+                AppPreference(
+                    icon = rememberSettingsSemanticIcon(SettingsIconRole.DONATE),
+                    title = copy.title,
+                    subtitle = copy.summary,
+                    onClick = onDonateClick,
+                )
+            }
             AppPreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.DISCLAIMER),
                 title = stringResource(R.string.w16b_about_terms),

@@ -202,6 +202,7 @@ private fun AnimationSettingsContent(
         val request = focusRequest ?: return@LaunchedEffect
         if (request.target == SettingsSearchTarget.ANIMATION && !state.hapticFeedbackEnabled && (request.settingId == HAPTIC_SCENES_SETTING_ID ||
                 request.settingId == HAPTIC_TEXTURE_SETTING_ID ||
+                request.settingId == OFFICIAL_VIBRATION_TRACK_SETTING_ID ||
                 request.settingId?.startsWith("animation.haptic_scene.") == true)) {
             SettingsSearchFocusController.submit(
                 target = SettingsSearchTarget.ANIMATION,
@@ -331,35 +332,24 @@ private fun AnimationSettingsContent(
         AppSegmentOption(true, stringResource(R.string.animation_settings_container_morph)),
         AppSegmentOption(false, stringResource(R.string.animation_settings_container_default)),
     )
-    val predictiveBackStyleOptions = listOf(
-            AppSegmentOption(
-                value = BiliPaiPredictiveBackAnimationStyle.NONE,
-                label = stringResource(R.string.animation_back_style_none),
-                description = stringResource(R.string.animation_back_style_none_summary),
-            ),
-            AppSegmentOption(BiliPaiPredictiveBackAnimationStyle.AOSP, "AOSP"),
+    val basePredictiveBackStyleOptions = listOf(
             AppSegmentOption(BiliPaiPredictiveBackAnimationStyle.MIUIX, "Miuix"),
-            AppSegmentOption(BiliPaiPredictiveBackAnimationStyle.SCALE, stringResource(R.string.animation_back_style_scale)),
-            AppSegmentOption(BiliPaiPredictiveBackAnimationStyle.CLASSIC, stringResource(R.string.animation_back_style_classic)),
-            AppSegmentOption(BiliPaiPredictiveBackAnimationStyle.FADE, stringResource(R.string.animation_page_fade)),
-            AppSegmentOption(BiliPaiPredictiveBackAnimationStyle.FADE_IN, stringResource(R.string.animation_page_fade_in)),
-            AppSegmentOption(BiliPaiPredictiveBackAnimationStyle.RIGHT_TO_LEFT, stringResource(R.string.animation_page_right_to_left)),
-            AppSegmentOption(BiliPaiPredictiveBackAnimationStyle.LEFT_TO_RIGHT, stringResource(R.string.animation_page_left_to_right)),
-            AppSegmentOption(BiliPaiPredictiveBackAnimationStyle.UP_TO_DOWN, stringResource(R.string.animation_page_up_to_down)),
-            AppSegmentOption(BiliPaiPredictiveBackAnimationStyle.DOWN_TO_UP, stringResource(R.string.animation_page_down_to_up)),
-            AppSegmentOption(BiliPaiPredictiveBackAnimationStyle.RIGHT_TO_LEFT_FADE, stringResource(R.string.animation_page_right_to_left_fade)),
-            AppSegmentOption(BiliPaiPredictiveBackAnimationStyle.LEFT_TO_RIGHT_FADE, stringResource(R.string.animation_page_left_to_right_fade)),
-            AppSegmentOption(BiliPaiPredictiveBackAnimationStyle.ZOOM, stringResource(R.string.animation_page_zoom)),
-            AppSegmentOption(BiliPaiPredictiveBackAnimationStyle.CIRCULAR_REVEAL, stringResource(R.string.animation_page_circular_reveal)),
+            AppSegmentOption(BiliPaiPredictiveBackAnimationStyle.AOSP, "AOSP"),
             AppSegmentOption(BiliPaiPredictiveBackAnimationStyle.IOS, stringResource(R.string.animation_page_ios)),
-            AppSegmentOption(BiliPaiPredictiveBackAnimationStyle.SIZE, stringResource(R.string.animation_page_size)),
-            AppSegmentOption(BiliPaiPredictiveBackAnimationStyle.SHARED_AXIS, stringResource(R.string.animation_page_shared_axis)),
+            AppSegmentOption(BiliPaiPredictiveBackAnimationStyle.FADE, stringResource(R.string.animation_page_fade)),
             AppSegmentOption(
                 value = BiliPaiPredictiveBackAnimationStyle.NO_TRANSITION,
                 label = stringResource(R.string.animation_page_instant),
                 description = stringResource(R.string.animation_page_instant_summary),
             ),
     )
+    val predictiveBackStyleOptions = remember(predictiveBackStyle, basePredictiveBackStyleOptions) {
+        if (basePredictiveBackStyleOptions.any { it.value == predictiveBackStyle }) {
+            basePredictiveBackStyleOptions
+        } else {
+            basePredictiveBackStyleOptions + AppSegmentOption(predictiveBackStyle, predictiveBackStyle.name)
+        }
+    }
     val predictiveBackExitDirection = remember(appNavigationSettings.predictiveBackExitDirection) {
         BiliPaiPredictiveBackExitDirection.fromStorageValue(
             appNavigationSettings.predictiveBackExitDirection
@@ -659,43 +649,6 @@ private fun AnimationSettingsContent(
                         )
                     }
                     AppPreferenceDivider()
-                    SettingsItemAnchor(PROGRESSIVE_BLUR_RENDERER_SETTING_ID) {
-                        SettingsSingleChoicePreference(
-                            icon = rememberSettingsSemanticIcon(SettingsIconRole.PROGRESSIVE_BLUR_RENDERER),
-                            title = settingItemTitle(PROGRESSIVE_BLUR_RENDERER_SETTING_ID, context),
-                            subtitle = if (!state.progressiveTopBlurEnabled) {
-                                stringResource(R.string.animation_progressive_renderer_enable_first)
-                            } else {
-                                stringResource(
-                                    if (com.android.purebilibili.feature.home.components.isOfficialProgressiveBlurSupported())
-                                        R.string.animation_progressive_renderer_summary
-                                    else R.string.animation_progressive_renderer_fallback_summary,
-                                )
-                            },
-                            options = listOf(
-                                AppSegmentOption(
-                                    com.android.purebilibili.core.store.home.ProgressiveBlurRenderer.MIUIX,
-                                    "Miuix",
-                                    description = stringResource(R.string.animation_progressive_renderer_miuix_description),
-                                ),
-                                AppSegmentOption(
-                                    com.android.purebilibili.core.store.home.ProgressiveBlurRenderer.ANDROID,
-                                    stringResource(R.string.animation_progressive_renderer_android),
-                                    description = stringResource(R.string.animation_progressive_renderer_android_description),
-                                ),
-                            ),
-                            selectedValue = progressiveBlurRenderer,
-                            enabled = state.progressiveTopBlurEnabled,
-                            onSelectionChange = { renderer ->
-                                scope.launch {
-                                    com.android.purebilibili.core.store.home.LiquidGlassSettingsStore
-                                        .setProgressiveBlurRenderer(context, renderer)
-                                }
-                            },
-                            iconTint = AppContentColors.secondaryText(),
-                        )
-                    }
-                    AppPreferenceDivider()
                     SettingsItemAnchor("animation.progressive_top_fade_enabled") {
                         AppSwitchPreference(
                             icon = rememberSettingsSemanticIcon(SettingsIconRole.PROGRESSIVE_TOP_FADE),
@@ -716,7 +669,6 @@ private fun AnimationSettingsContent(
             item(key = ANIMATION_GLASS_SURFACES, contentType = "settings_preference_group") {
                 val videoTransitionRealtimeBlurEnabled by remember(context) { SettingsManager.getVideoTransitionRealtimeBlurEnabled(context) }
                     .collectAsStateWithLifecycle(initialValue = false)
-                val homeCardFrostedGlassEnabled = homeConfiguration.homeCardFrostedGlassEnabled
                 AppPreferenceGroup(segment = AppPreferenceGroupSegment.LAST) {
                     SettingsItemAnchor("animation.bottom_bar_blur_enabled") {
                         AppSwitchPreference(
@@ -728,27 +680,6 @@ private fun AnimationSettingsContent(
                             iconTint = AppContentColors.secondaryText()
                         )
                     }
-                    // 页面与卡片材质模糊共用此分组。
-                    AppPreferenceDivider()
-                    SettingsItemAnchor("appearance.home_card_frosted_glass_enabled") {
-                        AppSwitchPreference(
-                            icon = rememberSettingsSemanticIcon(SettingsIconRole.HOME_INFO_GLASS),
-                            title = settingItemTitle("appearance.home_card_frosted_glass_enabled"),
-                            subtitle = if (homeCardFrostedGlassEnabled) {
-                                context.getString(R.string.appearance_wallpaper_card_blur_on)
-                            } else {
-                                context.getString(R.string.appearance_wallpaper_card_blur_off)
-                            },
-                            checked = homeCardFrostedGlassEnabled,
-                            onCheckedChange = {
-                                scope.launch {
-                                    SettingsManager.setHomeCardFrostedGlassEnabled(context, it)
-                                }
-                            },
-                            iconTint = AppContentColors.secondaryText()
-                        )
-                    }
-
                     AppPreferenceDivider()
                     SettingsItemAnchor("animation.video_transition_realtime_blur_enabled") {
                         AppSwitchPreference(
@@ -810,47 +741,58 @@ private fun AnimationSettingsContent(
                             )
                         }
                         AppPreferenceDivider()
+                        var showAdvancedTransitionControls by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                        AppPreference(
+                            icon = rememberSettingsSemanticIcon(SettingsIconRole.CARD_TRANSITION_MOTION),
+                            title = "高级转场调节",
+                            subtitle = if (showAdvancedTransitionControls) "收起底层接口与曲线参数" else "展开底层接口与曲线参数",
+                            showChevron = false,
+                            onClick = { showAdvancedTransitionControls = !showAdvancedTransitionControls },
+                            iconTint = AppContentColors.secondaryText(),
+                        )
+                        if (showAdvancedTransitionControls) {
+                            AppPreferenceDivider()
+                            SettingsItemAnchor(CARD_TRANSITION_METHOD_SETTING_ID) {
+                                SettingsSingleChoicePreference(
+                                    icon = rememberSettingsSemanticIcon(SettingsIconRole.CARD_TRANSITION_METHOD),
+                                    title = stringResource(R.string.animation_card_transition_method_title),
+                                    subtitle = transitionMethodSummary,
+                                    options = CardTransitionMethod.entries.map { method ->
+                                        AppSegmentOption(
+                                            value = method,
+                                            label = stringResource(cardTransitionMethodLabel(method)),
+                                            description = when (method) {
+                                                CardTransitionMethod.AUTO -> stringResource(R.string.animation_card_transition_method_auto_summary)
+                                                CardTransitionMethod.XIAOMI_ROUNDED -> stringResource(R.string.animation_card_transition_method_xiaomi_summary)
+                                                CardTransitionMethod.ANDROID_SHARED -> stringResource(R.string.animation_card_transition_method_android_shared_summary)
+                                                else -> null
+                                            },
+                                        )
+                                    },
+                                    selectedValue = transitionMethod,
+                                    enabled = state.cardTransitionEnabled,
+                                    onSelectionChange = { method ->
+                                        scope.launch { SettingsManager.setCardTransitionMethod(context, method) }
+                                    },
+                                    iconTint = AppContentColors.secondaryText(),
+                                )
+                            }
+                            AppPreferenceDivider()
 
-                        SettingsItemAnchor(CARD_TRANSITION_METHOD_SETTING_ID) {
-                            SettingsSingleChoicePreference(
-                                icon = rememberSettingsSemanticIcon(SettingsIconRole.CARD_TRANSITION_METHOD),
-                                title = stringResource(R.string.animation_card_transition_method_title),
-                                subtitle = transitionMethodSummary,
-                                options = CardTransitionMethod.entries.map { method ->
-                                    AppSegmentOption(
-                                        value = method,
-                                        label = stringResource(cardTransitionMethodLabel(method)),
-                                        description = when (method) {
-                                            CardTransitionMethod.AUTO -> stringResource(R.string.animation_card_transition_method_auto_summary)
-                                            CardTransitionMethod.XIAOMI_ROUNDED -> stringResource(R.string.animation_card_transition_method_xiaomi_summary)
-                                            CardTransitionMethod.ANDROID_SHARED -> stringResource(R.string.animation_card_transition_method_android_shared_summary)
-                                            else -> null
-                                        },
-                                    )
-                                },
-                                selectedValue = transitionMethod,
-                                enabled = state.cardTransitionEnabled,
-                                onSelectionChange = { method ->
-                                    scope.launch { SettingsManager.setCardTransitionMethod(context, method) }
-                                },
-                                iconTint = AppContentColors.secondaryText(),
-                            )
-                        }
-                        AppPreferenceDivider()
-
-                        SettingsItemAnchor(CARD_TRANSITION_MOTION_SETTING_ID) {
-                            AppPreference(
-                                icon = rememberSettingsSemanticIcon(SettingsIconRole.CARD_TRANSITION_MOTION),
-                                title = stringResource(R.string.animation_card_transition_motion_title),
-                                subtitle = cardTransitionMotionSubtitle,
-                                onClick = if (state.cardTransitionEnabled) {
-                                    { showCardTransitionMotionDialog = true }
-                                } else {
-                                    null
-                                },
-                                showChevron = state.cardTransitionEnabled,
-                                iconTint = AppContentColors.secondaryText(),
-                            )
+                            SettingsItemAnchor(CARD_TRANSITION_MOTION_SETTING_ID) {
+                                AppPreference(
+                                    icon = rememberSettingsSemanticIcon(SettingsIconRole.CARD_TRANSITION_MOTION),
+                                    title = stringResource(R.string.animation_card_transition_motion_title),
+                                    subtitle = cardTransitionMotionSubtitle,
+                                    onClick = if (state.cardTransitionEnabled) {
+                                        { showCardTransitionMotionDialog = true }
+                                    } else {
+                                        null
+                                    },
+                                    showChevron = state.cardTransitionEnabled,
+                                    iconTint = AppContentColors.secondaryText(),
+                                )
+                            }
                         }
                         AppPreferenceDivider()
 
@@ -955,29 +897,6 @@ private fun AnimationSettingsContent(
                             },
                             iconTint = AppContentColors.secondaryText()
                         )
-                    }
-                    if (predictiveBackStyle == BiliPaiPredictiveBackAnimationStyle.MIUIX) {
-                        AppPreferenceDivider()
-                        SettingsItemAnchor("animation.back_preview_progress") {
-                            AppSliderDialogPreference(
-                                title = stringResource(R.string.animation_back_preview_title),
-                                subtitle = stringResource(R.string.animation_back_preview_summary),
-                                value = appNavigationSettings
-                                    .miuixPredictiveBackMaxProgressPercent
-                                    .toFloat(),
-                                onValueChange = { value ->
-                                    scope.launch {
-                                        SettingsManager.setMiuixPredictiveBackMaxProgressPercent(
-                                            context,
-                                            value.roundToInt(),
-                                        )
-                                    }
-                                },
-                                valueRange = 0f..100f,
-                                steps = 99,
-                                valueFormatter = { value -> "${value.roundToInt()}%" },
-                            )
-                        }
                     }
                     if (predictiveBackStyle != BiliPaiPredictiveBackAnimationStyle.NONE &&
                         predictiveBackStyle != BiliPaiPredictiveBackAnimationStyle.NO_TRANSITION
@@ -1342,22 +1261,28 @@ private fun AnimationSettingsContent(
                             onOpenDiagnostics = { showFoldableDiagnosticsSheet = true },
                         )
                     }
-                    AppPreferenceDivider()
-                    SettingsItemAnchor("animation.foldable_unfold_diagnostics") {
-                        AppPreference(
-                            icon = rememberSettingsSemanticIcon(SettingsIconRole.FOLDABLE_UNFOLD_DIAGNOSTICS),
-                            title = localizedAnimationSettingTitle("animation.foldable_unfold_diagnostics"),
-                            subtitle = rememberFoldableDiagnosticsEntrySubtitle(),
-                            onClick = { showFoldableDiagnosticsSheet = true },
-                            iconTint = AppContentColors.secondaryText(),
-                        )
-                    }
                 }
             }
         }
         if (page == SettingsDetail.Touch) {
             item(key = "animation_touch", contentType = "settings_preference_group") {
+                val officialVibrationTrackEnabled by remember(context) {
+                    SettingsManager.getOfficialVibrationTrackEnabled(context)
+                }.collectAsStateWithLifecycle(initialValue = true)
                 AppPreferenceGroup {
+                    SettingsItemAnchor(OFFICIAL_VIBRATION_TRACK_SETTING_ID) {
+                        AppSwitchPreference(
+                            icon = rememberSettingsSemanticIcon(SettingsIconRole.AUDIO_SPECTRUM),
+                            title = OFFICIAL_VIBRATION_TRACK_TITLE,
+                            subtitle = "跟随视频官方 .ahap / RichTap 振动轨播放（Android 16 支持逐点包络）",
+                            checked = officialVibrationTrackEnabled,
+                            onCheckedChange = { enabled ->
+                                scope.launch { SettingsManager.setOfficialVibrationTrackEnabled(context, enabled) }
+                            },
+                            iconTint = AppContentColors.secondaryText(),
+                        )
+                    }
+                    AppPreferenceDivider()
                     SettingsItemAnchor(HAPTIC_TEXTURE_SETTING_ID) {
                         SettingsSingleChoicePreference(
                             icon = rememberSettingsSemanticIcon(SettingsIconRole.HAPTIC_TEXTURE),
