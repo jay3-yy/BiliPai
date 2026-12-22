@@ -1501,7 +1501,7 @@ internal val updateHighlightCatalog: List<UpdateHighlight>
     release0138Highlights(676) + release0139Highlights(677) + release0140Highlights(678) +
     release0141Highlights(679) + release0142Highlights(682) + release0143Highlights(683) +
     release0145Highlights(686) + release0146Highlights(687) + release0147Highlights(688) +
-        release0149Highlights(690)
+        release0149Highlights(690) + release0150Highlights(692)
 
 private fun supportAuthorHighlight(versionCode: Int): UpdateHighlight = UpdateHighlight(
     id = "support_author_polish_$versionCode",
@@ -1801,6 +1801,75 @@ private fun release0147Highlights(versionCode: Int): List<UpdateHighlight> = lis
         badge = localizedString(R.string.settings_category_support_title, "帮助与关于"),
         actionLabel = localizedString(R.string.settings_title, "设置"),
         icon = UpdateHighlightIcon.NETWORK_SHIELD,
+    ),
+)
+
+private fun release0150Highlights(versionCode: Int): List<UpdateHighlight> = listOf(
+    supportAuthorHighlight(versionCode),
+    UpdateHighlight(
+        id = "official_vibration_track_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release692_hl_official_vibration_t, "跟随视频官方振动轨"),
+        description = localizedString(
+            R.string.release692_hl_official_vibration_d,
+            "自动解析并跟随播放视频官方 .ahap / RichTap 振动轨，Android 16 支持逐点包络触觉反馈，可在设置中独立开关。",
+        ),
+        action = UpdateHighlightAction.OPEN_PLAYBACK_SETTINGS,
+        badge = localizedString(R.string.release653_hl_player_action, "播放设置"),
+        actionLabel = localizedString(R.string.release653_hl_player_action, "播放设置"),
+        icon = UpdateHighlightIcon.PLAY_CIRCLE,
+    ),
+    UpdateHighlight(
+        id = "free_drag_return_morph_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release692_hl_free_drag_return_t, "全局自由拖拽返回与无缝过渡"),
+        description = localizedString(
+            R.string.release692_hl_free_drag_return_d,
+            "共享容器页面支持自由拖拽与底部上滑返回，保留圆角并锁定模糊缩放消除闪烁；动态详情图支持跨布局无缝变形。",
+        ),
+        action = UpdateHighlightAction.OPEN_APPEARANCE_SETTINGS,
+        badge = localizedString(R.string.settings_category_appearance_title, "界面外观"),
+        actionLabel = localizedString(R.string.settings_category_appearance_title, "界面外观"),
+        icon = UpdateHighlightIcon.PREDICTIVE_BACK_GESTURE,
+    ),
+    UpdateHighlight(
+        id = "settings_consolidate_exit_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release692_hl_settings_consolidate_t, "设置层级精简与离开行为整合"),
+        description = localizedString(
+            R.string.release692_hl_settings_consolidate_d,
+            "将离开停止、后台播放与小窗模式合并为统一的「离开播放页行为」选择，精简冗余设置项并同步更新搜索目录与配置分享。",
+        ),
+        action = UpdateHighlightAction.OPEN_PLAYBACK_SETTINGS,
+        badge = localizedString(R.string.release653_hl_player_action, "播放设置"),
+        actionLabel = localizedString(R.string.release653_hl_player_action, "播放设置"),
+        icon = UpdateHighlightIcon.TUNE,
+    ),
+    UpdateHighlight(
+        id = "player_gesture_elevation_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release692_hl_player_gesture_polish_t, "小窗、播放器与弹性层级优化"),
+        description = localizedString(
+            R.string.release692_hl_player_gesture_polish_d,
+            "修复小窗双指缩放抬指漏传与拖拽甩动速度计算，完善多播放器控制手势，并让液态玻璃/弹性按压控件在激活时自动抬升避免被遮挡。",
+        ),
+        action = UpdateHighlightAction.OPEN_SETTINGS,
+        badge = localizedString(R.string.w16a_hl_pb_opt_badge, "体验优化"),
+        actionLabel = localizedString(R.string.settings_title, "设置"),
+        icon = UpdateHighlightIcon.TRANSITION_CURVE,
+    ),
+    UpdateHighlight(
+        id = "home_missing_token_notice_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release692_hl_home_token_notice_t, "首页缺少移动端 token 提醒"),
+        description = localizedString(
+            R.string.release692_hl_home_token_notice_d,
+            "推荐包含手机端来源时，检测当前账号凭证并在缺少 hd token 或手机与 hd token 时通过顶部提示条提醒重新登录。",
+        ),
+        action = UpdateHighlightAction.OPEN_HOME_SETTINGS,
+        badge = localizedString(R.string.settings_title, "设置"),
+        actionLabel = localizedString(R.string.w16a_hl_home_settings_btn, "首页设置"),
+        icon = UpdateHighlightIcon.NOTIFICATIONS,
     ),
 )
 

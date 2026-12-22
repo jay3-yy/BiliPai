@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release692_hl_official_vibration_t">跟随视频官方振动轨</string>
+    <string name="release692_hl_official_vibration_d">自动解析并跟随播放视频官方 .ahap / RichTap 振动轨，Android 16 支持逐点包络触觉反馈，可在设置中独立开关。</string>
+    <string name="release692_hl_free_drag_return_t">全局自由拖拽返回与无缝过渡</string>
+    <string name="release692_hl_free_drag_return_d">共享容器页面支持自由拖拽与底部上滑返回，保留圆角并锁定模糊缩放消除闪烁；动态详情图支持跨布局无缝变形。</string>
+    <string name="release692_hl_settings_consolidate_t">设置层级精简与离开行为整合</string>
+    <string name="release692_hl_settings_consolidate_d">将离开停止、后台播放与小窗模式合并为统一的「离开播放页行为」选择，精简冗余设置项并同步更新搜索目录与配置分享。</string>
+    <string name="release692_hl_player_gesture_polish_t">小窗、播放器与弹性层级优化</string>
+    <string name="release692_hl_player_gesture_polish_d">修复小窗双指缩放抬指漏传与拖拽甩动速度计算，完善多播放器控制手势，并让液态玻璃/弹性按压控件在激活时自动抬升避免被遮挡。</string>
+    <string name="release692_hl_home_token_notice_t">首页缺少移动端 token 提醒</string>
+    <string name="release692_hl_home_token_notice_d">推荐包含手机端来源时，检测当前账号凭证并在缺少 hd token 或手机与 hd token 时通过顶部提示条提醒重新登录。</string>
+</resources>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release692_hl_official_vibration_t">Official video vibration track</string>
+    <string name="release692_hl_official_vibration_d">Parses and plays official .ahap / RichTap vibration tracks in sync with playback, with Android 16 envelope support and a dedicated toggle.</string>
+    <string name="release692_hl_free_drag_return_t">Free-drag return and seamless morphs</string>
+    <string name="release692_hl_free_drag_return_d">Shared containers now support free-drag and bottom swipe-up return with rounded corners preserved and shimmer-free blur scaling, plus cross-layout image morphing.</string>
+    <string name="release692_hl_settings_consolidate_t">Streamlined playback settings</string>
+    <string name="release692_hl_settings_consolidate_d">Unifies stop-on-exit, background audio, and mini-player options into a single exit behavior selector, removes redundant toggles, and updates search and sharing.</string>
+    <string name="release692_hl_player_gesture_polish_t">Mini-player, gestures &amp; press elevation</string>
+    <string name="release692_hl_player_gesture_polish_d">Fixes mini-player pinch release and drag velocity, refines player controls across modes, and elevates active elastic/glass controls above adjacent containers.</string>
+    <string name="release692_hl_home_token_notice_t">Missing mobile token notice</string>
+    <string name="release692_hl_home_token_notice_d">When mobile feed is enabled, detects missing hd or mobile+hd account tokens and displays a top banner prompting you to sign in again.</string>
+</resources>

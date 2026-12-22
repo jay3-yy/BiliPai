@@ -12,6 +12,30 @@ import kotlin.test.assertTrue
 
 class UpdateHighlightPolicyTest {
     @Test
+    fun upgradeFrom691ShowsSupportFirstAndFeatureHighlightsFor0150() {
+        val upgraded = prepareUpdateHighlights(
+            history = UpdateHighlightHistory(
+                lastVersionCode = 691,
+                pendingIds = emptySet(),
+            ),
+            currentVersionCode = 692,
+            isExistingInstall = true,
+        )
+        val entries = latestReleaseHighlights(692)
+        assertEquals(6, entries.size)
+        assertEquals(entries.size, entries.map { it.id }.distinct().size)
+        assertTrue(entries.all { it.introducedVersionCode == 692 })
+        assertEquals(UpdateHighlightAction.OPEN_DONATE, entries.first().action)
+        assertTrue(entries.drop(1).none { it.action == UpdateHighlightAction.OPEN_DONATE })
+        assertTrue(entries.any { it.id.startsWith("official_vibration_track_") })
+        assertTrue(entries.any { it.id.startsWith("free_drag_return_morph_") })
+        assertTrue(entries.any { it.id.startsWith("settings_consolidate_exit_") })
+        assertTrue(entries.any { it.id.startsWith("player_gesture_elevation_") })
+        assertTrue(entries.any { it.id.startsWith("home_missing_token_notice_") })
+        assertEquals(entries, resolveAutomaticReleaseHighlights(692, upgraded.pendingIds, AppThemeSettings()))
+    }
+
+    @Test
     fun upgradeFrom689ShowsSupportFirstAndFeatureHighlightsFor0149() {
         val upgraded = prepareUpdateHighlights(
             history = UpdateHighlightHistory(
