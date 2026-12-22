@@ -817,6 +817,8 @@
     <string name="w17_home_feed_fail">Failed to load recommendation feed</string>
     <string name="w17_home_fb_one_fmt">%1$s feed unavailable; using %2$s only</string>
     <string name="w17_home_fb_multi_fmt">%1$s feed unavailable; using %2$s</string>
+    <string name="w17_home_missing_hd_token">Current account is missing an hd token; please sign in again</string>
+    <string name="w17_home_missing_mobile_hd_token">Current account is missing mobile and hd tokens; please sign in again</string>
     <string name="w17_coin_vid_fail_fmt">Failed to load coined videos: %1$d</string>
     <string name="w17_like_vid_fail_fmt">Failed to load liked videos: %1$d</string>
     <string name="w17_live_area_fail">Failed to load category live rooms</string>

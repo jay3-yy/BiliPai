@@ -817,6 +817,8 @@
     <string name="w17_home_feed_fail">获取推荐流失败</string>
     <string name="w17_home_fb_one_fmt">%1$s推荐不可用，当前仅使用%2$s推荐</string>
     <string name="w17_home_fb_multi_fmt">%1$s推荐不可用，当前已使用%2$s推荐</string>
+    <string name="w17_home_missing_hd_token">当前账户缺少hd token，请重新登录</string>
+    <string name="w17_home_missing_mobile_hd_token">当前账户缺少手机token和hd token，请重新登录</string>
     <string name="w17_coin_vid_fail_fmt">获取投币视频失败：%1$d</string>
     <string name="w17_like_vid_fail_fmt">获取点赞视频失败：%1$d</string>
     <string name="w17_live_area_fail">加载分区直播失败</string>

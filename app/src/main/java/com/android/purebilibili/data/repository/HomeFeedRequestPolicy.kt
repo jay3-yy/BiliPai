@@ -102,6 +102,29 @@ internal data class HomeFeedPage(
     val nextSourceCursors: Map<HomeFeedSource, Int> = emptyMap(),
 )
 
+/** 旧登录可能只拿到 tv/android token，缺少 android_hd 时 HD 推荐会退回手机端条数。 */
+internal fun resolveHomeFeedMissingTokenNotice(
+    loggedIn: Boolean,
+    accessToken: String?,
+    accessTokenPlatform: String,
+): String? {
+    if (!loggedIn) return null
+    val hasToken = !accessToken.isNullOrBlank()
+    if (hasToken && accessTokenPlatform == TokenManager.ACCESS_TOKEN_PLATFORM_ANDROID_HD) return null
+    val hasMobileToken = hasToken && accessTokenPlatform == TokenManager.ACCESS_TOKEN_PLATFORM_ANDROID
+    return if (hasMobileToken) {
+        localizedString(R.string.w17_home_missing_hd_token, "当前账户缺少hd token，请重新登录")
+    } else {
+        localizedString(R.string.w17_home_missing_mobile_hd_token, "当前账户缺少手机token和hd token，请重新登录")
+    }
+}
+
+internal fun mergeHomeFeedNotices(vararg notices: String?): String? =
+    notices.mapNotNull { notice -> notice?.takeIf { it.isNotBlank() } }
+        .distinct()
+        .joinToString("；")
+        .ifBlank { null }
+
 /** 手机端推荐的 idx 是上一批最后一张卡的 idx（不是页码）；其它来源返回 null 走页码。 */
 internal fun resolveNextHomeFeedCursor(source: HomeFeedSource, videos: List<VideoItem>): Int? {
     if (source != HomeFeedSource.MOBILE) return null

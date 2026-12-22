@@ -127,6 +127,33 @@ class HomeFeedRequestPolicyTest {
     }
 
     @Test
+    fun missingTokenNoticeDependsOnStoredCredentialPlatform() {
+        assertNull(resolveHomeFeedMissingTokenNotice(false, null, TokenManager.ACCESS_TOKEN_PLATFORM_TV))
+        assertNull(resolveHomeFeedMissingTokenNotice(true, "hd-token", TokenManager.ACCESS_TOKEN_PLATFORM_ANDROID_HD))
+
+        val hdMissing = resolveHomeFeedMissingTokenNotice(true, "android-token", TokenManager.ACCESS_TOKEN_PLATFORM_ANDROID)
+        assertNotNull(hdMissing)
+        assertTrue(hdMissing.contains("hd token") && !hdMissing.contains("手机token"))
+
+        for ((token, platform) in listOf(
+            "tv-token" to TokenManager.ACCESS_TOKEN_PLATFORM_TV,
+            null to TokenManager.ACCESS_TOKEN_PLATFORM_ANDROID_HD,
+            " " to TokenManager.ACCESS_TOKEN_PLATFORM_ANDROID_HD,
+            "unknown-token" to "unknown",
+        )) {
+            val notice = resolveHomeFeedMissingTokenNotice(true, token, platform)
+            assertNotNull(notice)
+            assertTrue(notice.contains("手机token") && notice.contains("hd token"))
+        }
+    }
+
+    @Test
+    fun mergedNoticesKeepFallbackAndHdTokenHintsOnce() {
+        assertEquals("a；b", mergeHomeFeedNotices("a", null, "b", "a"))
+        assertNull(mergeHomeFeedNotices(null, " "))
+    }
+
+    @Test
     fun mergedFeedsDeduplicateAndKeepTheirActualSources() {
         val web = listOf(VideoItem(bvid = "shared"), VideoItem(bvid = "web"))
         val mobile = listOf(VideoItem(bvid = "phone"), VideoItem(bvid = "shared"))
