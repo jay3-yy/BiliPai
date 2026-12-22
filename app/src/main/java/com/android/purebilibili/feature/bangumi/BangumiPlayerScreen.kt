@@ -1087,6 +1087,7 @@ fun BangumiPlayerScreen(
         )
     }
 
+    val latestIsFullscreenForLockRestore by rememberUpdatedState(isFullscreen)
     DisposableEffect(context, displayContext, isFullscreen, isPlayerScreenLocked, isTablet) {
         val activity = context.findActivity()
         val shouldLockOrientation = !isTablet && isFullscreen && isPlayerScreenLocked
@@ -1098,9 +1099,11 @@ fun BangumiPlayerScreen(
             )
         }
         onDispose {
+            // 仅仍在全屏内取消锁屏时回滚方向；因退出全屏或进 PiP dispose 时不得写回横屏方向。
             if (
                 activity?.requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_LOCKED &&
-                previousRequestedOrientation != null
+                previousRequestedOrientation != null &&
+                latestIsFullscreenForLockRestore
             ) {
                 activity.applyPlayerRequestedOrientation(
                     requestedOrientation = previousRequestedOrientation,
@@ -1220,9 +1223,13 @@ fun BangumiPlayerScreen(
         }
     }
 
-    // 拦截系统返回键
+    // 拦截系统返回键（锁屏时提示先解锁，避免误退出全屏）
     LocalNavigationBackHandler(enabled = isFullscreen) {
-        toggleOrientation()
+        if (isPlayerScreenLocked) {
+            AppStatusPillBus.showOrToast(context, context.getString(R.string.w13_offline_unlock_first))
+        } else {
+            toggleOrientation()
+        }
     }
 
     //  [修复] 离开番剧页时恢复系统栏：横屏沉浸路径（isFullscreen=true）此前没有
@@ -1881,13 +1888,15 @@ fun BangumiPlayerScreen(
                 val bangumiFreeDragAllowed = bangumiFreeDragRegion != null &&
                     !isFullscreen &&
                     !isInPipMode &&
-                    !commentPanelVisible
+                    !commentPanelVisible &&
+                    !showDanmakuSend
                 SideEffect {
                     bangumiFreeDragRegion?.let { region ->
                         region.enabled = bangumiFreeDragAllowed
                         region.playerBottomPx = bangumiPlayerBottomPx
                         region.allowHorizontalSwipe = bangumiFreeDragAllowed
                         region.allowPullDown = bangumiFreeDragAllowed && playerExpandedForFreeDrag
+                        region.allowBottomSwipeUp = bangumiFreeDragAllowed
                     }
                 }
                 DisposableEffect(bangumiFreeDragRegion) {

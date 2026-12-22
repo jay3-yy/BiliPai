@@ -983,8 +983,22 @@ private fun LiveRoomScreen(
     }
 
     val keyboardModifier = liveRoomKeyboardModifier(
-        preferences, panels, liveLayoutMode, pipPresentation, exoPlayer,
-        ::toggleFullscreen, ::toggleLiveDanmaku, ::captureLiveScreenshot, viewModel::clickLike,
+        preferences = preferences,
+        panels = panels,
+        liveLayoutMode = liveLayoutMode,
+        pipPresentation = pipPresentation,
+        isFullscreen = isFullscreen,
+        isScreenLocked = controls.locked,
+        onToggleScreenLock = {
+            if (isFullscreen || controls.locked) {
+                controls.locked = !controls.locked
+            }
+        },
+        exoPlayer = exoPlayer,
+        toggleFullscreen = ::toggleFullscreen,
+        toggleLiveDanmaku = ::toggleLiveDanmaku,
+        captureLiveScreenshot = ::captureLiveScreenshot,
+        onLike = viewModel::clickLike,
     )
 
     val roomAppBar: @Composable () -> Unit = {
@@ -2612,6 +2626,7 @@ private fun LiveFreeDragCoordinator(
             region.enabled = liveFreeDragPageAllowed
             region.allowHorizontalSwipe = liveFreeDragInPanelMode
             region.allowPullDown = liveFreeDragInPanelMode
+            region.allowBottomSwipeUp = liveFreeDragPageAllowed
         }
     }
     DisposableEffect(liveFreeDragRegion) {
@@ -3269,6 +3284,9 @@ private fun liveRoomKeyboardModifier(
     panels: LiveRoomPanels,
     liveLayoutMode: LiveRoomLayoutMode,
     pipPresentation: Boolean,
+    isFullscreen: Boolean,
+    isScreenLocked: Boolean,
+    onToggleScreenLock: () -> Unit,
     exoPlayer: ExoPlayer,
     toggleFullscreen: () -> Unit,
     toggleLiveDanmaku: () -> Unit,
@@ -3277,6 +3295,9 @@ private fun liveRoomKeyboardModifier(
 ): Modifier {
     val context = LocalContext.current
     val liveKeyboardFocusRequester = remember { FocusRequester() }
+    val latestIsFullscreen by rememberUpdatedState(isFullscreen)
+    val latestIsScreenLocked by rememberUpdatedState(isScreenLocked)
+    val latestToggleScreenLock by rememberUpdatedState(onToggleScreenLock)
 
     LaunchedEffect(preferences.keyboardEnabled, liveLayoutMode) {
         if (preferences.keyboardEnabled) liveKeyboardFocusRequester.requestFocus()
@@ -3291,11 +3312,20 @@ private fun liveRoomKeyboardModifier(
                 if (panels.blocksPlayerInput) return@onKeyEvent false
                 val action = resolvePlayerKeyAction(
                     event = event,
+                    isScreenLocked = latestIsScreenLocked,
                     isInPipMode = pipPresentation,
                     isTextInputActive = false,
                     overrides = liveKeyboardShortcutOverrides,
                 ) ?: return@onKeyEvent false
                 when (action) {
+                    PlayerKeyAction.ToggleScreenLock -> {
+                        if (latestIsFullscreen || latestIsScreenLocked) {
+                            latestToggleScreenLock()
+                            true
+                        } else {
+                            false
+                        }
+                    }
                     PlayerKeyAction.PlayPause -> {
                         if (exoPlayer.playWhenReady) exoPlayer.pause() else exoPlayer.play()
                         true

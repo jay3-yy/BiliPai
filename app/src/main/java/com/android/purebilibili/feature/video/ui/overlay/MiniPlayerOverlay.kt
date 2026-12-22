@@ -42,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -958,9 +959,10 @@ private fun MiniPlayerSessionOverlay(
                                         isPinching = true
                                         isResizing = true
                                         showControls = true
-                                        activePointers.forEach { it.consume() }
+                                        event.changes.forEach { it.consume() }
                                     } else if (isPinching) {
-                                        activePointers.forEach { it.consume() }
+                                        // 抬指释放阶段也一并消费，防止松手事件漏传给单击/双击手势。
+                                        event.changes.forEach { it.consume() }
                                     }
                                 } while (event.changes.any { it.pressed })
 
@@ -987,13 +989,25 @@ private fun MiniPlayerSessionOverlay(
                     // 空白画面统一用于移动，进度由独立按钮控制，避免横拖误跳播。
                     .pointerInput(isStashed, dismissing) {
                         if (isStashed || dismissing) return@pointerInput
+                        var cumulativeDragX = 0f
+                        var cumulativeDragY = 0f
                         detectDragGestures(
-                            onDragStart = { latestBeginPositionDrag() },
+                            onDragStart = {
+                                cumulativeDragX = 0f
+                                cumulativeDragY = 0f
+                                latestBeginPositionDrag()
+                            },
                             onDragEnd = { latestFinishPositionDrag(false) },
                             onDragCancel = { latestFinishPositionDrag(true) },
                             onDrag = { change, dragAmount ->
                                 change.consume()
-                                dragVelocityTracker.addPosition(change.uptimeMillis, change.position)
+                                // 小窗自身随手指实时平移，必须用累计增量而非随容器移动的局部坐标计算甩动速度。
+                                cumulativeDragX += dragAmount.x
+                                cumulativeDragY += dragAmount.y
+                                dragVelocityTracker.addPosition(
+                                    change.uptimeMillis,
+                                    Offset(cumulativeDragX, cumulativeDragY),
+                                )
                                 latestMoveMiniPlayer(dragAmount.x, dragAmount.y)
                             }
                         )

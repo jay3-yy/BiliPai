@@ -248,7 +248,7 @@ internal fun VideoPlayerGamepadControllerEffect(
                     val currentCid = (latestGamepadUiState as? VideoPlaybackUiState.Success)?.info?.cid ?: 0L
                     val currentIndex = pages.indexOfFirst { it.cid == currentCid }
                     if (currentIndex > 0) {
-                        latestGamepadPageSelect(pages[currentIndex - 1].page)
+                        latestGamepadPageSelect(currentIndex - 1)
                         latestShowFeedback(context.getString(R.string.w10v_prev_part))
                     } else {
                         latestShowFeedback(context.getString(R.string.w10v_first_part_already))
@@ -259,7 +259,7 @@ internal fun VideoPlayerGamepadControllerEffect(
                     val currentCid = (latestGamepadUiState as? VideoPlaybackUiState.Success)?.info?.cid ?: 0L
                     val currentIndex = pages.indexOfFirst { it.cid == currentCid }
                     if (currentIndex in 0 until pages.lastIndex) {
-                        latestGamepadPageSelect(pages[currentIndex + 1].page)
+                        latestGamepadPageSelect(currentIndex + 1)
                         latestShowFeedback(context.getString(R.string.w10v_next_part))
                     } else {
                         latestShowFeedback(context.getString(R.string.w10v_last_part_already))
@@ -441,7 +441,7 @@ internal fun handleVideoPlayerKeyEvent(
             val currentCid = (uiState as? VideoPlaybackUiState.Success)?.info?.cid ?: 0L
             val currentIndex = pages.indexOfFirst { it.cid == currentCid }
             if (currentIndex > 0) {
-                onPageSelect(pages[currentIndex - 1].page)
+                onPageSelect(currentIndex - 1)
                 showPlayerFeedback(context.getString(R.string.w10v_prev_part))
             } else {
                 showPlayerFeedback(context.getString(R.string.w10v_first_part_already))
@@ -453,7 +453,7 @@ internal fun handleVideoPlayerKeyEvent(
             val currentCid = (uiState as? VideoPlaybackUiState.Success)?.info?.cid ?: 0L
             val currentIndex = pages.indexOfFirst { it.cid == currentCid }
             if (currentIndex in 0 until pages.lastIndex) {
-                onPageSelect(pages[currentIndex + 1].page)
+                onPageSelect(currentIndex + 1)
                 showPlayerFeedback(context.getString(R.string.w10v_next_part))
             } else {
                 showPlayerFeedback(context.getString(R.string.w10v_last_part_already))

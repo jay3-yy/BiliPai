@@ -212,6 +212,7 @@ internal fun BoxScope.LiveRoomPlayerControls(
             canEnterPip = canEnterLivePip,
             onEnterPip = { enterLivePip() },
             showLockButton = isFullscreen,
+            externalLocked = controls.locked,
             onLockedChange = { controls.locked = it },
             onCaptureScreenshot = { captureLiveScreenshot() },
             applyTopSystemBarPadding = shouldApplyLiveTopControlSystemInsets(

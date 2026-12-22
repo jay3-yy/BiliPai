@@ -235,6 +235,109 @@ internal fun Modifier.portraitPageGestures(
             }
         }
     }
+    .pointerInput(bvid, exoPlayer, isCurrentPage, playerGesturesEnabled) {
+        if (!isCurrentPage || !playerGesturesEnabled) return@pointerInput
+        var totalDragDistanceX = 0f
+        try {
+            detectEdgeSafeHorizontalDragGestures(
+                shouldIgnoreStart = { downOffset ->
+                    if (callbacks.isLongPressing()) return@detectEdgeSafeHorizontalDragGestures true
+                    val horizontalEdgePx = FULLSCREEN_PLAYER_EDGE_GESTURE_EXCLUSION_DP.dp.toPx()
+                    val topEdgePx = FULLSCREEN_PLAYER_EDGE_GESTURE_EXCLUSION_DP.dp.toPx()
+                    val bottomEdgePx = if (overlayVisibleState.value && !cleanScreenState.value) {
+                        140.dp.toPx()
+                    } else {
+                        FULLSCREEN_PLAYER_BOTTOM_GESTURE_EXCLUSION_DP.dp.toPx()
+                    }
+                    shouldIgnoreVideoPlayerHorizontalEdgeDragStart(
+                        offsetX = downOffset.x,
+                        containerWidthPx = size.width.toFloat(),
+                        isFullscreen = true,
+                        edgeGestureExclusionPx = horizontalEdgePx,
+                    ) || shouldIgnoreVideoPlayerDragStart(
+                        offsetY = downOffset.y,
+                        containerHeightPx = size.height.toFloat(),
+                        topGestureExclusionPx = topEdgePx,
+                        bottomGestureExclusionPx = bottomEdgePx,
+                    )
+                },
+                onDragStart = {
+                    callbacks.setSeekGestureActive(false)
+                    totalDragDistanceX = 0f
+                    if (callbacks.isLongPressing()) return@detectEdgeSafeHorizontalDragGestures
+                    val duration = progressDurationState.value
+                    if (
+                        isCurrentPage &&
+                        playerGesturesEnabled &&
+                        duration > 0L &&
+                        size.width > 0
+                    ) {
+                        val startPos = exoPlayer.currentPosition.coerceIn(0L, duration)
+                        callbacks.setSeekStartPosition(startPos)
+                        callbacks.setSeekTargetPosition(startPos)
+                        callbacks.setSeekGestureActive(true)
+                        if (seekGestureHapticPolicy.start(startPos, duration, SystemClock.uptimeMillis())) {
+                            callbacks.triggerSeekHaptic(HapticType.LIGHT)
+                        }
+                    }
+                },
+                onDragEnd = {
+                    try {
+                        if (isCurrentPage && callbacks.isSeekGestureActive()) {
+                            val targetPos = callbacks.getSeekTargetPosition()
+                            if (shouldCommitGestureSeek(callbacks.getSeekStartPosition(), targetPos)) {
+                                seekPlayerFromUserAction(exoPlayer, targetPos)
+                                danmakuManager.seekTo(targetPos)
+                                callbacks.onSeekCommitted(targetPos)
+                            }
+                        }
+                    } finally {
+                        callbacks.setSeekGestureActive(false)
+                        totalDragDistanceX = 0f
+                        seekGestureHapticPolicy.finish()
+                    }
+                },
+                onDragCancel = {
+                    callbacks.setSeekGestureActive(false)
+                    totalDragDistanceX = 0f
+                    seekGestureHapticPolicy.finish()
+                },
+                onHorizontalDrag = { _, dragAmount ->
+                    if (callbacks.isLongPressing()) {
+                        if (callbacks.isSeekGestureActive()) {
+                            callbacks.setSeekGestureActive(false)
+                            totalDragDistanceX = 0f
+                            seekGestureHapticPolicy.finish()
+                        }
+                        return@detectEdgeSafeHorizontalDragGestures
+                    }
+                    val duration = progressDurationState.value
+                    val interactionSettings = playerInteractionSettingsState.value
+                    if (isCurrentPage && callbacks.isSeekGestureActive() && duration > 0L) {
+                        totalDragDistanceX += dragAmount
+                        val seekDelta = resolveHorizontalSeekDeltaMs(
+                            totalDragDistanceX = totalDragDistanceX,
+                            containerWidthPx = size.width.toFloat(),
+                            gestureSensitivity = interactionSettings.gestureSensitivity,
+                            durationMs = duration,
+                            fixedSeekEnabled = interactionSettings.fullscreenSwipeSeekEnabled,
+                            fixedSeekSeconds = interactionSettings.swipeSeekSeconds,
+                        )
+                        if (seekDelta != null) {
+                            val targetPos = (callbacks.getSeekStartPosition() + seekDelta).coerceIn(0L, duration)
+                            callbacks.setSeekTargetPosition(targetPos)
+                        }
+                        if (seekGestureHapticPolicy.update(callbacks.getSeekTargetPosition(), SystemClock.uptimeMillis())) {
+                            callbacks.triggerSeekHaptic(HapticType.GESTURE_STEP)
+                        }
+                    }
+                },
+            )
+        } finally {
+            callbacks.setSeekGestureActive(false)
+            seekGestureHapticPolicy.finish()
+        }
+    }
     .pointerInput(isCurrentPage, playerGesturesEnabled, danmakuManager) {
         if (!isCurrentPage || !playerGesturesEnabled) return@pointerInput
         detectPlayerTapGestures(
@@ -329,106 +432,4 @@ internal fun Modifier.portraitPageGestures(
                 }
             },
         )
-    }
-    .pointerInput(bvid, exoPlayer, isCurrentPage, playerGesturesEnabled) {
-        if (!isCurrentPage || !playerGesturesEnabled) return@pointerInput
-        var totalDragDistanceX = 0f
-        try {
-            detectEdgeSafeHorizontalDragGestures(
-                shouldIgnoreStart = { downOffset ->
-                    if (callbacks.isLongPressing()) return@detectEdgeSafeHorizontalDragGestures true
-                    val horizontalEdgePx = FULLSCREEN_PLAYER_EDGE_GESTURE_EXCLUSION_DP.dp.toPx()
-                    val topEdgePx = FULLSCREEN_PLAYER_EDGE_GESTURE_EXCLUSION_DP.dp.toPx()
-                    val bottomEdgePx = if (overlayVisibleState.value && !cleanScreenState.value) {
-                        140.dp.toPx()
-                    } else {
-                        FULLSCREEN_PLAYER_BOTTOM_GESTURE_EXCLUSION_DP.dp.toPx()
-                    }
-                    shouldIgnoreVideoPlayerHorizontalEdgeDragStart(
-                        offsetX = downOffset.x,
-                        containerWidthPx = size.width.toFloat(),
-                        isFullscreen = true,
-                        edgeGestureExclusionPx = horizontalEdgePx,
-                    ) || shouldIgnoreVideoPlayerDragStart(
-                        offsetY = downOffset.y,
-                        containerHeightPx = size.height.toFloat(),
-                        topGestureExclusionPx = topEdgePx,
-                        bottomGestureExclusionPx = bottomEdgePx,
-                    )
-                },
-                onDragStart = {
-                    callbacks.setSeekGestureActive(false)
-                    totalDragDistanceX = 0f
-                    if (callbacks.isLongPressing()) return@detectEdgeSafeHorizontalDragGestures
-                    val duration = progressDurationState.value
-                    if (
-                        isCurrentPage &&
-                        playerGesturesEnabled &&
-                        duration > 0L &&
-                        size.width > 0
-                    ) {
-                        val startPos = exoPlayer.currentPosition.coerceIn(0L, duration)
-                        callbacks.setSeekStartPosition(startPos)
-                        callbacks.setSeekTargetPosition(startPos)
-                        callbacks.setSeekGestureActive(true)
-                        if (seekGestureHapticPolicy.start(startPos, duration, SystemClock.uptimeMillis())) {
-                            callbacks.triggerSeekHaptic(HapticType.LIGHT)
-                        }
-                    }
-                },
-                onDragEnd = {
-                    try {
-                        if (isCurrentPage && callbacks.isSeekGestureActive()) {
-                            val targetPos = callbacks.getSeekTargetPosition()
-                            if (shouldCommitGestureSeek(callbacks.getSeekStartPosition(), targetPos)) {
-                                seekPlayerFromUserAction(exoPlayer, targetPos)
-                                danmakuManager.seekTo(targetPos)
-                            }
-                        }
-                    } finally {
-                        callbacks.setSeekGestureActive(false)
-                        totalDragDistanceX = 0f
-                        seekGestureHapticPolicy.finish()
-                    }
-                },
-                onDragCancel = {
-                    callbacks.setSeekGestureActive(false)
-                    totalDragDistanceX = 0f
-                    seekGestureHapticPolicy.finish()
-                },
-                onHorizontalDrag = { _, dragAmount ->
-                    if (callbacks.isLongPressing()) {
-                        if (callbacks.isSeekGestureActive()) {
-                            callbacks.setSeekGestureActive(false)
-                            totalDragDistanceX = 0f
-                            seekGestureHapticPolicy.finish()
-                        }
-                        return@detectEdgeSafeHorizontalDragGestures
-                    }
-                    val duration = progressDurationState.value
-                    val interactionSettings = playerInteractionSettingsState.value
-                    if (isCurrentPage && callbacks.isSeekGestureActive() && duration > 0L) {
-                        totalDragDistanceX += dragAmount
-                        val seekDelta = resolveHorizontalSeekDeltaMs(
-                            totalDragDistanceX = totalDragDistanceX,
-                            containerWidthPx = size.width.toFloat(),
-                            gestureSensitivity = interactionSettings.gestureSensitivity,
-                            durationMs = duration,
-                            fixedSeekEnabled = interactionSettings.fullscreenSwipeSeekEnabled,
-                            fixedSeekSeconds = interactionSettings.swipeSeekSeconds,
-                        )
-                        if (seekDelta != null) {
-                            val targetPos = (callbacks.getSeekStartPosition() + seekDelta).coerceIn(0L, duration)
-                            callbacks.setSeekTargetPosition(targetPos)
-                        }
-                        if (seekGestureHapticPolicy.update(callbacks.getSeekTargetPosition(), SystemClock.uptimeMillis())) {
-                            callbacks.triggerSeekHaptic(HapticType.GESTURE_STEP)
-                        }
-                    }
-                },
-            )
-        } finally {
-            callbacks.setSeekGestureActive(false)
-            seekGestureHapticPolicy.finish()
-        }
     }

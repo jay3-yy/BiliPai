@@ -1296,6 +1296,21 @@ class VideoPlayerSectionPolicyTest {
     }
 
     @Test
+    fun longPressStart_keepsLockedCustomSpeed_whenLockAlreadyActive() {
+        val decision = resolveLongPressSpeedStartDecision(
+            currentPlaybackParameters = PlaybackParameters(3.0f, 1.0f),
+            previousOriginalPlaybackParameters = PlaybackParameters(1.0f, 1.0f),
+            longPressSpeedLocked = true,
+            requestedSpeed = 2.0f,
+            currentAudioQuality = 30280
+        )
+
+        assertEquals(PlaybackParameters(1.0f, 1.0f), decision.originalPlaybackParameters)
+        assertEquals(PlaybackParameters(3.0f, 1.0f), decision.targetPlaybackParameters)
+        assertFalse(decision.clearExistingLock)
+    }
+
+    @Test
     fun longPressCompatHint_showsOnlyWhenRuntimeSpeedIsReducedFirstTime() {
         assertTrue(
             shouldShowHiResLongPressCompatHint(
@@ -1740,6 +1755,7 @@ class VideoPlayerSectionPolicyTest {
             shouldUnlockLockedLongPressSpeedFromRightDownDrag(
                 longPressSpeedLocked = true,
                 isLongPressing = true,
+                lockedAtGestureStart = true,
                 startX = 720f,
                 startY = 300f,
                 currentY = 380f,
@@ -1752,6 +1768,20 @@ class VideoPlayerSectionPolicyTest {
             shouldUnlockLockedLongPressSpeedFromRightDownDrag(
                 longPressSpeedLocked = true,
                 isLongPressing = true,
+                lockedAtGestureStart = false,
+                startX = 720f,
+                startY = 300f,
+                currentY = 380f,
+                containerWidthPx = 1_000f,
+                holdDurationMs = 1_100L,
+                minDownDragPx = 56f
+            )
+        )
+        assertFalse(
+            shouldUnlockLockedLongPressSpeedFromRightDownDrag(
+                longPressSpeedLocked = true,
+                isLongPressing = true,
+                lockedAtGestureStart = true,
                 startX = 420f,
                 startY = 300f,
                 currentY = 380f,
@@ -1764,6 +1794,7 @@ class VideoPlayerSectionPolicyTest {
             shouldUnlockLockedLongPressSpeedFromRightDownDrag(
                 longPressSpeedLocked = true,
                 isLongPressing = true,
+                lockedAtGestureStart = true,
                 startX = 720f,
                 startY = 300f,
                 currentY = 340f,
@@ -1776,6 +1807,7 @@ class VideoPlayerSectionPolicyTest {
             shouldUnlockLockedLongPressSpeedFromRightDownDrag(
                 longPressSpeedLocked = true,
                 isLongPressing = true,
+                lockedAtGestureStart = true,
                 startX = 720f,
                 startY = 300f,
                 currentY = 380f,

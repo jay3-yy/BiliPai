@@ -46,12 +46,12 @@ class LargeScreenVideoLayoutPolicyTest {
     }
 
     @Test
-    fun widePlaybackCanCollapseByDefaultAndShortWindowsNeverGrowOnScroll() {
+    fun widePlaybackStaysPinnedWhilePlayingAndCollapsesWhenPausedByDefault() {
         val mode = SettingsManager.resolvePortraitPlayerCollapseModePreference(null, null)
         for (aspect in listOf(16f / 9f, 21f / 9f)) {
             val tall = usesTallPlayerCollapseRule(false, aspect)
             assertFalse(tall)
-            assertTrue(mode.allowsCollapse(tall, isPlaybackPaused = false))
+            assertFalse(mode.allowsCollapse(tall, isPlaybackPaused = false))
             assertTrue(mode.allowsCollapse(tall, isPlaybackPaused = true))
         }
         assertEquals(160f, resolvePlayingCollapseHeightDp(true, 160f, 202.5f))

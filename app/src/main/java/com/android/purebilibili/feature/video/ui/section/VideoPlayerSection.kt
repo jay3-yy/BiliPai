@@ -1445,8 +1445,14 @@ private fun VideoPlayerSectionContent(
     var totalDragDistanceX by dragGestureState.totalDragDistanceX
     // 上滑/下滑进入全屏的拖动跟随提示进度 0..1；手势结束后由 gestureMode 复位渲染。
     var swipeToFullscreenHintFraction by dragGestureState.swipeToFullscreenHintFraction
-    LaunchedEffect(currentPlaybackIdentity) {
-        if (dragGestureState.swipeEpisodeCommitted.value) {
+    LaunchedEffect(currentPlaybackIdentity, isFullscreen) {
+        if (dragGestureState.swipeEpisodeCommitted.value ||
+            (!isFullscreen && (dragGestureState.swipeEpisodeDragOffsetY.value != 0f ||
+                dragGestureState.swipeEpisodeActiveTarget.value != null))
+        ) {
+            dragGestureState.swipeEpisodeCommitJob?.cancel()
+            dragGestureState.swipeEpisodeCommitJob = null
+            dragGestureState.swipeEpisodeCommitGeneration += 1L
             dragGestureState.swipeEpisodeCommitted.value = false
             dragGestureState.swipeEpisodeActiveTarget.value = null
             dragGestureState.swipeEpisodeDragOffsetY.snapTo(0f)
@@ -1768,6 +1774,10 @@ private fun VideoPlayerSectionContent(
         captureScreenshot = captureScreenshot,
         showPlayerFeedback = showPlayerFeedback,
     )
+    val hasActiveSidePanelOrComposer = danmakuComposerVisible ||
+        landscapeCommentPanelVisible ||
+        showEndDrawer ||
+        showFullscreenRelatedDrawer
     val desktopPointerState = rememberVideoPlayerDesktopPointerState()
     rootModifier = rootModifier.withVideoPlayerDesktopPointerInteractions(
         pointerState = desktopPointerState,
@@ -1778,10 +1788,7 @@ private fun VideoPlayerSectionContent(
         isScreenLocked = isScreenLocked,
         isInPipMode = isInPipMode,
         controlsVisible = showControls,
-        hasActiveSidePanelOrComposer = danmakuComposerVisible ||
-            landscapeCommentPanelVisible ||
-            showEndDrawer ||
-            showFullscreenRelatedDrawer,
+        hasActiveSidePanelOrComposer = hasActiveSidePanelOrComposer,
         onShowControls = { showControls = true },
     )
     val adaptiveInfo = com.android.purebilibili.core.util.LocalAppWindowAdaptiveInfo.current
@@ -1899,6 +1906,7 @@ private fun VideoPlayerSectionContent(
                 isFullscreen = isFullscreen,
                 isInPipMode = isInPipMode,
                 isScreenLocked = isScreenLocked,
+                isMultiTouchBlockedByPanel = hasActiveSidePanelOrComposer,
                 isScreenLockedState = isScreenLockedState,
                 isVerticalVideo = isVerticalVideo,
                 currentIsVerticalVideoProvider = { currentIsVerticalVideo },
@@ -2493,6 +2501,7 @@ private fun Modifier.withVideoPlayerSectionGestures(
     isFullscreen: Boolean,
     isInPipMode: Boolean,
     isScreenLocked: Boolean,
+    isMultiTouchBlockedByPanel: Boolean,
     isScreenLockedState: State<Boolean>,
     isVerticalVideo: Boolean,
     currentIsVerticalVideoProvider: () -> Boolean,
@@ -2575,7 +2584,7 @@ private fun Modifier.withVideoPlayerSectionGestures(
         player = player,
         isFullscreen = isFullscreen,
         isInPipMode = isInPipMode,
-        isScreenLocked = isScreenLocked,
+        isScreenLocked = isScreenLocked || isMultiTouchBlockedByPanel,
         twoFingerSpeedMode = twoFingerSpeedMode,
         playbackSpeedOptions = playbackSpeedOptions,
         isPortraitFullscreen = isPortraitFullscreen,
@@ -2662,6 +2671,7 @@ private fun Modifier.withVideoPlayerSectionGestures(
         currentPlaybackIdentity = currentPlaybackIdentity,
         player = player,
         isScreenLockedState = isScreenLockedState,
+        isBlockedByPanel = isMultiTouchBlockedByPanel,
         isFullscreen = isFullscreen,
         isPortraitFullscreen = isPortraitFullscreen,
         currentAudioQuality = currentAudioQuality,
@@ -3912,6 +3922,8 @@ private fun startVideoPlayerLongPressSpeedGesture(
         currentAudioQuality = currentAudioQuality,
     )
     onOriginalPlaybackParametersChange(startDecision.originalPlaybackParameters)
+    longPressGestureState.longPressSpeedLockedAtGestureStart.value =
+        longPressGestureState.longPressSpeedLocked.value
     if (startDecision.clearExistingLock) {
         longPressGestureState.longPressSpeedLocked.value = false
     }
@@ -3978,6 +3990,7 @@ private fun unlockVideoPlayerLongPressSpeed(
 ) {
     if (!longPressGestureState.longPressSpeedLocked.value) return
     longPressGestureState.longPressSpeedLocked.value = false
+    longPressGestureState.longPressSpeedLockedAtGestureStart.value = false
     longPressGestureState.lockedLongPressSpeed.value = originalPlaybackParameters.speed
     player.playbackParameters = originalPlaybackParameters
     longPressGestureState.isLongPressing.value = false
@@ -4018,6 +4031,7 @@ private fun finishVideoPlayerLongPressSpeedGesture(
         player.playbackParameters = originalPlaybackParameters
     }
     longPressGestureState.isLongPressing.value = false
+    longPressGestureState.longPressSpeedLockedAtGestureStart.value = false
     longPressSlideSession.onLongPressEnd(
         restoredSpeed = if (restoredOriginal) originalPlaybackParameters.speed else null,
     )
@@ -4908,6 +4922,8 @@ private class VideoPlayerDragGestureState {
     val swipeEpisodeActiveIsSwipeUp = mutableStateOf(true)
     val swipeEpisodeCommitted = mutableStateOf(false)
     val swipeEpisodeDragOffsetY = androidx.compose.animation.core.Animatable(0f)
+    var swipeEpisodeCommitJob: kotlinx.coroutines.Job? = null
+    var swipeEpisodeCommitGeneration: Long = 0L
     val dragStartX = mutableFloatStateOf(-1f)
 }
 
@@ -5068,6 +5084,7 @@ private class VideoPlayerLongPressGestureState(initialSpeed: Float) {
     val isLongPressing = mutableStateOf(false)
     val effectiveLongPressSpeed = mutableFloatStateOf(initialSpeed)
     val longPressSpeedLocked = mutableStateOf(false)
+    val longPressSpeedLockedAtGestureStart = mutableStateOf(false)
     val lockedLongPressSpeed = mutableFloatStateOf(1.0f)
     val longPressSpeedStartedAtMs = mutableLongStateOf(0L)
     val longPressSpeedStartX = mutableFloatStateOf(-1f)
@@ -5368,26 +5385,31 @@ private fun Modifier.withPlayerDragGestures(
                         )
                         if (shouldCommit) {
                             val committedTarget = checkNotNull(target)
+                            dragGestureState.swipeEpisodeCommitJob?.cancel()
+                            val commitGeneration = ++dragGestureState.swipeEpisodeCommitGeneration
                             dragGestureState.swipeEpisodeCommitted.value = true
                             dragGestureState.swipeEpisodeActiveTarget.value = committedTarget
                             dragGestureState.swipeEpisodeActiveIsSwipeUp.value = isSwipeUp
                             episodeContext.onSwitchTarget(committedTarget)
                             val finalOffsetY = if (isSwipeUp) -containerHeightPx else containerHeightPx
-                            settingsScope.launch(kotlinx.coroutines.Dispatchers.Main.immediate) {
-                                dragGestureState.swipeEpisodeDragOffsetY.animateTo(
-                                    targetValue = finalOffsetY,
-                                    animationSpec = androidx.compose.animation.core.spring(
-                                        dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
-                                        stiffness = androidx.compose.animation.core.Spring.StiffnessMedium,
-                                    ),
-                                )
-                                kotlinx.coroutines.delay(1500L)
-                                if (dragGestureState.swipeEpisodeCommitted.value) {
-                                    dragGestureState.swipeEpisodeCommitted.value = false
-                                    dragGestureState.swipeEpisodeActiveTarget.value = null
-                                    dragGestureState.swipeEpisodeDragOffsetY.snapTo(0f)
+                            dragGestureState.swipeEpisodeCommitJob =
+                                settingsScope.launch(kotlinx.coroutines.Dispatchers.Main.immediate) {
+                                    dragGestureState.swipeEpisodeDragOffsetY.animateTo(
+                                        targetValue = finalOffsetY,
+                                        animationSpec = androidx.compose.animation.core.spring(
+                                            dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
+                                            stiffness = androidx.compose.animation.core.Spring.StiffnessMedium,
+                                        ),
+                                    )
+                                    kotlinx.coroutines.delay(1500L)
+                                    if (dragGestureState.swipeEpisodeCommitted.value &&
+                                        dragGestureState.swipeEpisodeCommitGeneration == commitGeneration
+                                    ) {
+                                        dragGestureState.swipeEpisodeCommitted.value = false
+                                        dragGestureState.swipeEpisodeActiveTarget.value = null
+                                        dragGestureState.swipeEpisodeDragOffsetY.snapTo(0f)
+                                    }
                                 }
-                            }
                         } else {
                             if (target == null && kotlin.math.abs(totalDragDistanceY) >= minThresholdPx) {
                                 com.android.purebilibili.core.ui.AppStatusPillBus.showOrToast(
@@ -5400,18 +5422,23 @@ private fun Modifier.withPlayerDragGestures(
                             if (dragGestureState.swipeEpisodeDragOffsetY.value != 0f ||
                                 dragGestureState.swipeEpisodeActiveTarget.value != null
                             ) {
-                                settingsScope.launch(kotlinx.coroutines.Dispatchers.Main.immediate) {
-                                    dragGestureState.swipeEpisodeDragOffsetY.animateTo(
-                                        targetValue = 0f,
-                                        animationSpec = androidx.compose.animation.core.spring(
-                                            dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
-                                            stiffness = androidx.compose.animation.core.Spring.StiffnessMedium,
-                                        ),
-                                    )
-                                    if (!dragGestureState.swipeEpisodeCommitted.value) {
-                                        dragGestureState.swipeEpisodeActiveTarget.value = null
+                                dragGestureState.swipeEpisodeCommitJob?.cancel()
+                                val resetGeneration = ++dragGestureState.swipeEpisodeCommitGeneration
+                                dragGestureState.swipeEpisodeCommitJob =
+                                    settingsScope.launch(kotlinx.coroutines.Dispatchers.Main.immediate) {
+                                        dragGestureState.swipeEpisodeDragOffsetY.animateTo(
+                                            targetValue = 0f,
+                                            animationSpec = androidx.compose.animation.core.spring(
+                                                dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
+                                                stiffness = androidx.compose.animation.core.Spring.StiffnessMedium,
+                                            ),
+                                        )
+                                        if (!dragGestureState.swipeEpisodeCommitted.value &&
+                                            dragGestureState.swipeEpisodeCommitGeneration == resetGeneration
+                                        ) {
+                                            dragGestureState.swipeEpisodeActiveTarget.value = null
+                                        }
                                     }
-                                }
                             }
                         }
                     }
@@ -5447,18 +5474,23 @@ private fun Modifier.withPlayerDragGestures(
                         (dragGestureState.swipeEpisodeDragOffsetY.value != 0f ||
                             dragGestureState.swipeEpisodeActiveTarget.value != null)
                     ) {
-                        settingsScope.launch(kotlinx.coroutines.Dispatchers.Main.immediate) {
-                            dragGestureState.swipeEpisodeDragOffsetY.animateTo(
-                                targetValue = 0f,
-                                animationSpec = androidx.compose.animation.core.spring(
-                                    dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
-                                    stiffness = androidx.compose.animation.core.Spring.StiffnessMedium,
-                                ),
-                            )
-                            if (!dragGestureState.swipeEpisodeCommitted.value) {
-                                dragGestureState.swipeEpisodeActiveTarget.value = null
+                        dragGestureState.swipeEpisodeCommitJob?.cancel()
+                        val cancelGeneration = ++dragGestureState.swipeEpisodeCommitGeneration
+                        dragGestureState.swipeEpisodeCommitJob =
+                            settingsScope.launch(kotlinx.coroutines.Dispatchers.Main.immediate) {
+                                dragGestureState.swipeEpisodeDragOffsetY.animateTo(
+                                    targetValue = 0f,
+                                    animationSpec = androidx.compose.animation.core.spring(
+                                        dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
+                                        stiffness = androidx.compose.animation.core.Spring.StiffnessMedium,
+                                    ),
+                                )
+                                if (!dragGestureState.swipeEpisodeCommitted.value &&
+                                    dragGestureState.swipeEpisodeCommitGeneration == cancelGeneration
+                                ) {
+                                    dragGestureState.swipeEpisodeActiveTarget.value = null
+                                }
                             }
-                        }
                     }
                     if (gestureMode == VideoGestureMode.Seek) {
                         sharedSeekSession = cancelPlaybackSeekInteraction(sharedSeekSession)
@@ -5585,11 +5617,11 @@ private fun Modifier.withPlayerDragGestures(
                                 else -> Unit
                             }
 
-                            // 横屏中间 1/3 的垂直手势直接忽略，避免误触亮度/音量
-                            if (isFullscreen && gestureMode == VideoGestureMode.None) {
+                            // 未命中有效手势（如已禁用该分区/方向手势）立即收口可见标志，避免唤醒无用轮询。
+                            if (gestureMode == VideoGestureMode.None) {
                                 isGestureVisible = false
                                 com.android.purebilibili.core.util.Logger.d("VideoPlayerSection") {
-                                    "🎯 Gesture ignored in center zone (fullscreen, startX=$startX, width=$width)"
+                                    "🎯 Gesture ignored (fullscreen=$isFullscreen, startX=$startX, width=$width)"
                                 }
                                 return@detectEdgeSafeDragGestures
                             }
@@ -5764,6 +5796,7 @@ private fun Modifier.withPlayerLongPressSpeedGesture(
     currentPlaybackIdentity: String,
     player: Player,
     isScreenLockedState: State<Boolean>,
+    isBlockedByPanel: Boolean,
     isFullscreen: Boolean,
     isPortraitFullscreen: Boolean,
     currentAudioQuality: Int,
@@ -5788,6 +5821,7 @@ private fun Modifier.withPlayerLongPressSpeedGesture(
     val isLongPressing by longPressGestureState.isLongPressing
     var effectiveLongPressSpeed by longPressGestureState.effectiveLongPressSpeed
     val longPressSpeedLocked by longPressGestureState.longPressSpeedLocked
+    val longPressSpeedLockedAtGestureStart by longPressGestureState.longPressSpeedLockedAtGestureStart
     val longPressSpeedStartedAtMs by longPressGestureState.longPressSpeedStartedAtMs
     val longPressSpeedStartX by longPressGestureState.longPressSpeedStartX
     val longPressSpeedStartY by longPressGestureState.longPressSpeedStartY
@@ -5799,13 +5833,14 @@ private fun Modifier.withPlayerLongPressSpeedGesture(
         player,
         longPressSpeed,
         isScreenLocked,
+        isBlockedByPanel,
         currentAudioQuality,
         isFullscreen,
         longPressSpeedLockEnabled,
         longPressSpeedSlideMode,
         isPortraitFullscreen,
     ) {
-        if (!shouldEnableInlinePlayerGestures(isPortraitFullscreen)) {
+        if (isBlockedByPanel || !shouldEnableInlinePlayerGestures(isPortraitFullscreen)) {
             return@pointerInput
         }
         detectDragGesturesAfterLongPress(
@@ -5865,6 +5900,7 @@ private fun Modifier.withPlayerLongPressSpeedGesture(
                     shouldUnlockLockedLongPressSpeedFromRightDownDrag(
                         longPressSpeedLocked = longPressSpeedLocked,
                         isLongPressing = isLongPressing,
+                        lockedAtGestureStart = longPressSpeedLockedAtGestureStart,
                         startX = longPressSpeedStartX,
                         startY = longPressSpeedStartY,
                         currentY = change.position.y,
@@ -6083,7 +6119,7 @@ private fun Modifier.withPlayerDrawerGesture(
         showControlsState,
         isScreenLocked,
         isInPipMode,
-        showFullscreenRelatedDrawer,
+        showFullscreenRelatedDrawerState,
         hasDrawerVideos,
         hasDrawerQueue,
     ) {
@@ -6092,18 +6128,18 @@ private fun Modifier.withPlayerDrawerGesture(
             !fullscreenSwipeUpMoreEnabled ||
             isScreenLocked ||
             isInPipMode ||
-            showFullscreenRelatedDrawer ||
             (!hasDrawerVideos && !hasDrawerQueue)
         ) {
             return@pointerInput
         }
         val halfWidthPx = 160.dp.toPx()
-        val zoneHeightPx = 64.dp.toPx()
+        // 与全屏底边排除区对齐（56dp），避免 56~64dp 区间同时触发外层拖拽与推荐抽屉。
+        val zoneHeightPx = FULLSCREEN_PLAYER_BOTTOM_GESTURE_EXCLUSION_DP.dp.toPx()
         val systemBottomEdgeExclusionPx = 24.dp.toPx()
         val triggerDistancePx = 20.dp.toPx()
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
-            if (showControls) return@awaitEachGesture
+            if (showControls || showFullscreenRelatedDrawer) return@awaitEachGesture
             val inBottomCenterZone =
                 down.position.y >= size.height - zoneHeightPx &&
                 down.position.y < size.height - systemBottomEdgeExclusionPx &&
@@ -6123,7 +6159,7 @@ private fun Modifier.withPlayerDrawerGesture(
                     if (!change.pressed) break
                     continue
                 }
-                if (!change.pressed || showControls) break
+                if (!change.pressed || change.isConsumed || showControls || showFullscreenRelatedDrawer) break
                 val delta = change.position - lastPosition
                 lastPosition = change.position
                 dragX += delta.x

@@ -581,7 +581,7 @@ internal fun BangumiPlayerView(
         )
     val bangumiMultiTouchGestures = Modifier.videoPlayerMultiTouchGestures(
         currentPlaybackIdentity = epId to cid,
-        isScreenLocked = isScreenLocked || waitingForManualStart,
+        isScreenLocked = isScreenLocked || waitingForManualStart || features.commentVisible,
         isInPipMode = features.isInPipMode,
         isFullscreen = isFullscreen,
         isPortraitFullscreen = false,
@@ -590,6 +590,15 @@ internal fun BangumiPlayerView(
         playbackSpeedOptions = playbackSpeedOptions,
         callbacks = bangumiMultiTouchCallbacks,
     )
+    var doubleTapSeekFeedbackText by remember(epId, cid) { mutableStateOf<String?>(null) }
+    var doubleTapSeekFeedbackGeneration by remember(epId, cid) { mutableLongStateOf(0L) }
+    var doubleTapSeekFeedbackVisible by remember(epId, cid) { mutableStateOf(false) }
+    LaunchedEffect(doubleTapSeekFeedbackGeneration) {
+        if (doubleTapSeekFeedbackGeneration > 0L) {
+            kotlinx.coroutines.delay(800L)
+            doubleTapSeekFeedbackVisible = false
+        }
+    }
     val tapGestures = rememberBangumiTapGestures(
         exoPlayer = exoPlayer,
         danmakuManager = danmakuManager,
@@ -599,8 +608,17 @@ internal fun BangumiPlayerView(
         isMultiTouchActiveState = rememberUpdatedState(isMultiTouchActive),
         requestedAudioQuality = requestedAudioQuality,
         playerInteractionSettings = playerInteractionSettings,
-        enabled = !waitingForManualStart,
+        enabled = !waitingForManualStart && !features.isInPipMode,
         onShowMessage = { latestOnShowMessage(it) },
+        onDoubleTapSeekFeedback = { deltaSeconds ->
+            val feedback = com.android.purebilibili.feature.video.ui.overlay.nextFullscreenSeekFeedbackEvent(
+                previousGeneration = doubleTapSeekFeedbackGeneration,
+                deltaSeconds = deltaSeconds,
+            )
+            doubleTapSeekFeedbackGeneration = feedback.generation
+            doubleTapSeekFeedbackText = feedback.text
+            doubleTapSeekFeedbackVisible = true
+        },
         onTap = { showControls = !showControls },
     )
     val bangumiDesktopPointerState =
@@ -615,14 +633,22 @@ internal fun BangumiPlayerView(
                 isScreenLocked = isScreenLocked,
                 isInPipMode = features.isInPipMode,
                 controlsVisible = showControls,
+                hasActiveOverlay = features.commentVisible,
                 allowSeek = !waitingForManualStart,
                 onShowControls = { if (!waitingForManualStart) showControls = true },
                 onSeekCommitted = { target -> danmakuManager.seekTo(target) },
             )
             .then(bangumiMultiTouchGestures)
             .then(
-                Modifier.pointerInput(isFullscreen, isScreenLocked, waitingForManualStart, playerInteractionSettings, exoPlayer) {
-                    if (waitingForManualStart) return@pointerInput
+                Modifier.pointerInput(
+                    isFullscreen,
+                    isScreenLocked,
+                    waitingForManualStart,
+                    features.isInPipMode,
+                    playerInteractionSettings,
+                    exoPlayer,
+                ) {
+                    if (waitingForManualStart || features.isInPipMode) return@pointerInput
                     val minDragThreshold = 20.dp.toPx()
                     val boundaryPadding = 16.dp.toPx()
                     var dragStartX = 0f
@@ -638,7 +664,7 @@ internal fun BangumiPlayerView(
                                 containerHeightPx = containerHeight,
                                 isFullscreen = isFullscreen,
                                 controlsVisible = showControls,
-                                requestedBottomControlsExclusionPx = 0f,
+                                requestedBottomControlsExclusionPx = if (showControls) 96.dp.toPx() else 0f,
                                 inlineTopExclusionPx = INLINE_PLAYER_TOP_GESTURE_EXCLUSION_DP.dp.toPx(),
                                 inlineBottomExclusionPx = INLINE_PLAYER_BOTTOM_GESTURE_EXCLUSION_DP.dp.toPx(),
                                 fullscreenEdgeExclusionPx = FULLSCREEN_PLAYER_EDGE_GESTURE_EXCLUSION_DP.dp.toPx(),
@@ -1115,6 +1141,12 @@ internal fun BangumiPlayerView(
                         .padding(top = (topControlsPaddingTop + 12.dp).coerceAtLeast(16.dp)),
                 )
             }
+            com.android.purebilibili.feature.video.ui.section.PlayerSeekFeedback(
+                visible = doubleTapSeekFeedbackVisible && !isScreenLocked && !features.isInPipMode,
+                seekFeedbackText = doubleTapSeekFeedbackText,
+                uiLayoutPolicy = bangumiUiLayoutPolicy,
+                modifier = Modifier.align(Alignment.Center),
+            )
             com.android.purebilibili.feature.video.ui.section.PlayerRestorePictureButton(
                 visible = showControls && !isScreenLocked && !waitingForManualStart && !features.isInPipMode,
                 scaleProvider = { zoomController.scaleState.floatValue },
@@ -2017,11 +2049,13 @@ private fun rememberBangumiTapGestures(
     playerInteractionSettings: com.android.purebilibili.core.store.PlayerInteractionSettings,
     enabled: Boolean = true,
     onShowMessage: (String) -> Unit = {},
+    onDoubleTapSeekFeedback: (Int) -> Unit = {},
     onTap: () -> Unit,
 ): Modifier {
     val context = LocalContext.current
     val latestTap by rememberUpdatedState(onTap)
     val latestOnShowMessage by rememberUpdatedState(onShowMessage)
+    val latestOnDoubleTapSeekFeedback by rememberUpdatedState(onDoubleTapSeekFeedback)
     val playerGestureHaptic = rememberHapticFeedback(com.android.purebilibili.core.ui.AppHapticScene.PLAYER_GESTURES)
     val seekHaptic = rememberHapticFeedback(com.android.purebilibili.core.ui.AppHapticScene.PLAYER_SEEK)
     val slideHaptic = androidx.compose.ui.platform.LocalHapticFeedback.current
@@ -2060,6 +2094,7 @@ private fun rememberBangumiTapGestures(
                 var accumulatedDragY = 0f
                 var baseSpeed = longPressSpeed
                 var startedAt = 0L
+                var lockedAtGestureStart = false
                 try {
                     detectDragGesturesAfterLongPress(
                         onDragStart = { offset ->
@@ -2069,6 +2104,7 @@ private fun rememberBangumiTapGestures(
                             accumulatedDragX = 0f
                             accumulatedDragY = 0f
                             startedAt = SystemClock.elapsedRealtime()
+                            lockedAtGestureStart = longPressState.longPressSpeedLocked
                             longPressState.startGesture(
                                 requestedSpeed = longPressSpeed,
                                 requestedAudioQuality = requestedAudioQuality,
@@ -2125,6 +2161,7 @@ private fun rememberBangumiTapGestures(
                                         .shouldUnlockLockedLongPressSpeedFromRightDownDrag(
                                             longPressSpeedLocked = longPressState.longPressSpeedLocked,
                                             isLongPressing = longPressState.isLongPressing,
+                                            lockedAtGestureStart = lockedAtGestureStart,
                                             startX = startX,
                                             startY = startY,
                                             currentY = change.position.y,
@@ -2210,6 +2247,7 @@ private fun rememberBangumiTapGestures(
                             com.android.purebilibili.feature.video.usecase.seekPlayerFromUserAction(exoPlayer, newPos)
                             danmakuManager.seekTo(newPos)
                             seekHaptic(HapticType.LIGHT)
+                            latestOnDoubleTapSeekFeedback(seekForwardSeconds)
                         }
                         com.android.purebilibili.feature.video.ui.overlay.FullscreenDoubleTapAction.SeekBackward -> {
                             val newPos = com.android.purebilibili.feature.video.ui.section
@@ -2221,6 +2259,7 @@ private fun rememberBangumiTapGestures(
                             com.android.purebilibili.feature.video.usecase.seekPlayerFromUserAction(exoPlayer, newPos)
                             danmakuManager.seekTo(newPos)
                             seekHaptic(HapticType.LIGHT)
+                            latestOnDoubleTapSeekFeedback(-seekBackwardSeconds)
                         }
                         com.android.purebilibili.feature.video.ui.overlay.FullscreenDoubleTapAction.TogglePlayPause -> {
                             togglePlayerPlaybackFromUserAction(exoPlayer)

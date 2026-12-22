@@ -3603,6 +3603,7 @@ private fun VideoPageItem(
     var longPressStartX by remember(bvid) { mutableFloatStateOf(0f) }
     var longPressStartY by remember(bvid) { mutableFloatStateOf(0f) }
     var longPressStartedAt by remember(bvid) { mutableLongStateOf(0L) }
+    var longPressLockedAtGestureStart by remember(bvid) { mutableStateOf(false) }
     var longPressSlideAccumulatedX by remember(bvid) { mutableFloatStateOf(0f) }
     var longPressSlideAccumulatedY by remember(bvid) { mutableFloatStateOf(0f) }
     val longPressSlideSession = remember(bvid) {
@@ -3834,6 +3835,7 @@ private fun VideoPageItem(
                 longPressStartX = startOffset.x
                 longPressStartY = startOffset.y
                 longPressStartedAt = nowMs
+                longPressLockedAtGestureStart = longPressSpeedLocked
                 longPressSlideAccumulatedX = 0f
                 longPressSlideAccumulatedY = 0f
                 if (!longPressSpeedLocked) {
@@ -3903,6 +3905,7 @@ private fun VideoPageItem(
                             .shouldUnlockLockedLongPressSpeedFromRightDownDrag(
                                 longPressSpeedLocked = longPressSpeedLocked,
                                 isLongPressing = isLongPressing,
+                                lockedAtGestureStart = longPressLockedAtGestureStart,
                                 startX = longPressStartX,
                                 startY = longPressStartY,
                                 currentY = position.y,

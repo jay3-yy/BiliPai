@@ -269,6 +269,7 @@ fun LivePlayerControls(
     bottomControlsBottomPadding: Dp = AppSpacingTokens.None,
     // [新增] 全屏锁屏：锁定后隐藏控制栏并禁用全部手势，仅保留解锁按钮
     showLockButton: Boolean = false,
+    externalLocked: Boolean? = null,
     onLockedChange: (Boolean) -> Unit = {},
     // [新增] 截图当前帧并保存到相册
     onCaptureScreenshot: () -> Unit = {},
@@ -296,10 +297,26 @@ fun LivePlayerControls(
         if (open) onControlMenuChange(true)
         onDispose { if (open) onControlMenuChange(false) }
     }
-    // 全屏锁屏状态（仅 showLockButton 场景生效）
+    // 全屏锁屏状态（仅 showLockButton 场景生效）；解锁按钮与普通视频一致：锁定瞬间显示、2 秒自动隐藏，单击屏幕可再唤出。
     var isLocked by rememberSaveable { mutableStateOf(false) }
+    var lockedUnlockButtonVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(externalLocked) {
+        if (externalLocked != null && externalLocked != isLocked) {
+            isLocked = externalLocked
+            if (!externalLocked) {
+                lockedUnlockButtonVisible = false
+                isControlsVisible = true
+            } else {
+                lockedUnlockButtonVisible = true
+            }
+        }
+    }
+    LaunchedEffect(isLocked) {
+        lockedUnlockButtonVisible = isLocked
+    }
     fun unlockControls() {
         isLocked = false
+        lockedUnlockButtonVisible = false
         isControlsVisible = true
     }
     LocalNavigationBackHandler(enabled = isFullscreen && isLocked, onBackCompleted = ::unlockControls)
@@ -317,13 +334,19 @@ fun LivePlayerControls(
     val controlVisualSpec = remember { resolveLivePlayerControlVisualSpec() }
 
     val autoHide = com.android.purebilibili.feature.video.ui.overlay.rememberPlayerControlsAutoHide(3_000L)
-    // 自动隐藏控制器（锁定时保持隐藏）
+    // 自动隐藏控制器（锁定时由解锁按钮独立计时，读屏探索期间不自动隐藏）
     LaunchedEffect(isControlsVisible, isPlaying, isLocked, menuExpanded, danmakuSettingsVisible, autoHide.timeoutMillis) {
         val timeout = autoHide.timeoutMillis ?: return@LaunchedEffect
         if (isControlsVisible && !isLocked && isPlaying && !menuExpanded && !danmakuSettingsVisible) {
             kotlinx.coroutines.delay(timeout)
             if (autoHide.canHide()) isControlsVisible = false
         }
+    }
+    LaunchedEffect(isLocked, lockedUnlockButtonVisible, autoHide.timeoutMillis) {
+        if (!isLocked || !lockedUnlockButtonVisible) return@LaunchedEffect
+        if (autoHide.timeoutMillis == null) return@LaunchedEffect
+        kotlinx.coroutines.delay(2_000L)
+        if (autoHide.canHide()) lockedUnlockButtonVisible = false
     }
 
     // 退出全屏时自动解锁，避免非全屏卡在锁定状态
@@ -368,10 +391,17 @@ fun LivePlayerControls(
 
     // 锁定时控制栏强制隐藏
     val effectiveControlsVisible = (isControlsVisible || interactionWindowVisible) && !isLocked
-    // 将需求交给页面控制录制周期；锁定时解锁按钮仍消费玻璃背景。
+    val latestEffectiveControlsVisible by rememberUpdatedState(effectiveControlsVisible)
+    // 将需求交给页面控制录制周期；锁屏仅在解锁按钮可见期间录制玻璃背景，按钮自动隐藏后停录省电。
     SideEffect {
         onControlsVisibilityChange(effectiveControlsVisible)
-        onBackdropRequiredChange(effectiveControlsVisible || isLocked || isGestureVisible || menuExpanded || danmakuSettingsVisible)
+        onBackdropRequiredChange(
+            effectiveControlsVisible ||
+                (isLocked && lockedUnlockButtonVisible) ||
+                isGestureVisible ||
+                menuExpanded ||
+                danmakuSettingsVisible
+        )
     }
 
     val glass = glassEnabled && com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled
@@ -382,10 +412,17 @@ fun LivePlayerControls(
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
             .onGloballyPositioned { controlsWindowOffset = it.positionInWindow() }
-            // 锁定时移除全部手势（单击/双击/亮度/音量拖拽）
+            // 锁定时仅保留单击显隐解锁按钮，屏蔽双击/缩放/亮度音量等全部播放手势
             .then(
                 if (isLocked) {
-                    Modifier
+                    Modifier.pointerInput(Unit) {
+                        detectPlayerTapGestures(
+                            detectDoubleTap = false,
+                            doubleTapSlopPx = android.view.ViewConfiguration.get(context).scaledDoubleTapSlop.toFloat(),
+                            onTap = { lockedUnlockButtonVisible = !lockedUnlockButtonVisible },
+                            onDoubleTap = {},
+                        )
+                    }
                 } else {
                     Modifier
                         .pointerInput(Unit) {
@@ -394,17 +431,39 @@ fun LivePlayerControls(
                                     requireUnconsumed = false,
                                     pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial,
                                 )
+                                var observedMultiTouch = false
+                                var multiTouchEnded = false
+                                var blockedByThreeOrMorePointers = false
                                 var transforming = false
                                 var zoom = 1f
                                 var pan = androidx.compose.ui.geometry.Offset.Zero
                                 while (true) {
                                     val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
                                     val count = event.changes.count { it.pressed }
-                                    if (count == 0 || count > 2) break
+                                    if (count >= 3 && !transforming) {
+                                        blockedByThreeOrMorePointers = true
+                                        observedMultiTouch = false
+                                        continue
+                                    }
+                                    if (blockedByThreeOrMorePointers) {
+                                        if (count == 0) break
+                                        continue
+                                    }
+                                    if (count == 2 || observedMultiTouch) {
+                                        event.changes.forEach { it.consume() }
+                                    }
+                                    if (count == 0) break
                                     if (count != 2) {
-                                        if (transforming) event.changes.forEach { it.consume() }
+                                        multiTouchEnded = observedMultiTouch
                                         zoom = 1f
                                         pan = androidx.compose.ui.geometry.Offset.Zero
+                                        continue
+                                    }
+                                    if (multiTouchEnded) continue
+                                    if (!observedMultiTouch) {
+                                        observedMultiTouch = true
+                                        isGestureVisible = false
+                                        gestureZone = LiveGestureZone.None
                                         continue
                                     }
                                     zoom *= event.calculateZoom()
@@ -417,7 +476,6 @@ fun LivePlayerControls(
                                         isGestureVisible = false
                                         gestureZone = LiveGestureZone.None
                                     }
-                                    event.changes.forEach { it.consume() }
                                     if (zoom != 1f) latestOnScale(zoom)
                                     latestOnPan(pan, size)
                                     zoom = 1f
@@ -453,11 +511,12 @@ fun LivePlayerControls(
                                     // 直播间横竖屏/全屏复用同一组合节点，每次手势必须读取当前实时尺寸。
                                     val containerHeight = size.height.toFloat()
                                     val containerWidth = size.width.toFloat()
+                                    val controlsShown = latestEffectiveControlsVisible
                                     val exclusions = resolveVideoPlayerGestureVerticalExclusions(
                                         containerHeightPx = containerHeight,
                                         isFullscreen = latestFullscreen,
-                                        controlsVisible = false,
-                                        requestedBottomControlsExclusionPx = 0f,
+                                        controlsVisible = controlsShown,
+                                        requestedBottomControlsExclusionPx = if (controlsShown) 96.dp.toPx() else 0f,
                                         inlineTopExclusionPx = INLINE_PLAYER_TOP_GESTURE_EXCLUSION_DP.dp.toPx(),
                                         inlineBottomExclusionPx = INLINE_PLAYER_BOTTOM_GESTURE_EXCLUSION_DP.dp.toPx(),
                                         fullscreenEdgeExclusionPx = FULLSCREEN_PLAYER_EDGE_GESTURE_EXCLUSION_DP.dp.toPx(),
@@ -846,8 +905,15 @@ fun LivePlayerControls(
                 }
             }
         }
-        // 4. 锁定状态解锁按钮（垂直居左，始终可见）
-        if (isLocked) {
+        // 4. 锁定状态解锁按钮（垂直居左，2 秒自动隐藏，单击屏幕可唤出）
+        AnimatedVisibility(
+            visible = isLocked && lockedUnlockButtonVisible,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .padding(start = AppSpacingTokens.Large),
+        ) {
             LivePlayerIconButton(
                 icon = Icons.Outlined.Lock,
                 label = stringResource(R.string.w12_live_ctrl_unlock),
@@ -858,9 +924,6 @@ fun LivePlayerControls(
                 onClick = ::unlockControls,
                 hapticScene = com.android.purebilibili.core.ui.AppHapticScene.PLAYER_GESTURES,
                 stateDescription = stringResource(R.string.w12_live_ctrl_locked_hint),
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .padding(start = AppSpacingTokens.Large)
             )
         }
     }
