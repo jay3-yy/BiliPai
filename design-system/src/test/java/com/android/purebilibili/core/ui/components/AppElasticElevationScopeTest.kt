@@ -1,0 +1,99 @@
+package com.android.purebilibili.core.ui.components
+
+import androidx.compose.ui.geometry.Offset
+import com.android.purebilibili.core.ui.liquidglass.physics.LiquidBodyState
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlin.test.Test
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class AppElasticElevationScopeTest {
+
+    @Test
+    fun nestedScopesPropagateActivationAndDeactivation() {
+        val headerRowScope = AppElasticElevationScope()
+        val actionSlotScope = AppElasticElevationScope(parent = headerRowScope)
+
+        assertFalse(headerRowScope.isActive)
+        assertFalse(actionSlotScope.isActive)
+
+        actionSlotScope.enter()
+        assertTrue(actionSlotScope.isActive)
+        assertTrue(headerRowScope.isActive)
+
+        actionSlotScope.exit()
+        assertFalse(actionSlotScope.isActive)
+        assertFalse(headerRowScope.isActive)
+    }
+
+    @Test
+    fun overlappingSiblingsKeepParentActiveUntilLastExits() {
+        val headerRowScope = AppElasticElevationScope()
+        val avatarScope = AppElasticElevationScope(parent = headerRowScope)
+        val settingsScope = AppElasticElevationScope(parent = headerRowScope)
+
+        avatarScope.enter()
+        settingsScope.enter()
+        assertTrue(headerRowScope.isActive)
+        assertTrue(avatarScope.isActive)
+        assertTrue(settingsScope.isActive)
+
+        avatarScope.exit()
+        assertFalse(avatarScope.isActive)
+        assertTrue(settingsScope.isActive)
+        assertTrue(headerRowScope.isActive)
+
+        settingsScope.exit()
+        assertFalse(settingsScope.isActive)
+        assertFalse(headerRowScope.isActive)
+    }
+
+    @Test
+    fun extraExitNeverUnderflowsScopeCount() {
+        val parentScope = AppElasticElevationScope()
+        val childScope = AppElasticElevationScope(parent = parentScope)
+
+        childScope.exit()
+        childScope.exit()
+        assertFalse(childScope.isActive)
+        assertFalse(parentScope.isActive)
+
+        childScope.enter()
+        assertTrue(childScope.isActive)
+        assertTrue(parentScope.isActive)
+
+        childScope.exit()
+        assertFalse(childScope.isActive)
+        assertFalse(parentScope.isActive)
+    }
+
+    @Test
+    fun liquidBodyStateElevationRespectsMotionEnabledAndClearElevation() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val disabledState = LiquidBodyState(
+                scope = scope,
+                motionEnabled = false,
+                maxExpansionPx = 12f,
+            )
+            disabledState.onPressStart(Offset(10f, 10f))
+            assertFalse(disabledState.isElevated)
+
+            val enabledState = LiquidBodyState(
+                scope = scope,
+                motionEnabled = true,
+                maxExpansionPx = 12f,
+            )
+            assertFalse(enabledState.isElevated)
+            enabledState.onPressStart(Offset(10f, 10f))
+            assertTrue(enabledState.isElevated)
+            enabledState.clearElevation()
+            assertFalse(enabledState.isElevated)
+        } finally {
+            scope.cancel()
+        }
+    }
+}

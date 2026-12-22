@@ -5,8 +5,11 @@ import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.R
 import com.android.purebilibili.core.ui.AppContentColors
+import com.android.purebilibili.core.ui.components.AppElasticElevationHost
+import com.android.purebilibili.core.ui.components.AppElasticElevationScope
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.appElasticPress
+import com.android.purebilibili.core.ui.components.rememberAppElasticElevationScope
 import com.android.purebilibili.core.ui.components.rememberAppElasticPressState
 import kotlin.math.roundToInt
 import com.android.purebilibili.core.ui.components.AppSearchEntry
@@ -1522,12 +1525,17 @@ private fun HomeTopRightActionButton(
     returnMotion: Modifier = Modifier,
     surfaceModifier: Modifier = Modifier,
     anchor: Modifier = Modifier,
+    elevationScope: AppElasticElevationScope? = null,
     overlay: @Composable BoxScope.() -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     val descriptionModifier = Modifier.semantics { this.contentDescription = contentDescription }
     // 顶栏场景关闭玻璃时由原生按钮处理按压；其余材质保留既有形变。
-    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+    AppElasticElevationHost(
+        modifier = modifier,
+        contentAlignment = Alignment.Center,
+        scope = elevationScope,
+    ) {
         val innerModifier = if (anchor != Modifier) {
             Modifier.size(visualSize).then(anchor)
         } else {
@@ -1581,13 +1589,15 @@ internal fun HomeTopAvatarButton(
     anchor: Modifier,
     returnMotion: Modifier,
     onClick: () -> Unit,
+    elevationScope: AppElasticElevationScope? = null,
     content: @Composable () -> Unit,
 ) {
     val profileContentDesc = stringResource(R.string.bottom_nav_profile_desc)
-    Box(
-        Modifier.size(touchSize).appActionClickable(onClick = onClick)
+    AppElasticElevationHost(
+        modifier = Modifier.size(touchSize).appActionClickable(onClick = onClick)
             .semantics { contentDescription = profileContentDesc },
         contentAlignment = Alignment.Center,
+        scope = elevationScope,
     ) {
         // 共享元素锚点必须包裹可见头像内容（并留在按压缩放外层），
         // 否则安卓共享容器返回时只采样到空容器底色，会缩回一个纯黑圆。
@@ -2005,10 +2015,37 @@ internal fun HomeHeader(
         useUnifiedPanel = useUnifiedTopPanel
     )
     val useTopControlBlur = searchChromeMaterialMode == TopTabMaterialMode.BLUR
-    // Only sample the sibling feed source supplied by HomeScreen. The navigation-wide
-    // backdrop captures this header too, so using it as a fallback creates a RenderNode cycle.
-    // Until the feed source is ready, keep the tinted/blur fallback without recording ourselves.
-    val topActionBackdrop = miuixBackdrop
+    val hideTopTabs = homeSettings?.hideTopTabs == true
+    val searchRowElevationScope = rememberAppElasticElevationScope()
+    // 仅在顶部控件（设置/消息/头像/搜索）被按压或拖拽时按需录制下方频道栏，
+    // 让 Miuix backdrop 实时折射频道栏像素，静止态零额外录制开销且无循环依赖。
+    val topTabsBackdropSource = if (
+        (topChromeLiquidGlassEnabled || searchLiquidGlassEnabled) &&
+        miuixBackdrop != null &&
+        !hideTopTabs
+    ) {
+        com.android.purebilibili.core.ui.blur.rememberChromeBackdropSource(
+            recordingEnabled = com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed.current &&
+                searchRowElevationScope.isActive,
+        )
+    } else {
+        null
+    }
+    val searchRowBackdrop = if (
+        miuixBackdrop != null &&
+        topTabsBackdropSource != null &&
+        searchRowElevationScope.isActive
+    ) {
+        com.android.purebilibili.feature.home.components.liquid.rememberCombinedBackdrop(
+            first = miuixBackdrop,
+            second = topTabsBackdropSource.backdrop,
+        )
+    } else {
+        miuixBackdrop
+    }
+    // Only sample the sibling feed source supplied by HomeScreen (plus on-demand tabs capture while dragging).
+    // The navigation-wide backdrop captures this header too, so using it as a fallback creates a RenderNode cycle.
+    val topActionBackdrop = searchRowBackdrop
     val topActionGlassActive = topChromeLiquidGlassEnabled && topActionBackdrop != null
     val useNativeTopAction = LocalAppUiStyle.current == AppUiStyle.MIUIX && !topChromeLiquidGlassEnabled
     val topActionElasticState = rememberAppElasticPressState(
@@ -2031,7 +2068,6 @@ internal fun HomeHeader(
     // 顶栏与嵌入页使用连续偏移，避免慢拖时按固定 dp 阶梯跳动。
     val currentHeaderOffsetProvider by rememberUpdatedState(headerOffsetProvider)
 
-    val hideTopTabs = homeSettings?.hideTopTabs == true
     val bottomBarSearchEnabled = homeSettings?.isBottomBarSearchEnabled == true &&
         homeSettings?.keepHomeTopSearchWithBottomSearch != true
     val topActionsBesideTabs = bottomBarSearchEnabled && !hideTopTabs
@@ -2579,6 +2615,8 @@ internal fun HomeHeader(
             topActionSurfaceModifier = topActionSurfaceModifier,
             topRightActionIcon = topRightActionIcon,
             topForegroundColor = topForegroundColor,
+            tabsBackdropModifier = topTabsBackdropSource?.modifier ?: Modifier,
+            sideActionElevationScope = searchRowElevationScope,
         )
     }
 
@@ -2761,7 +2799,8 @@ internal fun HomeHeader(
                             localTopChromeRenderMode = localTopChromeRenderMode,
                             headerChromeColors = headerChromeColors,
                             hazeState = hazeState,
-                            miuixBackdrop = miuixBackdrop,
+                            miuixBackdrop = searchRowBackdrop,
+                            elevationScope = searchRowElevationScope,
                             liquidStyle = liquidStyle,
                             liquidGlassTuning = liquidGlassTuning,
                             bottomBarLiquidGlassPreset = bottomBarLiquidGlassPreset,
@@ -3110,12 +3149,14 @@ private fun HomeHeaderTopTabsSlot(
     topActionSurfaceModifier: Modifier,
     topRightActionIcon: androidx.compose.ui.graphics.vector.ImageVector,
     topForegroundColor: Color,
+    tabsBackdropModifier: Modifier = Modifier,
+    sideActionElevationScope: AppElasticElevationScope? = null,
 ) {
     val effectiveTabShadowElevation = if (interactionBudget == HomeInteractionMotionBudget.REDUCED) {
         AppSpacingTokens.None
     } else tabShadowElevationState.value
     val renderTabs: @Composable () -> Unit = {
-        Box(modifier = Modifier.fillMaxWidth()) {
+        AppElasticElevationHost(modifier = Modifier.fillMaxWidth().then(tabsBackdropModifier)) {
             uiSkinDecoration?.topTabBackgroundImagePath?.let { tabBackground ->
                 PageAwareAsyncImage(
                     model = File(tabBackground),
@@ -3270,6 +3311,7 @@ private fun HomeHeaderTopTabsSlot(
                 anchor = avatarAnchor,
                 returnMotion = avatarMotion,
                 onClick = openAvatar,
+                elevationScope = sideActionElevationScope,
             ) {
                 Box(
                     modifier = Modifier.size(resolveHomeTopAvatarInnerSize())
@@ -3295,6 +3337,7 @@ private fun HomeHeaderTopTabsSlot(
                 modifier = Modifier.size(48.dp).then(endActionLandingMotion),
                 returnMotion = endActionLinkedMotion,
                 anchor = topRightActionSourceModifier,
+                elevationScope = sideActionElevationScope,
                 overlay = {
                     if (topRightUnreadBadge != null) {
                         HomeTopUnreadBadge(
@@ -3408,6 +3451,7 @@ private fun HomeHeaderSearchControlRow(
     headerChromeColors: HomeGlassResolvedColors,
     hazeState: HazeState?,
     miuixBackdrop: top.yukonga.miuix.kmp.blur.Backdrop?,
+    elevationScope: AppElasticElevationScope? = null,
     liquidStyle: LiquidGlassStyle,
     liquidGlassTuning: LiquidGlassTuning,
     bottomBarLiquidGlassPreset: BottomBarLiquidGlassPreset,
@@ -3445,7 +3489,7 @@ private fun HomeHeaderSearchControlRow(
     endActionBadgeMotion: Modifier,
 ) {
     val appThemeConfig = com.android.purebilibili.core.ui.LocalAppThemeConfig.current
-    Box(
+    AppElasticElevationHost(
         modifier = Modifier
             .fillMaxWidth()
             .homeHeaderScrollWindowHeight(
@@ -3458,7 +3502,8 @@ private fun HomeHeaderSearchControlRow(
                 if (!searchRowFullyRevealed) {
                     Modifier.clip(androidx.compose.ui.graphics.RectangleShape)
                 } else Modifier
-            )
+            ),
+        scope = elevationScope,
     ) {
         Row(
             modifier = Modifier
@@ -3580,7 +3625,7 @@ private fun HomeHeaderSearchControlRow(
             if (bottomBarSearchEnabled) {
                 Spacer(modifier = Modifier.weight(1f))
             } else {
-                Box(
+                AppElasticElevationHost(
                     modifier = Modifier
                         .weight(1f)
                         .widthIn(max = AppSpacingTokens.TripleExtraLarge * 13 + AppSpacingTokens.Large)
@@ -3693,7 +3738,7 @@ private fun HomeHeaderSearchControlRow(
 
             Spacer(modifier = Modifier.width(resolveHomeTopEdgeControlGap(topChromePolicy, topChromeLiquidGlassEnabled)))
 
-            Box(
+            AppElasticElevationHost(
                 modifier = Modifier
                     .fillMaxHeight()
                     .width(

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,6 +28,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.android.purebilibili.core.ui.AppLiquidGlassScene
+import com.android.purebilibili.core.ui.components.APP_ELASTIC_ACTIVE_Z_INDEX
+import com.android.purebilibili.core.ui.components.LocalAppElasticElevationScope
+import com.android.purebilibili.core.ui.components.appElasticDeferredZIndex
 import com.android.purebilibili.core.ui.liquidglass.backdrop.BackdropGraphSource
 import com.android.purebilibili.core.ui.liquidglass.backdrop.GlassNestingRole
 import com.android.purebilibili.core.ui.liquidglass.physics.LiquidBodyState
@@ -65,9 +69,27 @@ fun GlassAction(
         maxExpansionPx = with(density) { maxExpansion.toPx() },
     )
     val resolvedInteraction = interactionSource ?: remember { MutableInteractionSource() }
+    val elevationScope = LocalAppElasticElevationScope.current
+    val isElevated = bodyState.isElevated
+    DisposableEffect(elevationScope, isElevated) {
+        if (isElevated) {
+            elevationScope?.enter()
+        }
+        onDispose {
+            if (isElevated) {
+                elevationScope?.exit()
+            }
+        }
+    }
+    DisposableEffect(bodyState) {
+        onDispose { bodyState.clearElevation() }
+    }
 
     Box(
         modifier = modifier
+            .appElasticDeferredZIndex {
+                if (bodyState.isElevated) APP_ELASTIC_ACTIVE_Z_INDEX else 0f
+            }
             .defaultMinSize(minWidth = minTouchTarget, minHeight = minTouchTarget)
             .glassActionPointerObserver(enabled = enabled && decision.motionEnabled, bodyState = bodyState)
             .clickable(

@@ -38,6 +38,9 @@ internal fun shouldUseFastLiquidLensDispersion(
     qualityTier?.usesFastDispersion == true ||
     (qualityTier == null && thermalTier != DeviceThermalTier.NORMAL)
 
+/** 局部坐标下侧边牵引的中心、半高与有符号深度，正值从左边向内，负值从右边向内。 */
+data class LiquidLensEdgePull(val centerY: Float, val halfSpan: Float, val depth: Float)
+
 /**
  * Rounded-rect refraction lens with optional chromatic dispersion.
  *
@@ -61,6 +64,7 @@ fun BackdropEffectScope.lens(
     qualityTier: GlassQualityTier? = null,
     /** 内容列表活跃滚动时优先切换 3-tap 快速色散，停手后无缝恢复 7-tap 光谱色散。 */
     preferFastDispersion: Boolean = false,
+    edgePull: LiquidLensEdgePull? = null,
 ) {
     if (!isRuntimeShaderSupported()) return
     if (!shouldRunLiquidLens(refractionHeight, refractionAmount, qualityTier)) return
@@ -114,12 +118,15 @@ fun BackdropEffectScope.lens(
             thermalTier = DeviceThermalBudgetState.tier,
             preferFastDispersion = preferFastDispersion,
         )
+    val pull = edgePull?.takeIf { !dispersionEnabled && it.halfSpan > 0f && it.depth != 0f }
     val shaderString = when {
+        pull != null -> PULLED_EDGE_REFRACTION_SHADER
         !dispersionEnabled -> ROUNDED_RECT_REFRACTION_SHADER
         useFastDispersion -> ROUNDED_RECT_REFRACTION_WITH_FAST_DISPERSION_SHADER
         else -> ROUNDED_RECT_REFRACTION_WITH_DISPERSION_SHADER
     }
     val key = when {
+        pull != null -> "LiquidGlassPulledEdge"
         !dispersionEnabled -> "LiquidGlassLens"
         useFastDispersion -> "LiquidGlassLensFastDispersion"
         else -> "LiquidGlassLensDispersion"
@@ -170,6 +177,12 @@ fun BackdropEffectScope.lens(
     cache[12] = chromaticAberration
     cache[13] = edgeBand
     cache[14] = dispersionMode
+    val pullY = if (pull == null) 0f else (pull.centerY - (outlineBounds?.top ?: 0f)) / sf
+    val pullSpan = (pull?.halfSpan ?: 0f) / sf
+    val pullDepth = (pull?.depth ?: 0f) / sf
+    cache[15] = pullY
+    cache[16] = pullSpan
+    cache[17] = pullDepth
     if (cache.needsUpdate) {
         val input = renderEffect
         try {
@@ -186,6 +199,7 @@ fun BackdropEffectScope.lens(
                 setFloatUniform("refractionHeight", scaledRefractionHeight)
                 setFloatUniform("refractionAmount", -scaledRefractionAmount)
                 setFloatUniform("depthEffect", depth)
+                if (pull != null) setFloatUniform("edgePull", pullY, pullSpan, pullDepth)
                 if (dispersionEnabled) {
                     setFloatUniform("chromaticBandHorizontal", horizontalBand)
                     setFloatUniform("chromaticAberration", chromaticAberration)
@@ -242,7 +256,7 @@ float2 refractionGradient(float2 coord, float2 halfSize, float radius, float dep
 }
 """
 
-private const val ROUNDED_RECT_REFRACTION_SHADER = """
+private const val LENS_HEADER = """
 uniform shader content;
 
 uniform float2 size;
@@ -258,9 +272,15 @@ float circleMap(float x) {
     return 1.0 - sqrt(1.0 - x * x);
 }
 
+"""
+
+private const val LENS_MAIN = """
 half4 main(float2 coord) {
     float2 halfSize = size * 0.5;
     float2 centeredCoord = (coord + offset) - halfSize;
+"""
+
+private const val LENS_DISTANCE = """
     float radius = radiusAt(centeredCoord, cornerRadii);
 
     float sd = sdRoundedRect(centeredCoord, halfSize, radius);
@@ -273,9 +293,33 @@ half4 main(float2 coord) {
     float gradRadius = min(radius * 1.5, min(halfSize.x, halfSize.y));
     float2 grad = refractionGradient(centeredCoord, halfSize, gradRadius, depthEffect);
 
+"""
+
+private const val LENS_SAMPLE = """
     float2 refractedCoord = coord + d * grad;
     return content.eval(refractedCoord);
 }
+"""
+
+private const val ROUNDED_RECT_REFRACTION_SHADER = LENS_HEADER + LENS_MAIN + LENS_DISTANCE + LENS_SAMPLE
+
+// 三次曲线的纵向控制点等距，横向位移与 smoothstep 一致。斜率同时修正折射法线。
+private const val PULLED_EDGE_REFRACTION_SHADER = """
+$LENS_HEADER
+uniform float3 edgePull;
+$LENS_MAIN
+    float slope = 0.0;
+    float t = (coord.y + offset.y - edgePull.x) / edgePull.y;
+    if (abs(t) < 1.0 && centeredCoord.x * edgePull.z < 0.0) {
+        centeredCoord.x -= edgePull.z * (1.0 - smoothstep(0.0, 1.0, abs(t)));
+        slope = -6.0 * edgePull.z * t * (1.0 - abs(t)) / edgePull.y;
+    }
+$LENS_DISTANCE
+    if (slope != 0.0) {
+        grad.y -= grad.x * slope;
+        grad /= max(length(grad), 0.0001);
+    }
+$LENS_SAMPLE
 """
 
 private const val ROUNDED_RECT_REFRACTION_WITH_DISPERSION_SHADER = """
