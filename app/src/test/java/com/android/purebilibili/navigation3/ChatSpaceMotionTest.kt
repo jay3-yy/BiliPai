@@ -1,11 +1,15 @@
 package com.android.purebilibili.navigation3
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.IntSize
 import com.android.purebilibili.core.store.CardTransitionCurve
 import com.android.purebilibili.core.store.CardTransitionMotionConfig
 import com.android.purebilibili.core.ui.transition.CardMotionTiming
+import top.yukonga.miuix.kmp.nav.transition.NavGesture
+import top.yukonga.miuix.kmp.nav.transition.NavSettlePhase
 import top.yukonga.miuix.kmp.nav.transition.NavSettleSpec
+import top.yukonga.miuix.kmp.nav.transition.NavSwipeEdge
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -14,6 +18,265 @@ import kotlin.test.assertTrue
 class ChatSpaceMotionTest {
     private val avatar = Rect(56f, 40f, 88f, 72f)
     private val host = IntSize(360, 800)
+
+    private fun ChatSpaceReturnDrag.position(
+        open: Float,
+        gesture: NavGesture? = null,
+        phase: NavSettlePhase? = null,
+        speed: Float = 0f,
+        button: Boolean = false,
+        rtl: Boolean = false,
+    ) = sample(gesture, phase, open, 360f, 800f, 1f, rtl, button, speed)
+
+    @Test
+    fun dragSpeedChangesGlassWithoutChangingTheFingerPosition() {
+        fun swipe(stepMillis: Long, steps: Int): ChatSpaceReturnDrag {
+            val drag = ChatSpaceReturnDrag()
+            for (index in 0..steps) {
+                val x = 16f + 48f * index / steps
+                val gesture = NavGesture(
+                    progress = x / 360f, swipeEdge = NavSwipeEdge.Left, touchY = 320f,
+                    initialTouchX = 0f, touchX = x, eventTimeMillis = 100L + stepMillis * index,
+                )
+                drag.position(0.9f, gesture)
+            }
+            return drag
+        }
+        val slow = swipe(160L, 4)
+        val fast = swipe(8L, 4)
+        val sparse = swipe(16L, 2)
+        assertTrue(fast.edgeStrain > slow.edgeStrain)
+        assertEquals(fast.edgeStrain, sparse.edgeStrain, absoluteTolerance = 0.001f)
+        fun pull(drag: ChatSpaceReturnDrag): Float {
+            val frame = chatSpaceGlassOutline(
+                Rect(16f, 20f, 344f, 700f), 36f, Offset(38f, 0f), host, 1f, 0.9f,
+                contactY = drag.contactY, edgeStrain = drag.edgeStrain,
+            )
+            return requireNotNull(frame.pull).depth
+        }
+        assertTrue(pull(fast) > pull(slow))
+        val held = fast.edgeStrain
+        fast.position(0.9f, phase = NavSettlePhase.Cancel)
+        assertEquals(held, fast.edgeStrain)
+        fast.position(0.94f, phase = NavSettlePhase.Cancel)
+        assertTrue(fast.edgeStrain in 0f..held)
+        fast.position(1f, phase = NavSettlePhase.Cancel)
+        assertEquals(0f, fast.edgeStrain)
+    }
+
+    @Test
+    fun fastCommitHasOneRecoilAndSettlesBeforeTheAvatarLands() {
+        val drag = ChatSpaceReturnDrag()
+        val held = drag.position(0.8f, NavGesture(0.55f, NavSwipeEdge.Left, 300f, 300f, 150f, 0f))
+        assertEquals(held, drag.position(0.8f, button = true))
+        assertEquals(held, drag.position(0.8f, phase = NavSettlePhase.Commit, speed = 2f))
+        assertEquals(0f, drag.edgeStrain)
+        drag.position(0.71f, phase = NavSettlePhase.Commit, speed = 2f)
+        assertTrue(drag.edgeStrain > 0f)
+        drag.position(0.52f, phase = NavSettlePhase.Commit, speed = 2f)
+        assertTrue(drag.edgeStrain < 0f)
+        assertEquals(Offset.Zero, drag.position(0.24f, phase = NavSettlePhase.Commit, speed = 2f))
+        assertEquals(0f, drag.edgeStrain)
+        drag.reset()
+        drag.position(0.8f, NavGesture(0.55f, NavSwipeEdge.Left, 300f, 300f, 150f, 0f))
+        drag.position(0.71f, phase = NavSettlePhase.Commit, speed = 0.05f)
+        assertEquals(0f, drag.edgeStrain)
+    }
+
+    @Test
+    fun localPullMirrorsAtFingerHeightAndFadesOutBeforeCorners() {
+        val shell = Rect(32f, 32f, 328f, 640f)
+        fun outline(x: Float, y: Float?) = chatSpaceGlassOutline(
+            shell, 40f, Offset(x, 0f), host, 1f, open = 0.75f, contactY = y,
+        )
+        val middle = requireNotNull(outline(60f, 320f).pull)
+        val right = requireNotNull(outline(-60f, 320f).pull)
+        assertTrue(middle.depth > 0f)
+        assertEquals(-middle.depth, right.depth)
+        assertEquals(middle.halfSpan, right.halfSpan)
+        assertEquals(320f, middle.centerY)
+        val nearTop = outline(60f, 112f)
+        val short = requireNotNull(nearTop.pull)
+        assertTrue(short.depth < middle.depth && short.halfSpan < middle.halfSpan)
+        assertTrue(short.centerY - short.halfSpan >= nearTop.innerBounds.top + nearTop.innerRadius)
+        assertTrue(short.centerY - short.halfSpan >= nearTop.bounds.top + nearTop.radius)
+        assertEquals(null, outline(60f, 40f).pull)
+        assertEquals(null, outline(60f, null).pull)
+        assertEquals(null, outline(0f, 320f).pull)
+    }
+
+    @Test
+    fun localPullFollowsTouchAfterTranslationAndScale() {
+        val drag = ChatSpaceReturnDrag()
+        drag.position(0.82f, NavGesture(0.5f, NavSwipeEdge.Left, 470f, 440f, 120f, 0f))
+        drag.position(0.88f, phase = NavSettlePhase.Cancel)
+        assertEquals(470f, drag.contactY)
+        drag.position(0.88f, NavGesture(0.2f, NavSwipeEdge.Left, 250f, 250f, 0f, 0f))
+        assertEquals(470f, drag.contactY)
+        drag.position(0.8f, NavGesture(0.4f, NavSwipeEdge.Left, 262f, 250f, 65f, 0f))
+        assertEquals(262f, drag.contactY)
+        drag.position(0.7f, phase = NavSettlePhase.Commit)
+        assertEquals(262f, drag.contactY)
+        drag.reset()
+        assertEquals(null, drag.contactY)
+    }
+
+    @Test
+    fun releaseKeepsTheContactOnTheShrinkingGlass() {
+        val drag = ChatSpaceReturnDrag()
+        // 800px 页面的缩放中心为 256px，局部 456px 经 95% 缩放后落在 446px。
+        drag.position(0.82f, NavGesture(0.5f, NavSwipeEdge.Left, 446f, 446f, 120f, 0f))
+        val start = Rect(20f, 36f, 340f, 596f)
+        assertEquals(456f, requireNotNull(drag.localContactY(start, 800f, 0.95f)), 0.001f)
+        drag.position(0.6f, phase = NavSettlePhase.Commit)
+        val smaller = Rect(40f, 50f, 320f, 450f)
+        assertEquals(350f, requireNotNull(drag.localContactY(smaller, 800f, 0.96f)), 0.001f)
+        drag.reset()
+        assertEquals(null, drag.localContactY(start, 800f, 1f))
+    }
+
+    @Test
+    fun dragStretchesTrailingGlassAndLeavesAThinnerLeadingEdge() {
+        val shell = Rect(32f, 32f, 328f, 640f)
+        fun outline(dx: Float, dy: Float) =
+            chatSpaceGlassOutline(shell, 40f, Offset(dx, dy), host, 1f, 0.75f)
+        val right = outline(60f, 0f)
+        val left = outline(-60f, 0f)
+        assertTrue(right.bounds.left < shell.left && right.bounds.right == shell.right)
+        assertTrue(right.bounds.height < shell.height)
+        assertTrue(right.innerBounds.left - right.bounds.left > right.bounds.right - right.innerBounds.right)
+        assertEquals(host.width - right.innerBounds.left, left.innerBounds.right, absoluteTolerance = 0.001f)
+        assertEquals(right.radius, left.radius)
+        val down = outline(0f, 45f)
+        assertTrue(down.bounds.top < shell.top && down.bounds.width < shell.width)
+        assertTrue(down.innerBounds.top - down.bounds.top > down.bounds.bottom - down.innerBounds.bottom)
+        assertTrue(down.radius > 40f && down.rim > 0f)
+    }
+
+    @Test
+    fun draggedOutlineStaysInsideNarrowWindowAndReleasesAtBothEnds() {
+        val window = IntSize(208, 320)
+        val shell = Rect(2f, 1f, 207f, 318f)
+        for (shift in listOf(Offset(-100f, -70f), Offset(100f, 70f), Offset.Zero)) {
+            for (open in listOf(0f, 0.25f, 0.45f, 0.68f, 0.92f, 1f)) {
+                val frame = chatSpaceGlassOutline(shell, 48f, shift, window, 2f, open)
+                val outer = frame.bounds
+                val inner = frame.innerBounds
+                assertTrue(outer.left >= 0f && outer.right <= window.width)
+                assertTrue(outer.top >= 0f && outer.bottom <= window.height)
+                assertTrue(inner.width > 0f && inner.height > 0f)
+                assertTrue(inner.left >= outer.left && inner.right <= outer.right)
+                assertTrue(inner.top >= outer.top && inner.bottom <= outer.bottom)
+                if (open <= 0.25f || open == 1f || shift == Offset.Zero) {
+                    assertEquals(shell, outer)
+                    assertEquals(shell, inner)
+                    assertEquals(0f, frame.rim)
+                    assertEquals(48f, frame.radius)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun glassPreviewKeepsThePageOpaqueUntilRelease() {
+        val glass = chatSpaceMotion(closing = true, glass = true)
+        val open = 1f - glass.previewFraction
+        assertEquals(1f, chatSpaceSurfaceAlpha(true, open, true))
+        assertTrue(chatSpaceContentAlpha(open, glass = true) > 0.5f)
+        assertEquals(1f, chatSpaceMotion(closing = true).previewFraction)
+        assertTrue(chatSpaceCornerRadius(avatar, 0.85f, glass = true, returning = true) >
+            chatSpaceCornerRadius(avatar, 0.85f, glass = true))
+    }
+
+    @Test
+    fun returnTracksTouchThenCarriesFlingWithoutMovingTheLandingPoint() {
+        val drag = ChatSpaceReturnDrag()
+        val touch = NavGesture(0.5f, NavSwipeEdge.Left, 160f, 100f, 120f, 0f)
+        val held = drag.position(0.82f, touch)
+        assertTrue(held.x in 1f..119f && held.y in 1f..59f)
+        assertEquals(held, drag.position(0.82f, phase = NavSettlePhase.Commit, speed = 3f))
+        assertTrue(drag.position(0.77f, phase = NavSettlePhase.Commit, speed = 3f).x > held.x)
+        assertEquals(Offset.Zero, drag.position(0.25f, phase = NavSettlePhase.Commit, speed = 3f))
+    }
+
+    @Test
+    fun cancelledReturnCanBeGrabbedAgainAtItsCurrentOffset() {
+        val drag = ChatSpaceReturnDrag()
+        val held = drag.position(0.8f, NavGesture(0.55f, NavSwipeEdge.Right, 110f, 150f))
+        assertTrue(held.x < 0f && held.y < 0f)
+        assertEquals(held, drag.position(0.8f, phase = NavSettlePhase.Cancel))
+        val halfway = drag.position(0.9f, phase = NavSettlePhase.Cancel)
+        assertTrue(halfway.x > held.x && halfway.x < 0f)
+        val grab = NavGesture(0.1f, NavSwipeEdge.Right, 100f, 100f, 355f, 355f)
+        assertEquals(halfway, drag.position(0.9f, grab))
+        assertEquals(Offset.Zero, drag.position(1f, phase = NavSettlePhase.Cancel))
+    }
+
+    @Test
+    fun buttonDriftMirrorsAndClearsBeforeTheCapsuleLands() {
+        val drag = ChatSpaceReturnDrag()
+        val ltr = drag.position(0.74f, button = true)
+        assertTrue(ltr.x > 0f && ltr.y > 0f)
+        assertEquals(-ltr.x, drag.position(0.74f, button = true, rtl = true).x)
+        assertEquals(Offset.Zero, drag.position(0.24f, button = true))
+        assertEquals(Offset.Zero, drag.position(0.74f))
+    }
+
+    @Test
+    fun glassExpandsDownBeforeTheTopEdgeMovesAndRoundsOutBeforeFillingHost() {
+        fun shell(p: Float) = chatSpaceShell(avatar, host, rtl = false, open = p, glass = true)
+        val start = shell(0f)
+        assertEquals(start.top, shell(0.12f).top)
+        assertTrue(shell(0.12f).bottom > start.bottom)
+        val middle = shell(0.5f)
+        assertEquals((host.height + start.bottom) / 2f, middle.bottom, absoluteTolerance = 0.01f)
+        assertTrue(middle.width > (host.width + start.width) / 2f)
+        assertTrue(chatSpaceCornerRadius(avatar, 0.45f, glass = true) > start.height)
+        assertEquals(0f, chatSpaceCornerRadius(avatar, 1f, glass = true))
+        assertEquals(Rect(0f, 0f, 360f, 800f), shell(1f))
+        var previous = start
+        for (step in 1..100) {
+            val next = shell(step / 100f)
+            assertTrue(next.left <= previous.left && next.right >= previous.right)
+            assertTrue(next.top <= previous.top && next.bottom >= previous.bottom)
+            previous = next
+        }
+    }
+
+    @Test
+    fun glassBecomesOpaqueBeforeContentAndDoesNotNeedBlurAfterwards() {
+        assertEquals(0f, chatSpaceContentAlpha(0.35f, glass = true))
+        assertTrue(chatSpaceContentAlpha(0.6f, glass = true) in 0.1f..0.9f)
+        assertEquals(1f, chatSpaceContentAlpha(0.8f, glass = true))
+        for (realtime in listOf(false, true)) {
+            assertEquals(1f, chatSpaceSurfaceAlpha(true, 0.6f, realtime))
+        }
+        assertEquals(0f, chatSpaceBlurFraction(0.6f))
+    }
+
+    @Test
+    fun glassAvatarLeadsItsGrowthAndReboundsOnlyOnReturnInBothDirections() {
+        val target = Rect(20f, 160f, 100f, 240f)
+        for (rtl in listOf(false, true)) {
+            fun mirror(rect: Rect) = if (rtl) {
+                Rect(host.width - rect.right, rect.top, host.width - rect.left, rect.bottom)
+            } else rect
+            fun frame(p: Float, landing: Boolean): Rect {
+                val shell = chatSpaceShell(mirror(avatar), host, rtl, p, glass = true)
+                return mirror(chatSpaceIdentityFrame(
+                    mirror(avatar), mirror(target), shell, p, avatar = true, glass = true, landing = landing,
+                ))
+            }
+            val midway = frame(0.4f, false)
+            assertTrue(midway.center.x < (avatar.center.x + target.center.x) / 2f)
+            assertEquals((avatar.width + target.width) / 2f, midway.width, absoluteTolerance = 0.01f)
+            assertTrue(frame(0.12f, false).center.x < avatar.center.x)
+            assertTrue(frame(0.12f, true).center.x > avatar.center.x)
+            assertEquals(avatar, frame(0f, true))
+            assertEquals(target, frame(0.8f, true))
+            assertEquals(target, frame(0.8f, false))
+        }
+    }
 
     @Test
     fun closedShellMatchesTheSourceCapsule() {

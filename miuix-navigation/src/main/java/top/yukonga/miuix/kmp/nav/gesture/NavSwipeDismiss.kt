@@ -211,6 +211,7 @@ internal fun Modifier.navSwipeDismissImpl(
             var initialDismissTravelPx = 0f
             var claimTouchX = down.position.x
             var claimTouchY = down.position.y
+            var claimTime = down.uptimeMillis
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Final)
                 val change = event.changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture
@@ -246,6 +247,7 @@ internal fun Modifier.navSwipeDismissImpl(
                         initialDismissTravelPx = arbitrator.initialDismissTravelPx
                         claimTouchX = change.position.x
                         claimTouchY = change.position.y
+                        claimTime = change.uptimeMillis
                         change.consume()
                         break
                     }
@@ -289,6 +291,7 @@ internal fun Modifier.navSwipeDismissImpl(
                             touchY = claimTouchY,
                             initialTouchY = down.position.y,
                             touchX = claimTouchX,
+                            eventTimeMillis = claimTime,
                             initialTouchX = down.position.x,
                         ),
                     )
@@ -325,6 +328,7 @@ internal fun Modifier.navSwipeDismissImpl(
                 val fingerProgress = dismissTravelPx / extent
                 val touchX = change.position.x
                 val touchY = change.position.y
+                val eventTime = change.uptimeMillis
                 sequenceScope.launch {
                     // Pre-anchor event (stop() above still unwinding a mid-flight settle): drop it.
                     // At most the first 1-2 events on desktop/web; the first executed snap still
@@ -340,6 +344,7 @@ internal fun Modifier.navSwipeDismissImpl(
                             touchY = touchY,
                             initialTouchY = down.position.y,
                             touchX = touchX,
+                            eventTimeMillis = eventTime,
                             initialTouchX = down.position.x,
                         ),
                     )

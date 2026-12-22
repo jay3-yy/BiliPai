@@ -660,6 +660,7 @@ private fun NavDisplayLayout(
                         initialTouchX = initialTouchX,
                         velocityX = velocityX,
                         velocityY = velocityY,
+                        eventTimeMillis = event.frameTimeMillis,
                     )
                     session.gesture = gesture
                     presentation.gesture = gesture

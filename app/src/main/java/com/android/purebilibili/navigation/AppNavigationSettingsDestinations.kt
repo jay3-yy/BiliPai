@@ -2,6 +2,7 @@ package com.android.purebilibili.navigation
 
 import android.app.Application
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.android.purebilibili.feature.settings.AppearanceSettingsScreen
@@ -10,6 +11,7 @@ import com.android.purebilibili.feature.settings.SettingsScreen
 import com.android.purebilibili.feature.settings.SettingsViewModel
 import com.android.purebilibili.feature.settings.resolveSettingsCategoryNavKey
 import com.android.purebilibili.feature.settings.resolveSettingsSearchNavigation
+import com.android.purebilibili.feature.settings.screen.LocalSettingsRootCategorySelect
 import com.android.purebilibili.feature.settings.screen.SettingsCategoryScreen
 import com.android.purebilibili.feature.settings.screen.SettingsSearchScreen
 import com.android.purebilibili.feature.settings.screen.SettingsTabletNavEntryShell
@@ -19,6 +21,7 @@ import com.android.purebilibili.feature.settings.webdav.WebDavBackupViewModel
 import com.android.purebilibili.feature.settings.webdav.WebDavBackupViewModelFactory
 import com.android.purebilibili.navigation3.BiliPaiNavEntryContentRole
 import com.android.purebilibili.navigation3.BiliPaiNavKey
+import com.android.purebilibili.navigation3.pushOrReplaceSettingsRootDestinationNavKey
 import dev.chrisbanes.haze.HazeState
 
 /**
@@ -39,7 +42,17 @@ internal fun RenderAppSettingsNavigationDestination(
     onPushTarget: (BiliPaiNavKey) -> Unit,
     onNavigateToVideo: (String, Long, String) -> Unit,
 ) {
-    when (role) {
+    CompositionLocalProvider(
+        LocalSettingsRootCategorySelect provides { category ->
+            onReplaceBackStack(
+                pushOrReplaceSettingsRootDestinationNavKey(
+                    currentStack = navigation3BackStack,
+                    key = resolveSettingsCategoryNavKey(category),
+                ),
+            )
+        },
+    ) {
+        when (role) {
         BiliPaiNavEntryContentRole.ONBOARDING -> {
             com.android.purebilibili.feature.onboarding.OnboardingScreen(
                 onBack = onSystemBack,
@@ -50,6 +63,13 @@ internal fun RenderAppSettingsNavigationDestination(
                 key = key,
                 onSystemBack = onSystemBack,
                 onPushKey = onPushKey,
+                defaultTabletDetailContent = {
+                    AppearanceSettingsScreen(
+                        viewModel = settingsViewModelProvider(),
+                        onBack = onSystemBack,
+                        onNavigateToIconSettings = { onPushKey(BiliPaiNavKey.IconSettings) },
+                    )
+                },
             ) {
                 SettingsScreen(
                     viewModel = settingsViewModelProvider(),
@@ -477,5 +497,6 @@ internal fun RenderAppSettingsNavigationDestination(
             }
         }
         else -> Unit
+    }
     }
 }

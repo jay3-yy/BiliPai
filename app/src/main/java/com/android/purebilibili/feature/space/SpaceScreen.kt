@@ -156,6 +156,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.runtime.Composable
 import com.android.purebilibili.navigation3.spaceBackButtonAnchor
+import com.android.purebilibili.navigation3.chatSpaceActionsReveal
 import com.android.purebilibili.navigation3.spaceIdentityAnchor
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -4273,7 +4274,8 @@ private fun SpaceHeader(
                     modifier = Modifier
                         .weight(if (useExpandedLayout) 0.8f else 1f, fill = !useExpandedLayout)
                         .widthIn(max = 480.dp)
-                        .padding(top = (avatarBannerOverlap + actionsTopMargin).coerceAtLeast(0.dp)),
+                        .padding(top = (avatarBannerOverlap + actionsTopMargin).coerceAtLeast(0.dp))
+                        .chatSpaceActionsReveal(userInfo.mid),
                     verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     NavigationControlMotionGroup {

@@ -46,6 +46,8 @@ class NavGesture(
     val freeDrag: Boolean = false,
     val velocityX: Float = 0f,
     val velocityY: Float = 0f,
+    /** Input timestamp for motion effects that sample a subset of pointer events. Zero if unavailable. */
+    val eventTimeMillis: Long = 0L,
 )
 
 /** Which release path started the current settle. */

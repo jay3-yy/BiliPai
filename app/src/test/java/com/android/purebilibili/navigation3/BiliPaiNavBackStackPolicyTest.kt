@@ -255,6 +255,35 @@ class BiliPaiNavBackStackPolicyTest {
     }
 
     @Test
+    fun pushOrReplaceSettingsRootDestination_replacesDirectCategoryKeysOnTabletSwitch() {
+        val initial = listOf(BiliPaiNavKey.MainHost, BiliPaiNavKey.Settings)
+        val afterAppearance = pushOrReplaceSettingsRootDestinationNavKey(
+            initial,
+            BiliPaiNavKey.AppearanceSettings,
+        )
+        assertEquals(
+            listOf(BiliPaiNavKey.MainHost, BiliPaiNavKey.Settings, BiliPaiNavKey.AppearanceSettings),
+            afterAppearance,
+        )
+        val afterPlayback = pushOrReplaceSettingsRootDestinationNavKey(
+            afterAppearance,
+            BiliPaiNavKey.PlaybackSettings,
+        )
+        assertEquals(
+            listOf(BiliPaiNavKey.MainHost, BiliPaiNavKey.Settings, BiliPaiNavKey.PlaybackSettings),
+            afterPlayback,
+        )
+        val afterNestedThenAnimation = pushOrReplaceSettingsRootDestinationNavKey(
+            afterPlayback + BiliPaiNavKey.SettingsSection(com.android.purebilibili.feature.settings.SettingsDetail.Speed),
+            BiliPaiNavKey.AnimationSettings,
+        )
+        assertEquals(
+            listOf(BiliPaiNavKey.MainHost, BiliPaiNavKey.Settings, BiliPaiNavKey.AnimationSettings),
+            afterNestedThenAnimation,
+        )
+    }
+
+    @Test
     fun pushOrReplaceSettingsCategory_pushesOnSettingsRoot() {
         val category = BiliPaiNavKey.SettingsCategory(
             com.android.purebilibili.feature.settings.SettingsRootCategory.SYSTEM_ABOUT

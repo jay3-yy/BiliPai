@@ -88,20 +88,18 @@ internal fun areSameReusableBiliPaiDestination(
 }
 
 /**
- * 平板/侧栏切换 Category：同层 replace，避免 Category 叠 Category，或详情页上再叠一层 Category。
+ * 平板/侧栏切换设置根分类（含直跳页与 SettingsCategory）：同层 replace，
+ * 避免分类页层层叠栈，或详情页上再叠一层分类页。
  *
- * - 栈内已有目标 Category → 返回已有条目，移除其上的搜索页或详情页，避免重复 contentKey
- * - 栈顶是 SettingsCategory 或其他设置子树详情 → 裁掉设置子树尾段后 push
- * - 栈顶是 Settings 根 / Search / 非设置页 → 普通 push
+ * - 栈内已有目标页面 → 返回已有条目，移除其上的搜索页或详情页，避免重复 contentKey
+ * - 栈顶是设置子树内的非根/非搜索/非助手页 → 裁掉设置子树尾段后 push
+ * - 栈顶是 Settings 根 / Search / Assistant / 非设置页 → 普通 push
  */
-internal fun pushOrReplaceSettingsCategoryNavKey(
+internal fun pushOrReplaceSettingsRootDestinationNavKey(
     currentStack: List<BiliPaiNavKey>,
-    key: BiliPaiNavKey.SettingsCategory,
+    key: BiliPaiNavKey,
 ): List<BiliPaiNavKey> {
     val base = currentStack.ifEmpty { listOf(BiliPaiNavKey.MainHost) }
-    // Category navigation bypasses pushBiliPaiNavKey, so it must enforce the same
-    // uniqueness rule before any replacement/append branch. In particular,
-    // Category -> SettingsSearch -> the same Category must pop back to the existing page.
     val existingIndex = base.indexOf(key)
     if (existingIndex >= 0) return base.take(existingIndex + 1)
 
@@ -127,6 +125,14 @@ internal fun pushOrReplaceSettingsCategoryNavKey(
     }
     return base + key
 }
+
+/**
+ * 平板/侧栏切换 Category：同层 replace，避免 Category 叠 Category，或详情页上再叠一层 Category。
+ */
+internal fun pushOrReplaceSettingsCategoryNavKey(
+    currentStack: List<BiliPaiNavKey>,
+    key: BiliPaiNavKey.SettingsCategory,
+): List<BiliPaiNavKey> = pushOrReplaceSettingsRootDestinationNavKey(currentStack, key)
 
 internal fun popBiliPaiNavKey(
     currentStack: List<BiliPaiNavKey>
