@@ -324,10 +324,12 @@ fun DynamicDetailScreen(
     var previewInitialIndex by remember { mutableIntStateOf(0) }
     var previewSourceRect by remember { mutableStateOf<ImagePreviewSourceAnchor?>(null) }
     var previewTextContent by remember { mutableStateOf<ImagePreviewTextContent?>(null) }
+    val dynamicOverlayActive = subReplyState.visible || showImagePreview || showRepostDialog != null ||
+        pendingReport != null || editingAction != null || pendingMessageShare != null || reactionItem != null
+    com.android.purebilibili.navigation3.SuppressPageFreeDragReturn(dynamicOverlayActive)
     StatusBarScrollableContent(
         activeCommentListState,
-        enabled = !subReplyState.visible && !showImagePreview && showRepostDialog == null &&
-            pendingReport == null && editingAction == null && pendingMessageShare == null && reactionItem == null,
+        enabled = !dynamicOverlayActive,
     )
     LaunchedEffect(commentsRefreshError) {
         commentsRefreshError?.let { message ->

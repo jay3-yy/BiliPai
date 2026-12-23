@@ -57,3 +57,24 @@ internal fun shouldLoadMoreHistoryFilterResults(
         hasMore &&
         !isLoading
 }
+
+/** 仅在分页静止且无程序化切换动画时回写筛选状态，避免跨页点击经过中间页时串台。 */
+internal fun resolveSettledHistoryFilter(
+    filters: List<HistoryContentFilter>,
+    settledPage: Int,
+    isScrollInProgress: Boolean,
+    isTabSelectionInProgress: Boolean,
+): HistoryContentFilter? {
+    if (isScrollInProgress || isTabSelectionInProgress) return null
+    return filters.getOrNull(settledPage)
+}
+
+/** 判断点击目标页时是否需要同步驱动 Pager（即使筛选态与目标相同，失步或残留偏移时仍需归位）。 */
+internal fun shouldSyncHistoryPagerToTarget(
+    currentPage: Int,
+    currentPageOffsetFraction: Float,
+    targetPage: Int,
+    isTabSelectionInProgress: Boolean,
+): Boolean = isTabSelectionInProgress ||
+    currentPage != targetPage ||
+    kotlin.math.abs(currentPageOffsetFraction) > 0.001f

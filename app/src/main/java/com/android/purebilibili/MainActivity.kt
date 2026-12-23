@@ -1782,6 +1782,7 @@ class MainActivity : AppCompatActivity() {
                             val useTextureSurface = com.android.purebilibili.feature.video.ui.components.rememberCompatibleVideoTextureSurface(
                                 pipPlayer, miniPlayerManager.cachedUiState?.currentQuality ?: 0,
                             )
+                            val keepPipAwake = com.android.purebilibili.feature.video.screen.rememberVideoPlaybackKeepAwake(pipPlayer)
                             Box(Modifier.fillMaxSize()) {
                             key(pipPlayer, useTextureSurface) {
                             AndroidView(
@@ -1789,11 +1790,15 @@ class MainActivity : AppCompatActivity() {
                                     com.android.purebilibili.feature.video.ui.components.createVideoPlayerView(viewContext, useTextureSurface).apply {
                                         player = pipPlayer
                                         useController = false
+                                        keepScreenOn = keepPipAwake
                                         resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                                         setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
                                     }
                                 },
-                                update = { playerView -> playerView.player = pipPlayer },
+                                update = { playerView ->
+                                    playerView.player = pipPlayer
+                                    playerView.keepScreenOn = keepPipAwake
+                                },
                                 onRelease = { view -> view.player = null },
                                 modifier = Modifier
                                     .fillMaxSize()

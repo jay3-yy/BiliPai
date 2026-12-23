@@ -1,5 +1,6 @@
 package com.android.purebilibili.navigation3
 
+import com.android.purebilibili.core.ui.liquidglass.primitives.glassVerticalCornerSpan
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -591,8 +592,10 @@ private fun chatSpaceEdgePull(
     density: Float,
     stretch: Float,
 ): LiquidLensEdgePull? {
-    val top = maxOf(bounds.top + radius, inner.top + radius - rim)
-    val bottom = minOf(bounds.bottom - radius, inner.bottom - radius + rim)
+    val outerSpan = glassVerticalCornerSpan(bounds, radius)
+    val innerSpan = glassVerticalCornerSpan(inner, radius - rim)
+    val top = maxOf(bounds.top + outerSpan, inner.top + innerSpan)
+    val bottom = minOf(bounds.bottom - outerSpan, inner.bottom - innerSpan)
     val room = minOf(y - top, bottom - y)
     if (room <= 0f || dx == 0f) return null
     val reach = minOf(abs(dx) / (64f * density), 1f)

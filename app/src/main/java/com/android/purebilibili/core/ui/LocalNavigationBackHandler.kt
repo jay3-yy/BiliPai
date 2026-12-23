@@ -10,6 +10,7 @@ internal fun LocalNavigationBackHandler(
     enabled: Boolean,
     onBackCompleted: () -> Unit,
 ) {
+    com.android.purebilibili.navigation3.SuppressPageFreeDragReturn(enabled)
     val state = rememberNavigationEventState(NavigationEventInfo.None)
     NavigationBackHandler(
         state = state,

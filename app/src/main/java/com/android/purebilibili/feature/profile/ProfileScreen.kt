@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.profile
 
+import com.android.purebilibili.core.ui.liquidglass.primitives.withGlassCorners
 import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.app.StatusBarScrollToTopHandler
 import com.android.purebilibili.navigation3.NavigationControlMotionGroup
@@ -429,6 +430,7 @@ internal fun ProfileScreen(
     // [注意] 移除了 globalHazeState - 双 hazeSource 模式与 Haze 库冲突
 ) {
     var showMyComments by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    com.android.purebilibili.navigation3.SuppressPageFreeDragReturn(showMyComments)
     androidx.activity.compose.BackHandler(enabled = showMyComments && isCurrentPage) { showMyComments = false }
     if (showMyComments) {
         com.android.purebilibili.feature.settings.screen.CommentFraudHistoryScreen(
@@ -1860,6 +1862,7 @@ private fun ProfileSpaceContent(
             photoState.releaseFullPreviewHold()
         }
     }
+    com.android.purebilibili.navigation3.SuppressPageFreeDragReturn(photoVisible)
     androidx.activity.compose.BackHandler(enabled = photoVisible) { collapsePhoto() }
     val photoResetRequest = rememberUpdatedState(scrollToTopRequestId to space.selectedTab)
     LaunchedEffect(photoState) {
@@ -4905,6 +4908,7 @@ fun TabletProfileContent(
             // Detect theme via MaterialTheme properties
             val isDarkTheme = MaterialTheme.colorScheme.surface.luminance() < 0.5f
             val glassContainerColor = if (isDarkTheme) Color.Black.copy(alpha = 0.3f) else Color.White.copy(alpha = 0.5f)
+            val serviceShape = AppShapes.container(ContainerLevel.Floating).withGlassCorners(com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled)
             val glassBorderColor = if (isDarkTheme) Color.White.copy(alpha = 0.1f) else Color.White.copy(alpha = 0.4f)
             val contentColor = if (isDarkTheme) Color.White else Color.Black
 
@@ -4912,9 +4916,9 @@ fun TabletProfileContent(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(16.dp) // Outer padding
-                    .clip(AppShapes.container(ContainerLevel.Floating))
+                    .clip(serviceShape)
                     .background(glassContainerColor)
-                    .border(1.dp, glassBorderColor, AppShapes.container(ContainerLevel.Floating))
+                    .border(1.dp, glassBorderColor, serviceShape)
                     .padding(24.dp)
                     .verticalScroll(rememberScrollState())
             ) {

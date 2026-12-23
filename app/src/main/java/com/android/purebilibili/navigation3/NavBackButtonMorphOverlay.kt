@@ -1,5 +1,8 @@
 package com.android.purebilibili.navigation3
 
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.Path
+import com.android.purebilibili.core.ui.liquidglass.primitives.setGlassRoundRect
 import android.os.Build
 import android.view.View
 import androidx.compose.foundation.layout.Box
@@ -621,20 +624,30 @@ private fun resolveBackOverlayGeometry(
 }
 
 internal class DynamicCapsuleClipShape(
+    private val continuous: () -> Boolean,
     private val rectProvider: () -> Rect?,
 ) : Shape {
+    private var lastContinuous = false
     private var lastRect: Rect? = null
     private var cachedOutline: Outline? = null
 
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
         val rect = rectProvider() ?: return Outline.Rectangle(Rect(Offset.Zero, size))
+        return outlineFor(rect)
+    }
+
+    fun outlineFor(rect: Rect): Outline {
+        val glass = continuous()
         val cached = cachedOutline
-        if (cached != null && lastRect == rect) return cached
-        val r = minOf(rect.width, rect.height) * 0.5f
-        return Outline.Rounded(RoundRect(rect = rect, cornerRadius = CornerRadius(r, r))).also {
-            lastRect = rect
-            cachedOutline = it
-        }
+        if (cached != null && lastRect == rect && lastContinuous == glass) return cached
+        val r = rect.minDimension * 0.5f
+        val outline = if (glass) {
+            Outline.Generic(Path().apply { setGlassRoundRect(rect, r) })
+        } else Outline.Rounded(RoundRect(rect = rect, cornerRadius = CornerRadius(r, r)))
+        lastContinuous = glass
+        lastRect = rect
+        cachedOutline = outline
+        return outline
     }
 }
 
@@ -745,7 +758,7 @@ internal fun NavBackButtonMorphOverlay(
         }
     }
     val capsuleClipShape = remember(liveFrame) {
-        DynamicCapsuleClipShape { liveFrame.value?.second?.capsuleRect }
+        DynamicCapsuleClipShape({ glassEnabled && session.liquidGlassEnabled() }) { liveFrame.value?.second?.capsuleRect }
     }
     val capsuleBrushCache = remember(session) { NavBackCapsuleBrushCache() }
 
@@ -758,31 +771,24 @@ internal fun NavBackButtonMorphOverlay(
                 val (frame, geom) = liveFrame.value ?: return@drawBehind
                 if (frame.pillAlpha <= 0.005f) return@drawBehind
                 val rect = geom.capsuleRect
-                val radius = minOf(rect.width, rect.height) * 0.5f
-                val corner = CornerRadius(radius, radius)
-                drawRoundRect(
+                val outline = capsuleClipShape.outlineFor(rect)
+                drawOutline(
+                    outline = outline,
                     color = pillSurface.copy(alpha = pillSurface.alpha * frame.pillAlpha),
-                    topLeft = rect.topLeft,
-                    size = rect.size,
-                    cornerRadius = corner,
                 )
                 if (frame.topSheenAlpha > 0.005f || frame.edgeAlpha > 0.005f) {
                     val (sheenBrush, rimBrush) = capsuleBrushCache.ensureBrushes(rect.top, rect.bottom)
                     if (frame.topSheenAlpha > 0.005f) {
-                        drawRoundRect(
+                        drawOutline(
+                            outline = outline,
                             brush = sheenBrush,
-                            topLeft = rect.topLeft,
-                            size = rect.size,
-                            cornerRadius = corner,
                             alpha = frame.topSheenAlpha,
                         )
                     }
                     if (frame.edgeAlpha > 0.005f) {
-                        drawRoundRect(
+                        drawOutline(
+                            outline = outline,
                             brush = rimBrush,
-                            topLeft = rect.topLeft,
-                            size = rect.size,
-                            cornerRadius = corner,
                             alpha = frame.edgeAlpha,
                             style = capsuleBrushCache.ensureStroke(0.75.dp.toPx()),
                         )

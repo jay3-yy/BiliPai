@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.space
 
+import com.android.purebilibili.core.ui.liquidglass.primitives.withGlassCorners
 import android.content.Context
 import com.android.purebilibili.core.ui.transition.NavigationReturnLandingStyle
 import com.android.purebilibili.core.ui.LocalVisualWorkAllowed
@@ -98,6 +99,7 @@ import com.android.purebilibili.core.ui.components.rememberAsyncListMotionPhase
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.lazy.staggeredgrid.itemsIndexed
 import com.android.purebilibili.core.ui.rememberCompatibleStaggeredGridState
+import com.android.purebilibili.navigation3.pageFreeDragNestedScroll
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
@@ -1954,7 +1956,10 @@ private fun SpaceContent(
             state = pagerState,
             userScrollEnabled = false,
             key = { displayedMainTabs[it].tab },
-            modifier = Modifier.fillMaxSize().contentTabPagerGestures(
+            modifier = Modifier
+                .fillMaxSize()
+                .pageFreeDragNestedScroll()
+                .contentTabPagerGestures(
                 pager = pagerState,
                 enabled = !isInitialLoading,
                 dragInteractionSource = if (sharedGlassTabs) pagerDragSource else null,
@@ -4527,7 +4532,7 @@ private fun SpaceSearchEntryChip(
     // Keep the entry capsule on the same Pill geometry as the space/home dock.
     // Using the Field token here made the search entry visibly flatter than the
     // segmented dock immediately above it.
-    val shape = resolveSharedBottomBarCapsuleShape()
+    val shape = resolveSharedBottomBarCapsuleShape().withGlassCorners(com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled)
     AppSurface(
         onClick = onClick,
         modifier = modifier

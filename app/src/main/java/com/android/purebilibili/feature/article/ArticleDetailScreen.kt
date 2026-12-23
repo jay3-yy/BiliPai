@@ -239,6 +239,7 @@ fun ArticleDetailScreen(
 
 
     // Container entries let the host seek the whole card during predictive back.
+    com.android.purebilibili.navigation3.SuppressPageFreeDragReturn(articleSubReplyState.visible || showShare)
     BackHandler(enabled = backHandlerEnabled) {
         onBack(sharedReturnReady)
     }
@@ -670,9 +671,11 @@ private fun ArticleDetailContent(
     val commentState by comments.commentUiState.collectAsStateWithLifecycle()
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val splitComments = maxWidth >= 840.dp
+        val articleOverlayActive = showOutline || imagePreviewRequest != null || pendingVoteId != null
+        com.android.purebilibili.navigation3.SuppressPageFreeDragReturn(articleOverlayActive)
         StatusBarScrollableContent(
             if (splitComments && (commentEntry || commentJumpToken > 0)) commentListState else listState,
-            enabled = !showOutline && imagePreviewRequest == null && pendingVoteId == null,
+            enabled = !articleOverlayActive,
         )
         val commentHeaderIndex = bodyHeaderCount + article.blocks.size + if (collectionId != null) 1 else 0
         LaunchedEffect(commentJumpToken, splitComments) {

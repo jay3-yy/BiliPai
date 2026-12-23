@@ -264,6 +264,21 @@ fun ChatScreen(
     }
 
     LaunchedEffect(uiState.reportSuccessVersion) { if (uiState.reportSuccessVersion > 0) reportMessage = null }
+    val chatDensity = androidx.compose.ui.platform.LocalDensity.current
+    val chatImeInsets = WindowInsets.ime
+    val chatImeVisible by remember(chatDensity, chatImeInsets) {
+        derivedStateOf { chatImeInsets.getBottom(chatDensity) > 0 }
+    }
+    com.android.purebilibili.navigation3.SuppressPageFreeDragReturn(
+        showSettings ||
+            showEmotes ||
+            chatImeVisible ||
+            previewImage != null ||
+            actionMessage != null ||
+            reportMessage != null ||
+            showInterceptConfirm ||
+            showBlockConfirm
+    )
     if (showSettings && sessionType == 1) {
         ChatSettingsScreen(talkerId, userName, uiState, viewModel, onBack = { showSettings = false }, onOpenLink = onOpenBilibiliLink)
         return

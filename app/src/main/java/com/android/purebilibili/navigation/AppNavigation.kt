@@ -6044,9 +6044,10 @@ fun AppNavigation(
                     settingsContainerMorphEnabled =
                         appNavigationSettings.settingsContainerMorphEnabled,
                     preferWholeCardReturn = false,
-                    // 会话与伴随面板使用各自的返回入口，外层横滑会预览错误的页面。
+                    // 会话、伴随面板与强手势/冲突页使用各自的返回入口，外层横滑会冲突或预览错误的页面。
                     allowFullScreenSwipeBack = !companionSessionVisible &&
-                        !(currentNavigation3Key == BiliPaiNavKey.Inbox && inboxConversationVisible),
+                        !(currentNavigation3Key == BiliPaiNavKey.Inbox && inboxConversationVisible) &&
+                        com.android.purebilibili.navigation3.shouldAllowFullScreenSwipeBackForKey(currentNavigation3Key),
                     onBack = { performSystemBackAction() },
                     onInterceptVideoBack = { interceptVideoBackForPlaybackHandoff() },
                     onPrepareVideoCardGesture = {

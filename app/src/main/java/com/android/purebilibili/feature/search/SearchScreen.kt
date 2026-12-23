@@ -8,6 +8,7 @@ import com.android.purebilibili.navigation.tabIndicatorPosition
 import com.android.purebilibili.feature.home.effectiveGridColumnCountForWindow
 import com.android.purebilibili.feature.home.effectiveGridColumnCountCompact
 import com.android.purebilibili.core.ui.common.verticalPriorityHorizontalPagerSwipe
+import com.android.purebilibili.navigation3.pageFreeDragNestedScroll
 import com.android.purebilibili.core.ui.components.resolveAppCountedTabLabel
 import com.android.purebilibili.core.ui.components.appCountedTabOption
 import com.android.purebilibili.core.ui.adaptive.adaptiveCardHoverEffect
@@ -1226,6 +1227,7 @@ fun SearchScreen(
             openedWithKeyword = openedWithKeyword,
         ) == SearchBackAction.RETURN_TO_LANDING || exitMotionSpec != null
     )
+    com.android.purebilibili.navigation3.SuppressPageFreeDragReturn(searchFieldFocused)
     com.android.purebilibili.core.ui.LocalNavigationBackHandler(
         enabled = interceptSearchBack,
         onBackCompleted = handleSearchBack,
@@ -1745,6 +1747,7 @@ fun SearchScreen(
                                 .fillMaxSize()
                                 .then(searchChromeSource?.modifier ?: Modifier)
                                 .globalWallpaperAwareBackground()
+                                .pageFreeDragNestedScroll()
                                 .verticalPriorityHorizontalPagerSwipe(searchPagerState),
                             beyondViewportPageCount = 0,
                             key = { page -> resolveSearchTypeForPagerPage(page, searchTabs) },

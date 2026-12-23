@@ -1370,21 +1370,16 @@ internal fun BiliPaiNavDisplayHost(
                             val sharedLiveTextureState = remember(key) { NavigationSharedLiveTextureState() }
                             val videoFreeDragRegionState = remember(key) { VideoFreeDragRegionState() }
                             val freeDragDriver = top.yukonga.miuix.kmp.nav.gesture.LocalNavFreeDragDriver.current
-                            val isMediaFreeDragDestination = key is BiliPaiNavKey.VideoDetail ||
-                                key is BiliPaiNavKey.Live ||
-                                key is BiliPaiNavKey.BangumiPlayer
+                            val pageFreeDragPolicy = remember(key) { resolvePageFreeDragPolicy(key) }
                             val sharedContainerFreeDragEligible =
                                 containerOwnsPresentation &&
                                     videoFreeDragReturnEnabledState.value &&
-                                    !reducedMotionState.value
+                                    !reducedMotionState.value &&
+                                    pageFreeDragPolicy.enabled
                             SideEffect {
-                                if (sharedContainerFreeDragEligible && !isMediaFreeDragDestination) {
-                                    // 非视频共享容器页面默认启用横滑与底部 64dp 上滑跟手返回，避免抢占正文上/下拉滚动。
-                                    videoFreeDragRegionState.enabled = true
-                                    videoFreeDragRegionState.playerBottomPx = 0
-                                    videoFreeDragRegionState.allowHorizontalSwipe = true
-                                    videoFreeDragRegionState.allowPullDown = false
-                                    videoFreeDragRegionState.allowBottomSwipeUp = true
+                                if (sharedContainerFreeDragEligible && !pageFreeDragPolicy.managedByPage) {
+                                    // 非媒体共享容器页面按路由类型应用默认跟手策略（单向横滑/下拉/禁用等）。
+                                    videoFreeDragRegionState.applyPolicy(pageFreeDragPolicy)
                                 } else if (!sharedContainerFreeDragEligible) {
                                     videoFreeDragRegionState.clear()
                                 }
@@ -1481,7 +1476,7 @@ internal fun BiliPaiNavDisplayHost(
                                             null
                                         },
                                     LocalVideoFreeDragRegionState provides
-                                        if (sharedContainerFreeDragEligible && isMediaFreeDragDestination) {
+                                        if (sharedContainerFreeDragEligible) {
                                             videoFreeDragRegionState
                                         } else {
                                             null

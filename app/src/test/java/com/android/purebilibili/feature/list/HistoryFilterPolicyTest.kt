@@ -79,6 +79,75 @@ class HistoryFilterPolicyTest {
         )
     }
 
+    @Test
+    fun `settled history filter ignores intermediate scroll and click transitions`() {
+        val filters = HistoryContentFilter.entries
+
+        assertEquals(
+            null,
+            resolveSettledHistoryFilter(
+                filters = filters,
+                settledPage = HistoryContentFilter.PGC.ordinal,
+                isScrollInProgress = true,
+                isTabSelectionInProgress = false,
+            ),
+        )
+        assertEquals(
+            null,
+            resolveSettledHistoryFilter(
+                filters = filters,
+                settledPage = HistoryContentFilter.PGC.ordinal,
+                isScrollInProgress = false,
+                isTabSelectionInProgress = true,
+            ),
+        )
+        assertEquals(
+            HistoryContentFilter.LIVE,
+            resolveSettledHistoryFilter(
+                filters = filters,
+                settledPage = HistoryContentFilter.LIVE.ordinal,
+                isScrollInProgress = false,
+                isTabSelectionInProgress = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `history pager sync triggers when page or offset diverges from target`() {
+        assertTrue(
+            shouldSyncHistoryPagerToTarget(
+                currentPage = HistoryContentFilter.PGC.ordinal,
+                currentPageOffsetFraction = 0f,
+                targetPage = HistoryContentFilter.LIVE.ordinal,
+                isTabSelectionInProgress = false,
+            ),
+        )
+        assertTrue(
+            shouldSyncHistoryPagerToTarget(
+                currentPage = HistoryContentFilter.LIVE.ordinal,
+                currentPageOffsetFraction = 0.25f,
+                targetPage = HistoryContentFilter.LIVE.ordinal,
+                isTabSelectionInProgress = false,
+            ),
+        )
+        assertTrue(
+            shouldSyncHistoryPagerToTarget(
+                currentPage = HistoryContentFilter.LIVE.ordinal,
+                currentPageOffsetFraction = 0f,
+                targetPage = HistoryContentFilter.LIVE.ordinal,
+                isTabSelectionInProgress = true,
+            ),
+        )
+        assertFalse(
+            shouldSyncHistoryPagerToTarget(
+                currentPage = HistoryContentFilter.LIVE.ordinal,
+                currentPageOffsetFraction = 0f,
+                targetPage = HistoryContentFilter.LIVE.ordinal,
+                isTabSelectionInProgress = false,
+            ),
+        )
+    }
+
     private fun historyVideo(
         bvid: String,
         business: HistoryBusiness,

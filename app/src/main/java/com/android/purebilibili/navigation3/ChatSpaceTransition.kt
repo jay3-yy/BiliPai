@@ -1,5 +1,7 @@
 package com.android.purebilibili.navigation3
 
+import androidx.compose.ui.graphics.drawOutline
+import com.android.purebilibili.core.ui.liquidglass.primitives.setGlassRoundRect
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.painter.Painter
@@ -68,7 +70,6 @@ import com.android.purebilibili.core.store.TokenManager
 import com.android.purebilibili.core.ui.AppSurfaceTokens
 import com.android.purebilibili.core.ui.blur.ChromeBackdropSource
 import com.android.purebilibili.core.ui.blur.LocalAppLowBlurBudgetForced
-import com.android.purebilibili.core.ui.effect.LiquidLensEdgePull
 import com.android.purebilibili.core.ui.effect.lens
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppText
@@ -274,41 +275,6 @@ internal fun rememberChatSpaceSource(
     return source
 }
 
-/** 两段三次曲线的纵坐标匀速，横向在起点、弧心和终点都与直边相切。 */
-private fun Path.chatSpaceSide(x: Float, pull: LiquidLensEdgePull, downward: Boolean) {
-    val h = if (downward) pull.halfSpan else -pull.halfSpan
-    val y = pull.centerY
-    val tip = x + pull.depth
-    lineTo(x, y - h)
-    cubicTo(x, y - h * 2f / 3f, tip, y - h / 3f, tip, y)
-    cubicTo(tip, y + h / 3f, x, y + h * 2f / 3f, x, y + h)
-}
-
-private fun Path.setChatSpaceOutline(bounds: Rect, radius: Float, pull: LiquidLensEdgePull?) {
-    reset()
-    if (pull == null) {
-        addRoundRect(RoundRect(bounds, CornerRadius(radius)))
-        return
-    }
-    val l = bounds.left
-    val t = bounds.top
-    val r = bounds.right
-    val b = bounds.bottom
-    val d = radius * 2f
-    moveTo(l + radius, t)
-    lineTo(r - radius, t)
-    arcTo(Rect(r - d, t, r, t + d), -90f, 90f, false)
-    if (pull.depth < 0f) chatSpaceSide(r, pull, downward = true)
-    lineTo(r, b - radius)
-    arcTo(Rect(r - d, b - d, r, b), 0f, 90f, false)
-    lineTo(l + radius, b)
-    arcTo(Rect(l, b - d, l + d, b), 90f, 90f, false)
-    if (pull.depth > 0f) chatSpaceSide(l, pull, downward = false)
-    lineTo(l, t + radius)
-    arcTo(Rect(l, t, l + d, t + d), 180f, 90f, false)
-    close()
-}
-
 private fun BackdropEffectScope.applyChatSpaceOptics(
     open: Float,
     outline: ChatSpaceGlassOutline?,
@@ -334,6 +300,7 @@ private fun BackdropEffectScope.applyChatSpaceOptics(
         outlineRadius = outline.radius,
         qualityTier = tier,
         edgePull = outline.pull,
+        continuousOutline = true,
     )
 }
 
@@ -494,7 +461,12 @@ internal class ChatSpaceTransition(
             val outline = glassFrame(scope, p)?.outline
             val bounds = outline?.bounds ?: chatSpaceShell(source, sources.hostSize, layoutDirection == LayoutDirection.Rtl, p)
             val radius = outline?.radius ?: chatSpaceCornerRadius(source, p)
-            path.setChatSpaceOutline(bounds, radius, outline?.pull)
+            if (outline != null) {
+                path.setGlassRoundRect(bounds, radius, outline.pull)
+            } else {
+                path.rewind()
+                path.addRoundRect(RoundRect(bounds, CornerRadius(radius)))
+            }
             clipPath(path) {
                 if (shellOpacity < 1f) {
                     // 只在顶栏交接的几帧合成小胶囊。即使底层玻璃采样完全不透明，也随头像一起退场。
@@ -580,7 +552,7 @@ internal class ChatSpaceTransition(
                         val tint = if (backdrop != null) 0.38f else 0.92f
                         val rimAlpha = opacity * (1f - (1f - tint) * outline.tension)
                         drawRect(surface, alpha = rimAlpha)
-                        inner.setChatSpaceOutline(outline.innerBounds, outline.innerRadius, outline.pull)
+                        inner.setGlassRoundRect(outline.innerBounds, outline.innerRadius, outline.pull)
                         if (rimAlpha < 1f) {
                             drawPath(inner, surface, alpha = (opacity - rimAlpha) / (1f - rimAlpha))
                         }
@@ -602,7 +574,7 @@ internal class ChatSpaceTransition(
                 if (outline == null || outline.rim <= 0f || (backdropOnly && !edgeOnly)) {
                     if (!edgeOnly) drawContent()
                 } else {
-                    inner.setChatSpaceOutline(outline.innerBounds, outline.innerRadius, outline.pull)
+                    inner.setGlassRoundRect(outline.innerBounds, outline.innerRadius, outline.pull)
                     val operation = if (edgeOnly) ClipOp.Difference else ClipOp.Intersect
                     clipPath(inner, operation) { this@onDrawWithContent.drawContent() }
                 }
@@ -927,8 +899,8 @@ internal fun ChatSpaceBackMorphOverlay(
             }
         }
     }
-    val capsuleClipShape = remember(motion, scope, rtl, buttonFrame) {
-        DynamicCapsuleClipShape {
+    val capsuleClipShape = remember(motion, scope, rtl, buttonFrame, glass) {
+        DynamicCapsuleClipShape({ glass }) {
             val start = motion.chatBackRect() ?: return@DynamicCapsuleClipShape null
             val p = scope.chatSpaceOpen()
             if (p <= BACK_MORPH_HANDOFF_MIN || p >= BACK_MORPH_HANDOFF_MAX) return@DynamicCapsuleClipShape null
@@ -953,13 +925,10 @@ internal fun ChatSpaceBackMorphOverlay(
                 if (!frame.showOverlay || frame.pillAlpha <= 0.005f) return@drawBehind
                 val geom = resolveNavBackButtonCapsuleGeometry(start, target, p, frame, rtl = rtl)
                 val rect = geom.capsuleRect
-                val radius = minOf(rect.width, rect.height) * 0.5f
-                val corner = CornerRadius(radius, radius)
-                drawRoundRect(
+                val outline = capsuleClipShape.outlineFor(rect)
+                drawOutline(
+                    outline = outline,
                     color = pillSurface.copy(alpha = pillSurface.alpha * frame.pillAlpha),
-                    topLeft = rect.topLeft,
-                    size = rect.size,
-                    cornerRadius = corner,
                 )
                 if (frame.topSheenAlpha > 0.005f) {
                     val sheenBrush = Brush.verticalGradient(
@@ -968,11 +937,9 @@ internal fun ChatSpaceBackMorphOverlay(
                         startY = rect.top,
                         endY = rect.bottom,
                     )
-                    drawRoundRect(
+                    drawOutline(
+                        outline = outline,
                         brush = sheenBrush,
-                        topLeft = rect.topLeft,
-                        size = rect.size,
-                        cornerRadius = corner,
                     )
                 }
                 if (frame.edgeAlpha > 0.005f) {
@@ -983,11 +950,9 @@ internal fun ChatSpaceBackMorphOverlay(
                         startY = rect.top,
                         endY = rect.bottom,
                     )
-                    drawRoundRect(
+                    drawOutline(
+                        outline = outline,
                         brush = rimBrush,
-                        topLeft = rect.topLeft,
-                        size = rect.size,
-                        cornerRadius = corner,
                         style = Stroke(0.75.dp.toPx()),
                     )
                 }
