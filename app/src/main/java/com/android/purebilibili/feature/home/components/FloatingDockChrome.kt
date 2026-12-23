@@ -3,6 +3,7 @@
 // no legacy backdrop / BottomBarGlassMaterialPreset / LiquidIndicator mix-ins.
 package com.android.purebilibili.feature.home.components
 
+import com.android.purebilibili.core.ui.liquidglass.primitives.withGlassCorners
 import com.android.purebilibili.core.ui.liquidglass.primitives.drawGlassFrontRim
 
 import com.android.purebilibili.core.ui.animation.rememberLiquidIndicatorWobble
@@ -55,7 +56,7 @@ import top.yukonga.miuix.kmp.blur.drawBackdrop
 import top.yukonga.miuix.kmp.material.EdgeLightSource
 import top.yukonga.miuix.kmp.material.EdgePeak
 import top.yukonga.miuix.kmp.material.EdgeStroke
-import top.yukonga.miuix.kmp.material.drawEdgeStroke
+import com.android.purebilibili.core.ui.liquidglass.optical.drawGlassEdgeStroke
 import dev.chrisbanes.haze.HazeState
 import com.android.purebilibili.core.ui.blur.unifiedBlur
 import com.android.purebilibili.core.ui.blur.BlurSurfaceType
@@ -128,16 +129,20 @@ internal fun Modifier.biliPaiFloatingDockShell(
     val density = LocalDensity.current
     val materialBlur = rememberMaterialBackdropBlur(liquidGlassTuning)
     // 玻璃专属：嵌套外壳采样最近的材质层，原生磨砂路径继续使用调用方的背景。
+    val glassEnabled = enabled && com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled
     val parentGlass = com.android.purebilibili.core.ui.blur.LocalAppGlassContainer.current
-        .takeIf { enabled && com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled }
+        .takeIf { glassEnabled }
     val samplingBackdrop = (if (parentGlass != null) parentGlass.backdrop else backdrop)?.let {
         com.android.purebilibili.core.ui.blur.rememberContinuousBackdrop(it)
     }
-    val shapeBlock = remember(shape) { { shape } }
+    val shellShape = remember(shape, glassEnabled) {
+        if (glassEnabled) shape.withGlassCorners() else shape
+    }
+    val shapeBlock = remember(shellShape) { { shellShape } }
     val baseModifier = this
         .graphicsLayer { translationX = panelOffsetPx }
         .dropShadow(
-            shape = shape,
+            shape = shellShape,
             shadow = Shadow(
                 radius = 10.dp,
                 color = Color.Black,
@@ -192,7 +197,7 @@ internal fun Modifier.biliPaiFloatingDockShell(
         )
         val drawRim = remember(baseHighlight, highlightAlpha, shapeBlock) {
             val block: DrawScope.() -> Unit = {
-                if (highlightAlpha > 0f) drawEdgeStroke(shapeBlock(), baseHighlight.value, highlightAlpha)
+                if (highlightAlpha > 0f) drawGlassEdgeStroke(shapeBlock(), baseHighlight.value, highlightAlpha)
             }
             block
         }
@@ -240,14 +245,14 @@ internal fun Modifier.biliPaiFloatingDockShell(
             return baseModifier
                 .unifiedBlur(
                     hazeState = hazeState,
-                    shape = shape,
+                    shape = shellShape,
                     surfaceType = BlurSurfaceType.BOTTOM_BAR,
                     motionTier = motionTier,
                     isScrolling = false,
                     isTransitionRunning = isTransitionRunning,
                     forceLowBudget = forceLowBlurBudget,
                 )
-                .background(blurSurfaceColor, shape)
+                .background(blurSurfaceColor, shellShape)
         } else if (samplingBackdrop != null) {
             val blurRadiusPx = with(density) { 25.dp.toPx() }
             val blurSurfaceColor = containerColor.copy(alpha = 0.65f)
@@ -269,7 +274,7 @@ internal fun Modifier.biliPaiFloatingDockShell(
     }
 
     val opaqueColor = if (containerColor.alpha == 0f) containerColor else containerColor.copy(alpha = 1f)
-    return baseModifier.background(opaqueColor, shape)
+    return baseModifier.background(opaqueColor, shellShape)
 }
 
 /**
@@ -505,7 +510,7 @@ internal fun Modifier.floatingDockIndicatorOptics(
     }
     val onDrawFront = remember(shape) {
         val block: DrawScope.() -> Unit = {
-            latestHighlight.value()?.let { drawEdgeStroke(shape, it, latestHighlightAlpha.value()) }
+            latestHighlight.value()?.let { drawGlassEdgeStroke(shape, it, latestHighlightAlpha.value()) }
         }
         block
     }

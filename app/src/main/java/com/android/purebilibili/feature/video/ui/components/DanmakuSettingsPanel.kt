@@ -1,6 +1,7 @@
 // File: feature/video/ui/components/DanmakuSettingsPanel.kt
 package com.android.purebilibili.feature.video.ui.components
 
+import com.android.purebilibili.core.ui.liquidglass.primitives.withGlassCorners
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.R
 import com.android.purebilibili.core.ui.LocalAppThemeConfig
@@ -1753,7 +1754,7 @@ private fun DanmakuAreaSelector(
     fullscreenStyle: Boolean
 ) {
     val glass = LocalAppThemeConfig.current.liquidGlassEnabled
-    val optionShape = AppShapes.container(if (glass) ContainerLevel.Chip else ContainerLevel.Card)
+    val optionShape = AppShapes.container(if (glass) ContainerLevel.Chip else ContainerLevel.Card).withGlassCorners(glass)
     val accent = if (glass) liquidControlThemeColor() else AppContentColors.accent()
     val onAccent = if (glass) resolveAccessibleContainerColors(
         containerColor = accent,

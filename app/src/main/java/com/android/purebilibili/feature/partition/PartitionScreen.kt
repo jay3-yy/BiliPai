@@ -1,6 +1,7 @@
 // 文件路径: feature/partition/PartitionScreen.kt
 package com.android.purebilibili.feature.partition
 
+import com.android.purebilibili.core.ui.liquidglass.primitives.GlassCapsuleShape
 import com.android.purebilibili.app.StatusBarScrollToTopHandler
 import com.android.purebilibili.feature.home.collectAsHomeFeedState
 
@@ -1029,8 +1030,9 @@ internal fun PartitionSideRail(
     }
 
     val railHighlight = if (animate) {
-        remember(animationScope, holder, listState, density) {
+        remember(animationScope, holder, listState, density, liquidGlassIndicatorEnabled) {
             InteractiveHighlight(
+                continuousCorners = liquidGlassIndicatorEnabled,
                 animationScope = animationScope,
                 pressProgressProvider = { holder.instance?.pressProgress ?: 0f },
                 position = { size, _ ->
@@ -1247,7 +1249,7 @@ internal fun PartitionSideRail(
             PartitionSideRailIndicatorHorizontalPadding(inset, inset)
         } else nativeIndicatorPadding
         val railIndicatorShape = if (liquidGlassIndicatorEnabled) {
-            RoundedCornerShape(percent = 50)
+            GlassCapsuleShape
         } else resolveSharedBottomBarCapsuleShape()
         val railGeometry = if (liquidGlassIndicatorEnabled) {
             resolveFloatingDockIndicatorGeometry(
@@ -1377,7 +1379,7 @@ internal fun PartitionSideRail(
                             backdrop = sampledPageBackdrop,
                             containerColor = dockContainerColor,
                             pressProgress = 0f,
-                            shape = resolveSharedBottomBarCapsuleShape(),
+                            shape = railIndicatorShape,
                             lensIntensity = dockShellLensIntensity,
                             liquidGlassTuning = liquidGlassTuning,
                             interactionLayerBlock = if (animate && visualWorkActive) {
@@ -1405,7 +1407,7 @@ internal fun PartitionSideRail(
                         .biliPaiFloatingDockCaptureSurface(
                             backdrop = sampledPageBackdrop,
                             containerColor = dockContainerColor,
-                            shape = resolveSharedBottomBarCapsuleShape(),
+                            shape = railIndicatorShape,
                             liquidGlassTuning = liquidGlassTuning,
                         )
                         .then(railHighlight?.modifier ?: Modifier),
@@ -1443,7 +1445,7 @@ internal fun PartitionSideRail(
                     .fillMaxSize()
                     .zIndex(if (liquidGlassIndicatorEnabled) 0f else 2f)
                     .then(
-                        if (liquidGlassIndicatorEnabled) Modifier.clip(resolveSharedBottomBarCapsuleShape())
+                        if (liquidGlassIndicatorEnabled) Modifier.clip(railIndicatorShape)
                         else Modifier
                     )
                     .then(railHighlight?.modifier ?: Modifier),

@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.video.ui.overlay
 
+import com.android.purebilibili.core.ui.liquidglass.primitives.GlassCapsuleShape
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -320,7 +321,7 @@ fun ThinWigglyProgressBar(
                     .height(barHeight)
                     .background(
                         Color.White.copy(alpha = 0.3f),
-                        RoundedCornerShape(layoutPolicy.trackCornerRadiusDp.dp)
+                        if (glassTrackHighlight != null) GlassCapsuleShape else RoundedCornerShape(layoutPolicy.trackCornerRadiusDp.dp)
                     )
             )
 
@@ -330,7 +331,7 @@ fun ThinWigglyProgressBar(
                     .height(barHeight)
                     .background(
                         Color.White.copy(alpha = 0.55f),
-                        RoundedCornerShape(layoutPolicy.trackCornerRadiusDp.dp)
+                        if (glassTrackHighlight != null) GlassCapsuleShape else RoundedCornerShape(layoutPolicy.trackCornerRadiusDp.dp)
                     )
             )
 
@@ -341,7 +342,7 @@ fun ThinWigglyProgressBar(
                     .height(barHeight)
                     .background(
                         Color.White.copy(alpha = 0.9f),
-                        RoundedCornerShape(layoutPolicy.trackCornerRadiusDp.dp)
+                        if (glassTrackHighlight != null) GlassCapsuleShape else RoundedCornerShape(layoutPolicy.trackCornerRadiusDp.dp)
                     )
             )
         }

@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.video.ui.components
 
+import com.android.purebilibili.core.ui.liquidglass.primitives.withGlassCorners
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -45,6 +46,7 @@ internal fun Modifier.playerFeedbackSurface(
     source: top.yukonga.miuix.kmp.blur.Backdrop? = null,
 ): Modifier {
     if (!playerFeedbackGlassEnabled()) return background(fallback, shape)
+    val contour = shape.withGlassCorners()
     val capture = LocalPlayerFeedbackCapture.current
     val allowed = playerBackdropRecordingAllowed()
     if (allowed && capture != null) {
@@ -56,8 +58,8 @@ internal fun Modifier.playerFeedbackSurface(
     val backdrop = if (allowed) source ?: capture?.readyBackdrop ?: LocalPlayerPageBackdrop.current else null
     val tint = if (respectAlpha) fallback else null
     return if (backdrop != null) {
-        gestureGlassPopupSurface(backdrop, shape, darkTheme = true, tintOverride = tint)
-    } else background(tint ?: Color.Black.copy(alpha = 0.72f), shape)
+        gestureGlassPopupSurface(backdrop, contour, darkTheme = true, tintOverride = tint)
+    } else background(tint ?: Color.Black.copy(alpha = 0.72f), contour)
 }
 
 @Composable

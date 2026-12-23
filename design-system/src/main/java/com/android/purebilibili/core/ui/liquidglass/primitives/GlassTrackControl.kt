@@ -2,7 +2,6 @@ package com.android.purebilibili.core.ui.liquidglass.primitives
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -33,14 +31,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.inset
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -96,7 +95,7 @@ import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.drawBackdrop
 import top.yukonga.miuix.kmp.material.EdgeStrokes
-import top.yukonga.miuix.kmp.material.drawEdgeStroke
+import com.android.purebilibili.core.ui.liquidglass.optical.drawGlassEdgeStroke
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -520,7 +519,7 @@ private fun GlassTrackBody(
                 GlassSurface(
                     modifier = Modifier.matchParentSize(),
                     backdrop = backdrop,
-                    shape = CircleShape,
+                    shape = GlassCapsuleShape,
                     containerColor = shellColor,
                     blurRadius = blurRadius,
                     nestingRole = GlassNestingRole.SHELL,
@@ -530,7 +529,7 @@ private fun GlassTrackBody(
                 modifier = Modifier
                     .width(viewportWidthDp)
                     .fillMaxHeight()
-                    .clip(CircleShape)
+                    .clip(GlassCapsuleShape)
                     .then(scrollModifier),
             ) {
                 Box(
@@ -564,7 +563,7 @@ private fun GlassTrackBody(
                 modifier = Modifier
                     .width(viewportWidthDp)
                     .fillMaxHeight()
-                    .clip(CircleShape)
+                    .clip(GlassCapsuleShape)
                     .then(scrollModifier)
                     .then(dragModifier),
             ) {
@@ -737,12 +736,20 @@ private fun GlassTrackLabelsRow(
     }
 }
 
+private fun Path.addGlassCapsule(rect: Rect) {
+    val radius = rect.minDimension * 0.5f
+    GlassCornerGeometry(rect.width, rect.height, radius, radius, radius, radius).addPath(this)
+}
+
 internal data class GlassCapsuleRectShape(
     val rect: Rect,
 ) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
-        val radius = (minOf(rect.width, rect.height) * 0.5f).coerceAtLeast(0f)
-        return Outline.Rounded(RoundRect(rect, CornerRadius(radius)))
+        if (rect.isEmpty) return Outline.Generic(Path())
+        val path = Path()
+        path.addGlassCapsule(rect)
+        path.translate(rect.topLeft)
+        return Outline.Generic(path)
     }
 }
 
@@ -861,14 +868,14 @@ internal fun GlassTrackLens(
     vertical: Boolean,
 ) {
     if (backdrop == null) {
+        val path = remember { Path() }
         Box(modifier.drawWithContent {
             val rect = bounds()
-            drawRoundRect(
-                color = indicatorSurfaceColor,
-                topLeft = rect.topLeft,
-                size = rect.size,
-                cornerRadius = CornerRadius(rect.minDimension * 0.5f),
-            )
+            if (!rect.isEmpty) {
+                path.rewind()
+                path.addGlassCapsule(rect)
+                translate(rect.left, rect.top) { drawPath(path, indicatorSurfaceColor) }
+            }
         })
         return
     }
@@ -912,8 +919,11 @@ internal fun GlassTrackLens(
             },
         ).drawGlassFrontRim {
             val optical = strength
-            if (optical > 0.01f) {
-                drawEdgeStroke(shape = capsule, stroke = EdgeStrokes.MiddleLight, alpha = 0.55f * optical)
+            if (optical > 0.01f && !capsule.rect.isEmpty) {
+                val rect = capsule.rect
+                inset(rect.left, rect.top, size.width - rect.right, size.height - rect.bottom) {
+                    drawGlassEdgeStroke(GlassCapsuleShape, EdgeStrokes.MiddleLight, 0.55f * optical)
+                }
             }
         },
     )

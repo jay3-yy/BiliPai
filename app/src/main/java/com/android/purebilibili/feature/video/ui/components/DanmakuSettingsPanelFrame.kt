@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.video.ui.components
 
+import com.android.purebilibili.core.ui.liquidglass.primitives.withGlassCorners
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,7 +31,7 @@ internal fun DanmakuSettingsPanelFrame(
     content: @Composable () -> Unit,
 ) {
     val glassSurface = LocalPlayerGlassSettingsSurface.current
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(12.dp).withGlassCorners(glassSurface)
     val backdrop = LocalDanmakuPanelBlurBackdrop.current
         ?.takeIf { LocalChromeBackdropRecordingAllowed.current }
     val blurModifier = if (backdrop != null) {

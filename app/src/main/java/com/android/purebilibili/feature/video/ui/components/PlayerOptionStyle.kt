@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.video.ui.components
 
+import com.android.purebilibili.core.ui.liquidglass.primitives.withGlassCorners
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -35,4 +36,6 @@ internal fun playerOptionContentColor(
 
 @Composable
 internal fun playerOptionShape(fallback: Shape): Shape =
-    if (isMiuixNonGlassEnabled()) AppShapes.SelectionIndicator else fallback
+    if (isMiuixNonGlassEnabled()) AppShapes.SelectionIndicator else fallback.withGlassCorners(
+        com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled,
+    )

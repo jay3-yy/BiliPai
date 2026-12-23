@@ -1,12 +1,16 @@
 package com.android.purebilibili.core.ui.popup
 
 import androidx.compose.foundation.ScrollState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.unit.dp
 import com.android.purebilibili.core.ui.components.AppGlassMenuPlacement
 import com.android.purebilibili.core.ui.components.AppGlassMenuRequest
 import com.android.purebilibili.core.ui.components.AppSingleChoicePopupRequest
+import io.mockk.every
+import io.mockk.mockk
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -28,6 +32,40 @@ class AppGlassPopupInterruptionTest {
         onDismissRequest = onDismiss, content = {}, carriedPress = press,
         interactiveContent = interactiveContent,
     )
+
+    @Test
+    fun scrollingDuringMenuReturnMovesOnlyTheSourceAndReopeningUsesCurrentPlacement() {
+        for (placement in listOf(AppGlassMenuPlacement.ANCHOR_END, AppGlassMenuPlacement.CENTER)) {
+            val controller = controller()
+            val owner = Any()
+            val bounds = mutableStateOf(anchor)
+            val layer = mockk<GraphicsLayer>()
+            every { layer.isReleased } returns false
+            val menu = AppGlassMenuRequest(
+                anchor = { bounds.value }, sourceBounds = { bounds.value }, sourceLayer = layer,
+                placement = placement, interactiveContent = placement == AppGlassMenuPlacement.CENTER,
+                maxWidth = 280.dp, minWidth = 160.dp, maxHeight = null,
+                scrollState = ScrollState(0), modifier = Modifier, title = "菜单",
+                onDismissRequest = {}, content = {},
+            )
+            controller.showMenu(owner, menu)
+            val morph = controller.morph
+            morph.card = card
+            morph.advanceTo(morph.openDuration)
+            bounds.value = Rect(300f, 260f, 360f, 320f)
+            val lastPlacement = bounds.value
+            controller.requestDismiss()
+            morph.advanceTo(morph.closeDuration * 0.8f)
+            val before = requireNotNull(morph.frame(24f, 1f).sourceRect)
+            bounds.value = Rect(300f, 420f, 360f, 480f)
+            assertEquals(lastPlacement, controller.menuPlacementAnchor())
+            val returning = requireNotNull(morph.frame(24f, 1f).sourceRect)
+            assertTrue(returning.top > before.top)
+            controller.showMenu(owner, menu)
+            assertEquals(bounds.value, controller.menuPlacementAnchor())
+            assertEquals(returning, morph.frame(24f, 1f).sourceRect)
+        }
+    }
 
     @Test
     fun anchoredPredictivePreviewContinuesFromTheSameFrameInBothMotionStyles() {

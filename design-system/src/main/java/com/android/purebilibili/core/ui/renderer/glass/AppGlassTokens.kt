@@ -8,7 +8,8 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.android.purebilibili.core.ui.ContainerLevel
-import com.android.purebilibili.core.ui.MiuixContainerShape
+import com.android.purebilibili.core.ui.liquidglass.primitives.GlassCapsuleShape
+import com.android.purebilibili.core.ui.liquidglass.primitives.withGlassCorners
 import com.android.purebilibili.core.ui.isAppInDarkTheme
 
 /**
@@ -28,18 +29,18 @@ internal object AppGlassTokens {
     val DialogActionHeight: Dp = 44.dp
     val DialogActionSpacing: Dp = 10.dp
 
-    fun continuousShape(radius: Dp): Shape = MiuixContainerShape(radius)
+    fun continuousShape(radius: Dp): Shape = RoundedCornerShape(radius).withGlassCorners()
 
     fun containerShape(level: ContainerLevel): Shape = when (level) {
         ContainerLevel.Card -> continuousShape(CardCornerRadius)
         ContainerLevel.ProminentCard -> continuousShape(22.dp)
         ContainerLevel.Dialog -> continuousShape(DialogCornerRadius)
-        ContainerLevel.Sheet -> RoundedCornerShape(topStart = SheetCornerRadius, topEnd = SheetCornerRadius)
+        ContainerLevel.Sheet -> RoundedCornerShape(topStart = SheetCornerRadius, topEnd = SheetCornerRadius).withGlassCorners()
         ContainerLevel.Chip -> continuousShape(CompactCornerRadius)
         ContainerLevel.Field -> continuousShape(CompactCornerRadius)
         ContainerLevel.MediaCover -> continuousShape(14.dp)
-        ContainerLevel.Tag -> RoundedCornerShape(50)
-        ContainerLevel.Pill -> RoundedCornerShape(50)
+        ContainerLevel.Tag -> GlassCapsuleShape
+        ContainerLevel.Pill -> GlassCapsuleShape
         ContainerLevel.Floating -> continuousShape(22.dp)
         ContainerLevel.Micro -> continuousShape(8.dp)
     }

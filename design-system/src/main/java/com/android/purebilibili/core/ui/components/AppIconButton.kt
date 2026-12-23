@@ -1,5 +1,6 @@
 package com.android.purebilibili.core.ui.components
 
+import com.android.purebilibili.core.ui.liquidglass.primitives.withGlassCorners
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -136,6 +137,7 @@ private fun AppIconButtonImpl(
         )
         val capsuleBody: @Composable (Modifier) -> Unit = { shellModifier ->
             val glassSurfaceProvided = LocalAppIconButtonGlassSurfaceProvided.current
+            val capsuleShape = CircleShape.withGlassCorners(LocalAppThemeConfig.current.liquidGlassEnabled)
             val explicitContainer = if (enabled) {
                 colors?.containerColor?.takeIf { it != Color.Unspecified }
             } else {
@@ -152,10 +154,10 @@ private fun AppIconButtonImpl(
                 modifier = shellModifier
                     .height(AppChromeSizeTokens.TopBarIconVisualSize)
                     .defaultMinSize(minWidth = AppChromeSizeTokens.TopBarIconVisualSize)
-                    .clip(CircleShape)
+                    .clip(capsuleShape)
                     .then(
                         if (fallbackBackground != Color.Transparent) {
-                            Modifier.background(fallbackBackground, CircleShape)
+                            Modifier.background(fallbackBackground, capsuleShape)
                         } else Modifier
                     )
                     .clickable(
@@ -210,7 +212,8 @@ private fun AppIconButtonImpl(
         (glassDecision.useGlassSurface || LocalAppIconButtonGlassSurfaceProvided.current)
     val glassHighlightShape = androidx.compose.foundation.shape.RoundedCornerShape(
         com.android.purebilibili.core.ui.AppChromeSizeTokens.MiuixNativeCompactCornerRadiusDp.dp,
-    )
+    ).withGlassCorners(glassDecision.useGlassSurface ||
+        (LocalAppIconButtonGlassSurfaceProvided.current && LocalAppThemeConfig.current.liquidGlassEnabled))
     ProvideAppElasticFeedback(enabled = elasticFeedbackEnabled) {
         when (LocalAppUiStyle.current) {
             AppUiStyle.MATERIAL3 -> AppMaterial3IconButton(

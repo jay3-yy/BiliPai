@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.video.ui.gesture
 
+import com.android.purebilibili.core.ui.liquidglass.primitives.GlassCapsuleShape
 import androidx.compose.ui.res.colorResource
 import com.android.purebilibili.R
 import android.os.Build
@@ -489,7 +490,7 @@ private fun BoxScope.GlassGestureBackground(
     contentColor: Color,
     reduceMotion: Boolean,
 ) {
-    val shape = remember { RoundedCornerShape(50) }
+    val shape = GlassCapsuleShape
     // 采样就绪前显示可读底色，仅交接材质，数字和图标不跟着闪烁。
     val reveal = animateFloatAsState(
         targetValue = if (backdrop != null) 1f else 0f,

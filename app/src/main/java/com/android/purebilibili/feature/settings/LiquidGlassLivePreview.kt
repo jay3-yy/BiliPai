@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.settings
 
+import com.android.purebilibili.core.ui.liquidglass.primitives.GlassCapsuleShape
+import com.android.purebilibili.core.ui.liquidglass.primitives.withGlassCorners
 import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.core.ui.AppContentColors
 
@@ -869,7 +871,7 @@ private fun LiquidGlassHomeSample(
     val tuning = remember(progress, advancedSettings, readabilityMode) {
         resolveLiquidGlassTuning(progress, advancedSettings, readabilityMode)
     }
-    val sampleShape = RoundedCornerShape(24.dp)
+    val sampleShape = RoundedCornerShape(24.dp).withGlassCorners()
     val glassColor = MaterialTheme.colorScheme.surfaceContainer
     val contentColor = AppContentColors.primaryText()
     val adaptiveReadabilityEnabled = readabilityMode == LiquidGlassReadabilityMode.ADAPTIVE
@@ -1022,7 +1024,7 @@ private fun LiquidGlassHomeSample(
                     backdrop = backdrop,
                     containerColor = glassColor,
                     pressProgress = 0f,
-                    shape = CircleShape,
+                    shape = GlassCapsuleShape,
                     drawLens = true,
                     lensIntensity = resolveFloatingDockGeometryScale(
                         previewSearchHeight.value
@@ -1108,7 +1110,7 @@ private fun LiquidGlassHomeSample(
                             backdrop = backdrop,
                             containerColor = glassColor,
                             pressProgress = 0f,
-                            shape = CircleShape,
+                            shape = GlassCapsuleShape,
                             liquidGlassTuning = tuning,
                         )
                         .padding(horizontal = 12.dp),

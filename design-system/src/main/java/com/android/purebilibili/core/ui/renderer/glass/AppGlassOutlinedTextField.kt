@@ -1,5 +1,6 @@
 package com.android.purebilibili.core.ui.renderer.glass
 
+import com.android.purebilibili.core.ui.liquidglass.primitives.withGlassCorners
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -54,7 +55,7 @@ internal fun AppGlassOutlinedTextField(
     val accent = liquidControlThemeColor()
     val resolvedShape = if (shape == OutlinedTextFieldDefaults.shape) {
         AppGlassTokens.continuousShape(AppGlassTokens.CompactCornerRadius)
-    } else shape
+    } else shape.withGlassCorners()
     val fill = AppGlassTokens.neutralPillFill(dark)
     val glassColors = if (colors == OutlinedTextFieldDefaults.colors()) {
         OutlinedTextFieldDefaults.colors(

@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.settings
 
+import com.android.purebilibili.core.ui.liquidglass.primitives.GlassCapsuleShape
 import android.os.Build
 
 import com.android.purebilibili.core.ui.AppContentColors
@@ -103,9 +104,10 @@ internal fun SettingsHomeSearchEntry(
 ) {
     val visualSpec = resolveSettingsVisualSpec()
     val placeholder = stringResource(R.string.settings_search_placeholder)
+    val entryShape = if (LocalAppThemeConfig.current.liquidGlassEnabled) GlassCapsuleShape else CircleShape
     SettingsNavigationContainerOrigin(
         target = BiliPaiNavKey.SettingsSearch,
-        shape = CircleShape,
+        shape = entryShape,
         onClick = onClick,
     ) { sourceModifier, open ->
         Box(modifier = modifier.padding(horizontal = visualSpec.screenHorizontalPadding).then(sourceModifier)) {
@@ -118,7 +120,7 @@ internal fun SettingsHomeSearchEntry(
                 return@Box
             }
             BottomBarMatchedReusableLiquidDock(
-                shape = CircleShape,
+                shape = entryShape,
                 backdrop = settingsSearchBackdrop(contentBackdrop),
                 reuseEnabled = true,
                 elasticFeedbackEnabled = true,
@@ -133,7 +135,7 @@ internal fun SettingsHomeSearchEntry(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = AppChromeSizeTokens.LiquidSearchFieldHeightDp.dp)
-                        .clip(CircleShape)
+                        .clip(entryShape)
                         .clickable(onClick = open)
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),

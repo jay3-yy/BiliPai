@@ -1,6 +1,8 @@
 // 文件路径: feature/home/components/TopBar.kt
 package com.android.purebilibili.feature.home.components
 
+import com.android.purebilibili.core.ui.liquidglass.primitives.withGlassCorners
+import com.android.purebilibili.core.ui.liquidglass.primitives.GlassCapsuleShape
 import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.R
@@ -1062,7 +1064,7 @@ internal fun Modifier.homeTopBottomBarMatchedSurface(
         )
     } else {
         this.bottomBarMatchedLiquidDockSurface(
-            shape = shape,
+            shape = shape.withGlassCorners(isGlassEnabled),
             backdrop = miuixBackdrop,
             containerColor = containerColor,
             blurEnabled = isBlurEnabled,
@@ -2011,6 +2013,7 @@ private fun LightweightHomeTopTabs(
                     remember(captureHighlightScope, listState, rowHeight, topTabCaptureHeight, density, itemWidth, topTabHorizontalPadding) {
                         com.android.purebilibili.feature.home.components.miuix.InteractiveHighlight(
                             animationScope = captureHighlightScope,
+                            continuousCorners = true,
                             position = { _, point ->
                                 androidx.compose.ui.geometry.Offset(
                                     point.x - topTabHorizontalPaddingPx + topTabListScrollOffsetPxProvider(),
@@ -2039,6 +2042,7 @@ private fun LightweightHomeTopTabs(
                         topTabCaptureHeight = topTabCaptureHeight,
                         topTabCaptureSource = topTabCaptureSource,
                         captureShellBackdrop = captureTopTabShellBackdrop,
+                        glassIndicator = shouldUseLiquidGlassIndicator,
                         miuixBackdrop = miuixBackdrop,
                         topTabHorizontalPaddingPx = topTabHorizontalPaddingPx,
                         topTabListScrollOffsetPxProvider = topTabListScrollOffsetPxProvider,
@@ -2379,6 +2383,7 @@ private fun androidx.compose.foundation.layout.BoxScope.LightweightTopTabGlassCa
     topTabCaptureHeight: Dp,
     topTabCaptureSource: com.android.purebilibili.core.ui.blur.ChromeBackdropSource?,
     captureShellBackdrop: Boolean,
+    glassIndicator: Boolean,
     miuixBackdrop: MiuixBackdrop?,
     topTabHorizontalPaddingPx: Float,
     topTabListScrollOffsetPxProvider: () -> Float,
@@ -2419,7 +2424,7 @@ private fun androidx.compose.foundation.layout.BoxScope.LightweightTopTabGlassCa
                         .biliPaiFloatingDockCaptureSurface(
                             backdrop = miuixBackdrop,
                             containerColor = topTabIndicatorCaptureSurfaceColor,
-                            shape = resolveTopTabIndicatorShape(
+                            shape = if (glassIndicator) GlassCapsuleShape else resolveTopTabIndicatorShape(
                                 showIcon = showIcon,
                                 showText = showText,
                                 isMiuixNonGlass = isMiuixOfficialTabs,
@@ -2899,7 +2904,7 @@ private fun BoxScope.LightweightTopTabIndicatorOverlay(
                     with(density) { itemWidth.toPx() } * 0.025f)
             },
             isDark = isDarkTheme,
-            shape = resolveTopTabIndicatorShape(
+            shape = if (shouldUseLiquidGlassIndicator) GlassCapsuleShape else resolveTopTabIndicatorShape(
                 showIcon = showIcon,
                 showText = showText,
                 isMiuixNonGlass = isMiuixOfficialTabs,
@@ -3125,7 +3130,7 @@ private fun LightweightTopTabItem(
     }
     val itemShape = when {
         skinPlainStyle -> androidx.compose.ui.graphics.RectangleShape
-        presentation == AppTopTabPresentation.MOVING_CAPSULE -> resolveSharedBottomBarCapsuleShape()
+        presentation == AppTopTabPresentation.MOVING_CAPSULE -> if (colorMode == TopTabLiquidColorMode.GLASS_VISIBLE) GlassCapsuleShape else resolveSharedBottomBarCapsuleShape()
         presentation == AppTopTabPresentation.MATERIAL_UNDERLINE -> androidx.compose.ui.graphics.RectangleShape
         else -> androidx.compose.ui.graphics.RectangleShape
     }

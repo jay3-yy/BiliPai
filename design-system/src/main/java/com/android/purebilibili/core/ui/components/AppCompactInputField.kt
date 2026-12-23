@@ -1,5 +1,6 @@
 package com.android.purebilibili.core.ui.components
 
+import com.android.purebilibili.core.ui.liquidglass.primitives.GlassCapsuleShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -82,7 +83,7 @@ fun AppCompactInputField(
     }
     val isGlass = com.android.purebilibili.core.ui.rememberAppThemeRenderer() ==
         com.android.purebilibili.core.ui.AppThemeRenderer.LIQUID_GLASS
-    val effectiveShape = if (isGlass) CircleShape else shape
+    val effectiveShape = if (isGlass) GlassCapsuleShape else shape
     val effectiveContainerColor = if (isGlass && containerColor == AppSurfaceTokens.searchContainer()) {
         com.android.purebilibili.core.ui.renderer.glass.AppGlassTokens.neutralPillFill()
     } else containerColor
@@ -156,14 +157,14 @@ fun AppCompactSearchInputField(
                 Modifier.border(
                     com.android.purebilibili.core.ui.renderer.glass.AppGlassTokens.SpecularBorderWidth,
                     com.android.purebilibili.core.ui.renderer.glass.AppGlassTokens.cardRimColor(),
-                    CircleShape,
+                    GlassCapsuleShape,
                 )
             } else Modifier
             BasicTextField(
                 state = state,
                 modifier = modifier
                     .heightIn(min = height)
-                    .clip(CircleShape)
+                    .clip(if (isGlass) GlassCapsuleShape else CircleShape)
                     .background(bgColor)
                     .then(glassBorder),
                 lineLimits = TextFieldLineLimits.SingleLine,
@@ -274,7 +275,7 @@ fun AppCompactInputField(
     }
     val isGlass = com.android.purebilibili.core.ui.rememberAppThemeRenderer() ==
         com.android.purebilibili.core.ui.AppThemeRenderer.LIQUID_GLASS
-    val effectiveShape = if (isGlass) CircleShape else shape
+    val effectiveShape = if (isGlass) GlassCapsuleShape else shape
     val effectiveContainerColor = if (isGlass && containerColor == AppSurfaceTokens.searchContainer()) {
         com.android.purebilibili.core.ui.renderer.glass.AppGlassTokens.neutralPillFill()
     } else containerColor

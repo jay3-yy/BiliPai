@@ -1,6 +1,7 @@
 // 文件路径: feature/dynamic/components/ImagePreviewDialog.kt
 package com.android.purebilibili.feature.dynamic.components
 
+import com.android.purebilibili.core.ui.liquidglass.primitives.withGlassCorners
 import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import kotlinx.coroutines.ensureActive
 import com.android.purebilibili.core.ui.AppContentColors
@@ -2501,7 +2502,7 @@ private fun ImagePreviewLivePhotoMenuOverlay(
         backdrop != null &&
         !reduceMotion &&
         !isLowBlurBudgetForced()
-    val menuShape = RoundedCornerShape(16.dp)
+    val menuShape = RoundedCornerShape(16.dp).withGlassCorners(glassEnabled)
     val refreshIcon = rememberAppRefreshIcon()
 
     Box(modifier = Modifier.fillMaxSize().zIndex(115f)) {

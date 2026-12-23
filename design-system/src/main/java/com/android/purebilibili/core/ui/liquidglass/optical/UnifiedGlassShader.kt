@@ -30,9 +30,9 @@ fun resolveDownscaleAlignedPaddingPx(
 
 /**
  * 统一光学镜片参数：
- * - 单胶囊（[sourceBounds] == null 或 [smoothBlendPx] <= 0f）：动态胶囊可通过 [primaryBounds] 在固定包络 RenderNode 内零重测滑动；
- * - 双体融合（[sourceBounds] != null 且 [smoothBlendPx] > 0f）：GPU 端直接以 `smin` 融合主卡片与锚点，并输出柔和光学透射软阴影，
- *   替代 CPU Marching Squares 轮廓追踪与 Path 光栅化。
+ * - 单胶囊（[sourceBounds] == null）：动态胶囊可通过 [primaryBounds] 在固定包络 RenderNode 内零重测滑动；
+ * - 双体融合（弹窗保留零融合宽度时的两个独立轮廓）：GPU 端直接以 `smin` 融合主卡片与锚点，并输出柔和光学透射软阴影，
+ *   弹窗的裁切与高光由全分辨率层负责。
  */
 data class UnifiedGlassLensSpec(
     val primaryBounds: Rect,
@@ -52,6 +52,7 @@ data class UnifiedGlassLensSpec(
     val rimHighlightAlpha: Float = 0f,
     val maskToShape: Boolean = false,
     val qualityTier: GlassQualityTier = GlassQualityTier.T3_FULL,
+    val popupContour: GlassFusionContour? = null,
 )
 
 internal fun UnifiedGlassLensSpec.needsLensPass(): Boolean =
@@ -77,7 +78,7 @@ private fun BackdropEffectScope.unifiedLensCache(): BackdropRenderEffectCache {
         unifiedLensCaches.set(it)
     }
     val levels = map.getOrPut(this) { mutableMapOf() }
-    return levels.getOrPut(downscaleFactor) { BackdropRenderEffectCache(23) }
+    return levels.getOrPut(downscaleFactor) { BackdropRenderEffectCache(27) }
 }
 
 /**
@@ -101,9 +102,16 @@ fun BackdropEffectScope.unifiedGlassLens(spec: UnifiedGlassLensSpec) {
         spec.refractionAmountPx
     } else 0f
 
+    val src = spec.sourceBounds?.takeIf {
+        !it.isEmpty && (spec.popupContour != null || spec.smoothBlendPx > 0.01f)
+    }
+    val fusion = spec.popupContour ?: src?.let {
+        GlassFusionContour(primary, spec.primaryRadiusPx, it, spec.smoothBlendPx, spec.sourceRadiusPx)
+    }
+    val contour = fusion?.primary ?: shape.glassGeometry(primary.size, layoutDirection, this)
     val shadowPad = spec.shadowPaddingPx(sf)
     val requestedPad = max(effectiveRefractionAmount, shadowPad)
-    if (requestedPad > padding || spec.chromaticEdgeBandPx != null || shadowPad > 0f) {
+    if (contour != null || requestedPad > padding || spec.chromaticEdgeBandPx != null || shadowPad > 0f) {
         padding = resolveDownscaleAlignedPaddingPx(max(padding, requestedPad), sf)
     }
 
@@ -111,9 +119,6 @@ fun BackdropEffectScope.unifiedGlassLens(spec: UnifiedGlassLensSpec) {
         spec.qualityTier.allowsDispersion &&
         spec.chromaticAberration > 0f
     val fastDispersion = dispersionActive && spec.qualityTier.usesFastDispersion
-    val src = spec.sourceBounds?.takeIf {
-        it.width > 0.5f && it.height > 0.5f && spec.smoothBlendPx > 0.01f
-    }
     val hasMetaball = src != null
 
     val shaderMode = when {
@@ -189,6 +194,10 @@ fun BackdropEffectScope.unifiedGlassLens(spec: UnifiedGlassLensSpec) {
     cache[20] = shadowAlpha
     cache[21] = rimAlpha
     cache[22] = maskFlag
+    cache[23] = contour?.topLeft?.radius ?: -1f
+    cache[24] = contour?.topRight?.radius ?: -1f
+    cache[25] = contour?.bottomRight?.radius ?: -1f
+    cache[26] = contour?.bottomLeft?.radius ?: -1f
 
     if (cache.needsUpdate) {
         val upstream = renderEffect
@@ -199,9 +208,14 @@ fun BackdropEffectScope.unifiedGlassLens(spec: UnifiedGlassLensSpec) {
                 shaderString = shaderSource,
                 uniformShaderName = "content",
             ) {
-                setFloatUniform("primaryCenter", pCenterX, pCenterY)
-                setFloatUniform("primaryHalfSize", pHalfW, pHalfH)
-                setFloatUniform("primaryRadius", pRadius)
+                if (hasMetaball) {
+                    requireNotNull(fusion).bind(this, sf, scaledPad)
+                } else {
+                    setGlassGeometry(contour, sf)
+                    setFloatUniform("primaryCenter", pCenterX, pCenterY)
+                    setFloatUniform("primaryHalfSize", pHalfW, pHalfH)
+                    setFloatUniform("primaryRadius", pRadius)
+                }
                 setFloatUniform("refractionHeight", sRefractH)
                 setFloatUniform("refractionAmount", sRefractAmt)
                 if (!hasMetaball) setFloatUniform("depthEffect", depth)
@@ -215,10 +229,6 @@ fun BackdropEffectScope.unifiedGlassLens(spec: UnifiedGlassLensSpec) {
                     }
                 }
                 if (hasMetaball) {
-                    setFloatUniform("sourceCenter", sCenterX, sCenterY)
-                    setFloatUniform("sourceHalfSize", sHalfW, sHalfH)
-                    setFloatUniform("sourceRadius", sRadius)
-                    setFloatUniform("smoothBlend", blend)
                     setFloatUniform("shadowBlur", shadowBlur)
                     setFloatUniform("shadowOffsetY", shadowOffsetY)
                     setFloatUniform("shadowAlpha", shadowAlpha)
@@ -271,6 +281,19 @@ float2 safeRefractGrad(float2 p, float2 halfSize, float radius, float depth) {
 }
 """
 
+private const val SINGLE_LENS_FIELD = """
+$GLASS_CONTOUR_AGSL
+float3 primaryField(float2 p) {
+    if (glassTL.z > 0.0) return glassField(p, primaryHalfSize);
+    return float3(sdRoundBox(p, primaryHalfSize, primaryRadius), 0.0, 0.0);
+}
+
+float2 primaryGradient(float2 p, float2 normal) {
+    if (glassTL.z > 0.0) return glassRefraction(p, normal, depthEffect);
+    return safeRefractGrad(p, primaryHalfSize, primaryRadius, depthEffect);
+}
+"""
+
 private const val UNIFIED_BASE_LENS_SHADER = """
 uniform shader content;
 uniform float2 primaryCenter;
@@ -283,10 +306,12 @@ uniform float rimAlpha;
 uniform float maskToShape;
 
 $UNIFIED_SDF_COMMON
+$SINGLE_LENS_FIELD
 
 half4 main(float2 coord) {
     float2 p = coord - primaryCenter;
-    float sd = sdRoundBox(p, primaryHalfSize, primaryRadius);
+    float3 field = primaryField(p);
+    float sd = field.x;
     float mask = maskToShape > 0.5 ? (1.0 - smoothstep(-0.75, 0.75, sd)) : 1.0;
     if (mask <= 0.001) return half4(0.0);
 
@@ -294,7 +319,7 @@ half4 main(float2 coord) {
     if (refractionHeight > 0.001 && -sd < refractionHeight) {
         float clampedSd = min(sd, 0.0);
         float d = circleMap(1.0 - -clampedSd / refractionHeight) * refractionAmount;
-        float2 grad = safeRefractGrad(p, primaryHalfSize, primaryRadius, depthEffect);
+        float2 grad = primaryGradient(p, field.yz);
         sampleCoord = coord + d * grad;
     }
     half4 color = content.eval(sampleCoord);
@@ -321,10 +346,12 @@ uniform float chromaticEdgeBand;
 uniform float chromaticBandHorizontal;
 
 $UNIFIED_SDF_COMMON
+$SINGLE_LENS_FIELD
 
 half4 main(float2 coord) {
     float2 p = coord - primaryCenter;
-    float sd = sdRoundBox(p, primaryHalfSize, primaryRadius);
+    float3 field = primaryField(p);
+    float sd = field.x;
     float mask = maskToShape > 0.5 ? (1.0 - smoothstep(-0.75, 0.75, sd)) : 1.0;
     if (mask <= 0.001) return half4(0.0);
 
@@ -333,7 +360,7 @@ half4 main(float2 coord) {
     }
     float clampedSd = min(sd, 0.0);
     float d = circleMap(1.0 - -clampedSd / refractionHeight) * refractionAmount;
-    float2 grad = safeRefractGrad(p, primaryHalfSize, primaryRadius, depthEffect);
+    float2 grad = primaryGradient(p, field.yz);
     float2 refracted = coord + d * grad;
 
     float weight = (p.x * p.y) / max(primaryHalfSize.x * primaryHalfSize.y, 1.0);
@@ -380,10 +407,12 @@ uniform float chromaticEdgeBand;
 uniform float chromaticBandHorizontal;
 
 $UNIFIED_SDF_COMMON
+$SINGLE_LENS_FIELD
 
 half4 main(float2 coord) {
     float2 p = coord - primaryCenter;
-    float sd = sdRoundBox(p, primaryHalfSize, primaryRadius);
+    float3 field = primaryField(p);
+    float sd = field.x;
     float mask = maskToShape > 0.5 ? (1.0 - smoothstep(-0.75, 0.75, sd)) : 1.0;
     if (mask <= 0.001) return half4(0.0);
 
@@ -392,7 +421,7 @@ half4 main(float2 coord) {
     }
     float clampedSd = min(sd, 0.0);
     float d = circleMap(1.0 - -clampedSd / refractionHeight) * refractionAmount;
-    float2 grad = safeRefractGrad(p, primaryHalfSize, primaryRadius, depthEffect);
+    float2 grad = primaryGradient(p, field.yz);
     float2 refracted = coord + d * grad;
 
     float weight = (p.x * p.y) / max(primaryHalfSize.x * primaryHalfSize.y, 1.0);
@@ -433,48 +462,26 @@ half4 main(float2 coord) {
 
 private const val UNIFIED_METABALL_LENS_SHADER = """
 uniform shader content;
-uniform float2 primaryCenter;
-uniform float2 primaryHalfSize;
-uniform float primaryRadius;
 uniform float refractionHeight;
 uniform float refractionAmount;
 uniform float rimAlpha;
 uniform float maskToShape;
 uniform float chromaticAberration;
-uniform float2 sourceCenter;
-uniform float2 sourceHalfSize;
-uniform float sourceRadius;
-uniform float smoothBlend;
 uniform float shadowBlur;
 uniform float shadowOffsetY;
 uniform float shadowAlpha;
 
 $UNIFIED_SDF_COMMON
-
-float sdUnion(float2 pos) {
-    float a = sdRoundBox(pos - primaryCenter, primaryHalfSize, primaryRadius);
-    float b = sdRoundBox(pos - sourceCenter, sourceHalfSize, sourceRadius);
-    float k = max(smoothBlend, 0.001);
-    float h = max(k - abs(a - b), 0.0) / k;
-    return min(a, b) - h * h * k * 0.25;
-}
-
-float2 gradUnion(float2 pos) {
-    float eps = 1.0;
-    float gx = sdUnion(pos + float2(eps, 0.0)) - sdUnion(pos - float2(eps, 0.0));
-    float gy = sdUnion(pos + float2(0.0, eps)) - sdUnion(pos - float2(0.0, eps));
-    float2 g = float2(gx, gy);
-    float len = length(g);
-    return len > 1e-4 ? g / len : float2(0.0);
-}
+$GLASS_FUSION_AGSL
 
 half4 main(float2 coord) {
-    float sd = sdUnion(coord);
+    float3 field = fusionField(coord);
+    float sd = field.x;
     float mask = maskToShape > 0.5 ? (1.0 - smoothstep(-0.75, 0.75, sd)) : 1.0;
 
     half4 shadowColor = half4(0.0);
     if (maskToShape > 0.5 && shadowAlpha > 0.001 && shadowBlur > 0.5 && mask < 0.999) {
-        float shadowSd = shadowOffsetY == 0.0 ? sd : sdUnion(coord - float2(0.0, shadowOffsetY));
+        float shadowSd = shadowOffsetY == 0.0 ? sd : fusionField(coord - float2(0.0, shadowOffsetY)).x;
         float falloff = exp(-max(shadowSd, 0.0) / max(shadowBlur * 0.45, 1.0));
         float sAlpha = clamp(falloff * shadowAlpha, 0.0, 1.0) * (1.0 - mask);
         shadowColor = half4(0.0, 0.0, 0.0, half(sAlpha));
@@ -487,7 +494,7 @@ half4 main(float2 coord) {
     if (refractionHeight > 0.001 && -sd < refractionHeight) {
         float clampedSd = min(sd, 0.0);
         float d = circleMap(1.0 - -clampedSd / refractionHeight) * refractionAmount;
-        float2 grad = gradUnion(coord);
+        float2 grad = field.yz;
         sampleCoord = coord + d * grad;
         if (chromaticAberration > 0.001) {
             float2 disp = d * grad * chromaticAberration * 0.5;

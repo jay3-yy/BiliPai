@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.nearby
 
+import com.android.purebilibili.core.ui.liquidglass.primitives.withGlassCorners
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -56,27 +57,28 @@ internal fun NearbyGlassPill(
     }
     val resolvedGlassBorder = borderColor ?: Color.White.copy(alpha = if (isDark) 0.22f else 0.58f)
 
+    val contour = shape.withGlassCorners(glassEnabled)
     if (blurAllowed) {
         val tuning = LocalLiquidGlassRenderConfig.current.tuning
         BottomBarMatchedLiquidDock(
             backdrop = backdrop,
             containerColor = resolvedGlassFill,
-            shape = shape,
+            shape = contour,
             blurEnabled = true,
             glassEnabled = true,
             drawShellLens = true,
             shellLensIntensity = shellLensIntensity,
             blurRadius = blurRadius,
             liquidGlassTuning = tuning,
-            modifier = modifier.border(borderWidth, resolvedGlassBorder, shape),
+            modifier = modifier.border(borderWidth, resolvedGlassBorder, contour),
             content = content,
         )
     } else if (glassEnabled) {
         Box(
             modifier = modifier
-                .clip(shape)
+                .clip(contour)
                 .background(resolvedGlassFill)
-                .border(borderWidth, resolvedGlassBorder, shape),
+                .border(borderWidth, resolvedGlassBorder, contour),
             content = content,
         )
     } else {
@@ -123,12 +125,13 @@ internal fun NearbySheetCardSurface(
         elevated -> Color.White.copy(alpha = 0.72f)
         else -> Color.White.copy(alpha = 0.56f)
     }
+    val contour = shape.withGlassCorners()
     val rimColor = Color.White.copy(alpha = if (isDark) 0.14f else 0.68f)
     Box(
         modifier = modifier
-            .clip(shape)
+            .clip(contour)
             .background(glassFill)
-            .border(0.75.dp, rimColor, shape),
+            .border(0.75.dp, rimColor, contour),
     ) {
         content()
     }

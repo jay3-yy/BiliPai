@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.home.components.miuix
 
+import com.android.purebilibili.core.ui.liquidglass.primitives.setGlassRoundRect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Path
@@ -25,6 +26,7 @@ class InteractiveHighlight(
     val pressProgressProvider: (() -> Float)? = null,
     /** Optional motion light, combined with the pointer light without replacing its lifetime. */
     val motionProgressProvider: (() -> Float)? = null,
+    private val continuousCorners: Boolean = false,
 ) {
 
     private val pressProgressAnimationSpec = interactiveHighlightPressSpec()
@@ -75,7 +77,8 @@ class InteractiveHighlight(
 
     // 轮廓只随绘制尺寸重建；按压进度和指尖位置仍在绘制阶段读取。
     private fun createClipPath(size: Size): Path = Path().apply {
-        addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(size.minDimension / 2f)))
+        if (continuousCorners) setGlassRoundRect(androidx.compose.ui.geometry.Rect(Offset.Zero, size), size.minDimension / 2f)
+        else addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(size.minDimension / 2f)))
     }
 
     private fun DrawScope.drawHighlight(pill: Path) {

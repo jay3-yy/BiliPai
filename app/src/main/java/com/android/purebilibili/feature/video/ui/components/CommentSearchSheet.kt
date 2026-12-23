@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.video.ui.components
 
+import com.android.purebilibili.core.ui.liquidglass.primitives.withGlassCorners
 import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.app.StatusBarScrollableContent
 import com.android.purebilibili.core.ui.AppContentColors
@@ -527,6 +528,7 @@ private fun CommentSearchResultRow(
     val item = entry.reply
     val primaryColor = AppContentColors.accent()
 
+    val cardShape = AppShapes.container(ContainerLevel.Card).withGlassCorners(liquidGlassEnabled)
     AppSurface(
         modifier = modifier
             .fillMaxWidth()
@@ -536,7 +538,7 @@ private fun CommentSearchResultRow(
                         backdrop = miuixBackdrop,
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
                         pressProgress = 0f,
-                        shape = AppShapes.container(ContainerLevel.Card),
+                        shape = cardShape,
                         enabled = miuixBackdrop != null,
                         blurEnabled = miuixBackdrop == null,
                     )
@@ -545,7 +547,7 @@ private fun CommentSearchResultRow(
                 }
             )
             .clickable(onClick = onClick),
-        shape = AppShapes.container(ContainerLevel.Card),
+        shape = cardShape,
         color = if (liquidGlassEnabled) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerLowest,
     ) {
         BoxWithConstraints(

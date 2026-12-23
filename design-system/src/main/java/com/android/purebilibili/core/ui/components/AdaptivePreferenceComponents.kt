@@ -2,6 +2,7 @@
 
 package com.android.purebilibili.core.ui.components
 
+import com.android.purebilibili.core.ui.liquidglass.primitives.withGlassCorners
 import com.android.purebilibili.core.ui.AppChromeSizeTokens
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.LocalAppEntryIconColorCursor
@@ -673,8 +674,13 @@ fun AdaptivePreferenceGroupRenderer(
         val radius = visualSpec.groupCornerRadiusDp.dp
         val top = if (segment == AppPreferenceGroupSegment.FIRST) radius else 0.dp
         val bottom = if (segment == AppPreferenceGroupSegment.LAST) radius else 0.dp
+        val glassSegment = com.android.purebilibili.core.ui.rememberAppThemeRenderer() ==
+            com.android.purebilibili.core.ui.AppThemeRenderer.LIQUID_GLASS
         val segmentSurface = when {
             top == 0.dp && bottom == 0.dp -> Modifier.background(resolvedContainerColor)
+            glassSegment -> Modifier
+                .clip(RoundedCornerShape(top, top, bottom, bottom).withGlassCorners())
+                .background(resolvedContainerColor)
             uiStyle == AppUiStyle.MIUIX -> Modifier.squircleSurface(
                 color = resolvedContainerColor,
                 topStart = top,
@@ -700,7 +706,7 @@ fun AdaptivePreferenceGroupRenderer(
 
     if (com.android.purebilibili.core.ui.rememberAppThemeRenderer() == com.android.purebilibili.core.ui.AppThemeRenderer.LIQUID_GLASS) {
         val glassCornerRadius = com.android.purebilibili.core.ui.renderer.glass.AppGlassTokens.CardCornerRadius
-        val glassShape = shape ?: com.android.purebilibili.core.ui.renderer.glass.AppGlassTokens.continuousShape(
+        val glassShape = shape?.withGlassCorners() ?: com.android.purebilibili.core.ui.renderer.glass.AppGlassTokens.continuousShape(
             glassCornerRadius
         )
         val glassBorder = border ?: androidx.compose.foundation.BorderStroke(
@@ -847,7 +853,7 @@ internal fun AdaptiveSwitchPreferenceContent(
                     Box(
                         modifier = Modifier
                             .size(visualSpec.iconContainerSizeDp.dp)
-                            .clip(if (useColorfulPreferenceIcons()) RoundedCornerShape(10.dp) else MaterialTheme.shapes.small)
+                            .clip(if (useColorfulPreferenceIcons()) RoundedCornerShape(10.dp).withGlassCorners(com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled) else MaterialTheme.shapes.small)
                             .then(if (useColorfulPreferenceIcons()) Modifier.appPreferenceIconBackground(effectiveIconTint, 10.dp) else Modifier.background(effectiveIconTint.copy(alpha = iconBackgroundAlpha))),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -1058,7 +1064,7 @@ private fun Md3NativeListItemContent(
                 Box(
                     modifier = Modifier
                         .size(iconContainerSize)
-                        .clip(if (useColorfulPreferenceIcons()) RoundedCornerShape(10.dp) else MaterialTheme.shapes.small)
+                        .clip(if (useColorfulPreferenceIcons()) RoundedCornerShape(10.dp).withGlassCorners(com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled) else MaterialTheme.shapes.small)
                         .then(if (useColorfulPreferenceIcons()) Modifier.appPreferenceIconBackground(iconContainerColor, 10.dp) else Modifier.background(iconContainerColor.copy(alpha = iconBackgroundAlpha))),
                     contentAlignment = Alignment.Center,
                 ) {

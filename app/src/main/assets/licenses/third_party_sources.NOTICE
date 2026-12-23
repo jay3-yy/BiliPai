@@ -309,6 +309,22 @@ Protocol field tables and Binder callback contract consulted on 2026-11-06.
 The receiver, cache-release orchestration and tests are implemented locally;
 no vendor SDK or sample source is bundled for this protocol.
 
+Liquid glass continuous corners:
+Miuix, revision 496f81ae9 (Apache-2.0).
+https://github.com/compose-miuix-ui/miuix/blob/496f81ae9/miuix-squircle/src/commonMain/kotlin/top/yukonga/miuix/kmp/squircle/SquirclePath.kt
+Copyright 2026, compose-miuix-ui contributors.
+GlassCornerGeometry.kt adapts the contour solver and convexity correction
+for glass surfaces with fixed extension and Compose-managed corner sizes.
+Apache-2.0 license text: design-system/src/main/assets/licenses/AndroidLiquidGlass.LICENSE.
+
+Liquid glass rim lighting:
+Miuix, version 0.9.5-rc06 (Apache-2.0).
+https://github.com/compose-miuix-ui/miuix/tree/v0.9.5-rc06/miuix-material
+Copyright 2026, compose-miuix-ui contributors.
+GlassContourRim.kt adapts the edge light gates, color and stroke model to
+the shared continuous contour field and bevel normals.
+Apache-2.0 license text: design-system/src/main/assets/licenses/AndroidLiquidGlass.LICENSE.
+
 Glass popup predictive-back interaction behavior reference:
 Miuix, version 0.9.4-b7a5f08f-SNAPSHOT (Apache-2.0).
 https://github.com/compose-miuix-ui/miuix

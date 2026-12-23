@@ -1,6 +1,7 @@
 package com.android.purebilibili.core.ui.popup
 
 import androidx.compose.runtime.BroadcastFrameClock
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import com.android.purebilibili.core.store.home.GlassMotionStyle
@@ -41,6 +42,33 @@ class PopupMorphFrameTest {
             state.safeBounds = Rect(0f, 0f, 200f, 400f)
             val fitted = state.frame(36f, 2f)
             assertTrue(fitted.rect.right <= 200f && fitted.rect.bottom <= 400f)
+        }
+    }
+
+    @Test
+    fun closingTextTracksScrollAndLabelResizeWithoutMovingTheMenu() {
+        for (style in GlassMotionStyle.entries) {
+            val bounds = mutableStateOf(anchor)
+            val state = PopupMorphState()
+            state.beginOpen(true, style, bounds)
+            state.anchor = anchor
+            state.card = card
+            state.advanceTo(state.openDuration)
+            val open = state.frame(24f, 1f)
+            state.beginClose(open, open)
+            state.advanceTo(state.closeDuration * 0.8f)
+            val before = requireNotNull(state.frame(24f, 1f).sourceRect)
+            bounds.value = anchor.translate(Offset(0f, 120f))
+            val after = requireNotNull(state.frame(24f, 1f).sourceRect)
+            assertTrue(after.top > before.top + 100f)
+            assertEquals(card, state.card)
+
+            bounds.value = Rect(180f, 360f, 360f, 420f)
+            state.advanceTo(state.closeDuration)
+            assertEquals(bounds.value, state.frame(24f, 1f).sourceRect)
+            state.beginOpen(true, style)
+            state.anchor = anchor
+            assertEquals(anchor, state.anchor)
         }
     }
 

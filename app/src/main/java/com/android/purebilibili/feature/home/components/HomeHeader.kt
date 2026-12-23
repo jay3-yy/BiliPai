@@ -1,6 +1,7 @@
 // 文件路径: feature/home/components/HomeHeader.kt
 package com.android.purebilibili.feature.home.components
 
+import com.android.purebilibili.core.ui.liquidglass.primitives.withGlassCorners
 import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.R
@@ -1698,7 +1699,7 @@ internal fun HomeHeader(
             presentation = topChromePolicy.tabPresentation,
         )
     }
-    val edgeButtonShape = resolveHomeTopEdgeButtonShape(topChromePolicy)
+    val edgeButtonShape = resolveHomeTopEdgeButtonShape(topChromePolicy).withGlassCorners(topChromeLiquidGlassEnabled)
     val themeTopActionIcons = resolveHomeTopActionIcons(semanticVisualPolicy.effectiveIconFamily)
     val phosphorSearchIcon = com.android.purebilibili.core.ui.rememberAppPhosphorIconOrNull("Search")
     val phosphorSettingsIcon = com.android.purebilibili.core.ui.rememberAppPhosphorIconOrNull("Settings")
@@ -1894,7 +1895,7 @@ internal fun HomeHeader(
     val surfaceContainerColor = MaterialTheme.colorScheme.surfaceContainer
     val surfaceContainerHighColor = MaterialTheme.colorScheme.surfaceContainerHigh
     val outlineVariantColor = MaterialTheme.colorScheme.outlineVariant
-    val tabShape = RoundedCornerShape(if (isTabFloating) AppSpacingTokens.ExtraLarge - AppSpacingTokens.Micro else AppSpacingTokens.None)
+    val tabShape = RoundedCornerShape(if (isTabFloating) AppSpacingTokens.ExtraLarge - AppSpacingTokens.Micro else AppSpacingTokens.None).withGlassCorners(isTabGlassEnabled)
     val tabSurfaceColor = surfaceColor
     val isLightMode = surfaceColor.luminance() > 0.5f
     val effectiveTabMaterialMode = resolveEffectiveHomeHeaderTabMaterialMode(
@@ -2247,7 +2248,7 @@ internal fun HomeHeader(
     val unifiedPanelShape = if (unifiedPanelCornerRadius == AppSpacingTokens.None) {
         androidx.compose.ui.graphics.RectangleShape
     } else {
-        RoundedCornerShape(unifiedPanelCornerRadius)
+        RoundedCornerShape(unifiedPanelCornerRadius).withGlassCorners(topChromeLiquidGlassEnabled)
     }
     val unifiedPanelHorizontalPadding = resolveHomeTopUnifiedPanelHorizontalPadding(topChromePolicy)
     val unifiedPanelInnerPadding = resolveHomeTopUnifiedPanelInnerPadding(
@@ -3635,7 +3636,7 @@ private fun HomeHeaderSearchControlRow(
                         .then(searchLandingMotion)
                         .then(searchAnchor),
                 ) {
-                    val searchContainerShape = resolveHomeTopSearchContainerShape(topChromePolicy)
+                    val searchContainerShape = resolveHomeTopSearchContainerShape(topChromePolicy).withGlassCorners(searchLiquidGlassEnabled)
                     if (!skinSearchImagePath.isNullOrBlank()) {
                         PageAwareAsyncImage(
                             model = File(skinSearchImagePath),

@@ -100,6 +100,7 @@ import com.android.purebilibili.core.store.navigation.PhoneDockPlacement
 import com.android.purebilibili.core.ui.AppActionHaptics
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.AppHapticScene
+import com.android.purebilibili.core.ui.liquidglass.primitives.GlassCapsuleShape
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.AppSurfaceTokens
 import com.android.purebilibili.core.ui.ContainerLevel
@@ -422,14 +423,10 @@ internal fun VerticalPhoneDock(
         hasUiSkinDecoration = uiSkinDecoration != null,
     )
 
-    val shellShape: Shape = if (
-        glassBackdrop != null ||
-        iconStyle == SharedFloatingBottomBarIconStyle.MIUIX ||
-        !expanded
-    ) {
-        CircleShape
-    } else {
-        AppShapes.container(ContainerLevel.Floating)
+    val shellShape: Shape = when {
+        glassBackdrop != null -> GlassCapsuleShape
+        iconStyle == SharedFloatingBottomBarIconStyle.MIUIX || !expanded -> CircleShape
+        else -> AppShapes.container(ContainerLevel.Floating)
     }
 
     val selection = rememberFloatingBottomBarSelectionColors(
@@ -545,7 +542,7 @@ internal fun VerticalPhoneDock(
     val dockScope = rememberCoroutineScope()
     val globalDragFeedbackEnabled = LocalAppThemeConfig.current.globalDragFeedbackEnabled
     val dragHighlight = if (glassBackdrop != null && animate) {
-        remember(dockScope) { InteractiveHighlight(dockScope, pressProgressProvider = { 0f }) }
+        remember(dockScope) { InteractiveHighlight(dockScope, pressProgressProvider = { 0f }, continuousCorners = true) }
     } else null
     val dragShift = if (dragHighlight != null && globalDragFeedbackEnabled) {
         Modifier.graphicsLayer {
@@ -1097,7 +1094,7 @@ private fun VerticalDockEntries(
         indicatorSlotExtentDp = indicatorHeight.value,
     )
     val indicatorShape: Shape = if (glassBackdrop != null) {
-        CircleShape
+        GlassCapsuleShape
     } else {
         RoundedCornerShape(indicatorCornerRadiusDp.dp)
     }

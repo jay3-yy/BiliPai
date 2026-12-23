@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.audio.screen
 
+import com.android.purebilibili.core.ui.liquidglass.primitives.withGlassCorners
 import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.core.ui.AppContentColors
 
@@ -460,7 +461,7 @@ internal fun AudioNowPlayingBar(
             uiStyle = LocalAppUiStyle.current,
             glassEnabled = glassEnabled
         )
-        val shape = resolveSharedBottomBarCapsuleShape()
+        val shape = resolveSharedBottomBarCapsuleShape().withGlassCorners(glassEnabled)
         val glassActive = glassEnabled && miuixBackdrop != null
         val immersiveBackdrop =
             com.android.purebilibili.feature.audio.player.AudioNowPlayingSession

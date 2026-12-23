@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.home.components
 
+import com.android.purebilibili.core.ui.liquidglass.primitives.withGlassCorners
 import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.R
@@ -169,7 +170,7 @@ fun MineSideDrawer(
     }
     val chevronColor = secondaryContentColor.copy(alpha = if (isDark) 0.92f else 0.84f)
 
-    val drawerShape = AppShapes.endRounded(layoutPolicy.drawerEdgeRadiusDp.dp)
+    val drawerShape = AppShapes.endRounded(layoutPolicy.drawerEdgeRadiusDp.dp).withGlassCorners(liquidGlassActive)
 
     // 使用 Surface 替代 ModalDrawerSheet 以绕过最小宽度限制 (240dp)
     AppSurface(

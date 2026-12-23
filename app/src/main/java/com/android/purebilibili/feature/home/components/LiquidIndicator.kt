@@ -1,6 +1,8 @@
 // 文件路径: feature/home/components/LiquidIndicator.kt
 package com.android.purebilibili.feature.home.components
 
+import androidx.compose.ui.graphics.drawOutline
+import com.android.purebilibili.core.ui.liquidglass.primitives.withGlassCorners
 import com.android.purebilibili.core.ui.AppContentColors
 
 import com.android.purebilibili.core.ui.AppSpacingTokens
@@ -19,7 +21,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -154,7 +155,9 @@ internal fun LiquidIndicator(
     )
 
     // 指示器形状
-    val shape = remember(indicatorHeight) { RoundedCornerShape(indicatorHeight / 2) }
+    val shape = remember(indicatorHeight, isLiquidGlassEnabled) {
+        RoundedCornerShape(indicatorHeight / 2).withGlassCorners(isLiquidGlassEnabled)
+    }
     var containerWidthPx by remember { mutableFloatStateOf(0f) }
 
     Box(
@@ -222,6 +225,7 @@ internal fun LiquidIndicator(
                             },
                             onDrawSurface = {
                                 drawLiquidSphereSurface(
+                                    shape = shape,
                                     baseColor = color,
                                     lensProfile = lensProfile,
                                     tuning = resolvedTuning
@@ -313,7 +317,9 @@ fun SimpleLiquidIndicator(
     val resolvedIndicatorColor = indicatorColor.copy(
         alpha = (indicatorColor.alpha * indicatorAlphaScale).coerceIn(0f, 1f)
     )
-    val indicatorShape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
+    val indicatorShape = remember(cornerRadius, isLiquidGlassEnabled) {
+        RoundedCornerShape(cornerRadius).withGlassCorners(isLiquidGlassEnabled)
+    }
 
     // 居中放置指示器，避免使用 BoxWithConstraints 产生子组合 (SubcomposeLayout) 开销
     Box(
@@ -365,6 +371,7 @@ fun SimpleLiquidIndicator(
                             },
                             onDrawSurface = {
                                 drawLiquidSphereSurface(
+                                    shape = indicatorShape,
                                     baseColor = resolvedIndicatorColor,
                                     lensProfile = lensProfile,
                                     tuning = resolvedTuning
@@ -382,7 +389,7 @@ fun SimpleLiquidIndicator(
                             color = OpticalContrastPalette.Highlight.copy(
                                 alpha = if (isLiquidGlassEnabled) 0.62f else 0.25f
                             ),
-                            shape = RoundedCornerShape(cornerRadius),
+                            shape = indicatorShape,
                         )
                     } else {
                         Modifier
@@ -558,6 +565,7 @@ internal fun resolveLiquidLensProfile(
 }
 
 private fun DrawScope.drawLiquidSphereSurface(
+    shape: androidx.compose.ui.graphics.Shape,
     baseColor: Color,
     lensProfile: LiquidLensProfile,
     tuning: LiquidGlassTuning
@@ -628,7 +636,8 @@ private fun DrawScope.drawLiquidSphereSurface(
         val ringHighlight = lerp(baseColor, OpticalContrastPalette.Highlight, 0.48f).copy(alpha = ringAlpha)
         val ringMid = lerp(baseColor, OpticalContrastPalette.Highlight, 0.22f).copy(alpha = ringAlpha * 0.86f)
         val ringShadow = lerp(baseColor, OpticalContrastPalette.Shadow, 0.24f).copy(alpha = ringAlpha * 0.70f)
-        drawRoundRect(
+        drawOutline(
+            outline = shape.createOutline(size, layoutDirection, this),
             brush = Brush.sweepGradient(
                 colors = listOf(
                     ringHighlight,
@@ -639,7 +648,6 @@ private fun DrawScope.drawLiquidSphereSurface(
                 ),
                 center = Offset(size.width / 2f, size.height / 2f)
             ),
-            cornerRadius = CornerRadius(size.height / 2f, size.height / 2f),
             style = Stroke(width = ringStroke)
         )
     }

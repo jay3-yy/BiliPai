@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.search
 
+import com.android.purebilibili.core.ui.liquidglass.primitives.withGlassCorners
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.AppChromeSizeTokens
 import com.android.purebilibili.core.ui.rememberPlatformIcon
@@ -612,12 +613,13 @@ fun SearchSuggestionDropdown(
 
     // 兜底：玻璃关闭、backdrop 未就绪或同窗宿主不可用时，保持原有内联外壳，
     // 玻璃关闭时仍是原来的实色 AppSurface，确保零回归。
+    val suggestionShape = AppShapes.container(ContainerLevel.Card).withGlassCorners(glassActive)
     AppSurface(
         modifier = modifier.then(
             if (glassActive && resolvedBackdrop != null) {
                 Modifier.appGlassDrawerSurface(
                     backdrop = resolvedBackdrop,
-                    shape = AppShapes.container(ContainerLevel.Card),
+                    shape = suggestionShape,
                     darkTheme = darkTheme,
                     tuning = resolvedTuning,
                     forceLowBlurBudget = false,
@@ -626,7 +628,7 @@ fun SearchSuggestionDropdown(
                 Modifier
             }
         ),
-        shape = AppShapes.container(ContainerLevel.Card),
+        shape = suggestionShape,
         tonalElevation = if (glassActive) 0.dp else 8.dp,
         shadowElevation = if (glassActive) 0.dp else 10.dp,
         color = if (glassActive) Color.Transparent else AppSurfaceTokens.surface(),

@@ -1,17 +1,14 @@
 package com.android.purebilibili.core.ui.popup
 
-import androidx.compose.ui.geometry.CornerRadius
+import com.android.purebilibili.core.ui.liquidglass.optical.GlassFusionContour
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
-import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.sqrt
 
 internal fun popupUnionBounds(a: Rect, b: Rect): Rect = Rect(
     min(a.left, b.left), min(a.top, b.top), max(a.right, b.right), max(a.bottom, b.bottom),
@@ -25,28 +22,21 @@ internal fun glassPopupSurfaceBounds(card: Rect, anchor: Rect, density: Float): 
     return Rect(floor(expanded.left), floor(expanded.top), ceil(expanded.right), ceil(expanded.bottom))
 }
 
-internal fun popupRoundRectDistance(x: Float, y: Float, rect: Rect, radius: Float): Float {
-    val r = radius.coerceIn(0f, rect.minDimension / 2f)
-    val dx = abs(x - rect.center.x) - rect.width / 2f + r
-    val dy = abs(y - rect.center.y) - rect.height / 2f + r
-    return sqrt(max(dx, 0f) * max(dx, 0f) + max(dy, 0f) * max(dy, 0f)) + min(max(dx, dy), 0f) - r
-}
-
-internal fun popupSurfaceDistance(x: Float, y: Float, frame: AppGlassPopupFrame): Float {
-    val a = popupRoundRectDistance(x, y, frame.rect, frame.radius)
-    val source = frame.sourceRect ?: return a
-    val b = popupRoundRectDistance(x, y, source, source.minDimension / 2f)
-    val k = frame.surfaceBlend
-    if (k <= 0.001f) return min(a, b)
-    val h = max(k - abs(a - b), 0f) / k
-    return min(a, b) - h * h * k * 0.25f
-}
+internal fun AppGlassPopupFrame.popupContour(origin: Offset): GlassFusionContour =
+    GlassFusionContour(
+        body = rect.translate(-origin),
+        radius = radius,
+        source = sourceRect?.takeUnless { it.isEmpty }?.translate(-origin),
+        blend = surfaceBlend,
+    )
 
 /** 同一帧的联合轮廓供采样、描边和阴影复用；稳态不执行等值线采样。 */
 internal class PopupSurfaceOutlineCache {
     private var previous: AppGlassPopupFrame? = null
     private var previousOrigin = Offset.Unspecified
     private var previousDensity = 0f
+    private var cachedGeometry: GlassFusionContour? = null
+    private var outlinedGeometry: GlassFusionContour? = null
     private var outline: Outline = Outline.Rectangle(Rect.Zero)
     private var field = FloatArray(0)
     private var linkA = IntArray(0)
@@ -56,25 +46,31 @@ internal class PopupSurfaceOutlineCache {
     private var visited = BooleanArray(0)
     private val crossing = IntArray(4)
 
-    fun outline(frame: AppGlassPopupFrame, origin: Offset, density: Float): Outline {
+    fun geometry(frame: AppGlassPopupFrame, origin: Offset): GlassFusionContour {
         val before = previous
-        // 轮廓只由几何决定；正文、材质及模糊变化不重建采样网格。
         if (before != null && before.rect == frame.rect && before.radius == frame.radius &&
             before.sourceRect == frame.sourceRect && before.surfaceBlend == frame.surfaceBlend &&
-            previousOrigin == origin && previousDensity == density
-        ) return outline
+            previousOrigin == origin
+        ) return requireNotNull(cachedGeometry)
         previous = frame
         previousOrigin = origin
-        previousDensity = density
-        val source = frame.sourceRect
-        val inner = frame.rect.deflate(frame.radius + frame.surfaceBlend)
+        return frame.popupContour(origin).also { cachedGeometry = it }
+    }
+
+    fun outline(frame: AppGlassPopupFrame, origin: Offset, density: Float): Outline {
+        val geometry = geometry(frame, origin)
+        if (geometry === outlinedGeometry && previousDensity == density) return outline
+        val source = geometry.source
+        val inner = geometry.body.deflate(geometry.radius + geometry.blend)
         val contained = source == null || (!inner.isEmpty && source.left >= inner.left &&
             source.right <= inner.right && source.top >= inner.top && source.bottom <= inner.bottom)
-        outline = if (contained) {
-            Outline.Rounded(RoundRect(frame.rect.translate(-origin), CornerRadius(frame.radius)))
-        } else {
-            Outline.Generic(contour(frame, density).apply { translate(-origin) })
+        outline = when {
+            geometry.body.isEmpty -> Outline.Rectangle(Rect.Zero)
+            contained -> Outline.Generic(geometry.bodyPath())
+            else -> Outline.Generic(contour(geometry, density))
         }
+        outlinedGeometry = geometry
+        previousDensity = density
         return outline
     }
 
@@ -91,8 +87,8 @@ internal class PopupSurfaceOutlineCache {
         return true
     }
 
-    private fun contour(frame: AppGlassPopupFrame, density: Float): Path {
-        val bounds = popupUnionBounds(frame.rect, frame.sourceRect!!).inflate(frame.surfaceBlend / 4f + density * 2f)
+    private fun contour(geometry: GlassFusionContour, density: Float): Path {
+        val bounds = popupUnionBounds(geometry.body, requireNotNull(geometry.source)).inflate(geometry.blend / 4f + density * 2f)
         val step = max(2f * density, max(bounds.width, bounds.height) / 96f)
         val nx = ceil(bounds.width / step).toInt().coerceAtLeast(2)
         val ny = ceil(bounds.height / step).toInt().coerceAtLeast(2)
@@ -114,7 +110,7 @@ internal class PopupSurfaceOutlineCache {
         linkB.fill(-1, 0, edges)
         visited.fill(false, 0, edges)
         for (y in 0..ny) for (x in 0..nx) {
-            field[y * stride + x] = popupSurfaceDistance(bounds.left + x * dx, bounds.top + y * dy, frame)
+            field[y * stride + x] = geometry.distance(bounds.left + x * dx, bounds.top + y * dy, step)
         }
         for (y in 0 until ny) for (x in 0 until nx) {
             val tl = field[y * stride + x]

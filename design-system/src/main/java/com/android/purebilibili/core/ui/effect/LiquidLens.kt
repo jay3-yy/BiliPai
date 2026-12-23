@@ -6,6 +6,10 @@ package com.android.purebilibili.core.ui.effect
 // Matched to compose-miuix-ui/miuix revision 5c91d5e5, component/liquid/Lens.kt.
 // Adapted from Kyant0/AndroidLiquidGlass — https://github.com/Kyant0/AndroidLiquidGlass (Apache 2.0).
 
+import com.android.purebilibili.core.ui.liquidglass.primitives.GlassCornerGeometry
+import com.android.purebilibili.core.ui.liquidglass.optical.GLASS_CONTOUR_AGSL
+import com.android.purebilibili.core.ui.liquidglass.optical.glassGeometry
+import com.android.purebilibili.core.ui.liquidglass.optical.setGlassGeometry
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.ui.unit.LayoutDirection
@@ -65,6 +69,7 @@ fun BackdropEffectScope.lens(
     /** 内容列表活跃滚动时优先切换 3-tap 快速色散，停手后无缝恢复 7-tap 光谱色散。 */
     preferFastDispersion: Boolean = false,
     edgePull: LiquidLensEdgePull? = null,
+    continuousOutline: Boolean = false,
 ) {
     if (!isRuntimeShaderSupported()) return
     if (!shouldRunLiquidLens(refractionHeight, refractionAmount, qualityTier)) return
@@ -83,11 +88,23 @@ fun BackdropEffectScope.lens(
     val explicitRadius = if (outlineBounds != null && outlineRadius != null) {
         outlineRadius.coerceIn(0f, outlineBounds.minDimension / 2f)
     } else null
+    val contour = when {
+        outlineBounds == null -> shape.glassGeometry(size, layoutDirection, this)
+        continuousOutline && explicitRadius != null -> GlassCornerGeometry(
+            lensWidth, lensHeight, explicitRadius, explicitRadius, explicitRadius, explicitRadius,
+        )
+        else -> null
+    }
     val topLeft: Float
     val topRight: Float
     val bottomRight: Float
     val bottomLeft: Float
-    if (explicitRadius != null) {
+    if (contour != null) {
+        topLeft = contour.topLeft.radius
+        topRight = contour.topRight.radius
+        bottomRight = contour.bottomRight.radius
+        bottomLeft = contour.bottomLeft.radius
+    } else if (explicitRadius != null) {
         topLeft = explicitRadius
         topRight = explicitRadius
         bottomRight = explicitRadius
@@ -138,7 +155,7 @@ fun BackdropEffectScope.lens(
     }
 
     val sf = downscaleFactor
-    if (chromaticEdgeBand != null) {
+    if (chromaticEdgeBand != null || contour != null) {
         // Miuix records at integer scaled padding and places the texture with an
         // integer topLeft. Keep the rim's shader origin on that same grid; a
         // fractional origin shifts the top and bottom masks in opposite directions.
@@ -183,6 +200,7 @@ fun BackdropEffectScope.lens(
     cache[15] = pullY
     cache[16] = pullSpan
     cache[17] = pullDepth
+    cache[18] = if (contour != null) 1f else 0f
     if (cache.needsUpdate) {
         val input = renderEffect
         try {
@@ -193,6 +211,7 @@ fun BackdropEffectScope.lens(
                 shaderString = shaderString,
                 uniformShaderName = "content",
             ) {
+                setGlassGeometry(contour, sf)
                 setFloatUniform("size", scaledSizeW, scaledSizeH)
                 setFloatUniform("offset", offsetX, offsetY)
                 setFloatUniform("cornerRadii", scaledTopLeft, scaledTopRight, scaledBottomRight, scaledBottomLeft)
@@ -215,6 +234,7 @@ fun BackdropEffectScope.lens(
 }
 
 private const val ROUNDED_RECT_SDF = """
+$GLASS_CONTOUR_AGSL
 float radiusAt(float2 coord, float4 radii) {
     if (coord.x >= 0.0) {
         if (coord.y <= 0.0) return radii.y;
@@ -282,16 +302,15 @@ half4 main(float2 coord) {
 
 private const val LENS_DISTANCE = """
     float radius = radiusAt(centeredCoord, cornerRadii);
-
-    float sd = sdRoundedRect(centeredCoord, halfSize, radius);
-    if (-sd >= refractionHeight) {
-        return content.eval(coord);
-    }
-    sd = min(sd, 0.0);
-
+    bool continuous = glassTL.z > 0.0;
+    float3 field = continuous ? glassField(centeredCoord, halfSize)
+                             : float3(sdRoundedRect(centeredCoord, halfSize, radius), 0.0, 0.0);
+    if (-field.x >= refractionHeight) return content.eval(coord);
+    float sd = min(field.x, 0.0);
     float d = circleMap(1.0 - -sd / refractionHeight) * refractionAmount;
     float gradRadius = min(radius * 1.5, min(halfSize.x, halfSize.y));
-    float2 grad = refractionGradient(centeredCoord, halfSize, gradRadius, depthEffect);
+    float2 grad = continuous ? glassRefraction(centeredCoord, field.yz, depthEffect)
+                             : refractionGradient(centeredCoord, halfSize, gradRadius, depthEffect);
 
 """
 
@@ -344,17 +363,7 @@ float circleMap(float x) {
 half4 main(float2 coord) {
     float2 halfSize = size * 0.5;
     float2 centeredCoord = (coord + offset) - halfSize;
-    float radius = radiusAt(centeredCoord, cornerRadii);
-
-    float sd = sdRoundedRect(centeredCoord, halfSize, radius);
-    if (-sd >= refractionHeight) {
-        return content.eval(coord);
-    }
-    sd = min(sd, 0.0);
-
-    float d = circleMap(1.0 - -sd / refractionHeight) * refractionAmount;
-    float gradRadius = min(radius * 1.5, min(halfSize.x, halfSize.y));
-    float2 grad = refractionGradient(centeredCoord, halfSize, gradRadius, depthEffect);
+$LENS_DISTANCE
 
     float2 refractedCoord = coord + d * grad;
     // 普通透镜保留原光谱权重；dock 指示器只在选定轴超出轨道的区域色散。
@@ -434,17 +443,7 @@ float circleMap(float x) {
 half4 main(float2 coord) {
     float2 halfSize = size * 0.5;
     float2 centeredCoord = (coord + offset) - halfSize;
-    float radius = radiusAt(centeredCoord, cornerRadii);
-
-    float sd = sdRoundedRect(centeredCoord, halfSize, radius);
-    if (-sd >= refractionHeight) {
-        return content.eval(coord);
-    }
-    sd = min(sd, 0.0);
-
-    float d = circleMap(1.0 - -sd / refractionHeight) * refractionAmount;
-    float gradRadius = min(radius * 1.5, min(halfSize.x, halfSize.y));
-    float2 grad = refractionGradient(centeredCoord, halfSize, gradRadius, depthEffect);
+$LENS_DISTANCE
 
     float2 refractedCoord = coord + d * grad;
     float dispersionWeight = (centeredCoord.x * centeredCoord.y) / (halfSize.x * halfSize.y);

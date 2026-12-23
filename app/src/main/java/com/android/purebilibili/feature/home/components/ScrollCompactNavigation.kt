@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.home.components
 
+import com.android.purebilibili.core.ui.liquidglass.primitives.setGlassRoundRect
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.R
 import androidx.compose.animation.core.animateFloatAsState
@@ -114,7 +115,7 @@ internal fun ScrollCompactNavigation(
     val accent = com.android.purebilibili.core.ui.AppInteractionColors.nativeNavigation(
         com.android.purebilibili.core.ui.AppNavigationColorRole.BAR,
     )?.selectedContent ?: AppContentColors.selectionAccent(glassEnabled)
-    val morphClipShape = androidx.compose.runtime.remember(progress, expandedWidthPx, expandedHeightPx, buttonSizePx) {
+    val morphClipShape = androidx.compose.runtime.remember(progress, expandedWidthPx, expandedHeightPx, buttonSizePx, glassEnabled) {
         object : androidx.compose.ui.graphics.Shape {
             override fun createOutline(
                 size: androidx.compose.ui.geometry.Size,
@@ -125,6 +126,9 @@ internal fun ScrollCompactNavigation(
                 val width = resolveScrollCompactExtent(expandedWidthPx, buttonSizePx, amount).toFloat()
                 val height = resolveScrollCompactExtent(expandedHeightPx, buttonSizePx, amount).toFloat()
                 val top = (expandedHeightPx - height) / 2f
+                if (glassEnabled) return androidx.compose.ui.graphics.Outline.Generic(androidx.compose.ui.graphics.Path().apply {
+                    setGlassRoundRect(Rect(0f, top, width, top + height), height / 2f)
+                })
                 return androidx.compose.ui.graphics.Outline.Rounded(
                     RoundRect(Rect(0f, top, width, top + height), CornerRadius(height / 2f))
                 )

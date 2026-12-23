@@ -15,10 +15,14 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.view.ViewTreeObserver
+import android.view.Window
+import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.view.WindowManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -281,6 +285,104 @@ private fun hasVisibleSurfaceView(view: View): Boolean {
         }
     }
     return false
+}
+
+internal data class ModalHostSystemBarState(
+    val statusBarsHidden: Boolean = false,
+    val navigationBarsHidden: Boolean = false,
+    val lightStatusBars: Boolean = false,
+    val lightNavigationBars: Boolean = false,
+)
+
+/**
+ * 将宿主 Activity 窗口当前的系统栏可见性与图标深浅同步到弹窗 Dialog 窗口，
+ * 避免全屏或隐藏状态栏页面弹出弹层时短暂拉出系统栏并造成顶部组件与弹层下跳。
+ */
+@Composable
+internal fun syncModalDialogSystemBarsWithHost(): ModalHostSystemBarState {
+    val view = LocalView.current
+    val configuration = LocalConfiguration.current
+    val hostWindow = remember(view) { findModalActivity(view.context)?.window }
+    val hostState = remember(view, hostWindow, configuration) {
+        readHostSystemBarState(hostWindow)
+    }
+    DisposableEffect(view, hostWindow, hostState) {
+        val dialogWindow = findDialogWindow(view)
+        if (dialogWindow != null && dialogWindow !== hostWindow) {
+            applyHostSystemBarState(dialogWindow, hostState)
+        }
+        onDispose { }
+    }
+    return hostState
+}
+
+@Suppress("DEPRECATION")
+private fun readHostSystemBarState(hostWindow: Window?): ModalHostSystemBarState {
+    if (hostWindow == null) return ModalHostSystemBarState()
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        val insets = hostWindow.decorView.rootWindowInsets
+        val appearance = hostWindow.insetsController?.systemBarsAppearance ?: 0
+        ModalHostSystemBarState(
+            statusBarsHidden = insets?.isVisible(WindowInsets.Type.statusBars()) == false,
+            navigationBarsHidden = insets?.isVisible(WindowInsets.Type.navigationBars()) == false,
+            lightStatusBars = (appearance and WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS) != 0,
+            lightNavigationBars = (appearance and WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS) != 0,
+        )
+    } else {
+        val flags = hostWindow.decorView.systemUiVisibility
+        ModalHostSystemBarState(
+            statusBarsHidden = (flags and View.SYSTEM_UI_FLAG_FULLSCREEN) != 0,
+            navigationBarsHidden = (flags and View.SYSTEM_UI_FLAG_HIDE_NAVIGATION) != 0,
+            lightStatusBars = (flags and View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR) != 0,
+            lightNavigationBars = (flags and View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR) != 0,
+        )
+    }
+}
+
+@Suppress("DEPRECATION")
+private fun applyHostSystemBarState(dialogWindow: Window, state: ModalHostSystemBarState) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        dialogWindow.setDecorFitsSystemWindows(false)
+        val controller = dialogWindow.insetsController ?: return
+        var appearance = 0
+        if (state.lightStatusBars) appearance = appearance or WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+        if (state.lightNavigationBars) appearance = appearance or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+        val mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+            WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+        controller.setSystemBarsAppearance(appearance, mask)
+        if (state.statusBarsHidden || state.navigationBarsHidden) {
+            controller.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            when {
+                state.statusBarsHidden && state.navigationBarsHidden ->
+                    controller.hide(WindowInsets.Type.systemBars())
+                state.statusBarsHidden ->
+                    controller.hide(WindowInsets.Type.statusBars())
+                else ->
+                    controller.hide(WindowInsets.Type.navigationBars())
+            }
+        }
+    } else {
+        var flags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+        if (state.lightStatusBars) flags = flags or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+        if (state.lightNavigationBars) flags = flags or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        if (state.statusBarsHidden) flags = flags or View.SYSTEM_UI_FLAG_FULLSCREEN
+        if (state.navigationBarsHidden) {
+            flags = flags or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+        }
+        if (state.statusBarsHidden || state.navigationBarsHidden) {
+            flags = flags or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+        }
+        dialogWindow.decorView.systemUiVisibility = flags
+    }
+}
+
+private fun findDialogWindow(view: View): android.view.Window? {
+    var current: android.view.ViewParent? = view as? android.view.ViewParent ?: view.parent
+    while (current != null) {
+        if (current is DialogWindowProvider) return current.window
+        current = current.parent
+    }
+    return (view as? DialogWindowProvider)?.window
 }
 
 private fun findModalActivity(context: Context): Activity? {

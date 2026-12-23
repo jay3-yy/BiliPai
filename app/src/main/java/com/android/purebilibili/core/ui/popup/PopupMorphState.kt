@@ -57,8 +57,16 @@ internal class PopupMorphState {
     var presentation by mutableIntStateOf(0)
         private set
 
-    /** 锚点值按钮的近似方形（行高为边长，贴行尾）。 */
-    var anchor by mutableStateOf(Rect.Zero)
+    private var placedAnchor by mutableStateOf(Rect.Zero)
+    private var liveControlBounds: State<Rect?>? = null
+
+    // 在帧计算和绘制时读取滚动位置，避免每次滚动都重新定位弹窗。
+    var anchor: Rect
+        get() {
+            if (!hasSourceControl) return placedAnchor
+            return liveControlBounds?.value?.takeUnless { it.isEmpty } ?: placedAnchor
+        }
+        set(value) { placedAnchor = value }
     var card by mutableStateOf(Rect.Zero)
     var safeBounds by mutableStateOf(Rect.Zero)
     var settledFromRect: Rect? = null
@@ -152,7 +160,12 @@ internal class PopupMorphState {
         return true
     }
 
-    fun beginOpen(sourceControl: Boolean, style: GlassMotionStyle = GlassMotionStyle.STANDARD) {
+    fun beginOpen(
+        sourceControl: Boolean,
+        style: GlassMotionStyle = GlassMotionStyle.STANDARD,
+        liveControlBounds: State<Rect?>? = null,
+    ) {
+        this.liveControlBounds = liveControlBounds
         lifecycle.requestOpen()
         predictiveBack.reset()
         motionStyle = style
@@ -222,6 +235,7 @@ internal class PopupMorphState {
     }
 
     fun forceResetLifecycle() {
+        liveControlBounds = null
         lifecycle.forceReset()
     }
 }

@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.video.ui.components
 
+import com.android.purebilibili.core.ui.liquidglass.primitives.withGlassCorners
 import com.android.purebilibili.core.ui.MediaContrastPalette
 
 import androidx.compose.runtime.collectAsState
@@ -687,7 +688,7 @@ internal fun SeekPreviewBubbleSimple(
     }
 
     val glass = playerFeedbackGlassEnabled()
-    val shape = RoundedCornerShape(style.cornerRadiusDp.dp)
+    val shape = RoundedCornerShape(style.cornerRadiusDp.dp).withGlassCorners(glass)
     AppSurface(
         color = if (glass) Color.Transparent else Color.Black.copy(alpha = 0.9f),
         shape = shape,

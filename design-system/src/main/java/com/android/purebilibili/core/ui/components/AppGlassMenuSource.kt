@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.unit.toSize
 
 /** 记录实际触发控件，保留布局与指针命中，只在菜单形变期间接管其绘制。 */
 @Stable
@@ -24,6 +25,8 @@ class AppGlassMenuSource internal constructor(
     internal val layer: GraphicsLayer?,
 ) {
     internal var bounds by mutableStateOf<Rect?>(null)
+    // 菜单定位与可用性按可见区域判断，回放完整图层时不能按裁切后的宽高缩放。
+    internal var returnBounds by mutableStateOf<Rect?>(null)
     val anchorBounds: Rect? get() = bounds
     internal var visible by mutableStateOf(true)
     internal var press: AppSingleChoicePopupPress? = null
@@ -40,6 +43,7 @@ fun rememberAppGlassMenuSource(): AppGlassMenuSource {
             source.press?.cancel()
             source.press = null
             source.bounds = null
+            source.returnBounds = null
             source.visible = true
             val l = source.layer
             if (l != null && !l.isReleased && (l.size.width > 1 || l.size.height > 1)) {
@@ -77,7 +81,14 @@ fun Modifier.appGlassMenuSource(
         )
         if (!captureSurface) return@composed pressModifier
         Modifier.then(pressModifier)
-            .onGloballyPositioned { source.bounds = it.boundsInWindow() }
+            .onGloballyPositioned {
+                val visibleBounds = it.boundsInWindow()
+                source.bounds = visibleBounds
+                val clipped = visibleBounds.size != it.size.toSize()
+                source.returnBounds = if (clipped && (!visibleBounds.isEmpty || !source.visible)) {
+                    it.boundsInWindow(clipBounds = false)
+                } else null
+            }
             .drawWithContent {
                 val targetLayer = source.layer
                 if (targetLayer == null) {

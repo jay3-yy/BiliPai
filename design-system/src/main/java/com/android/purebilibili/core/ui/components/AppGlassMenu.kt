@@ -1,5 +1,6 @@
 package com.android.purebilibili.core.ui.components
 
+import com.android.purebilibili.core.ui.liquidglass.primitives.withGlassCorners
 import android.view.View
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Box
@@ -175,6 +176,7 @@ fun AppGlassMenu(
         else measuredAnchor = null
     }
     val currentAnchor by rememberUpdatedState(resolvedAnchor)
+    val currentSourceBounds by rememberUpdatedState(anchorBounds)
     val currentDragOffset by rememberUpdatedState(dragOffsetPx)
     val latestExpanded by rememberUpdatedState(expanded)
     val scope = rememberCoroutineScope()
@@ -204,7 +206,10 @@ fun AppGlassMenu(
                 darkTheme = suppliedDarkTheme,
                 // 交互面板只响应自身滚动边界，不把触发按钮的按住拖动作为面板拉伸。
                 carriedPress = (activeSource?.press ?: carriedPress).takeUnless { interactiveContent },
-                sourceBounds = { activeSource?.takeIf { it.isAvailable }?.bounds ?: anchorBounds },
+                sourceBounds = {
+                    if (activeSource != null) activeSource.returnBounds ?: activeSource.bounds
+                    else currentSourceBounds
+                },
                 sourceAvailable = { activeSource?.isAvailable ?: (sourceLayer?.isReleased == false) },
                 sourceLayer = activeSource?.layer ?: sourceLayer,
                 onSourceVisibilityChange = { visible ->
@@ -283,7 +288,7 @@ fun Modifier.glassMenuItem(
     DisposableEffect(scope, key) { onDispose { scope.unregister(key) } }
     return this
         .onGloballyPositioned { coordinates[0] = it; scope.register(key, it, enabled, dismissOnClick) { latestClick() } }
-        .clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+        .clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp).withGlassCorners())
         .drawBehind {
             // 绘制阶段读取当前命中项，滑过条目只刷新背景，不触发保存或重复点击。
             if (enabled && scope.pressedItem() === key) drawRect(pressedColor)

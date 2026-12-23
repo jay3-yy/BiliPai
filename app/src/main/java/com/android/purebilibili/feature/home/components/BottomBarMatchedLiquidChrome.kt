@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.home.components
 
+import com.android.purebilibili.core.ui.liquidglass.primitives.withGlassCorners
 import androidx.compose.ui.graphics.graphicsLayer
 
 import com.android.purebilibili.core.ui.components.appElasticPress
@@ -414,6 +415,7 @@ internal fun BottomBarMatchedReusableLiquidDock(
         enabled = elasticFeedbackEnabled,
         state = elasticState,
         transformInBackdrop = glassEnabled,
+        highlightShape = if (glassEnabled) shape.withGlassCorners() else androidx.compose.foundation.shape.CircleShape,
         allowConsumedDrag = allowConsumedDrag,
     )) {
         if (localBackdrop != null) {

@@ -1,5 +1,6 @@
 package com.android.purebilibili.core.ui.popup
 
+import com.android.purebilibili.core.ui.liquidglass.primitives.withGlassCorners
 import android.os.SystemClock
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.focusGroup
@@ -65,10 +66,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.RoundRect
+import com.android.purebilibili.core.ui.liquidglass.optical.GlassFusionContour
 import androidx.compose.ui.geometry.Size
 import com.android.purebilibili.core.ui.transition.BlurRenderEffectCache
 import androidx.compose.ui.graphics.Color
@@ -76,7 +77,6 @@ import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.inset
@@ -374,6 +374,12 @@ internal class AppGlassChoicePopupController(
     private val menuRows = linkedMapOf<Any, MenuRow>()
     private var menuOwner: Any? = null
     private var latestMenu: AppGlassMenuRequest? = null
+    private var closingMenuAnchor: Rect? = null
+
+    // 收回时保留菜单最后的布局位置，只有形变终点跟着触发控件滚动。
+    fun menuPlacementAnchor(): Rect? =
+        if (morph.opening) request?.menu?.anchor?.invoke() else closingMenuAnchor
+
     private var pressedMenuItem by mutableStateOf<Any?>(null)
     val menuScope = AppGlassMenuScope(
         pressedItem = { pressedMenuItem },
@@ -430,9 +436,12 @@ internal class AppGlassChoicePopupController(
         }
         menuOwner = owner
         latestMenu = menu
+        val tracksSource = menu.sourceLayer != null &&
+            (menu.placement == AppGlassMenuPlacement.ANCHOR_END || menu.interactiveContent)
         show(AppSingleChoicePopupRequest(title = menu.title, options = emptyList(), selectedValue = null,
             anchorBoundsInWindow = menu.anchor(), centered = menu.placement == AppGlassMenuPlacement.CENTER,
             controlBoundsInWindow = (menu.sourceBounds() ?: menu.anchor()).takeIf { menu.sourceLayer != null },
+            liveControlBounds = if (tracksSource) derivedStateOf(menu.sourceBounds) else null,
             sourceLayer = menu.sourceLayer,
             carriedPress = menu.carriedPress,
             onSourceVisibilityChange = menu.onSourceVisibilityChange,
@@ -471,7 +480,7 @@ internal class AppGlassChoicePopupController(
         // 居中交互面板可显式携带入口快照，位置仍居中，只让开合形变衔接真实入口。
         val sourceControl = (!request.centered || request.menu?.interactiveContent == true) &&
             request.sourceLayer != null && request.controlBoundsInWindow != null
-        morph.beginOpen(sourceControl, preferredMotionStyle)
+        morph.beginOpen(sourceControl, preferredMotionStyle, request.liveControlBounds)
         this.request = request
         if (sourceControl) request.onSourceVisibilityChange(false)
         request.carriedPress?.attach(object : AppSingleChoicePopupPress.Listener {
@@ -632,6 +641,7 @@ internal class AppGlassChoicePopupController(
             (active?.menu?.sourceAvailable?.invoke() ?: true)
         if (morph.hasSourceControl && !sourceAlive) morph.detachSource()
         onCancelElastic()
+        closingMenuAnchor = menuPlacementAnchor()
         morph.beginClose(frame, previous)
         request?.carriedPress?.attach(null)
         pressActive = false
@@ -653,6 +663,7 @@ internal class AppGlassChoicePopupController(
         pressedIndex = null
         pressedMenuItem = null
         lastElasticTarget = null
+        closingMenuAnchor = menuPlacementAnchor()
         morph.closeWithParent(frame, previous)
     }
 
@@ -678,6 +689,7 @@ internal class AppGlassChoicePopupController(
         morph.forceResetLifecycle()
         request = null
         menuOwner = null
+        closingMenuAnchor = null
         rows.clear()
         menuRows.clear()
         return if (parentExitHandled) null else if (menu == null) action else ({ action?.invoke(); menu.onDismissRequest(); Unit })
@@ -772,8 +784,8 @@ private fun AppGlassChoicePopupOverlay(
 
         // 优先使用真实行尾控件；旧调用者未提供时才按行高估算，原生菜单不走此分支。
         val menu = request.menu
-        val anchorRow = menu?.anchor?.invoke() ?: request.anchorBoundsInWindow
-        val sourceBounds = menu?.sourceBounds?.invoke() ?: request.controlBoundsInWindow
+        val anchorRow = controller.menuPlacementAnchor() ?: request.anchorBoundsInWindow
+        val sourceBounds = request.controlBoundsInWindow
         val capturedPanelSource = sourceBounds?.takeIf { menu?.interactiveContent == true && menu.sourceLayer != null }
         val anchorInWindow = capturedPanelSource ?: if (request.centered || (menu != null && menu.placement != AppGlassMenuPlacement.ANCHOR_END)) Rect.Zero else sourceBounds ?: anchorRow?.takeIf { menu != null } ?: anchorRow?.let { row ->
             val side = min(row.height, row.width)
@@ -945,14 +957,17 @@ internal class PopupSurfaceShape(private val outline: Outline) : Shape {
 private data class PopupFrameShape(
     private val frame: AppGlassPopupFrame,
     private val card: Rect,
-    private val content: Boolean,
 ) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
         if (card.isEmpty) return Outline.Rectangle(Rect(Offset.Zero, size))
-        val (rect, radius) = glassPopupLocalOutline(frame, card, size, content)
-        return Outline.Rounded(RoundRect(rect, if (content) {
-            CornerRadius(radius / frame.contentStretchX, radius / frame.contentStretchY)
-        } else CornerRadius(radius)))
+        val rect = glassPopupLocalOutline(frame, card, size, content = true).first
+        if (frame.rect.isEmpty || rect.isEmpty) return Outline.Rectangle(Rect.Zero)
+        // Build in window pixels first. Undo the content layer's independent X/Y stretch
+        // only after solving the corner spans, so the text clip follows the glass.
+        val path = GlassFusionContour(Rect(Offset.Zero, frame.rect.size), frame.radius, null, 0f).bodyPath()
+        path.transform(Matrix().apply { scale(rect.width / frame.rect.width, rect.height / frame.rect.height) })
+        path.translate(rect.topLeft)
+        return Outline.Generic(path)
     }
 }
 
@@ -1078,7 +1093,9 @@ private fun AppGlassChoicePopupCard(
         {
             morph.hasSourceControl && request.sourceLayer?.isReleased == false &&
                 (request.menu?.sourceAvailable?.invoke() ?: true) &&
-                (request.menu?.sourceBounds?.invoke() ?: request.controlBoundsInWindow)?.isEmpty == false
+                (request.liveControlBounds?.value
+                    ?: request.menu?.sourceBounds?.invoke()
+                    ?: request.controlBoundsInWindow)?.isEmpty == false
         }
     }
     val lowBlurBudget = isLowBlurBudgetForced()
@@ -1147,7 +1164,7 @@ private fun AppGlassChoicePopupCard(
                 touchSlop = touchSlop,
             ),
     ) {
-        // 光学范围固定覆盖卡片与源控件；单遍 GPU SDF 融合同时完成裁切、折射、高光与透射软阴影。
+        // 光学范围固定覆盖卡片与源控件；折射与全分辨率轮廓共享同一帧几何。
         MetaballGlassPopupSurface(
             backdrop = backdrop,
             morph = morph,
@@ -1167,7 +1184,7 @@ private fun AppGlassChoicePopupCard(
             modifier = Modifier.matchParentSize(),
         )
         val sourceLayer = request.sourceLayer?.takeUnless { it.isReleased }
-        val sourceBounds = request.menu?.sourceBounds?.invoke() ?: request.controlBoundsInWindow
+        val sourceBounds = request.controlBoundsInWindow
         if (sourceLayer != null && sourceBounds != null && (!request.centered || interactivePanel)) {
             Canvas(
                 modifier = Modifier.matchParentSize().graphicsLayer {
@@ -1179,8 +1196,9 @@ private fun AppGlassChoicePopupCard(
                         alpha = 0f
                         renderEffect = null
                     } else {
-                        scaleX = target.width / sourceBounds.width
-                        scaleY = target.height / sourceBounds.height
+                        val bounds = request.liveControlBounds?.value ?: sourceBounds
+                        scaleX = target.width / bounds.width
+                        scaleY = target.height / bounds.height
                         translationX = target.left - morph.card.left
                         translationY = target.top - morph.card.top
                         alpha = frame.sourceAlpha
@@ -1198,7 +1216,7 @@ private fun AppGlassChoicePopupCard(
                 .graphicsLayer {
                     clip = true
                     val frame = morph.frame(cornerRadiusPx, densityScale)
-                    shape = PopupFrameShape(frame, morph.card, true)
+                    shape = PopupFrameShape(frame, morph.card)
                     renderEffect = if (!lowBlurBudget && frame.contentBlur > 0.1f) {
                         contentBlurCache.resolve(frame.contentBlur)
                     } else null
@@ -1253,7 +1271,7 @@ private fun AppGlassChoicePopupCard(
                                     if (selected) selectedItemBounds = Rect(it.positionInParent(),
                                         Size(it.size.width.toFloat(), it.size.height.toFloat()))
                                 }
-                                .clip(RoundedCornerShape(PopupItemCornerRadius))
+                                .clip(RoundedCornerShape(PopupItemCornerRadius).withGlassCorners())
                                 .drawBehind {
                                     // 按住滑到哪一项就高亮哪一项，勾选与保存仍在松手后改变。
                                     if (controller.pressedIndex == index) drawRect(pressedColor)

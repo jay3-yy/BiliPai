@@ -1,5 +1,8 @@
 package com.android.purebilibili.core.ui.components
 
+import androidx.compose.ui.geometry.Rect
+import com.android.purebilibili.core.ui.liquidglass.primitives.setGlassRoundRect
+import com.android.purebilibili.core.ui.liquidglass.primitives.GlassCapsuleShape
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
@@ -46,14 +49,7 @@ internal fun Modifier.clipLiquidDockScrollContent(
             val left = if (layoutDirection == LayoutDirection.Ltr) leading else trailing
             val rightInset = if (layoutDirection == LayoutDirection.Ltr) trailing else leading
             val radius = minOf(width, size.height) / 2f
-            path.rewind()
-            path.addRoundRect(RoundRect(
-                left = left,
-                top = top - overflow,
-                right = size.width - rightInset,
-                bottom = top + size.height + overflow,
-                cornerRadius = CornerRadius(radius),
-            ))
+            path.setGlassRoundRect(Rect(left, top - overflow, size.width - rightInset, top + size.height + overflow), radius)
             clipPath(path) { this@onDrawWithContent.drawContent() }
         }
     }
@@ -111,7 +107,7 @@ internal fun Modifier.liquidDockViewport(
     val uiStyle = LocalAppUiStyle.current
     val liquidGlassEnabled = LocalAppThemeConfig.current.liquidGlassEnabled
     val shape = if (liquidGlassEnabled) {
-        CircleShape
+        GlassCapsuleShape
     } else if (uiStyle == AppUiStyle.MIUIX) {
         AppShapes.container(ContainerLevel.Card)
     } else {
@@ -135,21 +131,15 @@ internal fun Modifier.liquidDockViewport(
             ).verticalDp.dp.toPx()
         }
         if (leadingBloomOverflowPx == null && trailingBloomOverflowPx == null) {
-            val radius = if (shape == CircleShape) {
+            val radius = if (liquidGlassEnabled || shape == CircleShape) {
                 minOf(size.width, size.height) / 2f
             } else {
                 miuixCardCornerDp.toPx()
             }
             val path = Path().apply {
-                addRoundRect(
-                    RoundRect(
-                        left = 0f,
-                        top = -overflowPx,
-                        right = size.width,
-                        bottom = size.height + overflowPx,
-                        cornerRadius = CornerRadius(radius),
-                    )
-                )
+                val bounds = Rect(0f, -overflowPx, size.width, size.height + overflowPx)
+                if (liquidGlassEnabled) setGlassRoundRect(bounds, radius)
+                else addRoundRect(RoundRect(bounds, CornerRadius(radius)))
             }
             onDrawWithContent {
                 clipPath(path) { this@onDrawWithContent.drawContent() }
@@ -162,22 +152,19 @@ internal fun Modifier.liquidDockViewport(
                 val leftOverflow = if (layoutDirection == LayoutDirection.Ltr) leading else trailing
                 val rightOverflow = if (layoutDirection == LayoutDirection.Ltr) trailing else leading
                 val totalWidth = size.width + leftOverflow + rightOverflow
-                val radius = if (shape == CircleShape) {
+                val radius = if (liquidGlassEnabled || shape == CircleShape) {
                     // 按壳体自身高度而非膨胀后总高计算圆角，避免大圆弧向内斜切靠边指示器的高光边缘。
                     minOf(totalWidth, size.height) / 2f
                 } else {
                     miuixCardCornerDp.toPx()
                 }
-                path.rewind()
-                path.addRoundRect(
-                    RoundRect(
-                        left = -leftOverflow,
-                        top = -overflowPx,
-                        right = size.width + rightOverflow,
-                        bottom = size.height + overflowPx,
-                        cornerRadius = CornerRadius(radius),
-                    )
-                )
+                val bounds = Rect(-leftOverflow, -overflowPx, size.width + rightOverflow, size.height + overflowPx)
+                if (liquidGlassEnabled) {
+                    path.setGlassRoundRect(bounds, radius)
+                } else {
+                    path.rewind()
+                    path.addRoundRect(RoundRect(bounds, CornerRadius(radius)))
+                }
                 clipPath(path) { this@onDrawWithContent.drawContent() }
             }
         }

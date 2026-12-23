@@ -1,5 +1,6 @@
 package com.android.purebilibili.core.ui.popup
 
+import com.android.purebilibili.core.ui.liquidglass.primitives.withGlassCorners
 import androidx.compose.foundation.border
 import com.android.purebilibili.core.ui.liquidglass.policy.GlassQualityTier
 import com.android.purebilibili.core.ui.liquidglass.policy.LocalGlassQualityTier
@@ -87,15 +88,16 @@ internal fun Modifier.appGlassDrawerSurface(
         }
         block
     }
+    val contour = remember(shape) { shape.withGlassCorners() }
     return this.drawBackdrop(
         backdrop = com.android.purebilibili.core.ui.blur.rememberContinuousBackdrop(backdrop),
-        shape = { shape },
+        shape = { contour },
         effects = effects,
         onDrawSurface = { drawRect(surfaceColor) },
     ).border(
         0.7.dp,
         (if (darkTheme) Color.White else Color.Black).copy(alpha = if (darkTheme) 0.12f else 0.14f),
-        shape,
+        contour,
     )
 }
 
@@ -152,10 +154,11 @@ internal fun Modifier.gestureGlassPopupSurface(
         }
         block
     }
+    val contour = remember(shape) { shape.withGlassCorners() }
     return drawBackdrop(
         backdrop = com.android.purebilibili.core.ui.blur.rememberContinuousBackdrop(backdrop),
-        shape = { shape },
+        shape = { contour },
         effects = effects,
         onDrawSurface = { drawRect(surface) },
-    ).border(0.7.dp, (if (darkTheme) Color.White else Color.Black).copy(alpha = 0.16f), shape)
+    ).border(0.7.dp, (if (darkTheme) Color.White else Color.Black).copy(alpha = 0.16f), contour)
 }

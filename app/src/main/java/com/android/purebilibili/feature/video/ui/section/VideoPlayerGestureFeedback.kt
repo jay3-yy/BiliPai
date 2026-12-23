@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.video.ui.section
 
+import com.android.purebilibili.core.ui.liquidglass.primitives.withGlassCorners
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
@@ -596,7 +597,7 @@ internal fun PlayerLongPressSpeedHint(
         isSlowMotion -> Color(0xFF7DD3FC)
         else -> AppContentColors.accent()
     }
-    val shape = AppShapes.scaledContainer(ContainerLevel.Field, longPressSpeedHintScale)
+    val shape = AppShapes.scaledContainer(ContainerLevel.Field, longPressSpeedHintScale).withGlassCorners(glass)
     val closeVisible = !isManualSwitchFeedback && shouldShowLongPressSpeedHintCloseButton(longPressSpeedHintCloseEnabled)
     val statusText = when {
         isManualSwitchFeedback -> stringResource(R.string.w10v_speed_short)

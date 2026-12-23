@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.video.ui.components
 
+import com.android.purebilibili.core.ui.liquidglass.primitives.withGlassCorners
 import com.android.purebilibili.core.ui.AppContentColors
 
 import androidx.compose.animation.AnimatedVisibility
@@ -53,7 +54,7 @@ fun BoxScope.TwoFingerSpeedFeedbackOverlay(
 ) {
     if (mode == TwoFingerSpeedGestureMode.Off) return
 
-    val shape = AppShapes.container(ContainerLevel.Floating)
+    val shape = AppShapes.container(ContainerLevel.Floating).withGlassCorners(playerFeedbackGlassEnabled())
     val cueText = when (mode) {
         TwoFingerSpeedGestureMode.Vertical -> stringResource(R.string.w10v_two_finger_v_speed)
         TwoFingerSpeedGestureMode.Horizontal -> stringResource(R.string.w10v_two_finger_h_speed)

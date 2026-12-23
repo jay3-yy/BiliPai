@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.video.ui.overlay
 
+import com.android.purebilibili.core.ui.liquidglass.primitives.GlassCapsuleShape
+import com.android.purebilibili.core.ui.liquidglass.primitives.withGlassCorners
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -7,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
@@ -93,7 +94,7 @@ internal fun PlayerControlGlassThumb(size: Dp, dragging: Boolean, modifier: Modi
 @Composable
 private fun Modifier.playerThumbMaterial(diameter: Dp): Modifier {
     val backdrop = LocalPlayerPageBackdrop.current
-    if (backdrop == null || !playerBackdropRecordingAllowed()) return background(Color.White, CircleShape)
+    if (backdrop == null || !playerBackdropRecordingAllowed()) return background(Color.White, GlassCapsuleShape)
 
     val tuning = LocalLiquidGlassRenderConfig.current.tuning
     val tier = LocalGlassQualityTier.current.value
@@ -113,10 +114,10 @@ private fun Modifier.playerThumbMaterial(diameter: Dp): Modifier {
     }
     return drawBackdrop(
         backdrop = rememberContinuousBackdrop(backdrop),
-        shape = { CircleShape },
+        shape = { GlassCapsuleShape },
         effects = effects,
         onDrawSurface = { drawRect(Color.White.copy(alpha = 0.46f)) },
-    ).border(0.8.dp, Color.White.copy(alpha = 0.82f), CircleShape)
+    ).border(0.8.dp, Color.White.copy(alpha = 0.82f), GlassCapsuleShape)
 }
 
 /** 玻璃单图标采用等宽高槽位；文字胶囊与原生控件保留各自尺寸。 */
@@ -127,15 +128,16 @@ internal val PlayerGlassIconButtonSize = 34.dp
 internal fun PlayerControlGlassDock(
     enabled: Boolean,
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(50),
+    shape: Shape = CircleShape,
     feedbackBackdrop: Backdrop? = null,
     minimumReadabilityScrimAlpha: Float = 0f,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val glassLayout = enabled && LocalAppThemeConfig.current.liquidGlassEnabled && !LocalPlayerGlassGroupSurface.current
+    val contour = shape.withGlassCorners(glassLayout)
     val glass = glassLayout && feedbackBackdrop != null
     val feedbackEnabled = enabled && LocalComponentMotionEnabled.current && LocalElasticPressEnabled.current
-    val elastic = rememberAppElasticPressState(feedbackStrength = if (shape == CircleShape) 1f else 0.6f)
+    val elastic = rememberAppElasticPressState(feedbackStrength = if (shape == CircleShape || shape == GlassCapsuleShape) 1f else 0.6f)
     val ownsDrag = remember { mutableStateOf(false) }
     val shellSource = if (glass) {
         com.android.purebilibili.core.ui.blur.rememberChromeBackdropSource()
@@ -147,7 +149,7 @@ internal fun PlayerControlGlassDock(
                 state = elastic,
                 transformInBackdrop = glass,
                 immediatePress = glassLayout,
-                highlightShape = shape,
+                highlightShape = contour,
                 // Observe the dock's own scroll gesture as well as its background drag.
                 allowConsumedDrag = { feedbackEnabled || ownsDrag.value },
             )
@@ -179,7 +181,7 @@ internal fun PlayerControlGlassDock(
                     .then(shellSource?.modifier ?: Modifier)
                     .biliPaiFloatingDockShell(
                         backdrop = feedbackBackdrop,
-                        shape = shape,
+                        shape = contour,
                         containerColor = containerColor,
                         pressProgress = 0f,
                         lensIntensity = 1f,
@@ -219,7 +221,7 @@ internal fun PlayerControlGlassGroup(
     content: @Composable () -> Unit,
 ) {
     if (enabled && LocalAppThemeConfig.current.liquidGlassEnabled) {
-        PlayerControlGlassDock(enabled = true, shape = RoundedCornerShape(50)) {
+        PlayerControlGlassDock(enabled = true, shape = GlassCapsuleShape) {
             CompositionLocalProvider(LocalPlayerGlassGroupSurface provides true) { content() }
         }
     } else content()

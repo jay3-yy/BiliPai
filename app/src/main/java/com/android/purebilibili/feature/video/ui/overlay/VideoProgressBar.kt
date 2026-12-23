@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.video.ui.overlay
 
+import com.android.purebilibili.core.ui.liquidglass.primitives.GlassCapsuleShape
 import android.os.SystemClock
 import com.android.purebilibili.core.player.SeekTickHapticPolicy
 import com.android.purebilibili.core.ui.AppHapticScene
@@ -759,6 +760,7 @@ fun VideoProgressBar(
                                         activeColor = primaryColor,
                                         bufferedColor = bufferedTrackColor,
                                         inactiveColor = inactiveTrackColor,
+                                        trackShape = if (glassTrackHighlight != null) GlassCapsuleShape else null,
                                     )
                                     glassTrackHighlight?.draw(this, trackHeightPx)
                                     sponsorLines.forEach { (start, end, color) ->

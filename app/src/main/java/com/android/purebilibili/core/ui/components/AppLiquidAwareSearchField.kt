@@ -1,5 +1,6 @@
 package com.android.purebilibili.core.ui.components
 
+import com.android.purebilibili.core.ui.liquidglass.primitives.GlassCapsuleShape
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.R
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -74,9 +75,9 @@ fun AppLiquidAwareSearchField(
         val outline = com.android.purebilibili.core.ui.AppContentColors.primaryText()
         Box(
             modifier = modifier
-                .clip(CircleShape)
+                .clip(GlassCapsuleShape)
                 .background(outline.copy(alpha = 0.06f))
-                .border(1.dp, outline.copy(alpha = 0.14f), CircleShape),
+                .border(1.dp, outline.copy(alpha = 0.14f), GlassCapsuleShape),
         ) {
             CompactLiquidSearchInput(
                 query = query, onQueryChange = onQueryChange, placeholder = placeholder,

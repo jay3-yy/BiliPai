@@ -9,9 +9,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsLayerScope
-import androidx.compose.ui.graphics.drawOutline
+import com.android.purebilibili.core.ui.liquidglass.optical.GlassFusionContour
+import com.android.purebilibili.core.ui.liquidglass.optical.drawFusionRim
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import com.android.purebilibili.core.ui.blur.ChromeBackdropSource
@@ -40,35 +40,35 @@ internal fun resolveMetaballPopupLensSpec(
     ownership: Float,
     shouldDrawLens: Boolean,
     qualityTier: GlassQualityTier,
+    contour: GlassFusionContour = frame.popupContour(origin),
 ): UnifiedGlassLensSpec {
-    val main = frame.rect.translate(-origin)
-    val source = frame.sourceRect?.translate(-origin)
     val safeOwnership = ownership.coerceIn(0f, 1f)
     val lensAmount = if (shouldDrawLens && qualityTier.allowsRefraction) {
         refractionAmountPx * (0.25f + 0.75f * (frame.lensProgress ?: frame.materialProgress))
     } else 0f
     val lensHeight = if (lensAmount > 0.01f) refractionHeightPx else 0f
     return UnifiedGlassLensSpec(
-        primaryBounds = main,
-        primaryRadiusPx = frame.radius,
+        primaryBounds = contour.body,
+        primaryRadiusPx = contour.radius,
         refractionHeightPx = lensHeight,
         refractionAmountPx = lensAmount,
         chromaticAberration = if (lensAmount > 0.01f && qualityTier.allowsDispersion) 0.14f else 0f,
-        sourceBounds = source,
-        sourceRadiusPx = source?.minDimension?.times(0.5f) ?: 0f,
-        smoothBlendPx = if (source != null) frame.surfaceBlend else 0f,
+        sourceBounds = contour.source,
+        sourceRadiusPx = contour.sourceRadius,
+        smoothBlendPx = if (contour.source != null) contour.blend else 0f,
         shadowBlurPx = shadowBlurPx,
         shadowOffsetYPx = shadowOffsetYPx,
         shadowAlpha = (if (isDark) 0.28f else 0.14f) * safeOwnership * frame.surfaceAlpha.coerceIn(0f, 1f),
         rimHighlightAlpha = 0f,
         maskToShape = false,
         qualityTier = qualityTier,
+        popupContour = contour,
     )
 }
 
 /**
  * 独立拆出的同窗弹窗液态玻璃表面：
- * - 全分辨率 1x `PopupSurfaceShape` 承担精确矢量裁切、0.7dp 精细描边与硬件投影，稳态直接为 O(1) 圆角轮廓；
+ * - 全分辨率 1x `PopupSurfaceShape` 承担精确矢量裁切、0.7dp 精细描边与硬件投影，稳态直接使用连续圆角路径；
  * - 模糊与 `unifiedGlassLens` 仅负责光学折射与色散，并通过 [LocalGlassQualityTier] 在绘制阶段 0 重组四档降级。
  */
 @Composable
@@ -101,6 +101,7 @@ internal fun MetaballGlassPopupSurface(
 
     val effects = remember(
         materialBlur,
+        outlineCache,
         blurRadiusPx,
         refractionHeightPx,
         refractionAmountPx,
@@ -131,6 +132,7 @@ internal fun MetaballGlassPopupSurface(
                     ownership = ownership,
                     shouldDrawLens = shouldDrawLens,
                     qualityTier = tier,
+                    contour = outlineCache.geometry(frame, origin),
                 )
                 // 折射边距先于模糊确定，避免模糊与折射采样边界不一致。
                 if (spec.refractionHeightPx > 0f && spec.refractionAmountPx > 0f) {
@@ -179,18 +181,20 @@ internal fun MetaballGlassPopupSurface(
         densityScale,
         sourceSnapshotAvailable,
         outlineCache,
+        qualityTierState,
     ) {
         val block: DrawScope.() -> Unit = {
             val frame = morph.frame(cornerRadiusPx, densityScale)
             val origin = glassPopupSurfaceBounds(morph.envelopeCard(), morph.anchor, densityScale).topLeft
             val outline = outlineCache.outline(frame, origin, densityScale)
             val ownership = popupMaterialOwnership(frame, sourceSnapshotAvailable())
-            drawOutline(
+            drawFusionRim(
+                contour = outlineCache.geometry(frame, origin),
                 outline = outline,
-                color = (if (isDark) Color.White else Color.Black).copy(
-                    alpha = (if (isDark) 0.12f else 0.14f) * ownership,
-                ),
-                style = Stroke(0.7.dp.toPx()),
+                dark = isDark,
+                opacity = ownership,
+                widthPx = 0.7.dp.toPx(),
+                quality = qualityTierState.value,
             )
         }
         block
