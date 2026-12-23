@@ -835,10 +835,10 @@ object VideoRepository {
                 val single = orderedSources.single()
                 val sourceIdx = cursorFor(single)
                 return when (single) {
-                    HomeFeedSource.WEB -> fetchWebFeed(sourceIdx, refreshCount).map {
+                    HomeFeedSource.WEB -> fetchWebFeed(sourceIdx, refreshCount, wideMobileCovers).map {
                         HomeFeedPage(it, setOf(HomeFeedSource.WEB))
                     }
-                    HomeFeedSource.DESKTOP -> fetchDesktopFeed(sourceIdx).map {
+                    HomeFeedSource.DESKTOP -> fetchDesktopFeed(sourceIdx, wideMobileCovers).map {
                         HomeFeedPage(it, setOf(HomeFeedSource.DESKTOP))
                     }
                     HomeFeedSource.MOBILE -> {
@@ -866,7 +866,7 @@ object VideoRepository {
                                 )
                             )
                         } else {
-                            fetchWebFeed(idx, refreshCount).map {
+                            fetchWebFeed(idx, refreshCount, wideMobileCovers).map {
                                 HomeFeedPage(
                                     videos = it,
                                     sources = setOf(HomeFeedSource.WEB),
@@ -885,8 +885,8 @@ object VideoRepository {
             val results = collectHomeFeeds(orderedSources, initial = idx == 0) { source ->
                 val sourceIdx = cursorFor(source)
                 when (source) {
-                    HomeFeedSource.WEB -> fetchWebFeed(sourceIdx, refreshCount)
-                    HomeFeedSource.DESKTOP -> fetchDesktopFeed(sourceIdx)
+                    HomeFeedSource.WEB -> fetchWebFeed(sourceIdx, refreshCount, wideMobileCovers)
+                    HomeFeedSource.DESKTOP -> fetchDesktopFeed(sourceIdx, wideMobileCovers)
                     HomeFeedSource.MOBILE -> {
                         // 设备标识只阻塞移动端，不能拖住同时请求的网页与桌面端。
                         if (preloading) ensurePlaybackBuvid()
@@ -921,6 +921,7 @@ object VideoRepository {
     private suspend fun fetchWbiFeed(
         params: Map<String, String>,
         sourceLabel: String,
+        wideMobileCovers: Boolean = true,
     ): Result<List<VideoItem>> {
         try {
             val cachedKeys = WbiKeyManager.getWbiKeys().getOrNull()
@@ -958,6 +959,7 @@ object VideoRepository {
                 .filter { it.bvid.isNotEmpty() }
 
             com.android.purebilibili.core.util.Logger.d("VideoRepo", " ${sourceLabel}推荐: total=${list.size}")
+            if (!wideMobileCovers) list.forEach(FourByThreeCoverCache::prefetch)
             return Result.success(list)
         } catch (e: CancellationException) {
             throw e
@@ -968,12 +970,12 @@ object VideoRepository {
     }
 
     //  Web 端推荐流 (WBI 签名)
-    private suspend fun fetchWebFeed(idx: Int, refreshCount: Int): Result<List<VideoItem>> =
-        fetchWbiFeed(buildHomeWebFeedParams(idx, refreshCount), "web")
+    private suspend fun fetchWebFeed(idx: Int, refreshCount: Int, wideMobileCovers: Boolean = true): Result<List<VideoItem>> =
+        fetchWbiFeed(buildHomeWebFeedParams(idx, refreshCount), "web", wideMobileCovers)
 
     //  PC 端推荐流（复用 WBI 推荐接口，使用官方 Windows 客户端参数）
-    private suspend fun fetchDesktopFeed(idx: Int): Result<List<VideoItem>> =
-        fetchWbiFeed(buildHomeDesktopFeedParams(idx), "desktop")
+    private suspend fun fetchDesktopFeed(idx: Int, wideMobileCovers: Boolean = true): Result<List<VideoItem>> =
+        fetchWbiFeed(buildHomeDesktopFeedParams(idx), "desktop", wideMobileCovers)
     
     private suspend fun resolveRecommendationTokenNotice(): String? {
         TokenManager.awaitRestore()
@@ -1023,13 +1025,13 @@ object VideoRepository {
         }
         if (token == null) {
             return if (allowAnonymous) {
-                fetchHdMobileFeed(hdFeedIndex, null, session, columns, flush)
+                fetchHdMobileFeed(hdFeedIndex, null, session, columns, flush, wideMobileCovers)
             } else {
                 Result.failure(IllegalStateException(localizedString(R.string.w17_rec_need_mob_tok, "推荐账号需要移动端登录凭证，可重新登录或使用网页推荐")))
             }
         }
         if (platform == TokenManager.ACCESS_TOKEN_PLATFORM_ANDROID_HD) {
-            return fetchHdMobileFeed(hdFeedIndex, token, session, columns, flush)
+            return fetchHdMobileFeed(hdFeedIndex, token, session, columns, flush, wideMobileCovers)
         }
         return try {
             var response = api.getMobileFeed(
@@ -1039,6 +1041,7 @@ object VideoRepository {
                     platform = platform,
                     columns = columns,
                     flush = flush,
+                    wideMobileCovers = wideMobileCovers,
                 ),
                 session,
             )
@@ -1058,6 +1061,7 @@ object VideoRepository {
                                 platform = platform,
                                 columns = columns,
                                 flush = flush,
+                                wideMobileCovers = wideMobileCovers,
                             ),
                             session,
                         )
@@ -1082,6 +1086,7 @@ object VideoRepository {
         session: AccountCookieSession,
         columns: Int,
         flush: Int,
+        wideMobileCovers: Boolean,
     ): Result<List<VideoItem>> {
         try {
             val params = buildSignedHomeHdCredentialFeedParams(
@@ -1100,7 +1105,13 @@ object VideoRepository {
                 ?.filter { it.bvid.isNotEmpty() }
                 ?: emptyList()
 
-            com.android.purebilibili.core.util.Logger.d("VideoRepo", " App 推荐: total=${list.size}")
+            val feedConfig = feedResp.data?.config
+            com.android.purebilibili.core.util.Logger.d(
+                "VideoRepo",
+                " App 推荐: total=${list.size}, column=${feedConfig?.column}, coverRatio=${feedConfig?.smallCoverWhRatio}"
+            )
+            // 4:3 档列表一到就后台预拉 cover43（不等卡片/预取窗口），卡片可见时直接命中。
+            if (!wideMobileCovers) list.forEach(FourByThreeCoverCache::prefetch)
 
             return Result.success(list)
         } catch (e: CancellationException) {
@@ -1108,6 +1119,34 @@ object VideoRepository {
         } catch (e: Exception) {
             com.android.purebilibili.core.util.Logger.d("VideoRepo", " App feed exception: ${e.message}")
             return Result.failure(e)
+        }
+    }
+
+    /** 4:3 档按 aid/bvid 取官方 cover43（4:3 封面素材）；目前只有 App 详情接口带这个字段。 */
+    suspend fun fetchArchiveCover43(aid: Long, bvid: String = ""): String? = withContext(Dispatchers.IO) {
+        val queryAid = aid.takeIf { it > 0L }
+        val queryBvid = bvid.takeIf { it.isNotBlank() && queryAid == null }
+        if (queryAid == null && queryBvid == null) return@withContext null
+        try {
+            val params = buildMap {
+                if (queryAid != null) put("aid", queryAid.toString()) else put("bvid", queryBvid.orEmpty())
+                put("appkey", AppSignUtils.ANDROID_APP_KEY)
+                put("build", "8130300")
+                put("mobi_app", "android")
+                put("platform", "android")
+                put("ts", AppSignUtils.getTimestamp().toString())
+                TokenManager.accessTokenCache?.takeIf { it.isNotBlank() }?.let { put("access_key", it) }
+            }
+            val resp = api.getAppVideoDetail(AppSignUtils.signForAndroidApi(params))
+            val cover43 = resp.data?.cover43?.takeIf { it.isNotBlank() }
+            com.android.purebilibili.core.util.Logger.d(
+                "VideoRepo", " cover43: aid=${aid}, ok=${cover43 != null}, code=${resp.code}"
+            )
+            cover43
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
         }
     }
     

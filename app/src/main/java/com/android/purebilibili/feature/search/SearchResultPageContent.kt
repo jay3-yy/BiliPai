@@ -449,6 +449,16 @@ internal fun SearchResultPageContent(
                     )
                 }
                 val creatorRelatedCoverAspectRatio = com.android.purebilibili.core.ui.videoCardCoverAspectRatio()
+                val creatorRelatedCoverRequestSpec = remember(
+                    searchCardWidthDp, density.density, creatorRelatedCoverAspectRatio,
+                ) {
+                    resolveHomeCoverRequestSpec(
+                        cardWidthDp = searchCardWidthDp,
+                        density = density.density,
+                        useLowQualityCover = false,
+                        coverAspectRatio = creatorRelatedCoverAspectRatio,
+                    )
+                }
                 val creatorRelatedCardStyleConfig = remember(
                     nativeMiuixGrid,
                     cardMotionTier,
@@ -458,6 +468,7 @@ internal fun SearchResultPageContent(
                     videoCardAppearance,
                     homeDurationStyle,
                     creatorRelatedCoverAspectRatio,
+                    creatorRelatedCoverRequestSpec,
                 ) {
                     com.android.purebilibili.feature.home.components.cards.VideoCardStyleConfig(
                         animationEnabled = false,
@@ -471,6 +482,7 @@ internal fun SearchResultPageContent(
                         showCoverGlassBadges = videoCardAppearance.showCoverGlassBadges,
                         showInfoGlassBadges = videoCardAppearance.showInfoGlassBadges,
                         homeDurationStyle = homeDurationStyle,
+                        coverRequestSpec = creatorRelatedCoverRequestSpec,
                         coverAspectRatio = creatorRelatedCoverAspectRatio,
                         cardWidthDp = 160f.takeIf { nativeMiuixGrid },
                     )

@@ -95,6 +95,8 @@ import com.android.purebilibili.core.ui.transition.recordNativeVideoCardLayer
 import com.android.purebilibili.core.ui.transition.shouldUseVideoCardShellSharedBounds
 import com.android.purebilibili.feature.home.HomeCoverRequestSpec
 import com.android.purebilibili.feature.home.resolveHomeCoverImageSource
+import com.android.purebilibili.feature.home.rememberOfficial43CoverState
+import com.android.purebilibili.feature.home.withOfficial43CoverState
 import com.android.purebilibili.feature.home.resolveHomeCardEnterAnimationEnabledAtMount
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
@@ -286,9 +288,11 @@ internal fun StoryVideoCard(
     val imageWorkAllowed = rememberCardImageWorkAllowed(cardVisibility)
     val coverContentScale = resolveHomeFeedCoverContentScale(coverAspectRatio)
     val useLowQualityCover = isDataSaverActive && preferLowQualityCover
-    val coverSource = remember(video.bvid, video.id, video.cid, video.title, video.pic, useLowQualityCover, coverRequestSpec) {
+    val official43State = rememberOfficial43CoverState(video, coverRequestSpec)
+    val coverVideo = video.withOfficial43CoverState(official43State)
+    val coverSource = remember(video.bvid, video.id, video.cid, video.title, coverVideo.pic, coverVideo.pic43, useLowQualityCover, coverRequestSpec) {
         resolveHomeCoverImageSource(
-            video = video,
+            video = coverVideo,
             useLowQualityCover = useLowQualityCover,
             requestSpec = coverRequestSpec,
             coverAspectRatio = coverAspectRatio,
