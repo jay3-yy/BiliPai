@@ -118,6 +118,38 @@ class HomeFeedRequestPolicyTest {
     }
 
     @Test
+    fun fourThreeCoverStyleAsksServerForFourThreeCovers() {
+        val phone = buildSignedHomePhoneFeedParams(
+            idx = 0,
+            accessToken = "test-token",
+            platform = TokenManager.ACCESS_TOKEN_PLATFORM_TV,
+            columns = 1,
+            timestampSec = 123L,
+            wideMobileCovers = false,
+        )
+        assertEquals("2", phone["column"])
+
+        val widePhone = buildSignedHomePhoneFeedParams(
+            idx = 0,
+            accessToken = "test-token",
+            platform = TokenManager.ACCESS_TOKEN_PLATFORM_TV,
+            columns = 1,
+            timestampSec = 123L,
+        )
+        assertEquals("1", widePhone["column"])
+
+        val hd = buildSignedHomeHdCredentialFeedParams(
+            pageIndex = 0,
+            accessToken = "test-token",
+            columns = 1,
+            timestampSec = 123L,
+        )
+        assertEquals("android_hd", hd["mobi_app"])
+        assertEquals("pad", hd["device"])
+        assertEquals("2001100", hd["build"])
+    }
+
+    @Test
     fun unavailableMobileCredentialProducesWebOnlyResultAndNotice() {
         val web = listOf(VideoItem(bvid = "web"))
         val page = mergeHomeFeedResults(Result.success(web), Result.failure(IllegalStateException("missing credential"))).getOrThrow()

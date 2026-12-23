@@ -219,7 +219,7 @@ internal fun HistoryPersonalCard(
             viewAt = video.view_at,
         )
     }
-    val stationaryCoverUrl = remember(video.pic) { FormatUtils.fixImageUrl(video.pic) }
+    val stationaryCoverUrl = com.android.purebilibili.feature.home.rememberPersonalCardCoverUrl(video)
     val stationaryCoverRequest = remember(stationaryCoverUrl) {
         ImageRequest.Builder(context)
             .data(stationaryCoverUrl)

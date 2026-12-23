@@ -86,6 +86,8 @@ import com.android.purebilibili.core.util.HapticType
 import com.android.purebilibili.core.util.rememberHapticFeedback
 import com.android.purebilibili.data.model.response.VideoItem
 import com.android.purebilibili.feature.home.resolveHomeCoverRequestSpec
+import com.android.purebilibili.feature.home.rememberOfficial43CoverState
+import com.android.purebilibili.feature.home.withOfficial43CoverState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.MoreVert
 import kotlinx.coroutines.launch
@@ -183,13 +185,15 @@ internal fun HomeStyleSingleColumnVideoCard(
             coverAspectRatio = coverAspectRatio,
         )
     }
-    val stationaryCoverUrl = remember(video.pic, video.pic43, coverRequestSpec) {
-        val rawCoverUrl = if (coverRequestSpec.preferOfficial43Cover && video.pic43.isNotBlank()) {
-            video.pic43
+    val official43State = rememberOfficial43CoverState(video, coverRequestSpec)
+    val coverVideo = video.withOfficial43CoverState(official43State)
+    val stationaryCoverUrl = remember(coverVideo.pic, coverVideo.pic43, coverRequestSpec) {
+        val raw = if (coverRequestSpec.preferOfficial43Cover) {
+            coverVideo.pic43.ifBlank { coverVideo.pic }
         } else {
-            video.pic
+            coverVideo.pic
         }
-        coverRequestSpec.resolveUrl(rawCoverUrl)
+        coverRequestSpec.resolveUrl(raw)
     }
     val stationaryCoverCacheKey = remember(stationaryCoverUrl, coverRequestSpec) {
         "${stationaryCoverUrl}_${coverRequestSpec.cacheKeySuffix}"

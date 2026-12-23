@@ -110,7 +110,7 @@ internal fun FavoritePersonalCard(
             viewAt = item.view_at,
         )
     }
-    val stationaryCoverUrl = remember(item.pic) { FormatUtils.fixImageUrl(item.pic) }
+    val stationaryCoverUrl = com.android.purebilibili.feature.home.rememberPersonalCardCoverUrl(item)
     val stationaryCoverRequest = remember(stationaryCoverUrl) {
         ImageRequest.Builder(context)
             .data(stationaryCoverUrl)

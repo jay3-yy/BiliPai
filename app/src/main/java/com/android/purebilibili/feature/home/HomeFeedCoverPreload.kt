@@ -143,7 +143,9 @@ internal fun HomeFeedCoverPreload(
                 consumeHomeCoverPreloadWindows(
                     windowFlow = windowFlow,
                     needsPreload = { index ->
-                        val source = resolveHomeCoverImageSource(videos[index], false, requestSpec)
+                        val source = resolveHomeCoverImageSource(
+                            resolvePreloadOfficial43Video(videos[index], requestSpec), false, requestSpec,
+                        )
                         source.url.isNotBlank() && !ledger.isPrefetched(source.cacheKey)
                     },
                 ) { lane, index, isCurrent ->
@@ -213,7 +215,7 @@ private suspend fun preloadHomeCover(
     memory: PageImageMemory,
     generation: Long,
 ) {
-    val video = videos[index]
+    val video = resolvePreloadOfficial43Video(videos[index], requestSpec)
     val source = resolveHomeCoverImageSource(video, false, requestSpec)
     if (source.url.isBlank() || ledger.isPrefetched(source.cacheKey)) return
     if (!inFlight.add(source.cacheKey)) return

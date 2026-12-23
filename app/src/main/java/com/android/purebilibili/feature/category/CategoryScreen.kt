@@ -250,6 +250,15 @@ fun CategoryScreen(
         val totalSpacing = cardLayout.outerPaddingDp * 2f + cardLayout.itemSpacingDp * (gridColumns - 1).coerceAtLeast(0)
         ((contentWidth.value - totalSpacing) / gridColumns.coerceAtLeast(1)).coerceAtLeast(120f)
     }
+    val categoryCoverDensity = androidx.compose.ui.platform.LocalDensity.current.density
+    val categoryCoverRequestSpec = remember(categoryCardWidthDp, categoryCoverDensity, cardLayout.coverAspectRatio) {
+        com.android.purebilibili.feature.home.resolveHomeCoverRequestSpec(
+            cardWidthDp = categoryCardWidthDp,
+            density = categoryCoverDensity,
+            useLowQualityCover = false,
+            coverAspectRatio = cardLayout.coverAspectRatio,
+        )
+    }
 
     // 首次加载
     LaunchedEffect(tid) {
@@ -341,6 +350,7 @@ fun CategoryScreen(
                         categoryCardWidthDp,
                         isReturningFromVideoDetail,
                         isQuickReturningFromVideoDetail,
+                        categoryCoverRequestSpec,
                     ) {
                         com.android.purebilibili.feature.home.components.cards.VideoCardStyleConfig(
                             animationEnabled = homeSettings.cardAnimationEnabled,
@@ -350,6 +360,7 @@ fun CategoryScreen(
                             isQuickReturningFromVideoDetail = isQuickReturningFromVideoDetail,
                             compactStatsOnCover = homeSettings.compactVideoStatsOnCover || cardLayout.compactStatsOnCover,
                             homeDurationStyle = homeSettings.homeDurationStyle,
+                            coverRequestSpec = categoryCoverRequestSpec,
                             coverAspectRatio = cardLayout.coverAspectRatio,
                             compactMetadata = cardLayout.compactMetadata,
                             titleMinLines = cardLayout.titleMinLines,

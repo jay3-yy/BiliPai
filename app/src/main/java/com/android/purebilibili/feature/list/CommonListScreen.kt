@@ -3400,6 +3400,35 @@ internal fun CommonListContent(
     }
     val gridOuterPaddingDp = if (isPersonalList) 12 else cardLayout.outerPaddingDp
     val gridItemSpacingDp = if (isPersonalList) 12 else cardLayout.itemSpacingDp
+    val listDensity = LocalDensity.current
+    val listConfiguration = LocalConfiguration.current
+    val commonListCoverRequestSpec = remember(
+        homeFeedCardStyle,
+        listConfiguration.screenWidthDp,
+        listDensity.density,
+        columns,
+        gridOuterPaddingDp,
+        gridItemSpacingDp,
+        isHistoryPersonalList,
+    ) {
+        val safeColumns = columns.coerceAtLeast(1)
+        val viewportWidthDp = if (safeColumns == 1 && !isHistoryPersonalList) {
+            minOf(
+                listConfiguration.screenWidthDp.toFloat(),
+                resolveCommonListSingleColumnMaxWidth().value,
+            )
+        } else {
+            listConfiguration.screenWidthDp.toFloat()
+        }
+        val cardWidthDp = ((viewportWidthDp - gridOuterPaddingDp * 2 - gridItemSpacingDp * (safeColumns - 1)) / safeColumns)
+            .coerceAtLeast(0f)
+        com.android.purebilibili.feature.home.resolveHomeCoverRequestSpec(
+            cardWidthDp = cardWidthDp,
+            density = listDensity.density,
+            useLowQualityCover = false,
+            coverAspectRatio = cardLayout.coverAspectRatio,
+        )
+    }
     val skeletonCoverAspectRatio = cardLayout.coverAspectRatio
     val resolvedGridState = gridState ?: rememberCompatibleStaggeredGridState()
     val fixedHeaderInset = resolveCommonListViewportTopPadding(padding.calculateTopPadding())
@@ -3580,6 +3609,7 @@ internal fun CommonListContent(
                 replaceOwnerWithPublishTime,
                 showOnlineCount,
                 singleColumnCardStyle,
+                commonListCoverRequestSpec,
             ) {
                 com.android.purebilibili.feature.home.components.cards.VideoCardStyleConfig(
                     animationEnabled = false, // The stable item wrapper owns column-switch motion.
@@ -3589,6 +3619,7 @@ internal fun CommonListContent(
                     blurEnabled = videoCardAppearance.blurEnabled,
                     showCoverGlassBadges = videoCardAppearance.showCoverGlassBadges,
                     showInfoGlassBadges = videoCardAppearance.showInfoGlassBadges,
+                    coverRequestSpec = commonListCoverRequestSpec,
                     coverAspectRatio = cardLayout.coverAspectRatio,
                     compactMetadata = cardLayout.compactMetadata,
                     compactCornerFooter = true,

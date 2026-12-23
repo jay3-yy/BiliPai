@@ -807,7 +807,16 @@ data class MobileFeedResponse(
 
 @Serializable
 data class MobileFeedData(
-    val items: List<MobileFeedItem>? = null
+    val items: List<MobileFeedItem>? = null,
+    val config: MobileFeedConfig? = null,
+)
+
+/** 服务端回显的当前批次封面形态：column 与 small_cover_wh_ratio（1.33=4:3，1.77778=16:9）。 */
+@Serializable
+data class MobileFeedConfig(
+    val column: Int = 0,
+    @SerialName("small_cover_wh_ratio")
+    val smallCoverWhRatio: Double = 0.0,
 )
 
 @Serializable
@@ -1068,4 +1077,20 @@ data class MobileFeedPlayerArgs(
     val aid: Long = 0,
     val cid: Long = 0,
     val duration: Long = 0
+)
+
+// --- 8. App 详情接口（/x/v2/view）：带 cover43 4:3 封面素材 ---
+@Serializable
+data class AppVideoDetailResponse(
+    val code: Int = 0,
+    val message: String = "",
+    val data: AppVideoDetailData? = null,
+)
+
+@Serializable
+data class AppVideoDetailData(
+    val aid: Long = 0,
+    val bvid: String = "",
+    val pic: String = "",
+    val cover43: String = "",
 )
