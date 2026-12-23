@@ -2089,9 +2089,11 @@ internal fun VideoDetailScreenStateHolder(
         isFullscreenMode = isFullscreenMode,
         pendingFullscreenPositionRestoreMs = pendingFullscreenPositionRestoreMs,
     )
+    val detailKeepScreenOnEnabled = isVisible && isScreenActive && !isPortraitFullscreen
     VideoDetailKeepScreenOnEffect(
         window = window,
         player = playerState.player,
+        enabled = detailKeepScreenOnEnabled,
     )
     val playbackFlags = rememberDetailPlaybackFlags(playerState.player)
     val isVideoPlaying = playbackFlags.playing
@@ -2368,16 +2370,19 @@ internal fun VideoDetailScreenStateHolder(
         !isActivityInMultiWindowMode
     val continuousPlayerPhaseState = rememberSaveable(currentBvid) {
         mutableStateOf(
-            if (isFullscreenMode) {
-                ContinuousPlayerTransitionPhase.Fullscreen
-            } else {
-                ContinuousPlayerTransitionPhase.Inline
-            }
+            resolveSettledContinuousPlayerPhase(
+                isFullscreenMode = isFullscreenMode,
+                isLandscape = isLandscape,
+            )
         )
     }
     val continuousPlayerPhase by continuousPlayerPhaseState
     val continuousPlayerProgress = remember(currentBvid) {
-        Animatable(if (isFullscreenMode) 1f else 0f)
+        val settled = resolveSettledContinuousPlayerPhase(
+            isFullscreenMode = isFullscreenMode,
+            isLandscape = isLandscape,
+        )
+        Animatable(if (settled == ContinuousPlayerTransitionPhase.Fullscreen) 1f else 0f)
     }
     val isContinuousPlayerMorphing = continuousFullscreenTransitionEnabled &&
         continuousPlayerPhase == ContinuousPlayerTransitionPhase.Collapsing
@@ -3046,6 +3051,7 @@ internal fun VideoDetailScreenStateHolder(
             transitionEnabled = detailChildTransitionEnabled,
             transitionChromeAlphaProvider = videoCardDetailChromeAlphaProvider,
             danmakuHostActive = !hasCommittedRelatedVideoNavigation,
+            keepScreenOnEnabled = detailKeepScreenOnEnabled,
             suppressTransientOverlaysForTransition = suppressOverlayControlsForReturn,
             showPlaybackErrorNotice = detailContentState != null,
             onToggleFullscreen = { toggleFullscreen() },
@@ -4082,7 +4088,7 @@ private fun VideoDetailDisposeCleanupEffect(
                         layoutParams.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
                         deferredWindow.attributes = layoutParams
                     }
-                    deferredWindow?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    deferredWindow?.let(AppWindowKeepScreenOnCoordinator::clearIfIdle)
                     restoreStatusBar()
                 }
                 if (deferredShouldHandleAsNavExit && miniPlayerManager?.isActive != true) {
@@ -4717,17 +4723,18 @@ private fun VideoDetailContinuousFullscreenEffects(
             continuousPlayerPhase = ContinuousPlayerTransitionPhase.AwaitingPortrait
             return@LaunchedEffect
         }
-        // 关闭 continuous morph 时同步到真实全屏层，避免折叠/展开后继承旧方向相位。
+        // 关闭 continuous morph 时同步到真实横屏全屏相位；竖屏同窗全屏保持 Inline/0f，
+        // 避免退出竖屏全屏时误触发横屏收起动画并截断内联视口高度。
         if (!continuousFullscreenTransitionEnabled) {
-            val target = if (isFullscreenMode) 1f else 0f
+            val settledPhase = resolveSettledContinuousPlayerPhase(
+                isFullscreenMode = isFullscreenMode,
+                isLandscape = isLandscape,
+            )
+            val target = if (settledPhase == ContinuousPlayerTransitionPhase.Fullscreen) 1f else 0f
             if (kotlin.math.abs(continuousPlayerProgress.value - target) > 0.001f) {
                 continuousPlayerProgress.snapTo(target)
             }
-            continuousPlayerPhase = if (isFullscreenMode) {
-                ContinuousPlayerTransitionPhase.Fullscreen
-            } else {
-                ContinuousPlayerTransitionPhase.Inline
-            }
+            continuousPlayerPhase = settledPhase
             return@LaunchedEffect
         }
         when {

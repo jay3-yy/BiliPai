@@ -1518,18 +1518,17 @@ internal fun shouldForceCoverDuringReturnAnimation(
 
 /**
  * 即播路径的封面是透明 TextureView 下的底图，不能持续压在视频帧上；
- * CoverFirst 与返回则继续由封面承担最上层交互/共享 morph。
+ * 等待新输出面出画或交接帧期间，封面仅需压在空的 PlayerView 上（0f），不得压过控制层；
+ * CoverFirst 与返回则继续由封面承担最上层交互/共享 morph（100f）。
  */
 internal fun resolveVideoPlayerCoverLayerZIndex(
     forceCoverDuringReturnAnimation: Boolean,
     shouldKeepCoverForManualStart: Boolean,
-): Float {
-    // Once playback is requested, the video surface fades in above the same cover.
-    return if (forceCoverDuringReturnAnimation || shouldKeepCoverForManualStart) {
-        100f
-    } else {
-        -1f
-    }
+    outputReadyForCoverReveal: Boolean = true,
+): Float = when {
+    forceCoverDuringReturnAnimation || shouldKeepCoverForManualStart -> 100f
+    !outputReadyForCoverReveal -> 0f
+    else -> -1f
 }
 
 /**
@@ -2073,19 +2072,20 @@ internal fun resolvePlayerSurfaceRebindMode(
 }
 
 /**
- * 同窗分栏或伴随分栏切换全屏且使用独立 [SurfaceView]（如杜比视界 / HDR）时，
- * 随全屏宿主状态重建 PlayerView，避免 Android 14–17 下复用 SurfaceView 的 BLAST 图层停留在旧分栏区域。
- * SDR 同窗全屏走 TextureView、手机旋转全屏不经此重建。
+ * 同窗分栏、伴随分栏或竖屏同窗全屏切换且使用独立 [SurfaceView]（如未启用纹理或杜比视界 / HDR）时，
+ * 随全屏宿主状态重建 PlayerView，避免 Android 14–17 下复用 SurfaceView 的 BLAST 图层停留在旧区域或退出裁切。
+ * TextureView 与手机横屏旋转全屏不经此重建。
  */
 internal fun resolveSurfaceViewFullscreenRebuildKey(
     useTextureSurface: Boolean,
     isInWindowFullscreenHost: Boolean,
     companionFillsWindow: Boolean?,
     isFullscreen: Boolean,
+    isPortraitWindow: Boolean = false,
 ): Boolean {
     if (useTextureSurface) return false
     if (companionFillsWindow != null) return companionFillsWindow
-    return isInWindowFullscreenHost && isFullscreen
+    return (isInWindowFullscreenHost || isPortraitWindow) && isFullscreen
 }
 
 internal fun rebindPlayerSurfaceIfNeeded(

@@ -22,6 +22,7 @@ import com.android.purebilibili.core.plugin.PluginManager
 import com.android.purebilibili.core.ui.components.LocalListAuxiliaryWorkAllowed
 import com.android.purebilibili.core.ui.components.LocalPageImageLoadingAllowed
 import com.android.purebilibili.core.ui.rememberVisualWorkActive
+import com.android.purebilibili.core.util.IdUtils
 import com.android.purebilibili.core.util.Logger
 import com.android.purebilibili.data.repository.SponsorBlockRepository
 import com.android.purebilibili.feature.home.components.cards.LocalHomeCardAuxiliaryWorkAllowed
@@ -42,6 +43,24 @@ internal const val SPONSOR_FEED_BADGE_LABEL = "恰饭"
 
 private const val FEED_BADGE_RETRY_BASE_MS = 5_000L
 private const val FEED_BADGE_RETRY_MAX_MS = 60_000L
+private const val MAX_SPONSOR_AID = 1L shl 51
+
+/**
+ * 统一规范化视频卡片标识：App 端推荐流等接口可能只返回 aid（表现为 `av12345`），
+ * 需先转为标准 BV 号再查询社区与本地空降角标；非视频条目（如 `bangumi:` / `dynamic:`）返回 null。
+ */
+internal fun resolveSponsorFeedBadgeBvid(videoId: String): String? {
+    val trimmed = videoId.trim()
+    if (trimmed.isEmpty()) return null
+    if (trimmed.startsWith("BV")) return trimmed
+    if (trimmed.startsWith("bv")) return "BV" + trimmed.substring(2)
+    if (trimmed.startsWith("av", ignoreCase = true)) {
+        val aid = trimmed.substring(2).toLongOrNull() ?: return null
+        if (aid !in 1L until MAX_SPONSOR_AID) return null
+        return IdUtils.av2bv(aid).takeIf { it.startsWith("BV") }
+    }
+    return null
+}
 
 internal data class SponsorFeedBadgeDisplay(
     val label: String?,
@@ -191,7 +210,7 @@ internal fun rememberSponsorFeedBadgeGate(): State<SponsorFeedBadgeStore.ActiveG
  */
 @Composable
 internal fun rememberSponsorFeedBadgeLabel(bvid: String): String? {
-    if (!bvid.startsWith("BV")) return null
+    val resolvedBvid = resolveSponsorFeedBadgeBvid(bvid) ?: return null
     val gateState = LocalSponsorFeedBadgeGate.current ?: rememberSponsorFeedBadgeGate()
     val gate = gateState.value ?: return null
     val context = LocalContext.current
@@ -201,9 +220,9 @@ internal fun rememberSponsorFeedBadgeLabel(bvid: String): String? {
     val homeCardAuxiliaryWorkAllowed = LocalHomeCardAuxiliaryWorkAllowed.current
     val latestBaseAllowed = rememberUpdatedState(visualWorkActive && pageImageLoadingAllowed)
     val homeVisibility = com.android.purebilibili.feature.home.components.cards.LocalHomeCardVisibility.current
-    return key(bvid, gate) {
+    return key(resolvedBvid, gate) {
         val initial = remember {
-            SPONSOR_FEED_BADGE_LABEL.takeIf { SponsorFeedBadgeStore.peekRemote(bvid, gate.config) == true }
+            SPONSOR_FEED_BADGE_LABEL.takeIf { SponsorFeedBadgeStore.peekRemote(resolvedBvid, gate.config) == true }
         }
         produceState<String?>(
             initialValue = initial,
@@ -222,13 +241,13 @@ internal fun rememberSponsorFeedBadgeLabel(bvid: String): String? {
                     var failureAttempt = 0
                     var firstLookup = true
                     while (true) {
-                        val cached = SponsorFeedBadgeStore.peekRemote(bvid, gate.config)
+                        val cached = SponsorFeedBadgeStore.peekRemote(resolvedBvid, gate.config)
                         // 首页卡片已有滚动停止等待，其他列表仍过滤快速滑过的卡片。
                         if (firstLookup && homeVisibility == null && cached == null) delay(180L)
                         firstLookup = false
                         val display = SponsorFeedBadgeStore.loadBadge(
                             context.applicationContext,
-                            bvid,
+                            resolvedBvid,
                             gate.config,
                         )
                         currentCoroutineContext().ensureActive()

@@ -173,7 +173,12 @@ fun TopControlBar(
     fun visibleCount(kind: com.android.purebilibili.core.store.FullscreenActionCount, value: Long?): Long? =
         value.takeIf { showCounts && kind in visibleCounts }
     fun showTopItem(item: com.android.purebilibili.core.store.FullscreenTopBarItem): Boolean =
-        !isFullscreen || isPortrait || item in visibleTopBarItems
+        shouldShowFullscreenTopBarItem(
+            isFullscreen = isFullscreen,
+            simplifiedPortrait = simplifiedPortrait,
+            item = item,
+            visibleTopBarItems = visibleTopBarItems,
+        )
     val context = LocalContext.current
     val pipEntryAction = LocalPlayerPipEntryAction.current
     val pipButtonLabel = stringResource(

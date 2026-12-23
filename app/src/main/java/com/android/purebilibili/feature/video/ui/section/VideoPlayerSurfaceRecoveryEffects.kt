@@ -72,7 +72,7 @@ internal fun rememberPlayerViewportPlacement(
             usePlacedLandscapeViewport = shouldUsePlacedLandscapeFullscreenViewport(
                 display, orientation == Configuration.ORIENTATION_LANDSCAPE,
             ),
-            usePlacedPortraitViewport = isVerticalVideo &&
+            usePlacedPortraitViewport = (isVerticalVideo || isFullscreen) &&
                 orientation == Configuration.ORIENTATION_PORTRAIT && !display.isInMultiWindowMode,
         )
     } else PlayerViewportSource.Native

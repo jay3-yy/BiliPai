@@ -505,5 +505,34 @@ class VideoPlayerSurfacePolicyTest {
                 isFullscreen = true,
             )
         )
+        // 手机竖屏同窗全屏 + SurfaceView：进入/退出全屏随宿主状态重建 PlayerView，
+        // 避免复用 BLAST SurfaceControl 停留在旧内联区域或退出时裁切。
+        assertFalse(
+            resolveSurfaceViewFullscreenRebuildKey(
+                useTextureSurface = false,
+                isInWindowFullscreenHost = false,
+                companionFillsWindow = null,
+                isFullscreen = false,
+                isPortraitWindow = true,
+            )
+        )
+        assertTrue(
+            resolveSurfaceViewFullscreenRebuildKey(
+                useTextureSurface = false,
+                isInWindowFullscreenHost = false,
+                companionFillsWindow = null,
+                isFullscreen = true,
+                isPortraitWindow = true,
+            )
+        )
+        assertFalse(
+            resolveSurfaceViewFullscreenRebuildKey(
+                useTextureSurface = true,
+                isInWindowFullscreenHost = false,
+                companionFillsWindow = null,
+                isFullscreen = true,
+                isPortraitWindow = true,
+            )
+        )
     }
 }

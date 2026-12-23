@@ -50,3 +50,11 @@ internal fun shouldPollTopControlBarBattery(
     showBatteryLevel: Boolean,
     hostLifecycleStarted: Boolean,
 ): Boolean = showBatteryLevel && hostLifecycleStarted
+
+/** 全屏顶栏按钮显示配置同时作用于横屏全屏和单视频竖屏全屏；非全屏与精简竖屏保留固定布局。 */
+internal fun shouldShowFullscreenTopBarItem(
+    isFullscreen: Boolean,
+    simplifiedPortrait: Boolean,
+    item: com.android.purebilibili.core.store.FullscreenTopBarItem,
+    visibleTopBarItems: Set<com.android.purebilibili.core.store.FullscreenTopBarItem>,
+): Boolean = !isFullscreen || simplifiedPortrait || item in visibleTopBarItems
