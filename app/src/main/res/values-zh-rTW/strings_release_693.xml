@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release693_hl_glass_contour_t">液態玻璃輪廓與彈窗材質升級</string>
+    <string name="release693_hl_glass_contour_d">統一液態玻璃輪廓著色器、邊緣高光與彈窗融合變形，改善底欄、搜尋框與播放器玻璃控制項的圓角質感。</string>
+    <string name="release693_hl_cover43_t">4:3 封面檔補齊官方原生封面</string>
+    <string name="release693_hl_cover43_d">維持推薦流每頁條數不變，4:3 封面檔自動依 aid 取得官方 cover43 封面素材，減少畫面裁切並涵蓋首頁、歷史與收藏卡片。</string>
+    <string name="release693_hl_free_drag_policy_t">自由拖曳返回分級與歷史篩選修復</string>
+    <string name="release693_hl_free_drag_policy_d">依頁面類型細分自由拖曳返回手勢邊界以避讓輸入列與橫滑分頁，並修復歷史紀錄跨頁切換篩選時的分頁錯位。</string>
+    <string name="release693_hl_player_live_polish_t">播放靜音、互動影片與直播面板最佳化</string>
+    <string name="release693_hl_player_live_polish_d">完善播放靜音切換、互動影片播畢觸發時機與官方彈幕蒙版避讓，並統一直播間底部設定抽屜互動。</string>
+    <string name="release693_hl_portrait_badge_fix_t">直向全螢幕視口與首頁恰飯角標修復</string>
+    <string name="release693_hl_portrait_badge_fix_d">修復單影片直向全螢幕畫面縮小、退出顯示不全與頂欄按鈕開關失效，並修復 App 推薦流首頁不顯示「恰飯」角標的問題。</string>
+</resources>

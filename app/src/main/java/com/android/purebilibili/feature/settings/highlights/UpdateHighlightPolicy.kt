@@ -1501,7 +1501,7 @@ internal val updateHighlightCatalog: List<UpdateHighlight>
     release0138Highlights(676) + release0139Highlights(677) + release0140Highlights(678) +
     release0141Highlights(679) + release0142Highlights(682) + release0143Highlights(683) +
     release0145Highlights(686) + release0146Highlights(687) + release0147Highlights(688) +
-        release0149Highlights(690) + release0150Highlights(692)
+        release0149Highlights(690) + release0150Highlights(692) + release0151Highlights(693)
 
 private fun supportAuthorHighlight(versionCode: Int): UpdateHighlight = UpdateHighlight(
     id = "support_author_polish_$versionCode",
@@ -1801,6 +1801,75 @@ private fun release0147Highlights(versionCode: Int): List<UpdateHighlight> = lis
         badge = localizedString(R.string.settings_category_support_title, "帮助与关于"),
         actionLabel = localizedString(R.string.settings_title, "设置"),
         icon = UpdateHighlightIcon.NETWORK_SHIELD,
+    ),
+)
+
+private fun release0151Highlights(versionCode: Int): List<UpdateHighlight> = listOf(
+    supportAuthorHighlight(versionCode),
+    UpdateHighlight(
+        id = "glass_contour_material_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release693_hl_glass_contour_t, "液态玻璃轮廓与弹窗材质升级"),
+        description = localizedString(
+            R.string.release693_hl_glass_contour_d,
+            "统一液态玻璃轮廓着色器、边缘高光与弹窗融合变形，改善底栏、搜索框及播放器玻璃控件的圆角质感。",
+        ),
+        action = UpdateHighlightAction.OPEN_APPEARANCE_SETTINGS,
+        badge = localizedString(R.string.settings_category_appearance_title, "界面外观"),
+        actionLabel = localizedString(R.string.settings_category_appearance_title, "界面外观"),
+        icon = UpdateHighlightIcon.PALETTE,
+    ),
+    UpdateHighlight(
+        id = "official_cover43_home_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release693_hl_cover43_t, "4:3 封面档补齐官方原生封面"),
+        description = localizedString(
+            R.string.release693_hl_cover43_d,
+            "保持推荐流每页条数不变，4:3 封面档自动按 aid 拉取官方 cover43 封面素材，减少画面裁切并覆盖首页、历史与收藏卡片。",
+        ),
+        action = UpdateHighlightAction.OPEN_HOME_SETTINGS,
+        badge = localizedString(R.string.w16a_hl_home_settings_btn, "首页设置"),
+        actionLabel = localizedString(R.string.w16a_hl_home_settings_btn, "首页设置"),
+        icon = UpdateHighlightIcon.HOME,
+    ),
+    UpdateHighlight(
+        id = "free_drag_page_policy_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release693_hl_free_drag_policy_t, "自由拖拽返回分级与历史筛选修复"),
+        description = localizedString(
+            R.string.release693_hl_free_drag_policy_d,
+            "按页面类型细分自由拖拽返回手势边界以避让输入栏与横滑标签，并修复历史记录跨页切换筛选时的分页串台。",
+        ),
+        action = UpdateHighlightAction.OPEN_SETTINGS,
+        badge = localizedString(R.string.w16a_hl_pb_opt_badge, "体验优化"),
+        actionLabel = localizedString(R.string.settings_title, "设置"),
+        icon = UpdateHighlightIcon.PREDICTIVE_BACK_GESTURE,
+    ),
+    UpdateHighlight(
+        id = "player_mute_live_sheet_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release693_hl_player_live_polish_t, "播放静音、互动视频与直播面板优化"),
+        description = localizedString(
+            R.string.release693_hl_player_live_polish_d,
+            "完善播放静音切换、互动视频播完触发时机与官方弹幕蒙版避让，并统一直播间底部设置抽屉交互。",
+        ),
+        action = UpdateHighlightAction.OPEN_PLAYBACK_SETTINGS,
+        badge = localizedString(R.string.release653_hl_player_action, "播放设置"),
+        actionLabel = localizedString(R.string.release653_hl_player_action, "播放设置"),
+        icon = UpdateHighlightIcon.PLAY_CIRCLE,
+    ),
+    UpdateHighlight(
+        id = "portrait_fs_sponsor_badge_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release693_hl_portrait_badge_fix_t, "竖屏全屏视口与首页恰饭角标修复"),
+        description = localizedString(
+            R.string.release693_hl_portrait_badge_fix_d,
+            "修复单视频竖屏全屏画面缩小、退出显示不全及顶栏按钮开关失效，并修复 App 推荐流首页不显示「恰饭」角标的问题。",
+        ),
+        action = UpdateHighlightAction.OPEN_PLUGINS_SETTINGS,
+        badge = localizedString(R.string.settings_category_plugins_title, "插件中心"),
+        actionLabel = localizedString(R.string.settings_category_plugins_title, "插件中心"),
+        icon = UpdateHighlightIcon.CONTENT_CUT,
     ),
 )
 

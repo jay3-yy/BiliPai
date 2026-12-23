@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release693_hl_glass_contour_t">Liquid Glass contour and popup material upgrade</string>
+    <string name="release693_hl_glass_contour_d">Unified Liquid Glass contour shaders, rim highlights, and popup morph fusion for cleaner rounded edges across docks, search, and player controls.</string>
+    <string name="release693_hl_cover43_t">Official 4:3 cover artwork for 4:3 cards</string>
+    <string name="release693_hl_cover43_d">Fetches official cover43 artwork by aid for 4:3 cards without reducing feed page size, reducing cropping across Home, History, and Favorites.</string>
+    <string name="release693_hl_free_drag_policy_t">Per-page free-drag return &amp; history filter fix</string>
+    <string name="release693_hl_free_drag_policy_d">Tailors free-drag return gestures by page type to avoid conflicting with bottom inputs and horizontal tabs, and fixes history filter pager desync.</string>
+    <string name="release693_hl_player_live_polish_t">Player mute, interactive videos &amp; live sheet polish</string>
+    <string name="release693_hl_player_live_polish_d">Refines player mute controls, end-of-video interactive prompts, official danmaku mask occlusion, and unifies the live room bottom sheet host.</string>
+    <string name="release693_hl_portrait_badge_fix_t">Portrait fullscreen &amp; Home sponsor badge fixes</string>
+    <string name="release693_hl_portrait_badge_fix_d">Fixes single-video portrait fullscreen viewport shrinking, exit clipping, and top bar button toggles, plus missing sponsor badges on the App Home feed.</string>
+</resources>
