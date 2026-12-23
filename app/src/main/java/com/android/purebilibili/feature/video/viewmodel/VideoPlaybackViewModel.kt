@@ -211,7 +211,7 @@ import com.android.purebilibili.feature.video.interaction.resolveInteractiveChoi
 import com.android.purebilibili.feature.video.interaction.resolveInteractiveChoiceEdgeId
 import com.android.purebilibili.feature.video.interaction.resolveInteractiveCountdownUpdateIntervalMs
 import com.android.purebilibili.feature.video.interaction.resolveInteractiveQuestionPollingIntervalMs
-import com.android.purebilibili.feature.video.interaction.resolveInteractiveQuestionTriggerMs
+import com.android.purebilibili.feature.video.interaction.resolveInteractiveQuestionTriggerMsOrNull
 import com.android.purebilibili.feature.video.interaction.applyInteractiveNativeAction
 import com.android.purebilibili.feature.video.interaction.evaluateInteractiveChoiceCondition
 import com.android.purebilibili.feature.video.interaction.shouldTriggerInteractiveQuestion
@@ -898,8 +898,11 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                     targetEdgeId = resolvedEdgeId
                 )
                 if (switched) {
-                    if (interactivePausedByQuestion) {
-                        exoPlayer?.play()
+                    exoPlayer?.let { player ->
+                        if (interactivePausedByQuestion || player.playbackState == Player.STATE_ENDED || !player.playWhenReady) {
+                            player.playWhenReady = true
+                            player.play()
+                        }
                     }
                 } else {
                     toast(w10bStr(R.string.w10b_branch_switch_failed, "互动分支切换失败"))
@@ -1672,6 +1675,19 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 }
                 samplePlaybackAnalytics(ended = true)
                 val endedIdentity = currentBvid to currentCid
+                // 对齐 PiliPlus：互动视频播完时若有待选剧情分支，直接展示选项并拦截自动连播/循环。
+                val pendingInteractive = _interactiveChoicePanel.value
+                if (pendingInteractive.choices.isNotEmpty()) {
+                    interactiveQuestionMonitorJob?.cancel()
+                    if (!pendingInteractive.visible) {
+                        showInteractiveChoicePanel(
+                            durationMs = pendingInteractive.remainingMs,
+                            pauseVideo = false
+                        )
+                    }
+                    _playbackEnds.tryEmit(PlaybackEndResult(endedIdentity, false))
+                    return
+                }
                 if (finishSleepAfterCurrent()) {
                     _playbackEnds.tryEmit(PlaybackEndResult(endedIdentity, false))
                     return
@@ -6465,12 +6481,17 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                         requestToken = requestToken,
                     )
 
-                    // 4. 互动剧情图
-                    interactiveGraphVersion = data.interaction?.graphVersion ?: 0L
+                    // 4. 互动剧情图（对齐 PiliPlus：同一互动视频切换分支 cid 时保留已有 graphVersion）
                     val current = _uiState.value as? VideoPlaybackUiState.Success
+                    val reportedGraphVersion = data.interaction?.graphVersion?.takeIf { it > 0L }
+                    if (reportedGraphVersion != null) {
+                        interactiveGraphVersion = reportedGraphVersion
+                    } else if (current?.info?.bvid != bvid || current.info.isInteractiveVideo != true) {
+                        interactiveGraphVersion = 0L
+                    }
                     val shouldEnableInteractive = current != null &&
                         current.info.bvid == bvid &&
-                        current.info.isSteinGate == 1 &&
+                        current.info.isInteractiveVideo &&
                         interactiveGraphVersion > 0L
                     if (shouldEnableInteractive) {
                         val edgeId = preferredEdgeId ?: interactiveCurrentEdgeId.takeIf { it > 0L }
@@ -7101,7 +7122,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
 
     private suspend fun loadInteractiveEdgeInfo(edgeId: Long?) {
         val current = _uiState.value as? VideoPlaybackUiState.Success ?: return
-        if (current.info.isSteinGate != 1 || interactiveGraphVersion <= 0L) {
+        if (!current.info.isInteractiveVideo || interactiveGraphVersion <= 0L) {
             clearInteractiveChoiceRuntime()
             return
         }
@@ -7152,8 +7173,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
 
         val resolvedEdgeId = data.edgeId.takeIf { it > 0L } ?: interactiveCurrentEdgeId
         val edgeStartMs = resolveInteractiveEdgeStartPositionMs(data, resolvedEdgeId)
-        val triggerOffsetMs = question.startTimeR.toLong().coerceAtLeast(0L)
-        val absoluteTriggerMs = resolveInteractiveQuestionTriggerMs(edgeStartMs, triggerOffsetMs)
+        val absoluteTriggerMs = resolveInteractiveQuestionTriggerMsOrNull(edgeStartMs, question.startTimeR)
         val dimension = data.edges?.dimension
 
         scheduleInteractiveQuestion(
@@ -7232,7 +7252,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         questionId: Long,
         title: String,
         questionType: Int,
-        triggerMs: Long,
+        triggerMs: Long?,
         durationMs: Long?,
         pauseVideo: Boolean,
         sourceVideoWidth: Int,
@@ -7253,6 +7273,14 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
             sourceVideoWidth = sourceVideoWidth,
             sourceVideoHeight = sourceVideoHeight
         )
+
+        if (triggerMs == null) {
+            // start_time_r < 0：等待播放到达 STATE_ENDED 时由结束事件触发显示。
+            if (exoPlayer?.playbackState == Player.STATE_ENDED) {
+                showInteractiveChoicePanel(durationMs = durationMs, pauseVideo = false)
+            }
+            return
+        }
 
         interactiveQuestionMonitorJob = viewModelScope.launch {
             while (true) {
@@ -8877,7 +8905,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         if (targetCid <= 0L) return false
         if (targetCid == currentCid) {
             val edgeId = targetEdgeId?.takeIf { it > 0L } ?: interactiveCurrentEdgeId.takeIf { it > 0L }
-            if (edgeId == null || interactiveGraphVersion <= 0L || current.info.isSteinGate != 1) return false
+            if (edgeId == null || interactiveGraphVersion <= 0L || !current.info.isInteractiveVideo) return false
 
             var applied = false
             VideoRepository.getInteractEdgeInfo(
@@ -8899,14 +8927,20 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         }
 
         return try {
+            val expectedBvid = current.info.bvid
             val playUrlData = VideoRepository.getPlayUrlData(
-                bvid = currentBvid,
+                bvid = expectedBvid,
+                cid = targetCid,
+                qn = current.currentQuality,
+                audioLang = current.currentAudioLang
+            ) ?: VideoRepository.getPlayUrlDataForDownload(
+                bvid = expectedBvid,
                 cid = targetCid,
                 qn = current.currentQuality,
                 audioLang = current.currentAudioLang
             ) ?: return false
             playUrlData.vibrationFileUrl?.let { vibrationUrl ->
-                officialVibrationTrackPlayer.load(currentBvid, targetCid, vibrationUrl)
+                officialVibrationTrackPlayer.load(expectedBvid, targetCid, vibrationUrl)
             }
 
             val settingsCodecPreference = appContext?.let {
@@ -8951,19 +8985,15 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 cachedDashAudios = selection.cachedDashAudios,
                 adaptiveDashSource = selection.adaptiveDashSource
             )
-            playResolvedPlayback(
-                videoUrl = cdnSelection.playUrl,
-                audioUrl = cdnSelection.audioUrl,
-                adaptiveDashSource = cdnSelection.adaptiveDashSource,
-                startPositionMs = 0L,
-                cdnFallbackState = cdnSelection.fallbackState,
-                cdnCacheKeysByUrl = cdnSelection.cdnCacheKeysByUrl
-            )
 
-            val expectedBvid = current.info.bvid
+            // 与 switchPage 一致：在替换播放器源之前提交媒体身份与 UI 状态，并通知详情页同步
+            // playback identity，避免详情页的 internal-CID guard 误判回退并重播旧分支。
+            // 同时清空上一分支的选项面板，对齐 PiliPlus onReset(isStein: true)。
+            _interactiveChoicePanel.value = InteractiveChoicePanelUiState()
             currentCid = targetCid
             aiSummaryJob?.cancel()
             subtitleLoadToken += 1
+            var committedState: VideoPlaybackUiState.Success? = null
             _uiState.update { state ->
                 val latest = (state as? VideoPlaybackUiState.Success)
                     ?.takeIf { it.info.bvid == expectedBvid }
@@ -8973,6 +9003,8 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                     playUrl = cdnSelection.playUrl,
                     audioUrl = cdnSelection.audioUrl,
                     startPosition = 0L,
+                    pendingPlaybackTransitionPositionMs = 0L,
+                    currentQuality = selection.actualQuality,
                     adaptiveDashSource = cdnSelection.adaptiveDashSource,
                     videoDurationMs = playUrlData.timelength.coerceAtLeast(0L),
                     qualityIds = selection.qualityIds,
@@ -8992,10 +9024,41 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                     allAudioUrls = cdnSelection.allAudioUrls,
                     cdnCandidateSources = cdnSelection.candidateSources,
                     cdnLineDiagnostics = cdnSelection.lineDiagnostics
+                ).also { committedState = it }
+            }
+            val switchedState = committedState ?: return false
+            _detailState.update { details ->
+                details.copy(
+                    requestBvid = expectedBvid,
+                    requestCid = targetCid,
+                    info = switchedState.info,
                 )
             }
+            onPageIdentityCommitted?.invoke(expectedBvid, targetCid)
+            exoPlayer?.let { PlayerHistorySessions.forPlayer(it).bindMedia(expectedBvid, targetCid) }
+            playResolvedPlayback(
+                videoUrl = cdnSelection.playUrl,
+                audioUrl = cdnSelection.audioUrl,
+                adaptiveDashSource = cdnSelection.adaptiveDashSource,
+                startPositionMs = 0L,
+                playWhenReady = true,
+                cdnFallbackState = cdnSelection.fallbackState,
+                cdnCacheKeysByUrl = cdnSelection.cdnCacheKeysByUrl,
+                mediaCid = targetCid
+            )
+            publishSubjectSnapshot(switchedState)
+            appContext?.let { context ->
+                exoPlayer?.let { player ->
+                    MiniPlayerManager.getInstance(context).syncCurrentVideoInfo(
+                        switchedState,
+                        expectedPlayer = player,
+                    )
+                }
+            }
+            monitorPlaybackTransitionPosition(0L)
+            startHeartbeat()
             loadPlayerInfo(
-                currentBvid,
+                expectedBvid,
                 targetCid,
                 preferredEdgeId = targetEdgeId ?: interactiveCurrentEdgeId.takeIf { it > 0L }
             )
@@ -9101,7 +9164,10 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
     }
 
     private fun restoreSponsorMutedVolume() {
-        sponsorMutedOriginalVolume?.let { exoPlayer?.volume = it }
+        sponsorMutedOriginalVolume?.let {
+            exoPlayer?.volume = com.android.purebilibili.core.player.PlayerVolumeController
+                .resolveRestoredVolume(it)
+        }
         sponsorMutedOriginalVolume = null
         sponsorMuteRestoreAtMs = null
     }

@@ -240,6 +240,8 @@ fun BottomControlBar(
     showPlayPauseButton: Boolean = false,
     isPlaying: Boolean = false,
     onPlayPauseClick: () -> Unit = {},
+    isMuted: Boolean = false,
+    onMuteToggle: (() -> Unit)? = null,
     danmakuEnabled: Boolean = true,
     onDanmakuToggle: () -> Unit = {},
     onSendDanmakuClick: () -> Unit = {},
@@ -358,6 +360,8 @@ fun BottomControlBar(
                     subtitleControlState = subtitleControlState,
                     onSubtitleClick = { localMenu = PlayerControlAnchor.SUBTITLE },
                     subtitleModifier = anchor(PlayerControlAnchor.SUBTITLE, "player_subtitle_action"),
+                    isMuted = isMuted,
+                    onMuteToggle = onMuteToggle,
                     onExitFullscreen = onToggleFullscreen,
                     modifier = Modifier.fillMaxWidth().testTag("player_control_row"),
                 )
@@ -471,6 +475,17 @@ fun BottomControlBar(
                                     .heightIn(min = controlContentHeight)
                                     .padding(horizontal = 8.dp)
                                     .testTag("player_time_viewport"),
+                            )
+                        }
+                        if (onMuteToggle != null) {
+                            PlayerControlMuteAction(
+                                isMuted = isMuted,
+                                description = stringResource(if (isMuted) R.string.w9v_entry_unmute else R.string.w9v_entry_mute),
+                                stateText = stringResource(if (isMuted) R.string.w9v_mute_state_on else R.string.w9v_mute_state_off),
+                                width = slotWidth,
+                                height = 30.dp,
+                                onClick = onMuteToggle,
+                                modifier = Modifier.testTag("player_mute_toggle"),
                             )
                         }
                         if (!simplifiedPortrait && hasEpisodeEntry) {

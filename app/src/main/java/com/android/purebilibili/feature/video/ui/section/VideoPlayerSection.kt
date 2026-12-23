@@ -1257,6 +1257,15 @@ private fun VideoPlayerSectionContent(
     var observedPlayWhenReady by playbackObservationState.observedPlayWhenReadyState
     var observedIsPlaying by playbackObservationState.observedIsPlayingState
     val keepVideoPlaybackAwakeState = playbackObservationState.keepVideoPlaybackAwakeState
+    val effectiveKeepVideoPlaybackAwakeState = remember(
+        keepVideoPlaybackAwakeState,
+        state.keepScreenOnEnabled,
+        isAudioOnly,
+    ) {
+        derivedStateOf {
+            state.keepScreenOnEnabled && !isAudioOnly && keepVideoPlaybackAwakeState.value
+        }
+    }
     var keepVideoPlaybackAwake by keepVideoPlaybackAwakeState
     val latestOnToggleFullscreenState = playbackObservationState.latestOnToggleFullscreenState
     val latestOnPortraitFullscreenState = rememberUpdatedState(actions.onPortraitFullscreen)
@@ -2055,9 +2064,10 @@ private fun VideoPlayerSectionContent(
             sharedSurfaceVisible = sharedSurfaceVisible,
             sharedTextureSurfaceVisible = sharedTextureSurfaceVisible,
         )
-        val coverLayerZIndex = if (!revealState.outputReadyForCoverReveal) 100f else resolveVideoPlayerCoverLayerZIndex(
+        val coverLayerZIndex = resolveVideoPlayerCoverLayerZIndex(
             forceCoverDuringReturnAnimation = forceCoverDuringReturnAnimation,
             shouldKeepCoverForManualStart = manualStartState.keepCoverForManualStart,
+            outputReadyForCoverReveal = revealState.outputReadyForCoverReveal,
         )
         Box(
             modifier = Modifier
@@ -2104,7 +2114,7 @@ private fun VideoPlayerSectionContent(
             pageBackdropCapture = pageBackdropCapture,
             playerViewState = playerViewState,
             measuredPlayerViewportSize = measuredPlayerViewportSize,
-            keepVideoPlaybackAwakeState = keepVideoPlaybackAwakeState,
+            keepVideoPlaybackAwakeState = effectiveKeepVideoPlaybackAwakeState,
             anime4kFrameVisible = anime4kFrameVisible,
             anime4kSurfaceReady = anime4kSurfaceReady,
             persistedRenderedFirstFrame = persistedRenderedFirstFrame,
@@ -6435,7 +6445,7 @@ internal fun VideoPlayerNativeOutput(
                 resizeMode = targetResizeMode,
                 forceRelayout = false,
             )
-            playerView.keepScreenOn = keepVideoPlaybackAwakeState.value
+            playerView.keepScreenOn = shouldBindDirectPlayerView && keepVideoPlaybackAwakeState.value
             // Keep the decoder output attached so cancelling the gesture reveals a live frame.
             playerView.alpha = if (effectiveSharedSurfaceVisible) 1f else 0f
             playerView.videoSurfaceView?.alpha = if (miniPlayerPreviewCoversVideo || !effectiveSharedSurfaceVisible) 0f else 1f

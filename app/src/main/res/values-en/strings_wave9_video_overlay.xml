@@ -347,6 +347,10 @@
     <string name="w9v_entry_pip">PiP</string>
     <string name="w9v_entry_mini_player">Mini Player</string>
     <string name="w9v_entry_audio_only">Audio only</string>
+    <string name="w9v_entry_mute">Mute</string>
+    <string name="w9v_entry_unmute">Unmute</string>
+    <string name="w9v_mute_state_on">Muted</string>
+    <string name="w9v_mute_state_off">Unmuted</string>
     <string name="w9v_entry_lock">Lock screen</string>
     <string name="w9v_entry_screenshot">Screenshot</string>
     <string name="w9v_entry_sponsor_contribute">Submit segment</string>

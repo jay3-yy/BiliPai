@@ -582,6 +582,7 @@
     <string name="w10v_videos_stat_fmt">%1$s影片</string>
     <string name="w10v_charge_exclusive_preview">充電專屬 · 可試看</string>
     <string name="w10v_charge_exclusive">充電專屬</string>
+    <string name="w10v_interactive_video">互動影片</string>
     <string name="w10v_joint_submission">聯合投稿</string>
     <string name="w10v_pub_time_fmt">發佈時間 %1$s</string>
     <string name="w10v_pub_time_rel_fmt">發佈時間 %1$s  ·  %2$s</string>

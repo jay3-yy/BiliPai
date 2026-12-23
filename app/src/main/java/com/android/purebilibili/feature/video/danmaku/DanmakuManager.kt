@@ -2742,6 +2742,9 @@ class DanmakuManager private constructor(
         val generation = loadGeneration
         maskFetchJob = scope.launch {
             val playerInfo = VideoRepository.getPlayerInfo(bvid, cid).getOrElse {
+                if (shouldApplyDanmakuLoadResult(cid, generation, cachedCid, loadGeneration)) {
+                    maskFetchJob = null
+                }
                 if (showStatus) showMaskStatusToast(context.getString(R.string.w10b_smart_mask_info_fail))
                 return@launch
             }
@@ -2758,6 +2761,7 @@ class DanmakuManager private constructor(
             }
             if (!shouldApplyDanmakuLoadResult(cid, generation, cachedCid, loadGeneration)) return@launch
             if (bytes == null || index.isEmpty()) {
+                maskFetchJob = null
                 if (showStatus) showMaskStatusToast(context.getString(R.string.w10b_smart_mask_load_fail))
                 return@launch
             }

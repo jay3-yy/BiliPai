@@ -216,11 +216,8 @@ internal fun VideoPlayerGamepadControllerEffect(
                     window.attributes = params
                 }
                 GamepadPlayerAction.ToggleMute -> {
-                    audioManager.adjustStreamVolume(
-                        AudioManager.STREAM_MUSIC,
-                        AudioManager.ADJUST_TOGGLE_MUTE,
-                        AudioManager.FLAG_SHOW_UI,
-                    )
+                    val muted = com.android.purebilibili.core.player.PlayerVolumeController.toggleMuted(player)
+                    latestShowFeedback(context.getString(if (muted) R.string.w9v_mute_state_on else R.string.w9v_mute_state_off))
                 }
                 GamepadPlayerAction.ToggleDanmaku -> {
                     val newState = !danmakuManager.isEnabled
@@ -373,11 +370,8 @@ internal fun handleVideoPlayerKeyEvent(
             true
         }
         PlayerKeyAction.ToggleMute -> {
-            audioManager.adjustStreamVolume(
-                AudioManager.STREAM_MUSIC,
-                AudioManager.ADJUST_TOGGLE_MUTE,
-                AudioManager.FLAG_SHOW_UI,
-            )
+            val muted = com.android.purebilibili.core.player.PlayerVolumeController.toggleMuted(playerState.player)
+            showPlayerFeedback(context.getString(if (muted) R.string.w9v_mute_state_on else R.string.w9v_mute_state_off))
             true
         }
         PlayerKeyAction.ToggleTheaterMode -> {

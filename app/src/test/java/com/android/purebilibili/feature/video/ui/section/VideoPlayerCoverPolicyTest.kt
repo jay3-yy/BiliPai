@@ -75,6 +75,37 @@ class VideoPlayerCoverPolicyTest {
     }
 
     @Test
+    fun coverWaitingForOutputFrameStaysAbovePlayerViewButBelowControls() {
+        val waitingForOutput = resolveVideoPlayerCoverLayerZIndex(
+            forceCoverDuringReturnAnimation = false,
+            shouldKeepCoverForManualStart = false,
+            outputReadyForCoverReveal = false,
+        )
+        assertEquals(0f, waitingForOutput)
+        assertTrue(
+            waitingForOutput > resolveVideoPlayerCoverLayerZIndex(
+                forceCoverDuringReturnAnimation = false,
+                shouldKeepCoverForManualStart = false,
+                outputReadyForCoverReveal = true,
+            ),
+        )
+        assertTrue(
+            waitingForOutput < resolveVideoPlayerCoverLayerZIndex(
+                forceCoverDuringReturnAnimation = true,
+                shouldKeepCoverForManualStart = false,
+                outputReadyForCoverReveal = false,
+            ),
+        )
+        assertTrue(
+            waitingForOutput < resolveVideoPlayerCoverLayerZIndex(
+                forceCoverDuringReturnAnimation = false,
+                shouldKeepCoverForManualStart = true,
+                outputReadyForCoverReveal = false,
+            ),
+        )
+    }
+
+    @Test
     fun verticalVideo_fillsPlayerViewportDuringCoverPhase() {
         assertTrue(
             resolveVideoPlayerEntryPresentationSpec(

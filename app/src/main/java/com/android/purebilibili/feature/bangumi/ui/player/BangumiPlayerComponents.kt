@@ -110,6 +110,7 @@ import com.android.purebilibili.feature.video.ui.components.TwoFingerSpeedFeedba
 import com.android.purebilibili.feature.video.ui.components.VideoAspectRatio
 import com.android.purebilibili.feature.video.ui.components.resolveVideoViewportLayout
 import com.android.purebilibili.feature.video.ui.components.toAnime4KDisplayScaleMode
+import com.android.purebilibili.feature.video.ui.components.toDanmakuMaskScaleMode
 import com.android.purebilibili.feature.video.ui.gesture.GestureLevelOverlayContent
 import com.android.purebilibili.feature.video.ui.gesture.GestureLevelOverlayHost
 import com.android.purebilibili.core.util.AppFoldPosture
@@ -248,7 +249,8 @@ internal fun BangumiPlayerView(
     onReloadVideo: () -> Unit = {},
     onShowMessage: (String) -> Unit = {}
 ) {
-    val keepPlaybackAwake = com.android.purebilibili.feature.video.screen.rememberVideoPlaybackKeepAwake(exoPlayer)
+    val keepPlaybackAwake = !features.isAudioOnly &&
+        com.android.purebilibili.feature.video.screen.rememberVideoPlaybackKeepAwake(exoPlayer)
     val sharedSurfaceVisible = com.android.purebilibili.navigation3.LocalNavigationSharedSurfaceVisible.current
     val sharedTextureSurfaceVisible =
         com.android.purebilibili.navigation3.LocalNavigationSharedTextureSurfaceVisible.current
@@ -471,6 +473,9 @@ internal fun BangumiPlayerView(
     var currentBrightness by remember { mutableFloatStateOf(-1f) }
     val zoomController = com.android.purebilibili.feature.video.ui.section.rememberViewportZoomController(epId to cid)
     LaunchedEffect(currentAspectRatio, isFullscreen) { zoomController.reset() }
+    LaunchedEffect(danmakuManager, currentAspectRatio) {
+        danmakuManager.updateMaskScaleMode(currentAspectRatio.toDanmakuMaskScaleMode())
+    }
     var isMultiTouchActive by remember { mutableStateOf(false) }
     val latestMultiTouchActive by rememberUpdatedState(isMultiTouchActive)
     var twoFingerSpeedFeedbackVisible by remember { mutableStateOf(false) }

@@ -967,6 +967,7 @@ fun BangumiPlayerScreen(
     com.android.purebilibili.feature.video.screen.VideoDetailKeepScreenOnEffect(
         window = context.findActivity()?.window,
         player = exoPlayer,
+        enabled = !isAudioOnly,
     )
 
     val latestAppOrientationPolicy by rememberUpdatedState(appOrientationPolicy)
@@ -987,8 +988,8 @@ fun BangumiPlayerScreen(
                 displayContext = displayContext,
             )
 
-            //  [修复] 离开番剧播放页时取消屏幕常亮
-            window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            //  [修复] 离开番剧播放页时若无其他活跃播放租约，取消屏幕常亮
+            window?.let(com.android.purebilibili.feature.video.screen.AppWindowKeepScreenOnCoordinator::clearIfIdle)
 
             //  [修复] 恢复系统亮度控制，解除亮度锁定
             window?.let { w ->

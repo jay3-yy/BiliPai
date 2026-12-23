@@ -553,8 +553,8 @@ private fun FullscreenPlayerOverlayContent(
                 AppWindowSystemUiController.requestDesktopFullscreen(activity, enter = false)
             }
 
-            // 取消屏幕常亮
-            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            // 取消屏幕常亮（若无其他活跃播放租约）
+            com.android.purebilibili.feature.video.screen.AppWindowKeepScreenOnCoordinator.clearIfIdle(window)
         }
     }
 
@@ -566,19 +566,10 @@ private fun FullscreenPlayerOverlayContent(
         )
     }
 
-    DisposableEffect(context, keepFullscreenPlaybackAwake) {
-        val hostWindow = context.findHostActivity()?.window
-        if (keepFullscreenPlaybackAwake) {
-            hostWindow?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        } else {
-            hostWindow?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        }
-        onDispose {
-            if (keepFullscreenPlaybackAwake) {
-                hostWindow?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            }
-        }
-    }
+    com.android.purebilibili.feature.video.screen.WindowKeepScreenOnEffect(
+        window = context.findHostActivity()?.window,
+        keepAwake = keepFullscreenPlaybackAwake,
+    )
 
     val progressSamplingActive = rememberPlayerProgressSamplingActive()
     val needsProgressTicks = showControls || gestureMode == FullscreenGestureMode.Seek ||
@@ -742,11 +733,7 @@ private fun FullscreenPlayerOverlayContent(
                     }
                 }
                 com.android.purebilibili.core.input.gamepad.GamepadPlayerAction.ToggleMute -> {
-                    audioManager.adjustStreamVolume(
-                        AudioManager.STREAM_MUSIC,
-                        AudioManager.ADJUST_TOGGLE_MUTE,
-                        AudioManager.FLAG_SHOW_UI,
-                    )
+                    com.android.purebilibili.core.player.PlayerVolumeController.toggleMuted(targetPlayer)
                 }
                 com.android.purebilibili.core.input.gamepad.GamepadPlayerAction.ToggleDanmaku -> {
                     val newValue = !latestGamepadDanmakuEnabled
@@ -841,12 +828,7 @@ private fun FullscreenPlayerOverlayContent(
                         true
                     }
                     FullscreenKeyboardAction.ToggleMute -> {
-                        val currentVolume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
-                        if (currentVolume > 0) {
-                            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, 0, AudioManager.FLAG_SHOW_UI)
-                        } else {
-                            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, maxVolume / 3, AudioManager.FLAG_SHOW_UI)
-                        }
+                        com.android.purebilibili.core.player.PlayerVolumeController.toggleMuted(player)
                         true
                     }
                     FullscreenKeyboardAction.ToggleDanmaku -> {

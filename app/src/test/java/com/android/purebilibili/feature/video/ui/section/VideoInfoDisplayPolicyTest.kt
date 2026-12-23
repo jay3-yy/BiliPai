@@ -153,11 +153,23 @@ class VideoInfoDisplayPolicyTest {
         val info = ViewInfo(
             isUpowerExclusive = true,
             isUpowerPreview = true,
-            rights = VideoDetailRights(isCooperation = 1)
+            rights = VideoDetailRights(isCooperation = 1, isSteinGate = 1)
         )
 
         assertEquals(
             listOf("充电专属 · 可试看", "联合投稿"),
+            resolveVideoDetailBadges(info)
+        )
+    }
+
+    @Test
+    fun videoBadgesShowInteractiveVideoWhenSteinGateEnabled() {
+        val info = ViewInfo(
+            rights = VideoDetailRights(isSteinGate = 1)
+        )
+
+        assertEquals(
+            listOf("互动视频"),
             resolveVideoDetailBadges(info)
         )
     }

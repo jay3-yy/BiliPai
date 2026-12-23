@@ -1705,9 +1705,12 @@ class MiniPlayerManager private constructor(private val context: Context) :
             playbackState = currentPlayer.playbackState
         )
         val shouldKeepBackgroundAudio = shouldContinueBackgroundAudio()
-        // 播放器创建后可能在菜单里开启后台播放，锁屏前同步本次会话的唤醒策略。
+        // 播放器创建后可能在菜单里开启后台播放，锁屏/小窗收起前同步本次会话的唤醒与前台服务保活策略。
         if (shouldKeepBackgroundAudio) {
             currentPlayer.setWakeMode(resolvePlaybackWakeMode(getCurrentMode(), stopPlaybackOnExit = false))
+            if (currentPlayer.isPlaying || currentPlayer.playWhenReady) {
+                refreshMediaSessionBinding()
+            }
         }
         val shouldPauseOnBackground = shouldPauseBufferingOnEnterBackground(
             shouldPauseBuffering = shouldPauseBuffering,

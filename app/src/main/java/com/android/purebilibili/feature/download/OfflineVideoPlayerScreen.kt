@@ -617,6 +617,13 @@ fun OfflineVideoPlayerScreen(
         isAudioOnly = task.isAudioOnly
     )
     val isOfflineInPipMode by rememberOfflinePipMode(activity)
+    val keepOfflinePlaybackAwake = !task.isAudioOnly &&
+        playbackFailure == null &&
+        com.android.purebilibili.feature.video.screen.rememberVideoPlaybackKeepAwake(player)
+    com.android.purebilibili.feature.video.screen.WindowKeepScreenOnEffect(
+        window = activity?.window,
+        keepAwake = keepOfflinePlaybackAwake,
+    )
     com.android.purebilibili.feature.video.player.PlayerBackgroundPlaybackLifecycleEffect(
         player, "offline:$currentTaskId", isOfflineInPipMode,
     ) {
@@ -1789,7 +1796,7 @@ fun OfflineVideoPlayerScreen(
                                 this.player = player
                                 useController = false
                                 this.resizeMode = resizeMode
-                                keepScreenOn = true
+                                keepScreenOn = keepOfflinePlaybackAwake
                                 visibility = if (sharedSurfaceVisible) android.view.View.VISIBLE else android.view.View.INVISIBLE
                                 playerView = this
                             }
@@ -1797,7 +1804,7 @@ fun OfflineVideoPlayerScreen(
                         update = { view ->
                             view.player = player
                             view.resizeMode = resizeMode
-                            view.keepScreenOn = playbackFailure == null && isPlaying
+                            view.keepScreenOn = keepOfflinePlaybackAwake
                             view.visibility = if (sharedSurfaceVisible) android.view.View.VISIBLE else android.view.View.INVISIBLE
                         },
                         onRelease = { view ->

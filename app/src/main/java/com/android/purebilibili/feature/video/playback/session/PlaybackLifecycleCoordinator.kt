@@ -51,7 +51,8 @@ internal data class PlaybackPauseDecision(
     val shouldContinuePlayback: Boolean,
     val shouldPausePlayback: Boolean,
     val shouldMarkBackgroundAudioSession: Boolean,
-    val shouldPersistTransientResumeIntent: Boolean
+    val shouldPersistTransientResumeIntent: Boolean,
+    val shouldRefreshForegroundBinding: Boolean = false,
 )
 
 internal data class PlaybackResumeDecision(
@@ -129,7 +130,10 @@ internal fun resolvePlaybackPauseDecision(
         shouldMarkBackgroundAudioSession = isBackgroundAudio && hasRecentUserLeaveHint,
         shouldPersistTransientResumeIntent = wasPlaybackActive &&
             !shouldContinuePlayback &&
-            !isLeavingByNavigation
+            !isLeavingByNavigation,
+        shouldRefreshForegroundBinding = shouldContinuePlayback &&
+            wasPlaybackActive &&
+            (isBackgroundAudio || isInAudioMode),
     )
 }
 

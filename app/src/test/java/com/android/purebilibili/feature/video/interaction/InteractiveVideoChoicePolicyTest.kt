@@ -21,6 +21,24 @@ class InteractiveVideoChoicePolicyTest {
     }
 
     @Test
+    fun `negative start_time_r should defer trigger until playback ends`() {
+        assertNull(resolveInteractiveQuestionTriggerMsOrNull(edgeStartPositionMs = 0L, startTimeR = -1))
+        assertEquals(5000L, resolveInteractiveQuestionTriggerMsOrNull(edgeStartPositionMs = 2000L, startTimeR = 3000))
+    }
+
+    @Test
+    fun `view info interactive flag should recognize rights is_stein_gate`() {
+        val fromRights = com.android.purebilibili.data.model.response.ViewInfo(
+            rights = com.android.purebilibili.data.model.response.VideoDetailRights(isSteinGate = 1)
+        )
+        val fromLegacyTopLevel = com.android.purebilibili.data.model.response.ViewInfo(isSteinGate = 1)
+        val regularVideo = com.android.purebilibili.data.model.response.ViewInfo()
+        assertTrue(fromRights.isInteractiveVideo)
+        assertTrue(fromLegacyTopLevel.isInteractiveVideo)
+        assertTrue(!regularVideo.isInteractiveVideo)
+    }
+
+    @Test
     fun `auto choice should prefer default option`() {
         val choice = resolveInteractiveAutoChoice(
             listOf(

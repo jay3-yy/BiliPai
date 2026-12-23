@@ -582,6 +582,7 @@
     <string name="w10v_videos_stat_fmt">%1$s视频</string>
     <string name="w10v_charge_exclusive_preview">充电专属 · 可试看</string>
     <string name="w10v_charge_exclusive">充电专属</string>
+    <string name="w10v_interactive_video">互动视频</string>
     <string name="w10v_joint_submission">联合投稿</string>
     <string name="w10v_pub_time_fmt">发布时间 %1$s</string>
     <string name="w10v_pub_time_rel_fmt">发布时间 %1$s  ·  %2$s</string>

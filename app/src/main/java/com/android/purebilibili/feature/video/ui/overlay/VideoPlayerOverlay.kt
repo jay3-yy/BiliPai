@@ -514,6 +514,21 @@ private fun VideoPlayerOverlayContent(
 ) {
     val levelGestureActive = LocalPlayerLevelGestureActive.current
     val player = state.player
+    val playerMuted by com.android.purebilibili.core.player.PlayerVolumeController.isMuted
+        .collectAsStateWithLifecycle()
+    val appliedMuteRef = remember(player) { object { var lastMuted: Boolean? = null } }
+    LaunchedEffect(player, playerMuted) {
+        val target = player ?: return@LaunchedEffect
+        val previous = appliedMuteRef.lastMuted
+        appliedMuteRef.lastMuted = playerMuted
+        // 初次挂载仅在用户已开启静音时强制静音，避免覆盖空降助手等临时静音状态。
+        if (playerMuted || (previous != null && previous != playerMuted)) {
+            com.android.purebilibili.core.player.PlayerVolumeController.applyPreferredVolume(target)
+        }
+    }
+    val onMuteToggle: () -> Unit = {
+        com.android.purebilibili.core.player.PlayerVolumeController.toggleMuted(player)
+    }
     val title = state.title
     val isVisible = state.isVisible
     val onToggleVisible = actions.onToggleVisible
@@ -1426,6 +1441,8 @@ private fun VideoPlayerOverlayContent(
                     showPlayPauseButton = detailControls != null || hideCenterPlayback || portraitFullscreenChrome,
                     isPlaying = effectiveIsPlaying,
                     onPlayPauseClick = { togglePlayPause() },
+                    isMuted = playerMuted,
+                    onMuteToggle = onMuteToggle,
                     // 竖向窄栏保留播放、进度和退出键，其余工具由全屏菜单承接。
                     simplifiedPortrait = simplifiedPortraitChrome || (isFullscreen && !viewportIsLandscape),
                     portraitFullscreenChrome = portraitFullscreenChrome,

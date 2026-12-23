@@ -593,7 +593,7 @@ internal fun VideoTitleWithDesc(
             onlineCount = onlineCount
         )
     }
-    val videoBadges = remember(lfmtSecCtx2, info.isUpowerExclusive, info.isUpowerPreview, info.isCooperation) {
+    val videoBadges = remember(lfmtSecCtx2, info.isUpowerExclusive, info.isUpowerPreview, info.isInteractiveVideo, info.isCooperation) {
         resolveVideoDetailBadges(info, context = lfmtSecCtx2)
     }
 

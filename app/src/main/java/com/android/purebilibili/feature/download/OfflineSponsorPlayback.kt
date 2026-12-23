@@ -139,7 +139,10 @@ internal class OfflineSponsorPlayback(private val player: Player) {
     }
 
     private fun restoreVolume() {
-        originalVolume?.let { player.volume = it }
+        originalVolume?.let {
+            player.volume = com.android.purebilibili.core.player.PlayerVolumeController
+                .resolveRestoredVolume(it)
+        }
         originalVolume = null
         mutedSegmentId = null
         mutedUntilMs = 0L

@@ -47,7 +47,7 @@
     <string name="vp_dm_section_display_avoid">顯示與避讓</string>
     <string name="vp_dm_hot_bar_toggle">顯示計數彈幕</string>
     <string name="vp_dm_smart_occlusion">智慧彈幕遮罩</string>
-    <string name="vp_dm_smart_occlusion_desc">使用影片提供的遮罩避讓人物，不改變顯示區域；無可用遮罩時不生效</string>
+    <string name="vp_dm_smart_occlusion_desc">僅使用官方提供的彈幕遮罩避讓人物，不改變顯示區域；無官方遮罩時不生效</string>
     <string name="vp_dm_portrait_area_title">直向螢幕彈幕顯示區域</string>
     <string name="vp_dm_section_interaction_block">互動與屏蔽</string>
     <string name="vp_dm_interactive_prompts">影片內互動提示</string>

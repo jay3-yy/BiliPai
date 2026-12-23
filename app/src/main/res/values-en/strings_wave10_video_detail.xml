@@ -582,6 +582,7 @@
     <string name="w10v_videos_stat_fmt">%1$s videos</string>
     <string name="w10v_charge_exclusive_preview">Charged exclusive · Preview</string>
     <string name="w10v_charge_exclusive">Charged exclusive</string>
+    <string name="w10v_interactive_video">Interactive</string>
     <string name="w10v_joint_submission">Co-creation</string>
     <string name="w10v_pub_time_fmt">Published %1$s</string>
     <string name="w10v_pub_time_rel_fmt">Published %1$s  ·  %2$s</string>

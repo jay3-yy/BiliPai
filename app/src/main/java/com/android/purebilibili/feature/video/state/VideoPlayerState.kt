@@ -1414,9 +1414,14 @@ fun rememberVideoPlayerState(
         )
     val isInAudioMode by viewModel.isInAudioMode.collectAsStateWithLifecycle()
     val sleepAfterCurrent by viewModel.sleepAfterCurrent.collectAsStateWithLifecycle()
-    LaunchedEffect(player, playbackCompletionBehavior, isInAudioMode, sleepAfterCurrent) {
-        // 听视频使用自己的队列模式处理播完，不能让全局单曲循环提前截获结束事件。
-        player.repeatMode = resolvePlaybackCompletionRepeatMode(playbackCompletionBehavior, isInAudioMode || sleepAfterCurrent)
+    val interactiveChoicePanel by viewModel.interactiveChoicePanel.collectAsStateWithLifecycle()
+    val hasPendingInteractiveChoices = interactiveChoicePanel.choices.isNotEmpty()
+    LaunchedEffect(player, playbackCompletionBehavior, isInAudioMode, sleepAfterCurrent, hasPendingInteractiveChoices) {
+        // 听视频与互动视频分支需由结束事件接管，不能让全局单曲循环提前截获结束事件。
+        player.repeatMode = resolvePlaybackCompletionRepeatMode(
+            playbackCompletionBehavior,
+            isInAudioMode || sleepAfterCurrent || hasPendingInteractiveChoices
+        )
     }
 
     val scope = rememberCoroutineScope()
@@ -1563,6 +1568,11 @@ fun rememberVideoPlayerState(
                         holder.recordDiagnosticEvent("lifecyclePause -> pausePlayback")
                         com.android.purebilibili.core.util.Logger.d("VideoPlayerState", " ON_PAUSE: 暂停播放")
                     } else {
+                        // 系统自由小窗贴边收起等路径不会触发 onUserLeaveHint()；
+                        // 趁仍在 Activity.onPause/onStop 窗口期内及时刷新前台服务绑定。
+                        if (pauseDecision.shouldRefreshForegroundBinding) {
+                            miniPlayerManager.refreshMediaSessionBinding()
+                        }
                         holder.recordDiagnosticEvent(
                             "lifecyclePause -> keepPlayback mini=$isMiniMode pip=$isPip bg=$isBackgroundAudio"
                         )

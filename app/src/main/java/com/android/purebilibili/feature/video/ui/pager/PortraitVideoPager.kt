@@ -1036,6 +1036,11 @@ fun PortraitVideoPager(
         isLifecycleResumed = canPlayInVisibleWindow,
         continueInBackgroundAudio = continueInBackgroundAudio
     )
+    com.android.purebilibili.feature.video.screen.VideoDetailKeepScreenOnEffect(
+        window = activity?.window,
+        player = exoPlayer,
+        enabled = isActive && canPlayInVisibleWindow && !portraitAudioOnly,
+    )
     fun publishPortraitPlaybackMetadata(info: ViewInfo, cid: Long, cover: String) {
         playbackManager.updatePagePlaybackMetadata(
             expectedPlayer = exoPlayer,
@@ -2466,6 +2471,9 @@ private fun PortraitPagerPlayerLifecycleEffects(
                     flushPortraitHistory()
                     val canContinue = playbackManager.player === exoPlayer &&
                         playbackManager.shouldContinueBackgroundAudio()
+                    if (canContinue && (exoPlayer.isPlaying || exoPlayer.playWhenReady)) {
+                        playbackManager.refreshMediaSessionBinding()
+                    }
                     onVisibilityLifecycleChange(false, canContinue)
                     if (!canContinue) {
                         capturePortraitInactivitySnapshot()

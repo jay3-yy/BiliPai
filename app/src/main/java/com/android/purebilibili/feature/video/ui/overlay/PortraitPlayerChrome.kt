@@ -175,6 +175,8 @@ internal fun PortraitPlaybackControls(
     subtitleModifier: Modifier,
     onExitFullscreen: () -> Unit,
     modifier: Modifier = Modifier,
+    isMuted: Boolean = false,
+    onMuteToggle: (() -> Unit)? = null,
 ) {
     val glass = LocalPlayerControlGlassEnabled.current
     val subtitleActive = subtitleControlState.trackAvailable && subtitleControlState.enabled
@@ -215,6 +217,28 @@ internal fun PortraitPlaybackControls(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                if (onMuteToggle != null) {
+                    val muteStateDesc = stringResource(if (isMuted) R.string.w9v_mute_state_on else R.string.w9v_mute_state_off)
+                    val muteActionDesc = stringResource(if (isMuted) R.string.w9v_entry_unmute else R.string.w9v_entry_mute)
+                    AppIconButton(
+                        onClick = onMuteToggle,
+                        modifier = Modifier
+                            .width(40.dp)
+                            .height(48.dp)
+                            .testTag("player_mute_toggle")
+                            .semantics {
+                                stateDescription = muteStateDesc
+                            },
+                    ) {
+                        com.android.purebilibili.core.ui.components.AppMorphingMuteIcon(
+                            isMuted = isMuted,
+                            contentDescription = muteActionDesc,
+                            tint = if (isMuted) com.android.purebilibili.core.ui.AppContentColors.accent()
+                                else Color.White,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                }
                 NativeDanmakuToggleButton(
                     enabled = danmakuEnabled,
                     onToggle = onDanmakuToggle,

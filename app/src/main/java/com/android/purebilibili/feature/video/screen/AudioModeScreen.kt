@@ -289,6 +289,7 @@ fun AudioModeScreen(
     val appOrientationPolicy = com.android.purebilibili.core.util.LocalAppOrientationPolicy.current
     val latestAppOrientationPolicy = rememberUpdatedState(appOrientationPolicy)
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    com.android.purebilibili.navigation3.SuppressPageFreeDragReturn(isInPipMode || isLandscape)
     val orientationActionLabel = resolveAudioModeOrientationActionLabel(isLandscape)
     var previousDisplayRole by remember {
         mutableStateOf(displayContext.foldableDisplayRole)

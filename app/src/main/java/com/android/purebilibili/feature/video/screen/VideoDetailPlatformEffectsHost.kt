@@ -216,19 +216,79 @@ internal fun rememberVideoPlaybackKeepAwake(player: Player): Boolean {
     return shouldKeepAwake
 }
 
+/**
+ * 按 Window 维度以租约（引用计数）协调 FLAG_KEEP_SCREEN_ON。
+ * 多个播放页面或覆盖层在转场重叠时各自持有独立 token：
+ * 只要仍有任一活跃租约就不清标志，最后一个租约释放时立刻清标志，避免后退场误清先入场或残留常亮。
+ */
+internal class WindowKeepScreenOnCoordinator<W : Any>(
+    private val addFlag: (W) -> Unit,
+    private val clearFlag: (W) -> Unit,
+) {
+    private val activeLeases = java.util.WeakHashMap<W, MutableSet<Any>>()
+
+    fun acquire(window: W, token: Any) {
+        val leases = activeLeases.getOrPut(window) { LinkedHashSet() }
+        val wasEmpty = leases.isEmpty()
+        leases.add(token)
+        if (wasEmpty) {
+            addFlag(window)
+        }
+    }
+
+    fun release(window: W, token: Any) {
+        val leases = activeLeases[window] ?: return
+        if (!leases.remove(token)) return
+        if (leases.isEmpty()) {
+            activeLeases.remove(window)
+            clearFlag(window)
+        }
+    }
+
+    fun hasActiveLeases(window: W): Boolean =
+        activeLeases[window]?.isNotEmpty() == true
+
+    fun clearIfIdle(window: W) {
+        if (!hasActiveLeases(window)) {
+            clearFlag(window)
+        }
+    }
+}
+
+internal val AppWindowKeepScreenOnCoordinator = WindowKeepScreenOnCoordinator<Window>(
+    addFlag = { it.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) },
+    clearFlag = { it.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) },
+)
+
+@Composable
+internal fun WindowKeepScreenOnEffect(
+    window: Window?,
+    keepAwake: Boolean,
+) {
+    val leaseToken = remember { Any() }
+    DisposableEffect(window, keepAwake) {
+        if (window != null && keepAwake) {
+            AppWindowKeepScreenOnCoordinator.acquire(window, leaseToken)
+        }
+        onDispose {
+            if (window != null && keepAwake) {
+                AppWindowKeepScreenOnCoordinator.release(window, leaseToken)
+            }
+        }
+    }
+}
+
 @Composable
 internal fun VideoDetailKeepScreenOnEffect(
     window: Window?,
     player: Player,
+    enabled: Boolean = true,
 ) {
-    val shouldKeepAwake = rememberVideoPlaybackKeepAwake(player)
-    DisposableEffect(window, shouldKeepAwake) {
-        if (shouldKeepAwake) window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        else window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        onDispose {
-            if (shouldKeepAwake) window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        }
-    }
+    val shouldKeepAwake = enabled && rememberVideoPlaybackKeepAwake(player)
+    WindowKeepScreenOnEffect(
+        window = window,
+        keepAwake = shouldKeepAwake,
+    )
 }
 
 @Composable

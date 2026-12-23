@@ -47,7 +47,7 @@
     <string name="vp_dm_section_display_avoid">Display &amp; Occlusion</string>
     <string name="vp_dm_hot_bar_toggle">Show Counter Banners</string>
     <string name="vp_dm_smart_occlusion">Smart Portrait Mask</string>
-    <string name="vp_dm_smart_occlusion_desc">Use video masks to avoid obscuring subjects when available</string>
+    <string name="vp_dm_smart_occlusion_desc">Uses official video masks only to avoid obscuring subjects; inactive when unavailable</string>
     <string name="vp_dm_portrait_area_title">Portrait Display Area</string>
     <string name="vp_dm_section_interaction_block">Interaction &amp; Blocking</string>
     <string name="vp_dm_interactive_prompts">In-Video Prompts</string>
