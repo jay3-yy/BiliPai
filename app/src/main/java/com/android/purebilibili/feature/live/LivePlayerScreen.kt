@@ -156,7 +156,6 @@ import com.android.purebilibili.feature.video.ui.section.playerOutputViewport
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import com.android.purebilibili.core.ui.LocalSharedTransitionScope
 import com.android.purebilibili.core.ui.LocalAnimatedVisibilityScope
-import com.android.purebilibili.core.ui.AppAlertDialog
 import com.android.purebilibili.core.ui.rememberAppBackIcon
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.AppSpacingTokens
@@ -183,7 +182,6 @@ import androidx.lifecycle.compose.currentStateAsState
 import com.android.purebilibili.feature.video.playback.session.PlaybackWindowLifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.purebilibili.core.util.localizedString
-import com.android.purebilibili.core.ui.AppDialogAction
 
 private const val TAG = "LivePlayerScreen"
 
@@ -577,6 +575,7 @@ private fun LiveRoomScreen(
     com.android.purebilibili.feature.video.screen.VideoDetailKeepScreenOnEffect(
         window = activity?.window,
         player = exoPlayer,
+        enabled = !isLiveAudioOnly,
     )
     val liveHdrSurfaceRequired = com.android.purebilibili.feature.video.ui.components.rememberVideoSurfaceHdrRequired(exoPlayer)
     // 横竖屏播放器共用玻璃采样；关闭玻璃后不改变原生控件布局。
@@ -1128,6 +1127,7 @@ private fun LiveRoomScreen(
     LivePlaybackDialogs(
         viewModel = viewModel,
         exoPlayer = exoPlayer,
+        isLandscape = isLandscape,
         showVolumeDialogState = panels.showVolumeDialogState,
         showPlaybackPreferencesState = panels.showPlaybackPreferencesState,
     )
@@ -1156,6 +1156,7 @@ private fun LiveRoomScreen(
     )
     LiveRoomSheetDialogs(
         panels = panels,
+        isLandscape = isLandscape,
         successState = successState,
         playback = playback,
         showLiveFeedback = showLiveFeedback,
@@ -1438,6 +1439,7 @@ private fun LiveDanmakuPreferencesDialog(
 @Composable
 private fun LiveRoomSheetDialogs(
     panels: LiveRoomPanels,
+    isLandscape: Boolean,
     successState: LivePlayerState.Success?,
     playback: LivePlaybackSignals,
     showLiveFeedback: (String) -> Unit,
@@ -1464,6 +1466,7 @@ private fun LiveRoomSheetDialogs(
             isAudioOnly = successState?.isAudioOnly ?: false,
             isPlaying = playback.playing,
             playUrl = successState?.playUrl.orEmpty(),
+            isLandscape = isLandscape,
             onDismiss = { panels.showPlayerInfoDialog = false },
         )
     }
@@ -1473,6 +1476,7 @@ private fun LiveRoomSheetDialogs(
             activeTargetMillis = shutdownAtMillis,
             selectedMinutes = shutdownMinutes,
             exitApp = shutdownExitsApp,
+            isLandscape = isLandscape,
             onExitAppChange = onShutdownExitsAppChange,
             onSetMinutes = onApplyShutdownMinutes,
             onDismiss = { panels.showShutdownTimerDialog = false },
@@ -2024,26 +2028,59 @@ private fun LivePlayerInfoDialog(
     isAudioOnly: Boolean,
     isPlaying: Boolean,
     playUrl: String,
-    onDismiss: () -> Unit
+    isLandscape: Boolean,
+    onDismiss: () -> Unit,
 ) {
-    AppAlertDialog(
+    val configuration = LocalConfiguration.current
+    com.android.purebilibili.feature.live.components.LiveRoomSharpSheet(
+        isLandscape = isLandscape,
         onDismissRequest = onDismiss,
-        title = { AppText(stringResource(R.string.sm_live_info_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.Small)) {
-                LiveInfoLine(stringResource(R.string.sm_live_info_room), roomId.toString())
-                LiveInfoLine(stringResource(R.string.sm_live_info_title_field), roomTitle.ifBlank { "-" })
-                LiveInfoLine(stringResource(R.string.sm_live_info_quality), currentQuality)
-                LiveInfoLine(stringResource(R.string.sm_live_info_ratio), videoFit)
-                LiveInfoLine(stringResource(R.string.sm_live_info_mode), stringResource(if (isAudioOnly) R.string.sm_live_info_mode_audio else R.string.sm_live_info_mode_video))
-                LiveInfoLine(stringResource(R.string.sm_live_info_state), stringResource(if (isPlaying) R.string.sm_live_info_state_playing else R.string.sm_live_info_state_paused))
-                LiveInfoLine(stringResource(R.string.sm_live_info_url), playUrl.take(96).ifBlank { "-" })
-            }
-        },
-        confirmButton = {
-            AppDialogAction(onClick = onDismiss) { AppText(stringResource(R.string.common_close)) }
+    ) { isSideSheet ->
+        val contentModifier = if (isSideSheet) {
+            Modifier.fillMaxWidth().weight(1f)
+        } else {
+            Modifier.fillMaxWidth().heightIn(max = (configuration.screenHeightDp * 0.72f).dp)
         }
-    )
+        val bottomInsetModifier = if (isSideSheet) Modifier else Modifier.navigationBarsPadding()
+        Column(Modifier.fillMaxWidth().then(bottomInsetModifier)) {
+            com.android.purebilibili.feature.live.components.LiveRoomSheetHeader(
+                title = stringResource(R.string.sm_live_info_title),
+                isSideSheet = isSideSheet,
+                onClose = onDismiss,
+            )
+            Column(
+                modifier = contentModifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(bottom = AppSpacingTokens.Large),
+            ) {
+                com.android.purebilibili.core.ui.components.AppPreferenceGroup {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                horizontal = AppSpacingTokens.Large,
+                                vertical = AppSpacingTokens.Medium,
+                            ),
+                        verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.Medium),
+                    ) {
+                        LiveInfoLine(stringResource(R.string.sm_live_info_room), roomId.toString())
+                        LiveInfoLine(stringResource(R.string.sm_live_info_title_field), roomTitle.ifBlank { "-" })
+                        LiveInfoLine(stringResource(R.string.sm_live_info_quality), currentQuality)
+                        LiveInfoLine(stringResource(R.string.sm_live_info_ratio), videoFit)
+                        LiveInfoLine(
+                            stringResource(R.string.sm_live_info_mode),
+                            stringResource(if (isAudioOnly) R.string.sm_live_info_mode_audio else R.string.sm_live_info_mode_video),
+                        )
+                        LiveInfoLine(
+                            stringResource(R.string.sm_live_info_state),
+                            stringResource(if (isPlaying) R.string.sm_live_info_state_playing else R.string.sm_live_info_state_paused),
+                        )
+                        LiveInfoLine(stringResource(R.string.sm_live_info_url), playUrl.take(160).ifBlank { "-" })
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -2055,14 +2092,17 @@ private fun LiveInfoLine(
         AppText(
             text = label,
             color = AppContentColors.secondaryText(),
+            style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.width(
                 AppSpacingTokens.TripleExtraLarge + AppSpacingTokens.ExtraLarge
             )
         )
         AppText(
             text = value,
+            color = AppContentColors.primaryText(),
+            style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.weight(1f),
-            maxLines = 3,
+            maxLines = 4,
             overflow = TextOverflow.Ellipsis
         )
     }
@@ -2074,10 +2114,12 @@ private fun LiveShutdownTimerDialog(
     activeTargetMillis: Long?,
     selectedMinutes: Int?,
     exitApp: Boolean,
+    isLandscape: Boolean,
     onExitAppChange: (Boolean) -> Unit,
     onSetMinutes: (Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val configuration = LocalConfiguration.current
     var customMinutes by rememberSaveable(selectedMinutes) { mutableIntStateOf(selectedMinutes ?: 30) }
     var editingCustomTime by rememberSaveable { mutableStateOf(false) }
     val remainingSeconds by produceState<Long?>(null, activeTargetMillis) {
@@ -2093,61 +2135,97 @@ private fun LiveShutdownTimerDialog(
             delay(minOf(1_000L, remaining))
         }
     }
-    AppAlertDialog(
+    com.android.purebilibili.feature.live.components.LiveRoomSharpSheet(
+        isLandscape = isLandscape,
         onDismissRequest = onDismiss,
-        title = { AppText(stringResource(R.string.sm_live_timer_title)) },
-        text = {
+    ) { isSideSheet ->
+        val contentModifier = if (isSideSheet) {
+            Modifier.fillMaxWidth().weight(1f)
+        } else {
+            Modifier.fillMaxWidth().heightIn(max = (configuration.screenHeightDp * 0.78f).dp)
+        }
+        val bottomInsetModifier = if (isSideSheet) Modifier else Modifier.navigationBarsPadding()
+        Column(Modifier.fillMaxWidth().then(bottomInsetModifier)) {
+            com.android.purebilibili.feature.live.components.LiveRoomSheetHeader(
+                title = stringResource(R.string.sm_live_timer_title),
+                isSideSheet = isSideSheet,
+                onClose = onDismiss,
+            )
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
+                modifier = contentModifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = AppSpacingTokens.Large),
                 verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.Small),
             ) {
                 remainingSeconds?.let { seconds ->
                     val minutes = seconds / 60
                     val secondsWithinMinute = (seconds % 60).toString().padStart(2, '0')
-                    AppText(stringResource(R.string.sm_live_timer_remaining, minutes, secondsWithinMinute), color = AppContentColors.accent())
+                    AppText(
+                        stringResource(R.string.sm_live_timer_remaining, minutes, secondsWithinMinute),
+                        color = AppContentColors.accent(),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = AppSpacingTokens.ExtraSmall),
+                    )
                 }
                 resolvePlayerSleepTimerPresets(selectedMinutes).forEach { minutes ->
                     val selected = (selectedMinutes ?: 0) == minutes
-                    AppSurface(
+                    com.android.purebilibili.core.ui.components.AppSingleChoiceRow(
+                        selected = selected,
                         onClick = { onSetMinutes(minutes) },
-                        shape = AppShapes.container(ContainerLevel.Card),
-                        color = if (selected) MaterialTheme.colorScheme.secondaryContainer
-                            else AppSurfaceTokens.surfaceContainerHigh().copy(alpha = 0.72f),
-                        modifier = Modifier.fillMaxWidth().semantics { this.selected = selected },
                     ) {
                         AppText(
-                            text = if (minutes == 0) stringResource(R.string.sm_live_timer_disabled) else stringResource(R.string.sm_live_timer_minutes, minutes),
-                            modifier = Modifier.padding(
-                                horizontal = AppSpacingTokens.Medium,
-                                vertical = AppSpacingTokens.Medium,
-                            ),
+                            text = if (minutes == 0) {
+                                stringResource(R.string.sm_live_timer_disabled)
+                            } else {
+                                stringResource(R.string.sm_live_timer_minutes, minutes)
+                            },
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            modifier = Modifier.weight(1f),
                         )
                     }
                 }
-                AppTextButton(onClick = { editingCustomTime = !editingCustomTime }) { AppText(stringResource(R.string.common_custom)) }
+                AppTextButton(onClick = { editingCustomTime = !editingCustomTime }) {
+                    AppText(stringResource(R.string.common_custom))
+                }
                 if (editingCustomTime) {
                     AppDurationPicker(
                         minutes = customMinutes,
                         onMinutesChange = { customMinutes = it },
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        com.android.purebilibili.core.ui.components.AppButton(
+                            enabled = customMinutes > 0,
+                            onClick = { onSetMinutes(customMinutes) },
+                        ) {
+                            AppText(stringResource(R.string.sm_live_apply))
+                        }
+                    }
                 }
-                AppText(stringResource(R.string.sm_live_timer_end_action))
+                Spacer(Modifier.height(AppSpacingTokens.ExtraSmall))
+                AppText(
+                    stringResource(R.string.sm_live_timer_end_action),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = AppContentColors.secondaryText(),
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(AppSpacingTokens.Small)) {
-                    AppFilterChip(selected = !exitApp, onClick = { onExitAppChange(false) }, label = { AppText(stringResource(R.string.sm_live_timer_pause_live)) })
-                    AppFilterChip(selected = exitApp, onClick = { onExitAppChange(true) }, label = { AppText(stringResource(R.string.sm_live_timer_exit_app)) })
+                    AppFilterChip(
+                        selected = !exitApp,
+                        onClick = { onExitAppChange(false) },
+                        label = { AppText(stringResource(R.string.sm_live_timer_pause_live)) },
+                    )
+                    AppFilterChip(
+                        selected = exitApp,
+                        onClick = { onExitAppChange(true) },
+                        label = { AppText(stringResource(R.string.sm_live_timer_exit_app)) },
+                    )
                 }
             }
-        },
-        confirmButton = {
-            if (editingCustomTime) {
-                AppDialogAction(enabled = customMinutes > 0, onClick = { onSetMinutes(customMinutes) }) {
-                    AppText(stringResource(R.string.sm_live_apply))
-                }
-            }
-        },
-        dismissButton = { AppDialogAction(onClick = onDismiss) { AppText(stringResource(R.string.common_close)) } },
-    )
+        }
+    }
 }
 
 
@@ -2227,6 +2305,9 @@ private fun LivePlaybackWindowLifecycleEffect(
                         viewModel.setLivePlaybackRequested(false)
                         CrashReporter.markLivePlaybackStage("lifecycle_pause")
                     } else {
+                        if (isBackgroundAudioEnabled && wasPlaybackActive) {
+                            miniPlayerManager.refreshMediaSessionBinding()
+                        }
                         CrashReporter.markLivePlaybackStage("lifecycle_pause_keep_playing")
                     }
                 }
@@ -2288,7 +2369,7 @@ private fun LivePlaybackWindowLifecycleEffect(
                 miniPlayerManager.noteLiveRestoreFullscreen(bilibiliRoomId, fullscreenRequested())
                 Logger.d(TAG, "📺 播放器被小窗持有，保留")
             }
-            activity?.window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            activity?.window?.let(com.android.purebilibili.feature.video.screen.AppWindowKeepScreenOnCoordinator::clearIfIdle)
             viewModel.pauseLiveHeartbeat()
         }
     }
@@ -2298,6 +2379,7 @@ private fun LivePlaybackWindowLifecycleEffect(
 private fun LivePlaybackDialogs(
     viewModel: LivePlayerViewModel,
     exoPlayer: ExoPlayer,
+    isLandscape: Boolean,
     showVolumeDialogState: MutableState<Boolean>,
     showPlaybackPreferencesState: MutableState<Boolean>,
 ) {
@@ -2306,24 +2388,65 @@ private fun LivePlaybackDialogs(
 
     if (showPlaybackPreferences) {
         com.android.purebilibili.feature.live.components.LivePlaybackPreferencesDialog(
+            isLandscape = isLandscape,
             onDismiss = { showPlaybackPreferences = false },
             onQualityChanged = viewModel::reloadPlaybackPreferences,
         )
     }
 
     if (showVolumeDialog) {
-        var volume by remember(exoPlayer) { mutableFloatStateOf(exoPlayer.volume) }
-        AppAlertDialog(
-            onDismissRequest = { showVolumeDialog = false },
-            title = { AppText(stringResource(R.string.sm_live_volume_title, (volume * 100).roundToInt())) },
-            text = {
-                AppSlider(value = volume, onValueChange = {
-                    volume = it
-                    exoPlayer.volume = it
-                }, valueRange = 0f..1f)
-            },
-            confirmButton = { AppDialogAction(onClick = { showVolumeDialog = false }) { AppText(stringResource(R.string.common_done)) } },
+        LiveVolumeSheet(
+            exoPlayer = exoPlayer,
+            isLandscape = isLandscape,
+            onDismiss = { showVolumeDialog = false },
         )
+    }
+}
+
+@Composable
+private fun LiveVolumeSheet(
+    exoPlayer: ExoPlayer,
+    isLandscape: Boolean,
+    onDismiss: () -> Unit,
+) {
+    var volume by remember(exoPlayer) { mutableFloatStateOf(exoPlayer.volume) }
+    com.android.purebilibili.feature.live.components.LiveRoomSharpSheet(
+        isLandscape = isLandscape,
+        onDismissRequest = onDismiss,
+    ) { isSideSheet ->
+        val bottomInsetModifier = if (isSideSheet) Modifier else Modifier.navigationBarsPadding()
+        Column(Modifier.fillMaxWidth().then(bottomInsetModifier)) {
+            com.android.purebilibili.feature.live.components.LiveRoomSheetHeader(
+                title = stringResource(R.string.sm_live_volume_title, (volume * 100).roundToInt()),
+                isSideSheet = isSideSheet,
+                onClose = onDismiss,
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(top = AppSpacingTokens.Small, bottom = AppSpacingTokens.Large),
+                verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.Medium),
+            ) {
+                AppSlider(
+                    value = volume,
+                    onValueChange = {
+                        volume = it
+                        exoPlayer.volume = it
+                    },
+                    valueRange = 0f..1f,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    com.android.purebilibili.core.ui.components.AppButton(onClick = onDismiss) {
+                        AppText(stringResource(R.string.common_done))
+                    }
+                }
+            }
+        }
     }
 }
 
