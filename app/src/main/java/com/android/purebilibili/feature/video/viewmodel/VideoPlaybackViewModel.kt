@@ -4793,7 +4793,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                         )
                     }
                     onResult?.invoke(liked)
-                    if (appContext?.let(com.android.purebilibili.core.store.SettingsManager::isLikeFeedbackBannerEnabledSync) != false) {
+                    if (appContext?.let(com.android.purebilibili.core.store.SettingsManager::isLikeFeedbackBannerEnabledSync) == true) {
                         //  彩蛋：使用趣味消息（如果设置开启）
                         val message = if (liked && appContext?.let { ctx -> com.android.purebilibili.core.store.SettingsManager.isEasterEggEnabledSync(ctx) } == true) {
                             com.android.purebilibili.core.util.EasterEggs.getLikeMessage()
@@ -5288,7 +5288,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                                 )
                             }
                         }
-                        if (appContext?.let(com.android.purebilibili.core.store.SettingsManager::isLikeFeedbackBannerEnabledSync) != false) {
+                        if (appContext?.let(com.android.purebilibili.core.store.SettingsManager::isLikeFeedbackBannerEnabledSync) == true) {
                             toast(
                                 if (confirmedLike) w10bStr(R.string.w10b_liked, "已点赞") else w10bStr(R.string.w10b_unliked, "已取消点赞"),
                                 PlayerToastPresentation.LikeFeedback,

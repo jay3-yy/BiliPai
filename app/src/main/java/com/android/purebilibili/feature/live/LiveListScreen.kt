@@ -819,8 +819,11 @@ internal fun LiveListScreen(
         }
     } else {
         // 独立直播页的搜索胶囊只采样列表兄弟层，不能把顶栏录入自己的玻璃背景。
-        val searchBackdrop = if (com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled) {
-            com.android.purebilibili.core.ui.blur.rememberChromeBackdropSource()
+        val config = com.android.purebilibili.core.ui.LocalAppThemeConfig.current
+        val searchBackdrop = if (config.liquidGlassEnabled) {
+            com.android.purebilibili.core.ui.blur.rememberChromeBackdropSource(
+                progressiveTopBlur = config.progressiveTopBlurEnabled && !config.headerBlurEnabled,
+            )
         } else null
         ImmersiveAppScaffold(
             modifier = Modifier.fillMaxSize(),

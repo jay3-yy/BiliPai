@@ -19,6 +19,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -27,6 +29,8 @@ import androidx.compose.ui.unit.dp
 import com.android.purebilibili.core.ui.AppThemeConfig
 import com.android.purebilibili.core.ui.LocalAppThemeConfig
 import com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed
+import com.android.purebilibili.core.ui.blur.LocalProgressiveBackdropExposed
+import com.android.purebilibili.core.ui.LocalVisualWorkAllowed
 import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.assertEquals
 import org.junit.Assume.assumeTrue
@@ -42,11 +46,25 @@ class VideoContentBackdropUiTest {
         assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
         val scale = mutableStateOf(1f)
         val recording = mutableStateOf(true)
+        val focused = mutableStateOf(true)
         val tint = mutableStateOf(Color.Green)
         val bodyDraws = AtomicInteger()
         rule.setContent {
+            val window = LocalWindowInfo.current
+            val previewWindow = remember(window) {
+                object : WindowInfo by window {
+                    override val isWindowFocused: Boolean get() = focused.value
+                }
+            }
             CompositionLocalProvider(
-                LocalAppThemeConfig provides AppThemeConfig(liquidGlassEnabled = true),
+                LocalWindowInfo provides previewWindow,
+                LocalAppThemeConfig provides AppThemeConfig(
+                    liquidGlassEnabled = true,
+                    progressiveTopBlurEnabled = true,
+                    headerBlurEnabled = false,
+                ),
+                LocalProgressiveBackdropExposed provides true,
+                LocalVisualWorkAllowed provides recording.value,
                 LocalChromeBackdropRecordingAllowed provides recording.value,
             ) {
                 val source = requireNotNull(
@@ -78,7 +96,9 @@ class VideoContentBackdropUiTest {
                             Box(
                                 Modifier.align(edge).fillMaxWidth().height(12.dp)
                                     .background(Color.Blue)
-                                    .drawBackdrop(source.backdrop, shape = { RectangleShape }, effects = {}),
+                                    .then(if (source.canDrawTopChrome) Modifier.drawBackdrop(
+                                        source.backdrop, shape = { RectangleShape }, effects = {},
+                                    ) else Modifier),
                             )
                         }
                     }
@@ -97,12 +117,17 @@ class VideoContentBackdropUiTest {
                 val row = (pixels.height * (0.5f + 0.25f * parentScale)).toInt()
                 assertEquals(Color.Red, pixels[column, row])
             }
+            // 取缩放后顶栏中心，避免读到容器外的透明边缘。
+            val headerY = (pixels.height * (0.5f - (0.5f - 6f / 160f) * parentScale)).toInt()
+            assertEquals(tint.value, pixels[pixels.width / 2, headerY])
             if (sampling) {
-                assertEquals(tint.value, pixels[pixels.width / 2, pixels.height / 25])
                 assertEquals(tint.value, pixels[pixels.width / 2, pixels.height * 24 / 25])
             }
         }
         checkFrame(1f, true)
+        rule.runOnIdle { focused.value = false }
+        checkFrame(1f, true)
+        rule.runOnIdle { focused.value = true }
         checkFrame(0.8f, false)
         rule.runOnIdle { tint.value = Color.Yellow }
         checkFrame(0.95f, false)

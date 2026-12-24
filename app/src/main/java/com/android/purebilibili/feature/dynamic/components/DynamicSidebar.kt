@@ -211,8 +211,8 @@ fun DynamicSidebar(
     val sidebarBackdropSource = if (
         themeConfig.liquidGlassEnabled ||
         shouldUseBiliPaiProgressiveTopBlur(progressiveRequested, hasBackdrop = true)
-    ) rememberChromeBackdropSource() else null
-    val sidebarBackdrop = sidebarBackdropSource?.takeIf { it.isReady }?.backdrop
+    ) rememberChromeBackdropSource(progressiveTopBlur = progressiveRequested) else null
+    val sidebarBackdrop = sidebarBackdropSource?.takeIf { it.canDrawTopChrome }?.backdrop
     val headerBlurActive = themeConfig.headerBlurEnabled && !glassWallpaperSidebar &&
         recoverableBlurEnabled(sidebarHazeState)
     val wallpaperSource = LocalGlobalWallpaperBackdropSource.current

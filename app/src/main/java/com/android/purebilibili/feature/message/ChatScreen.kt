@@ -305,7 +305,7 @@ fun ChatScreen(
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             !lowBlurBudget
     ) {
-        rememberChromeBackdropSource()
+        rememberChromeBackdropSource(progressiveTopBlur = true)
     } else {
         null
     }

@@ -517,8 +517,14 @@ fun DynamicDetailScreen(
                     interactionViewModel.likeDynamic(
                         dynamicId = targetDynamicId,
                         knownIsLiked = isLiked,
-                    ) { _, message ->
-                        showFeedback(message)
+                    ) { success, message ->
+                        if (message.isNotBlank() && com.android.purebilibili.feature.comment.shouldShowLikeFeedbackMessage(
+                                success = success,
+                                bannerEnabled = com.android.purebilibili.core.store.SettingsManager.isLikeFeedbackBannerEnabledSync(context),
+                            )
+                        ) {
+                            showFeedback(message)
+                        }
                     }
                 }
                 val dynamicStats = state.item.modules.module_stat

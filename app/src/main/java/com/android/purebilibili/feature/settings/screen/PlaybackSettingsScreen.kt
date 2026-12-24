@@ -2403,7 +2403,7 @@ SettingsItemAnchor("playback.video_tag_size_preset") {
         val likeFeedbackBannerEnabled by remember(context) {
             com.android.purebilibili.core.store.SettingsManager
                 .getLikeFeedbackBannerEnabled(context)
-        }.collectAsStateWithLifecycle(initialValue = true)
+        }.collectAsStateWithLifecycle(initialValue = false)
         SettingsItemAnchor("playback.like_feedback_banner_enabled") {
             AppSwitchPreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.LONG_PRESS_SPEED_LOCK_FEEDBACK),

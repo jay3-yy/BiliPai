@@ -1,14 +1,5 @@
 package com.android.purebilibili.feature.video.ui.feedback
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -18,15 +9,12 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import com.android.purebilibili.core.ui.motion.AppMotionEasing
 import com.android.purebilibili.core.ui.LocalSystemReduceMotion
-import com.android.purebilibili.core.ui.components.AppText
+import com.android.purebilibili.core.ui.components.AppAnimatedCounterText
 
 /** Arm only the count belonging to an explicit local action; hydration never arms it. */
 @Stable
@@ -65,7 +53,11 @@ internal fun shouldAnimateVideoActionCountChange(
 ): Boolean = !reducedMotion && before != after && request != 0 && request != consumedRequest &&
     (before.any(Char::isDigit) || after.any(Char::isDigit))
 
-private data class CountFrame(val text: String, val animate: Boolean = false)
+private data class CountFrame(
+    val text: String,
+    val animate: Boolean = false,
+    val countDelta: Int? = null,
+)
 
 @Composable
 internal fun VideoActionCountText(
@@ -83,40 +75,28 @@ internal fun VideoActionCountText(
     var consumedRequest by remember(identity) { mutableIntStateOf(request) }
     var previousCount by remember(identity) { mutableStateOf(countValue) }
     LaunchedEffect(identity, text, request, countValue) {
-        if (frame.text != text || previousCount != countValue) {
+        val priorCount = previousCount
+        if (frame.text != text || priorCount != countValue) {
+            val delta = if (countValue != null && priorCount != null) countValue - priorCount else null
             frame = CountFrame(
-                text,
-                shouldAnimateVideoActionCountChange(frame.text, text, request, consumedRequest, reducedMotion),
+                text = text,
+                animate = shouldAnimateVideoActionCountChange(frame.text, text, request, consumedRequest, reducedMotion),
+                countDelta = delta,
             )
             // Consume even if rounding keeps the formatted value at e.g. "1.2万".
             consumedRequest = request
             previousCount = countValue
         }
     }
-    AnimatedContent(
-        targetState = frame,
-        contentKey = { it.text },
+    AppAnimatedCounterText(
+        text = frame.text,
         modifier = modifier,
-        contentAlignment = Alignment.Center,
-        transitionSpec = {
-            if (targetState.animate && !reducedMotion) {
-                ((fadeIn(tween(160)) + slideInVertically(tween(180, easing = AppMotionEasing.M1Standard)) { it / 4 })
-                    togetherWith (fadeOut(tween(100)) + slideOutVertically(tween(120)) { -it / 4 }))
-                    .using(null)
-            } else {
-                (EnterTransition.None togetherWith ExitTransition.None).using(null)
-            }
-        },
-        label = "videoActionCount",
-    ) { target ->
-        AppText(
-            text = target.text,
-            style = style,
-            color = color,
-            fontWeight = fontWeight,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            softWrap = false,
-        )
-    }
+        color = color,
+        fontWeight = fontWeight,
+        style = style,
+        animate = frame.animate && !reducedMotion,
+        countDelta = frame.countDelta,
+        identity = identity,
+        tabularFigures = true,
+    )
 }

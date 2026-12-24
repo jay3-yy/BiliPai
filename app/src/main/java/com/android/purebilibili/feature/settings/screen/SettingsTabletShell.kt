@@ -60,7 +60,6 @@ import com.android.purebilibili.core.ui.blur.unifiedBlur
 import com.android.purebilibili.feature.settings.rememberSettingsVector
 import com.android.purebilibili.feature.home.components.BiliPaiImmersiveTopBar
 import com.android.purebilibili.feature.home.components.shouldUseBiliPaiProgressiveTopBlur
-import com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed
 import com.android.purebilibili.core.ui.blur.rememberChromeBackdropSource
 import com.android.purebilibili.core.util.AppFoldPosture
 import com.android.purebilibili.core.util.LocalAppWindowAdaptiveInfo
@@ -181,10 +180,11 @@ fun SettingsTabletShell(
                     recordingBackground = if (wallpaperVisible && searchContentBackdropEnabled) {
                         Color.Unspecified
                     } else AppSurfaceTokens.groupedListContainer(),
-                    recordingEnabled = LocalChromeBackdropRecordingAllowed.current && !lowBlurBudget,
+                    progressiveTopBlur = progressive,
+                    recordingEnabled = com.android.purebilibili.core.ui.blur.chromeBackdropAllowed(progressive) && !lowBlurBudget,
                 )
             } else null
-            val tabletChromeBackdrop = tabletChromeSource?.takeIf { it.isReady }?.backdrop
+            val tabletChromeBackdrop = tabletChromeSource?.takeIf { it.canDrawTopChrome }?.backdrop
             val tabletHazeState = if (
                 config.headerBlurEnabled && !progressive &&
                     shouldAllowRenderEffectBackedHazeEffect(Build.VERSION.SDK_INT)

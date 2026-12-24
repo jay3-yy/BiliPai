@@ -4822,7 +4822,7 @@ private data class ProfileProgressiveTopChrome(
     val enabled: Boolean,
 ) {
     val backdrop: top.yukonga.miuix.kmp.blur.Backdrop?
-        get() = source?.takeIf { it.isReady }?.backdrop
+        get() = source?.takeIf { it.canDrawTopChrome }?.backdrop
 }
 
 @Composable
@@ -4832,7 +4832,9 @@ private fun rememberProfileProgressiveTopChrome(): ProfileProgressiveTopChrome {
         enabled = themeConfig.progressiveTopBlurEnabled,
         hasBackdrop = true,
     ) && !isLowBlurBudgetForced()
-    val source = if (enabled || themeConfig.liquidGlassEnabled) rememberChromeBackdropSource() else null
+    val source = if (enabled || themeConfig.liquidGlassEnabled) rememberChromeBackdropSource(
+        progressiveTopBlur = enabled,
+    ) else null
     return remember(source, enabled) { ProfileProgressiveTopChrome(source, enabled) }
 }
 

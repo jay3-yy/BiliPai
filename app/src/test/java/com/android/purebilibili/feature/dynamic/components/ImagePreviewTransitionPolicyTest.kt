@@ -557,4 +557,57 @@ class ImagePreviewTransitionPolicyTest {
         assertTrue(swiping.alpha < 1f)
         assertTrue(swiping.translateYDp > 0f)
     }
+
+    @Test
+    fun resolveImagePreviewVerticalDismissDecision_supportsFastFlickAndReverseSnapBack() {
+        // Short downward flick commits dismiss without requiring full 18% drag.
+        assertEquals(
+            ImagePreviewVerticalDismissDecision.DISMISS,
+            resolveImagePreviewVerticalDismissDecision(
+                dragOffsetYPx = 64f,
+                containerHeightPx = 2000f,
+                velocityYPxPerSec = 1500f,
+            ),
+        )
+        // Slow short drag snaps back.
+        assertEquals(
+            ImagePreviewVerticalDismissDecision.SNAP_BACK,
+            resolveImagePreviewVerticalDismissDecision(
+                dragOffsetYPx = 64f,
+                containerHeightPx = 2000f,
+                velocityYPxPerSec = 300f,
+            ),
+        )
+        // Pulling past distance threshold then strongly flicking back toward center cancels dismiss.
+        assertEquals(
+            ImagePreviewVerticalDismissDecision.SNAP_BACK,
+            resolveImagePreviewVerticalDismissDecision(
+                dragOffsetYPx = 420f,
+                containerHeightPx = 2000f,
+                velocityYPxPerSec = -1100f,
+            ),
+        )
+    }
+
+    @Test
+    fun resolveImagePreviewDismissProgressVelocity_projects2DVelocityOntoDiagonalReturnPath() {
+        val start = Rect(400f, 800f, 600f, 1000f)
+        val target = Rect(0f, 0f, 200f, 200f) // dx = -400, dy = -800
+        val yOnly = resolveImagePreviewDismissProgressVelocity(
+            velocityY = -1200f,
+            velocityX = 0f,
+            startRect = start,
+            targetRect = target,
+            containerHeightPx = 2000f,
+        )
+        val diagonal = resolveImagePreviewDismissProgressVelocity(
+            velocityY = -1200f,
+            velocityX = -1000f,
+            startRect = start,
+            targetRect = target,
+            containerHeightPx = 2000f,
+        )
+        assertTrue(diagonal < yOnly, "diagonal fling toward source should carry faster return velocity: $diagonal vs $yOnly")
+        assertTrue(diagonal <= 0f)
+    }
 }

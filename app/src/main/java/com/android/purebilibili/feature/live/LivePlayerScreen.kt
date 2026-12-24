@@ -1586,14 +1586,13 @@ private fun LivePortraitOverlayAppBar(
                         style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                     if (onlineRankText.isNotBlank()) {
-                        AppText(
-                            onlineRankText,
+                        com.android.purebilibili.core.ui.components.AppAnimatedCounterText(
+                            text = onlineRankText,
                             modifier = Modifier.clickable(onClick = onOpenRank),
                             color = LiveStatusPalette.MediaContent,
                             style = MaterialTheme.typography.bodySmall,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
+                            identity = anchorInfo.uid,
+                            tabularFigures = true,
                         )
                     }
                 }
@@ -1604,13 +1603,12 @@ private fun LivePortraitOverlayAppBar(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     if (watchedText.isNotBlank()) {
-                        AppText(
-                            watchedText,
+                        com.android.purebilibili.core.ui.components.AppAnimatedCounterText(
+                            text = watchedText,
                             color = subtitleColor,
                             style = MaterialTheme.typography.bodySmall,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
+                            identity = anchorInfo.uid,
+                            tabularFigures = true,
                         )
                     }
                     if (durationText.isNotBlank()) {

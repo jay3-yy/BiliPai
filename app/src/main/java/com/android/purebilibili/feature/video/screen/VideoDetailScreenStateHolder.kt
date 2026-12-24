@@ -3897,6 +3897,8 @@ internal fun VideoDetailScreenStateHolder(
         LocalIntroReadingPosition provides rememberIntroReadingPosition(currentBvid),
         LocalRelatedReadingPosition provides relatedReadingPosition,
         LocalPlaybackResumeFeedback provides playbackEventState,
+        com.android.purebilibili.core.ui.blur.LocalProgressiveBackdropExposed provides
+            (com.android.purebilibili.core.ui.blur.LocalProgressiveBackdropExposed.current && !isImmersivePlayback),
         com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed provides
             detailBackdropRecordingAllowed,
         com.android.purebilibili.feature.video.ui.components.LocalDetailSweepAllowed provides

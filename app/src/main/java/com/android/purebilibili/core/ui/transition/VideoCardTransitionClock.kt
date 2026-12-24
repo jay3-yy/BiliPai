@@ -536,7 +536,39 @@ internal fun resolveMorphAlignedFallbackDurationMs(
     return (timelineDurationMs.coerceAtLeast(0) * span).roundToInt().coerceAtLeast(0)
 }
 
+internal fun isVideoCardTransitionHighPriorityActive(
+    state: VideoCardTransitionSettleState,
+): Boolean = when (state) {
+    VideoCardTransitionSettleState.AutoEnter,
+    VideoCardTransitionSettleState.AutoReturn,
+    VideoCardTransitionSettleState.InteractiveSeek,
+    VideoCardTransitionSettleState.CancelRestore,
+    -> true
+    VideoCardTransitionSettleState.Idle,
+    VideoCardTransitionSettleState.Held,
+    -> false
+}
+
 @Composable
 internal fun rememberVideoCardTransitionClock(): VideoCardTransitionClock {
-    return androidx.compose.runtime.remember { VideoCardTransitionClock() }
+    val clock = androidx.compose.runtime.remember { VideoCardTransitionClock() }
+    val motionToken = androidx.compose.runtime.remember(clock) { Any() }
+    // 通过 snapshotFlow 追踪转场活跃态并接入高优动画锁，避免在组合阶段读取 clock.settleState 引发重组。
+    androidx.compose.runtime.LaunchedEffect(clock, motionToken) {
+        androidx.compose.runtime.snapshotFlow {
+            isVideoCardTransitionHighPriorityActive(clock.settleState)
+        }.collect { active ->
+            if (active) {
+                com.android.purebilibili.core.ui.HighPriorityMotionLock.acquire(motionToken)
+            } else {
+                com.android.purebilibili.core.ui.HighPriorityMotionLock.release(motionToken)
+            }
+        }
+    }
+    androidx.compose.runtime.DisposableEffect(clock, motionToken) {
+        onDispose {
+            com.android.purebilibili.core.ui.HighPriorityMotionLock.release(motionToken)
+        }
+    }
+    return clock
 }

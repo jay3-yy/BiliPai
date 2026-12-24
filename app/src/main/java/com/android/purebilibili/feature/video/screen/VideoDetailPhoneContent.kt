@@ -242,13 +242,16 @@ internal fun rememberVideoContentBackdrop(
     showCommentEntry: Boolean,
     showQueue: Boolean,
 ): ChromeBackdropSource? {
-    val headerGlass = LocalAppThemeConfig.current.liquidGlassEnabled
+    val theme = LocalAppThemeConfig.current
+    val headerGlass = theme.liquidGlassEnabled
+    val progressive = headerGlass && theme.progressiveTopBlurEnabled && !theme.headerBlurEnabled
     if (!headerGlass && !floatingDock) return null
     return rememberCommentDockBackdrop(
         visibilityState = dockVisibility,
         contentReady = floatingDock && showCommentEntry,
         otherConsumerVisible = headerGlass || (floatingDock && showQueue),
-        recordingAllowed = LocalChromeBackdropRecordingAllowed.current && !isLowBlurBudgetForced(),
+        progressiveTopBlur = progressive,
+        recordingAllowed = com.android.purebilibili.core.ui.blur.chromeBackdropAllowed(progressive) && !isLowBlurBudgetForced(),
     )
 }
 

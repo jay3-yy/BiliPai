@@ -1110,11 +1110,13 @@ fun WatchLaterScreen(
             !com.android.purebilibili.core.ui.performance.isLowBlurBudgetForced()
     ) rememberRecoverableHazeState() else null
     val watchLaterChromeSource = if (appThemeConfig.progressiveTopBlurEnabled || appThemeConfig.liquidGlassEnabled) {
-        com.android.purebilibili.core.ui.blur.rememberChromeBackdropSource()
+        com.android.purebilibili.core.ui.blur.rememberChromeBackdropSource(
+            progressiveTopBlur = appThemeConfig.progressiveTopBlurEnabled && !appThemeConfig.headerBlurEnabled,
+        )
     } else {
         null
     }
-    val watchLaterChromeBackdrop = watchLaterChromeSource?.takeIf { !state.isLoading && it.isReady }?.backdrop
+    val watchLaterChromeBackdrop = watchLaterChromeSource?.takeIf { !state.isLoading && it.canDrawTopChrome }?.backdrop
     val progressiveChromeActive = shouldUseBiliPaiProgressiveTopBlur(
         enabled = appThemeConfig.progressiveTopBlurEnabled && !appThemeConfig.headerBlurEnabled,
         hasBackdrop = watchLaterChromeBackdrop != null,

@@ -1448,11 +1448,13 @@ fun SearchScreen(
                     liquidGlassEnabled = effectiveLiquidGlassEnabled,
                 )
             ) {
-                com.android.purebilibili.core.ui.blur.rememberChromeBackdropSource()
+                com.android.purebilibili.core.ui.blur.rememberChromeBackdropSource(
+                    progressiveTopBlur = progressiveTopBlurEnabled && !headerBlurEnabled,
+                )
             } else {
                 null
             }
-            val searchChromeBackdrop = searchChromeSource?.takeIf { it.isReady }?.backdrop
+            val searchChromeBackdrop = searchChromeSource?.takeIf { it.canDrawTopChrome }?.backdrop
             val immersiveSearchChrome = shouldUseBiliPaiProgressiveTopBlur(
                 enabled = progressiveTopBlurEnabled && !headerBlurEnabled,
                 hasBackdrop = searchChromeBackdrop != null,
@@ -1461,6 +1463,8 @@ fun SearchScreen(
             // --- 列表内容层 ---
             if (state.showResults) {
                 AppScaffold(
+                    topBarBlurHandledExternally = true,
+                    topBarIconBackdropSource = searchChromeSource,
                     modifier = Modifier
                         .responsiveContentWidth(maxWidth = searchContentWidth)
                         .fillMaxSize()

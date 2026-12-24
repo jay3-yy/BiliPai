@@ -760,12 +760,12 @@ fun LivePlayerControls(
                                     )
                                 }
                                 if (subtitle.watched.isNotBlank()) {
-                                    AppText(
-                                        subtitle.watched,
+                                    com.android.purebilibili.core.ui.components.AppAnimatedCounterText(
+                                        text = subtitle.watched,
                                         color = Color.White,
                                         style = MaterialTheme.typography.bodySmall,
-                                        maxLines = 1,
-                                        softWrap = false,
+                                        identity = subtitle.host.ifBlank { "live_watched" },
+                                        tabularFigures = true,
                                     )
                                 }
                                 if (subtitle.duration.isNotBlank()) {

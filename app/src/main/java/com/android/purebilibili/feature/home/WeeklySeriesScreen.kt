@@ -106,9 +106,9 @@ private fun WeeklySeriesContent(
     ) && !lowBlurBudget
     // Keep one content source through loading/period changes. It never records the header itself.
     val chromeSource = if (progressiveRequested || themeConfig.liquidGlassEnabled) {
-        rememberChromeBackdropSource()
+        rememberChromeBackdropSource(progressiveTopBlur = progressiveRequested)
     } else null
-    val chromeBackdrop = chromeSource?.takeIf { it.isReady }?.backdrop
+    val chromeBackdrop = chromeSource?.takeIf { it.canDrawTopChrome }?.backdrop
     val progressiveActive = progressiveRequested && chromeBackdrop != null
     val fadeActive = themeConfig.progressiveTopFadeEnabled && !themeConfig.headerBlurEnabled
     val chromeActive = hazeActive || progressiveActive || fadeActive
@@ -116,6 +116,8 @@ private fun WeeklySeriesContent(
     val chromeColor = globalWallpaperAwareChromeColor(pageColor)
 
     AppScaffold(
+        topBarBlurHandledExternally = true,
+        topBarIconBackdropSource = chromeSource,
         modifier = modifier,
         containerColor = pageColor,
         topBar = {

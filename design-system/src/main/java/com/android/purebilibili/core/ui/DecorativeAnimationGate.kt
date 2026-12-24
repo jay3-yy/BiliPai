@@ -2,6 +2,7 @@ package com.android.purebilibili.core.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -13,15 +14,16 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 
-/** Stops decorative loops on retained offscreen pages and behind unfocused windows. */
+/** Stops decorative loops on retained offscreen pages, unfocused windows, and high-priority transitions. */
 class DecorativeAnimationGate {
     var inViewport by mutableStateOf(false)
     var resumed by mutableStateOf(false)
     var pageActive by mutableStateOf(true)
     var allowed by mutableStateOf(false)
-    val active: Boolean get() = inViewport && resumed && allowed
+    var motionLocked by mutableStateOf(false)
+    val active: Boolean get() = inViewport && resumed && allowed && !motionLocked
 
-    /** 功能交互（如指示器拖动）在可见、活跃且页面未隐藏时可用，不受减弱动态效果或分屏失焦阻断。 */
+    /** 功能交互（如指示器拖动）在可见、活跃且页面未隐藏时可用，不受减弱动态效果、高优动画锁或分屏失焦阻断。 */
     val interactiveVisible: Boolean get() = inViewport && resumed && pageActive
 
     val modifier = Modifier.onVisibilityChanged(minFractionVisible = 0f) { visible ->
@@ -45,6 +47,11 @@ fun rememberDecorativeAnimationGate(
     androidx.compose.runtime.SideEffect {
         gate.pageActive = pageActive
         gate.allowed = allowed
+    }
+    LaunchedEffect(gate) {
+        HighPriorityMotionLock.isActive.collect { locked ->
+            gate.motionLocked = locked
+        }
     }
     DisposableEffect(lifecycle, gate) {
         gate.resumed = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)

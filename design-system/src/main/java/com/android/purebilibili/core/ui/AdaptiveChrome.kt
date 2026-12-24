@@ -262,7 +262,7 @@ fun AdaptiveScaffold(
         CompositionLocalProvider(
             LocalAdaptiveScaffoldHaze provides scaffoldHaze,
             com.android.purebilibili.core.ui.components.LocalAppTopBarIconBackdrop provides
-                iconBackdropSource?.takeIf { it.isReady }?.backdrop,
+                iconBackdropSource?.takeIf { it.canDrawTopChrome }?.backdrop,
         ) { topBar() }
     }
     val recordedContent: @Composable (PaddingValues) -> Unit = { padding ->

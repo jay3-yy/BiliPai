@@ -1036,12 +1036,14 @@ fun CommonListScreen(
         else -> state.isLoading && state.items.isEmpty()
     }
     val commonListChromeSource = if (isProgressiveTopBlurEnabled || liquidGlassEnabled) {
-        com.android.purebilibili.core.ui.blur.rememberChromeBackdropSource()
+        com.android.purebilibili.core.ui.blur.rememberChromeBackdropSource(
+            progressiveTopBlur = isProgressiveTopBlurEnabled && !isHeaderBlurEnabled,
+        )
     } else {
         null
     }
     val commonListChromeBackdrop = commonListChromeSource?.takeIf {
-        !loadingChromeContent && it.isReady
+        !loadingChromeContent && it.canDrawTopChrome
     }?.backdrop
     val videoCardAppearance = remember(homeSettings, liquidGlassEnabled) {
         resolveCommonListVideoCardAppearance(

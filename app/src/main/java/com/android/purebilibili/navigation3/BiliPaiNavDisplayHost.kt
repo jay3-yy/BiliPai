@@ -1488,6 +1488,9 @@ internal fun BiliPaiNavDisplayHost(
                                         } else {
                                             null
                                         },
+                                    // 在收紧普通录制权限前固定父级曝光值，避免渐进顶栏的默认值跟着转场关闭。
+                                    com.android.purebilibili.core.ui.blur.LocalProgressiveBackdropExposed provides
+                                        com.android.purebilibili.core.ui.blur.LocalProgressiveBackdropExposed.current,
                                     com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed provides
                                         (com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed.current &&
                                             !containerBackdropPaused),
@@ -1634,6 +1637,8 @@ private fun ProvideBiliPaiMotionEntry(
         LocalVideoDetailNavigationTransitionScope provides entryTransition,
         com.android.purebilibili.core.ui.components.LocalPageImageLoadingAllowed provides
             (com.android.purebilibili.core.ui.components.LocalPageImageLoadingAllowed.current && exposed),
+        com.android.purebilibili.core.ui.blur.LocalProgressiveBackdropExposed provides
+            (com.android.purebilibili.core.ui.blur.LocalProgressiveBackdropExposed.current && exposed),
         com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed provides
             (com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed.current && exposed),
     ) {

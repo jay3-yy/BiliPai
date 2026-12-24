@@ -634,7 +634,7 @@ internal class VideoContentUiActions(
     val onCommentScrollStateChange: (Int, Int) -> Unit,
 )
 
-// 录制节点随预测返回暂停和恢复，正文始终由同一层绘制，屏幕与采样只引用它的绘制指令。
+// 渐进顶栏在预测返回中保留采样，正文独立更新，屏幕和顶栏复用同一层绘制指令。
 internal fun Modifier.videoContentBackdrop(source: ChromeBackdropSource?): Modifier =
     if (source == null) this else then(source.modifier).graphicsLayer()
 
@@ -1203,7 +1203,7 @@ internal fun VideoContentSection(
                     glass = liquidGlassEnabled,
                     blur = progressiveCommentHeaderEnabled,
                     fade = solidProgressiveCommentHeaderEnabled,
-                    sourceReady = officialProgressiveTopBlurActive || videoContentBackdropSource.isReady,
+                    sourceReady = officialProgressiveTopBlurActive || videoContentBackdropSource.canDrawTopChrome,
                 )
             }
 

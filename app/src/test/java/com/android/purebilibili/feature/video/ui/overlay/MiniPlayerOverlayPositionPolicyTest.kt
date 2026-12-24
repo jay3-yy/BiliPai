@@ -145,4 +145,117 @@ class MiniPlayerOverlayPositionPolicyTest {
         assertEquals(null, resolveMiniPlayerEdgeStashSide(Float.NaN, 12f, 180f, 28f))
     }
 
+    @Test
+    fun releaseTarget_briskRightwardFlickFromLeftCrossesMidlineToRightEdge() {
+        val decision = resolveMiniPlayerReleaseTarget(
+            offsetX = 120f,
+            offsetY = 1200f,
+            velocityXPxPerSec = 1800f,
+            velocityYPxPerSec = -900f,
+            screenWidthPx = 1080f,
+            screenHeightPx = 2400f,
+            miniPlayerWidthPx = 420f,
+            miniPlayerHeightPx = 240f,
+            outerPaddingPx = 24f,
+            topInsetPx = 50f,
+            bottomInsetPx = 100f,
+            edgeStashThresholdPx = 84f,
+            flingStashVelocityPxPerSec = 3600f,
+        )
+
+        assertEquals(null, decision.stashSide)
+        assertEquals(636f, decision.targetX, 0.001f)
+        assertEquals(1200f - 900f * MINI_PLAYER_FLING_PROJECTION_SECONDS, decision.targetY, 0.01f)
+        assertEquals(1800f, decision.initialVelocityX, 0.001f)
+        assertEquals(-900f, decision.initialVelocityY, 0.001f)
+    }
+
+    @Test
+    fun releaseTarget_diagonalFlingClampsProjectedYInsideSafeBoundsWithoutWallOvershoot() {
+        val decision = resolveMiniPlayerReleaseTarget(
+            offsetX = 24f,
+            offsetY = 74f,
+            velocityXPxPerSec = -200f,
+            velocityYPxPerSec = -2400f,
+            screenWidthPx = 1080f,
+            screenHeightPx = 2400f,
+            miniPlayerWidthPx = 420f,
+            miniPlayerHeightPx = 240f,
+            outerPaddingPx = 24f,
+            topInsetPx = 50f,
+            bottomInsetPx = 100f,
+            edgeStashThresholdPx = 84f,
+            flingStashVelocityPxPerSec = 3600f,
+        )
+
+        assertEquals(null, decision.stashSide)
+        assertEquals(24f, decision.targetX, 0.001f)
+        assertEquals(74f, decision.targetY, 0.001f)
+        assertEquals(0f, decision.initialVelocityX, 0.001f)
+        assertEquals(0f, decision.initialVelocityY, 0.001f)
+    }
+
+    @Test
+    fun releaseTarget_fastOutwardHorizontalFlickNearEdgeArmsStash() {
+        val leftStash = resolveMiniPlayerReleaseTarget(
+            offsetX = 40f,
+            offsetY = 1000f,
+            velocityXPxPerSec = -3800f,
+            velocityYPxPerSec = 400f,
+            screenWidthPx = 1080f,
+            screenHeightPx = 2400f,
+            miniPlayerWidthPx = 420f,
+            miniPlayerHeightPx = 240f,
+            outerPaddingPx = 24f,
+            topInsetPx = 50f,
+            bottomInsetPx = 100f,
+            edgeStashThresholdPx = 84f,
+            flingStashVelocityPxPerSec = 3600f,
+        )
+        assertEquals(MiniPlayerEdgeStashSide.LEFT, leftStash.stashSide)
+
+        // Vertical-dominant fling near the left edge must NOT accidentally hide the mini-player.
+        val verticalDominant = resolveMiniPlayerReleaseTarget(
+            offsetX = 40f,
+            offsetY = 1000f,
+            velocityXPxPerSec = -3800f,
+            velocityYPxPerSec = 3600f,
+            screenWidthPx = 1080f,
+            screenHeightPx = 2400f,
+            miniPlayerWidthPx = 420f,
+            miniPlayerHeightPx = 240f,
+            outerPaddingPx = 24f,
+            topInsetPx = 50f,
+            bottomInsetPx = 100f,
+            edgeStashThresholdPx = 84f,
+            flingStashVelocityPxPerSec = 3600f,
+        )
+        assertEquals(null, verticalDominant.stashSide)
+    }
+
+    @Test
+    fun releaseTarget_nonFiniteVelocitiesFallbackSafelyToNearestEdge() {
+        val decision = resolveMiniPlayerReleaseTarget(
+            offsetX = 500f,
+            offsetY = 900f,
+            velocityXPxPerSec = Float.NaN,
+            velocityYPxPerSec = Float.POSITIVE_INFINITY,
+            screenWidthPx = 1080f,
+            screenHeightPx = 2400f,
+            miniPlayerWidthPx = 420f,
+            miniPlayerHeightPx = 240f,
+            outerPaddingPx = 24f,
+            topInsetPx = 50f,
+            bottomInsetPx = 100f,
+            edgeStashThresholdPx = 84f,
+            flingStashVelocityPxPerSec = 3600f,
+        )
+
+        assertEquals(null, decision.stashSide)
+        assertEquals(636f, decision.targetX, 0.001f)
+        assertEquals(900f, decision.targetY, 0.001f)
+        assertEquals(0f, decision.initialVelocityX, 0.001f)
+        assertEquals(0f, decision.initialVelocityY, 0.001f)
+    }
+
 }

@@ -2557,6 +2557,12 @@ fun ReplyItemView(
                     val countSlotModifier = with(androidx.compose.ui.platform.LocalDensity.current) {
                         Modifier.size(likeCountSize.width.toDp(), likeCountSize.height.toDp())
                     }
+                    var lastReplyLikeCount by remember(item.rpid) { mutableIntStateOf(displayLikeCount) }
+                    var lastReplyLikeDelta by remember(item.rpid) { mutableIntStateOf(0) }
+                    if (displayLikeCount != lastReplyLikeCount) {
+                        lastReplyLikeDelta = displayLikeCount - lastReplyLikeCount
+                        lastReplyLikeCount = displayLikeCount
+                    }
 
                     // 点赞前后的数字共用同一槽位，0 赞时只保留尺寸。
                     Row(
@@ -2575,12 +2581,13 @@ fun ReplyItemView(
                         Spacer(modifier = Modifier.width(4.dp))
                         Box(modifier = countSlotModifier, contentAlignment = Alignment.CenterStart) {
                             likeCountSlot.shownText?.let { text ->
-                                AppText(
+                                com.android.purebilibili.core.ui.components.AppAnimatedCounterText(
                                     text = text,
                                     style = likeCountStyle,
                                     color = likeTint,
-                                    maxLines = 1,
-                                    softWrap = false,
+                                    countDelta = lastReplyLikeDelta.takeIf { it != 0 },
+                                    identity = item.rpid,
+                                    tabularFigures = true,
                                 )
                             }
                         }

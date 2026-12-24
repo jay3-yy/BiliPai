@@ -30,6 +30,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntOffset
 import com.android.purebilibili.core.ui.LocalGlobalWallpaperBackdropVisible
 import com.android.purebilibili.core.ui.AppScaffold
+import com.android.purebilibili.core.ui.ImmersiveAppScaffold
+import com.android.purebilibili.core.ui.LocalProgressiveTopChromeActive
 import com.android.purebilibili.core.ui.AppThemeConfig
 import com.android.purebilibili.core.ui.LocalAppThemeConfig
 import com.android.purebilibili.core.theme.AppUiStyle
@@ -38,6 +40,8 @@ import com.android.purebilibili.core.ui.components.LocalAppTopBarIconBackdrop
 import com.android.purebilibili.core.ui.blur.rememberChromeBackdropSource
 import com.android.purebilibili.core.ui.blur.ChromeBackdropSource
 import com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed
+import com.android.purebilibili.core.ui.blur.LocalProgressiveBackdropExposed
+import com.android.purebilibili.core.ui.blur.ChromeBackdropRegistry
 import com.android.purebilibili.core.ui.blur.rememberPagerChromeBackdropRecordingAllowed
 import com.android.purebilibili.feature.home.components.floatingDockCaptureOverflow
 import com.android.purebilibili.feature.home.components.FloatingBottomBar
@@ -67,6 +71,173 @@ import kotlinx.coroutines.launch
 class ChromeBackdropSourceUiRegressionTest {
     @get:Rule
     val composeRule = createComposeRule()
+
+    @Test
+    fun firstFrameAfterExposureBlursCurrentContentWithoutWaitingForAnotherComposition() {
+        assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+        val exposed = mutableStateOf(true)
+        val loaded = mutableStateOf(false)
+        val stripe = mutableStateOf(Color.Blue)
+        var active = false
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalAppThemeConfig provides AppThemeConfig(
+                    liquidGlassEnabled = true,
+                    progressiveTopBlurEnabled = true,
+                    headerBlurEnabled = false,
+                    progressiveTopFadeEnabled = false,
+                ),
+                LocalProgressiveBackdropExposed provides exposed.value,
+                LocalChromeBackdropRecordingAllowed provides false,
+            ) {
+                ImmersiveAppScaffold(
+                    modifier = Modifier.size(160.dp).testTag("return-page"),
+                    blurContentReady = loaded.value,
+                    topBar = {
+                        val progressive = LocalProgressiveTopChromeActive.current
+                        SideEffect { active = progressive }
+                        Box(Modifier.size(160.dp, 64.dp))
+                    },
+                ) { _ ->
+                    Box(Modifier.size(160.dp).drawBehind {
+                        drawRect(Color.Red)
+                        for (x in 0 until size.width.toInt() step 4) {
+                            drawRect(stripe.value, Offset(x.toFloat(), 0f), Size(2f, size.height))
+                        }
+                    })
+                }
+            }
+        }
+        composeRule.runOnIdle {
+            assertFalse(active)
+            loaded.value = true
+        }
+        composeRule.runOnIdle {
+            assertTrue(active)
+            exposed.value = false
+        }
+        composeRule.runOnIdle { assertFalse(active) }
+        composeRule.mainClock.autoAdvance = false
+        try {
+            composeRule.runOnUiThread {
+                stripe.value = Color.Green
+                exposed.value = true
+            }
+            composeRule.mainClock.advanceTimeByFrame()
+            val pixels = composeRule.onNodeWithTag("return-page").captureToImage().toPixelMap()
+            // 红绿条纹必须混合，不能显示原始条纹、旧的蓝色内容或纯色占位。
+            val sample = pixels[pixels.width / 2, pixels.height / 10]
+            assertTrue("First frame: $sample", sample.red > 0.15f && sample.green > 0.15f && sample.blue < 0.1f)
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+    }
+
+    @Test
+    fun translucentBodyIsSampledOnceOverTheUnderlay() {
+        assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+        composeRule.setContent {
+            val source = rememberChromeBackdropSource(
+                progressiveTopBlur = true,
+                backdropBackground = Color.Black,
+            )
+            Box(Modifier.size(64.dp).testTag("translucent-body").background(Color.White)) {
+                Box(Modifier.matchParentSize().then(source.modifier).background(Color.Red.copy(alpha = 0.5f)))
+                Box(Modifier.size(32.dp).drawBackdrop(source.backdrop, shape = { RectangleShape }, effects = {}))
+            }
+        }
+        val pixels = composeRule.onNodeWithTag("translucent-body").captureToImage().toPixelMap()
+        val sample = pixels[pixels.width / 4, pixels.height / 4]
+        assertEquals(0.5f, sample.red, 0.04f)
+        assertEquals(0f, sample.green, 0.04f)
+        assertEquals(0.5f, pixels[pixels.width * 3 / 4, pixels.height / 4].green, 0.04f)
+    }
+
+    @Test
+    fun exposedProgressiveHeaderRetainsCommandsDuringMotionAndRebuildsAfterEviction() {
+        assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+        val moving = mutableStateOf(false)
+        val parentTint = mutableStateOf(Color.Black)
+        val parentDraws = AtomicInteger()
+        val exposed = mutableStateOf(true)
+        val tint = mutableStateOf(Color.Green)
+        val draws = AtomicInteger()
+        lateinit var header: ChromeBackdropSource
+        lateinit var ordinary: ChromeBackdropSource
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalChromeBackdropRecordingAllowed provides (exposed.value && !moving.value),
+                LocalProgressiveBackdropExposed provides exposed.value,
+            ) {
+                val source = rememberChromeBackdropSource(progressiveTopBlur = true)
+                val other = rememberChromeBackdropSource()
+                SideEffect {
+                    header = source
+                    ordinary = other
+                }
+                Box(Modifier.size(80.dp).drawBehind {
+                    parentDraws.incrementAndGet()
+                    drawRect(parentTint.value)
+                }) {
+                    Box(Modifier.matchParentSize().then(source.modifier).drawBehind {
+                        draws.incrementAndGet()
+                        drawRect(tint.value)
+                    })
+                    Box(Modifier.size(4.dp).then(other.modifier))
+                    Box(Modifier.size(32.dp).testTag("header-sample").background(Color.Blue)
+                        .then(if (source.canDrawTopChrome) Modifier.drawBackdrop(
+                            backdrop = source.backdrop,
+                            shape = { RectangleShape },
+                            effects = {},
+                        ) else Modifier))
+                }
+            }
+        }
+        fun checkSample(color: Color) {
+            val pixels = composeRule.onNodeWithTag("header-sample").captureToImage().toPixelMap()
+            assertEquals(color, pixels[pixels.width / 2, pixels.height / 2])
+        }
+        checkSample(Color.Green)
+        val original = composeRule.runOnIdle {
+            assertTrue(ordinary.isReady)
+            draws.set(0)
+            moving.value = true
+            header to header.modifier
+        }
+        checkSample(Color.Green)
+        for (color in listOf(Color.Gray, Color.White, Color.Black)) {
+            composeRule.runOnIdle {
+                parentDraws.set(0)
+                parentTint.value = color
+            }
+            checkSample(Color.Green)
+            composeRule.runOnIdle { assertTrue(parentDraws.get() > 0) }
+        }
+        composeRule.runOnIdle {
+            assertSame(original.first, header)
+            assertSame(original.second, header.modifier)
+            assertFalse(ordinary.isReady)
+            assertEquals(0, draws.get())
+            tint.value = Color.Yellow
+        }
+        checkSample(Color.Yellow)
+        composeRule.runOnIdle {
+            assertEquals(1, draws.get())
+            exposed.value = false
+        }
+        checkSample(Color.Blue)
+        composeRule.runOnIdle {
+            assertFalse(header.isReady)
+            tint.value = Color.Red
+            exposed.value = true
+        }
+        checkSample(Color.Red)
+        composeRule.runOnIdle { ChromeBackdropRegistry.releaseAll() }
+        checkSample(Color.Red)
+        composeRule.runOnIdle { moving.value = false }
+        checkSample(Color.Red)
+        composeRule.runOnIdle { assertTrue(ordinary.isReady) }
+    }
 
     @Test
     fun isolatedSourceReusesChildDrawingWhileBackdropChangesAndKeepsLiveUpdates() {

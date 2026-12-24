@@ -430,4 +430,63 @@ class HomeCoverPreloadWindowPolicyTest {
         assertNull(lowRam.far)
         assertTrue(lowRam.tintEnabled)
     }
+
+    @Test
+    fun fastFlingOrHighPriorityMotionSuspendsBothNearAndFar() {
+        val result = resolveHomeCoverPreloadWindow(
+            visibleVideoRange = 8..11,
+            totalItemCount = 100,
+            columns = 2,
+            visibleRowCount = 2,
+            direction = HomeScrollDirection.FORWARD,
+            isScrolling = true,
+            isDataSaverActive = false,
+            isLowRamDevice = false,
+            suspendForFastFlingOrMotion = true,
+        )
+
+        assertTrue(result.isEmpty)
+        assertNull(result.near)
+        assertNull(result.far)
+        assertFalse(result.tintEnabled)
+    }
+
+    @Test
+    fun scrollSpeedTierAppliesHysteresisBetweenSlowScrollAndFastFling() {
+        val slow = resolveHomeScrollSpeedTier(
+            isScrolling = true,
+            rowsPerSecond = 4.0f,
+            previousTier = HomeScrollSpeedTier.IDLE,
+        )
+        assertEquals(HomeScrollSpeedTier.SLOW_SCROLL, slow)
+
+        val enterFling = resolveHomeScrollSpeedTier(
+            isScrolling = true,
+            rowsPerSecond = HOME_COVER_FAST_FLING_ENTER_ROWS_PER_SEC,
+            previousTier = slow,
+        )
+        assertEquals(HomeScrollSpeedTier.FAST_FLING, enterFling)
+
+        // Between exit and enter thresholds, remain in FAST_FLING to avoid oscillation.
+        val stayFling = resolveHomeScrollSpeedTier(
+            isScrolling = true,
+            rowsPerSecond = 5.0f,
+            previousTier = enterFling,
+        )
+        assertEquals(HomeScrollSpeedTier.FAST_FLING, stayFling)
+
+        val exitFling = resolveHomeScrollSpeedTier(
+            isScrolling = true,
+            rowsPerSecond = HOME_COVER_FAST_FLING_EXIT_ROWS_PER_SEC,
+            previousTier = stayFling,
+        )
+        assertEquals(HomeScrollSpeedTier.SLOW_SCROLL, exitFling)
+
+        val idle = resolveHomeScrollSpeedTier(
+            isScrolling = false,
+            rowsPerSecond = 20.0f,
+            previousTier = enterFling,
+        )
+        assertEquals(HomeScrollSpeedTier.IDLE, idle)
+    }
 }

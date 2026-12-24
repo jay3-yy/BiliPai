@@ -604,12 +604,12 @@ fun SpaceScreen(
     ) && !isLowBlurBudgetForced()
     val spaceFadeActive = spaceThemeConfig.progressiveTopFadeEnabled && !spaceThemeConfig.headerBlurEnabled
     val spaceChromeSource = if (spaceProgressiveBlur || spaceThemeConfig.liquidGlassEnabled) {
-        com.android.purebilibili.core.ui.blur.rememberChromeBackdropSource()
+        com.android.purebilibili.core.ui.blur.rememberChromeBackdropSource(progressiveTopBlur = spaceProgressiveBlur)
     } else {
         null
     }
     val spaceChromeBackdrop = spaceChromeSource?.takeIf {
-        uiState is SpaceUiState.Success && it.isReady
+        uiState is SpaceUiState.Success && it.canDrawTopChrome
     }?.backdrop
     val spaceHeaderBlurActive = spaceThemeConfig.headerBlurEnabled &&
         hazeState?.let { recoverableBlurEnabled(it) } == true &&

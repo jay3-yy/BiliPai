@@ -108,7 +108,9 @@ internal fun BangumiCommentPanel(
         themeConfig.progressiveTopFadeEnabled && !themeConfig.headerBlurEnabled
     val floatingHeader = liquidGlassEnabled || progressiveHeaderEnabled || solidHeaderEnabled
     val backdropSource = if (liquidGlassEnabled || progressiveHeaderEnabled || commentBarGlassEnabled) {
-        com.android.purebilibili.core.ui.blur.rememberChromeBackdropSource()
+        com.android.purebilibili.core.ui.blur.rememberChromeBackdropSource(
+            progressiveTopBlur = progressiveHeaderEnabled,
+        )
     } else null
     val backdrop = backdropSource?.backdrop
     val needsHaze = !liquidGlassEnabled && themeConfig.headerBlurEnabled

@@ -5011,6 +5011,8 @@ fun AppNavigation(
                             ),
                             com.android.purebilibili.core.ui.components.LocalPageImageLoadingAllowed provides
                                 (com.android.purebilibili.core.ui.components.LocalPageImageLoadingAllowed.current && companionVideoDetailVisible),
+                            com.android.purebilibili.core.ui.blur.LocalProgressiveBackdropExposed provides
+                                (com.android.purebilibili.core.ui.blur.LocalProgressiveBackdropExposed.current && companionVideoDetailVisible),
                             com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed provides
                                 (com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed.current &&
                                     companionVideoDetailVisible && !companionPaneState.isDragging),
@@ -6142,6 +6144,8 @@ fun AppNavigation(
                                     statusBarScrollToTopEnabled && key == currentNavigation3Key && feedPaneVisible &&
                                         !companionVideoDetailVisible && !isInPipMode && !hasPendingExternalNavigation
                                 ),
+                                com.android.purebilibili.core.ui.blur.LocalProgressiveBackdropExposed provides
+                                    (com.android.purebilibili.core.ui.blur.LocalProgressiveBackdropExposed.current && feedPaneVisible),
                                 com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed provides
                                     (com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed.current &&
                                         feedPaneVisible && !companionPaneState.isDragging),
@@ -7772,6 +7776,8 @@ private fun AppNavigationChromeCompositionLocals(
     CompositionLocalProvider(
         com.android.purebilibili.core.ui.components.LocalPageImageLoadingAllowed provides
             (com.android.purebilibili.core.ui.components.LocalPageImageLoadingAllowed.current && navigationWindowVisible),
+        com.android.purebilibili.core.ui.blur.LocalProgressiveBackdropExposed provides
+            (com.android.purebilibili.core.ui.blur.LocalProgressiveBackdropExposed.current && navigationWindowVisible),
         com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed provides
             (com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed.current && navigationWindowVisible),
         com.android.purebilibili.feature.settings.LocalSettingsHomeConfiguration provides homeSettings,

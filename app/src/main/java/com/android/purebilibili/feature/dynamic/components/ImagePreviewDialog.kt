@@ -1049,6 +1049,7 @@ private fun ImagePreviewOverlayContent(
                 startRect: androidx.compose.ui.geometry.Rect? = null,
                 backdropStartAlpha: Float? = null,
                 initialVelocityY: Float = 0f,
+                initialVelocityX: Float = 0f,
             ) {
                 if (isDismissing) return
                 val startProgress = currentTransitionProgress().coerceIn(0f, 1f)
@@ -1105,12 +1106,13 @@ private fun ImagePreviewOverlayContent(
                     verticalDismissSnapAnim.snapTo(0f)
                     verticalDismissSnapAnimX.snapTo(0f)
                     val dismissMotion = imagePreviewDismissMotion()
-                    // Convert pixel velocity to progress velocity along the frozen return path.
+                    // Convert 2D pixel velocity to progress velocity along the frozen return path.
                     animateTrigger.animateTo(
                         targetValue = dismissMotion.settleTarget,
                         animationSpec = imagePreviewCloseSpring(),
                         initialVelocity = resolveImagePreviewDismissProgressVelocity(
                             velocityY = initialVelocityY,
+                            velocityX = initialVelocityX,
                             startRect = dismissImageDisplayRect,
                             targetRect = dismissSourceRect?.let { mapSourceRect(it, pageScale = 1f) },
                             containerHeightPx = fullHeightPx,
@@ -1128,17 +1130,21 @@ private fun ImagePreviewOverlayContent(
                 }
             }
 
-            val latestBeginDismiss by rememberUpdatedState<(androidx.compose.ui.geometry.Rect?, Float?, Float) -> Unit>(
-                { rect, alpha, velocity -> beginDismiss(rect, alpha, velocity) }
+            val latestBeginDismiss by rememberUpdatedState<(androidx.compose.ui.geometry.Rect?, Float?, Float, Float) -> Unit>(
+                { rect, alpha, velocityY, velocityX -> beginDismiss(rect, alpha, velocityY, velocityX) }
+            )
+            com.android.purebilibili.core.ui.HighPriorityMotionScope(
+                active = isVerticalDismissDragging || isDismissing,
             )
             fun triggerDismiss(
                 startRect: androidx.compose.ui.geometry.Rect? = null,
                 backdropStartAlpha: Float? = null,
                 initialVelocityY: Float = 0f,
+                initialVelocityX: Float = 0f,
             ) {
                 if (isDismissing || isPreparingDismiss) return
                 if (activeZoomScale <= 1.01f) {
-                    beginDismiss(startRect, backdropStartAlpha, initialVelocityY)
+                    beginDismiss(startRect, backdropStartAlpha, initialVelocityY, initialVelocityX)
                     return
                 }
                 // Only one reset can own this phase; repeated back/taps cannot restart it.
@@ -1149,7 +1155,7 @@ private fun ImagePreviewOverlayContent(
                         val resetCompleted = withTimeoutOrNull(450L) {
                             snapshotFlow { activeZoomScale }.first { it <= 1.01f }
                         }
-                        if (resetCompleted != null) latestBeginDismiss(null, backdropStartAlpha, 0f)
+                        if (resetCompleted != null) latestBeginDismiss(null, backdropStartAlpha, 0f, 0f)
                     } finally {
                         isPreparingDismiss = false
                     }
@@ -1562,6 +1568,17 @@ private fun ImagePreviewOverlayContent(
                             rotationDegrees = targetRotationDegrees,
                             gesturesEnabled = !isDismissing && !isPreparingDismiss && !showOrdinaryImageActions && !showLivePhotoMenu,
                             displayRectTrackingEnabled = page == pagerState.currentPage && !isDismissing,
+                            hasPreviousPage = page > 0,
+                            hasNextPage = page < images.lastIndex,
+                            onEdgePageTurn = { direction ->
+                                if (page == pagerState.currentPage && !isDismissing && !isPreparingDismiss) {
+                                    val targetPage = (page + direction).coerceIn(0, images.lastIndex)
+                                    if (targetPage != page) {
+                                        activeZoomScale = 1f
+                                        scope.launch { pagerState.animateScrollToPage(targetPage) }
+                                    }
+                                }
+                            },
                             onZoomChange = {
                                 if (page == pagerState.currentPage) activeZoomScale = it
                             },
@@ -1589,9 +1606,11 @@ private fun ImagePreviewOverlayContent(
                                     verticalDismissOffsetXPx += dragDelta.x
                                 }
                             },
-                            onVerticalDismissDragEnd = { releaseVelocityY ->
+                            onVerticalDismissDragEnd2D = { releaseVelocity ->
                                 if (page == pagerState.currentPage && !isDismissing && isVerticalDismissDragging) {
                                     isVerticalDismissDragging = false
+                                    val releaseVelocityX = releaseVelocity.x
+                                    val releaseVelocityY = releaseVelocity.y
                                     val dragFrame = resolveImagePreviewVerticalDragFrame(
                                         dragOffsetYPx = verticalDismissOffsetYPx,
                                         containerHeightPx = fullHeightPx
@@ -1607,13 +1626,15 @@ private fun ImagePreviewOverlayContent(
                                     when (
                                         resolveImagePreviewVerticalDismissDecision(
                                             dragOffsetYPx = verticalDismissOffsetYPx,
-                                            containerHeightPx = fullHeightPx
+                                            containerHeightPx = fullHeightPx,
+                                            velocityYPxPerSec = releaseVelocityY,
                                         )
                                     ) {
                                         ImagePreviewVerticalDismissDecision.DISMISS -> triggerDismiss(
                                             startRect = draggedRect,
                                             backdropStartAlpha = dragFrame.backdropAlphaMultiplier,
                                             initialVelocityY = releaseVelocityY,
+                                            initialVelocityX = releaseVelocityX,
                                         )
                                         ImagePreviewVerticalDismissDecision.SNAP_BACK -> {
                                             scope.launch {
@@ -1631,7 +1652,8 @@ private fun ImagePreviewOverlayContent(
                                                     verticalDismissSnapAnimX.snapTo(verticalDismissOffsetXPx)
                                                     verticalDismissSnapAnimX.animateTo(
                                                         targetValue = 0f,
-                                                        animationSpec = interactiveSnapSpring()
+                                                        animationSpec = interactiveSnapSpring(),
+                                                        initialVelocity = clampImagePreviewDismissVelocity(releaseVelocityX),
                                                     ) {
                                                         verticalDismissOffsetXPx = value
                                                     }

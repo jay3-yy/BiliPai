@@ -7350,14 +7350,14 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             .getBoolean("enabled", false)  // 默认关闭
     }
 
-    // --- 点赞底部提示横条开关（默认开启，关闭后隐藏“已点赞/已取消点赞”底部横条，保留错误提示）---
+    // --- 点赞底部提示横条开关（默认关闭，仅失败时提醒；开启后点赞/取消点赞成功时显示提示横条）---
     private val KEY_LIKE_FEEDBACK_BANNER_ENABLED = booleanPreferencesKey("like_feedback_banner_enabled")
     @Volatile
     private var likeFeedbackBannerEnabledCache: Boolean? = null
 
     fun getLikeFeedbackBannerEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
         .map { preferences ->
-            val enabled = preferences[KEY_LIKE_FEEDBACK_BANNER_ENABLED] ?: true
+            val enabled = preferences[KEY_LIKE_FEEDBACK_BANNER_ENABLED] ?: false
             likeFeedbackBannerEnabledCache = enabled
             enabled
         }
@@ -7373,7 +7373,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun isLikeFeedbackBannerEnabledSync(context: Context): Boolean {
         likeFeedbackBannerEnabledCache?.let { return it }
         return context.getSharedPreferences("like_feedback_banner", Context.MODE_PRIVATE)
-            .getBoolean("enabled", true)
+            .getBoolean("enabled", false)
             .also { likeFeedbackBannerEnabledCache = it }
     }
     

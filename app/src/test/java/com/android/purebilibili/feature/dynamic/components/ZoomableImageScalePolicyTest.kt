@@ -98,4 +98,99 @@ class ZoomableImageScalePolicyTest {
         val unwound = resolveZoomableRubberBandPan(current = stretched, delta = -120f, limit = 100f, maxOverPanPx = 72f)
         assertEquals(60f, unwound, 0.05f)
     }
+
+    @Test
+    fun doubleTapDragScale_zoomsInDownwardAndOutUpwardWithRubberBandBounds() {
+        val zoomedIn = resolveZoomableDoubleTapDragScale(
+            baseScale = 1f,
+            totalDragYPx = 180f,
+            density = 1f,
+            maxScale = 5f,
+        )
+        assertTrue(zoomedIn > 2.5f && zoomedIn < 3.0f, "180dp downward drag should scale ~e (~2.72x): $zoomedIn")
+
+        val zoomedOut = resolveZoomableDoubleTapDragScale(
+            baseScale = 3f,
+            totalDragYPx = -180f,
+            density = 1f,
+            maxScale = 5f,
+        )
+        assertTrue(zoomedOut > 1.0f && zoomedOut < 1.2f, "180dp upward drag from 3x should scale down smoothly: $zoomedOut")
+
+        val overMax = resolveZoomableDoubleTapDragScale(
+            baseScale = 4f,
+            totalDragYPx = 600f,
+            density = 1f,
+            maxScale = 5f,
+        )
+        assertTrue(overMax > 5f && overMax < 5f * 1.18f, "over-zoom should respect rubber-band ceiling: $overMax")
+    }
+
+    @Test
+    fun edgePagerHandoff_triggersOnlyWhenOverPanExceedsThresholdTowardAvailablePage() {
+        // At right edge (offsetX = -panLimitX - 45), pushing left toward available next page -> +1.
+        assertEquals(
+            1,
+            resolveZoomableEdgePagerHandoffDirection(
+                offsetX = -145f,
+                panLimitX = 100f,
+                deltaX = -12f,
+                deltaY = 2f,
+                handoffOverPanPx = 42f,
+                hasPreviousPage = true,
+                hasNextPage = true,
+            ),
+        )
+        // At left edge (offsetX = +panLimitX + 45), pushing right toward available previous page -> -1.
+        assertEquals(
+            -1,
+            resolveZoomableEdgePagerHandoffDirection(
+                offsetX = 145f,
+                panLimitX = 100f,
+                deltaX = 12f,
+                deltaY = -2f,
+                handoffOverPanPx = 42f,
+                hasPreviousPage = true,
+                hasNextPage = true,
+            ),
+        )
+        // Missing adjacent page never flips.
+        assertEquals(
+            0,
+            resolveZoomableEdgePagerHandoffDirection(
+                offsetX = -145f,
+                panLimitX = 100f,
+                deltaX = -12f,
+                deltaY = 0f,
+                handoffOverPanPx = 42f,
+                hasPreviousPage = true,
+                hasNextPage = false,
+            ),
+        )
+        // Below threshold or vertical-dominant drag stays inside image pan.
+        assertEquals(
+            0,
+            resolveZoomableEdgePagerHandoffDirection(
+                offsetX = -130f,
+                panLimitX = 100f,
+                deltaX = -12f,
+                deltaY = 0f,
+                handoffOverPanPx = 42f,
+                hasPreviousPage = true,
+                hasNextPage = true,
+            ),
+        )
+        assertEquals(
+            0,
+            resolveZoomableEdgePagerHandoffDirection(
+                offsetX = -150f,
+                panLimitX = 100f,
+                deltaX = -8f,
+                deltaY = 10f,
+                handoffOverPanPx = 42f,
+                hasPreviousPage = true,
+                hasNextPage = true,
+            ),
+        )
+    }
 }

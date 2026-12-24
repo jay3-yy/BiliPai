@@ -12,14 +12,8 @@ import com.android.purebilibili.core.ui.AppSpacingTokens
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
 import com.android.purebilibili.core.ui.AppTypographyTokens
-import com.android.purebilibili.core.ui.motion.AppMotionTokens
+import com.android.purebilibili.core.ui.components.AppAnimatedCounterText
 import com.android.purebilibili.feature.dynamic.DynamicStatusPalette
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 
 import androidx.compose.foundation.background
 import com.android.purebilibili.core.ui.components.appActionClickable
@@ -29,15 +23,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.vectorResource
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.android.purebilibili.R
@@ -99,8 +94,12 @@ fun ActionButton(
         isComment -> commentBubbleIcon
         else -> commentBubbleIcon
     }
-    val countFadeAnimationSpec = AppMotionTokens.standardSpec<Float>()
-    val countSlideAnimationSpec = AppMotionTokens.standardSpec<IntOffset>()
+    var lastCount by remember(label) { mutableIntStateOf(count) }
+    var lastCountDelta by remember(label) { mutableIntStateOf(0) }
+    if (count != lastCount) {
+        lastCountDelta = count - lastCount
+        lastCount = count
+    }
     Box(modifier = modifier) {
         val lfmtBtnCtx = androidx.compose.ui.platform.LocalContext.current
         val actionText = remember(lfmtBtnCtx, count) {
@@ -128,9 +127,10 @@ fun ActionButton(
                 )
                 DynamicNativeActionText(
                     actionText = actionText,
-                    countFadeAnimationSpec = countFadeAnimationSpec,
-                    countSlideAnimationSpec = countSlideAnimationSpec,
-                    spacing = AppSpacingTokens.ExtraSmall
+                    color = buttonColor,
+                    countDelta = lastCountDelta.takeIf { it != 0 },
+                    identity = label,
+                    spacing = AppSpacingTokens.ExtraSmall,
                 )
             }
             return@Box
@@ -165,8 +165,9 @@ fun ActionButton(
                 )
                 DynamicNativeActionText(
                     actionText = actionText,
-                    countFadeAnimationSpec = countFadeAnimationSpec,
-                    countSlideAnimationSpec = countSlideAnimationSpec,
+                    color = buttonColor,
+                    countDelta = lastCountDelta.takeIf { it != 0 },
+                    identity = label,
                     spacing = AppSpacingTokens.ExtraSmall,
                 )
             }
@@ -210,30 +211,17 @@ fun ActionButton(
 
             if (actionText != null) {
                 Spacer(modifier = Modifier.width(AppSpacingTokens.ExtraSmall))
-                //  计数变化动画（对齐 BiliPai AnimatedSwitcher + ScaleTransition）
-                AnimatedContent(
-                    targetState = actionText,
-                    transitionSpec = {
-                        (fadeIn(animationSpec = countFadeAnimationSpec) +
-                            slideInVertically(animationSpec = countSlideAnimationSpec) { it / 3 })
-                            .togetherWith(
-                                fadeOut(animationSpec = countFadeAnimationSpec) +
-                                    slideOutVertically(animationSpec = countSlideAnimationSpec) { -it / 3 }
-                            )
-                    },
-                    label = "actionButtonCount"
-                ) { text ->
-                    AppText(
-                        text = text,
-                        fontSize = MaterialTheme.typography.labelMedium.fontSize,
-                        fontWeight = FontWeight.Medium,
-                        color = buttonColor,
+                AppAnimatedCounterText(
+                    text = actionText,
+                    style = MaterialTheme.typography.labelMedium.copy(
                         letterSpacing = AppTypographyTokens.ZeroLetterSpacing,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+                    ),
+                    fontWeight = FontWeight.Medium,
+                    color = buttonColor,
+                    countDelta = lastCountDelta.takeIf { it != 0 },
+                    identity = label,
+                    tabularFigures = true,
+                )
             }
         }
     }
@@ -242,35 +230,19 @@ fun ActionButton(
 @Composable
 private fun DynamicNativeActionText(
     actionText: String?,
-    countFadeAnimationSpec: androidx.compose.animation.core.FiniteAnimationSpec<Float>,
-    countSlideAnimationSpec: androidx.compose.animation.core.FiniteAnimationSpec<IntOffset>,
-    spacing: androidx.compose.ui.unit.Dp
+    color: Color,
+    countDelta: Int?,
+    identity: Any?,
+    spacing: androidx.compose.ui.unit.Dp,
 ) {
     if (actionText == null) return
     Spacer(modifier = Modifier.width(spacing))
-    AnimatedContent(
-        targetState = actionText,
-        transitionSpec = {
-            (fadeIn(animationSpec = countFadeAnimationSpec) +
-                slideInVertically(animationSpec = countSlideAnimationSpec) { it / 3 })
-                .togetherWith(
-                    fadeOut(animationSpec = countFadeAnimationSpec) +
-                        slideOutVertically(animationSpec = countSlideAnimationSpec) { -it / 3 }
-                )
-        },
-        label = "nativeActionButtonCount"
-    ) { text ->
-        AppText(
-            text = text,
-            // Both native themes share constrained action slots, with or without glass.
-            style = MaterialTheme.typography.labelLarge,
-            autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(
-                minFontSize = MaterialTheme.typography.labelSmall.fontSize,
-                maxFontSize = MaterialTheme.typography.labelLarge.fontSize,
-            ),
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
+    AppAnimatedCounterText(
+        text = actionText,
+        style = MaterialTheme.typography.labelMedium,
+        color = color,
+        countDelta = countDelta,
+        identity = identity,
+        tabularFigures = true,
+    )
 }

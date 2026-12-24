@@ -594,7 +594,7 @@ class VideoEngagementViewModel(
                             )
                         }
                         onResult?.invoke(liked)
-                        if (appContext?.let(SettingsManager::isLikeFeedbackBannerEnabledSync) != false) {
+                        if (appContext?.let(SettingsManager::isLikeFeedbackBannerEnabledSync) == true) {
                             val easterEggEnabled = appContext?.let(SettingsManager::isEasterEggEnabledSync) == true
                             val message = when {
                                 liked && easterEggEnabled -> EasterEggs.getLikeMessage()

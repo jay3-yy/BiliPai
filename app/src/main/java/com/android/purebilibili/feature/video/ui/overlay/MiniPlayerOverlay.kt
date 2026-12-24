@@ -622,26 +622,13 @@ private fun MiniPlayerSessionOverlay(
         offsetY = clamped.y
     }
 
-    // X 轴速度注入状态：声明须先于 snapMiniPlayerToNearestHorizontalEdge
-    // 等局部函数，Kotlin 局部函数不能前向引用局部 val。
+    // 2D 速度注入状态：声明须先于局部释放函数，Kotlin 局部函数不能前向引用局部 val。
     val offsetXAnimatable = remember { Animatable(targetOffsetX) }
+    val offsetYAnimatable = remember { Animatable(targetOffsetY) }
     var pendingSnapVelocityX by remember { mutableFloatStateOf(0f) }
+    var pendingSnapVelocityY by remember { mutableFloatStateOf(0f) }
     val dragVelocityTracker = remember { VelocityTracker() }
-
-    fun snapMiniPlayerToNearestHorizontalEdge() {
-        offsetX = if (offsetX < screenWidthPx / 2 - miniPlayerWidthPx / 2) {
-            paddingPx
-        } else {
-            screenWidthPx - miniPlayerWidthPx - paddingPx
-        }
-        clampCurrentOffset()
-    }
-
-    /** 读取累积的手势速度并转交给 X 轴贴边动画，随后清空累积。 */
-    fun handOffDragVelocityToSnapAnimation() {
-        pendingSnapVelocityX = dragVelocityTracker.calculateVelocity().x
-        dragVelocityTracker.resetTracking()
-    }
+    val flingStashVelocityPxPerSec = with(density) { MINI_PLAYER_FLING_STASH_VELOCITY_DP_PER_SEC.dp.toPx() }
 
     fun stashMiniPlayer(side: com.android.purebilibili.core.util.CardPositionManager.CardHorizontalPosition) {
         stashSide = side
@@ -654,6 +641,7 @@ private fun MiniPlayerSessionOverlay(
         isDraggingPosition = false
         showControls = false
         pendingSnapVelocityX = 0f
+        pendingSnapVelocityY = 0f
         dragVelocityTracker.resetTracking()
         isStashed = true
     }
@@ -668,21 +656,50 @@ private fun MiniPlayerSessionOverlay(
     }
 
     fun finishPositionDrag(cancelled: Boolean) {
-        val side = if (cancelled) null else edgeStashSide
+        val currentSide = if (cancelled) null else edgeStashSide
+        val releaseVelocity = if (cancelled) androidx.compose.ui.unit.Velocity.Zero else dragVelocityTracker.calculateVelocity()
+        dragVelocityTracker.resetTracking()
         isDraggingPosition = false
         rawDragOffsetX = null
         edgeStashSide = null
-        if (side != null) {
-            stashMiniPlayer(if (side == MiniPlayerEdgeStashSide.LEFT) {
-                com.android.purebilibili.core.util.CardPositionManager.CardHorizontalPosition.LEFT
-            } else com.android.purebilibili.core.util.CardPositionManager.CardHorizontalPosition.RIGHT)
-        } else if (cancelled) {
-            dragVelocityTracker.resetTracking()
+        if (cancelled) {
             pendingSnapVelocityX = 0f
+            pendingSnapVelocityY = 0f
             clampCurrentOffset()
         } else {
-            handOffDragVelocityToSnapAnimation()
-            snapMiniPlayerToNearestHorizontalEdge()
+            val decision = resolveMiniPlayerReleaseTarget(
+                offsetX = offsetX,
+                offsetY = offsetY,
+                velocityXPxPerSec = releaseVelocity.x,
+                velocityYPxPerSec = releaseVelocity.y,
+                screenWidthPx = screenWidthPx,
+                screenHeightPx = screenHeightPx,
+                miniPlayerWidthPx = miniPlayerWidthPx,
+                miniPlayerHeightPx = miniPlayerHeightPx,
+                outerPaddingPx = paddingPx,
+                topInsetPx = dragTopInsetPx,
+                bottomInsetPx = dragBottomInsetPx,
+                edgeStashThresholdPx = edgeStashThresholdPx,
+                flingStashVelocityPxPerSec = flingStashVelocityPxPerSec,
+                currentEdgeStashSide = currentSide,
+                hingeSafeRegions = miniPlayerHingeSafeRegions,
+            )
+            val stashTarget = decision.stashSide
+            if (stashTarget != null) {
+                if (currentSide == null) stashHaptic(HapticType.LIGHT)
+                stashMiniPlayer(
+                    if (stashTarget == MiniPlayerEdgeStashSide.LEFT) {
+                        com.android.purebilibili.core.util.CardPositionManager.CardHorizontalPosition.LEFT
+                    } else {
+                        com.android.purebilibili.core.util.CardPositionManager.CardHorizontalPosition.RIGHT
+                    },
+                )
+            } else {
+                pendingSnapVelocityX = decision.initialVelocityX
+                pendingSnapVelocityY = decision.initialVelocityY
+                offsetX = decision.targetX
+                offsetY = decision.targetY
+            }
         }
         lastInteractionTime = System.currentTimeMillis()
     }
@@ -750,20 +767,31 @@ private fun MiniPlayerSessionOverlay(
             )
         }
     }
-    val animatedOffsetYState = animateFloatAsState(
-        targetValue = targetOffsetY,
-        animationSpec = if (isDraggingPosition || isResizing || reduceMotion) {
-            snap()
+    LaunchedEffect(
+        targetOffsetY,
+        isDraggingPosition,
+        isResizing,
+        isStashed,
+        reduceMotion
+    ) {
+        if (isDraggingPosition || isResizing || reduceMotion) {
+            offsetYAnimatable.snapTo(targetOffsetY)
+            pendingSnapVelocityY = 0f
         } else {
-            spring(dampingRatio = 1f, stiffness = Spring.StiffnessMedium)
-        },
-        label = "offsetY"
-    )
+            val initialVelocity = pendingSnapVelocityY
+            pendingSnapVelocityY = 0f
+            offsetYAnimatable.animateTo(
+                targetValue = targetOffsetY,
+                animationSpec = spring(dampingRatio = 1f, stiffness = Spring.StiffnessMedium),
+                initialVelocity = initialVelocity,
+            )
+        }
+    }
 
     // 回报小窗屏幕边界，供 PIP sourceRectHint 做无缝过渡；使用 snapshotFlow 避免每帧重启协程与重组。
     LaunchedEffect(
         offsetXAnimatable,
-        animatedOffsetYState,
+        offsetYAnimatable,
         miniPlayerWidthPx,
         miniPlayerHeightPx,
         suppressContentForPip
@@ -773,7 +801,7 @@ private fun MiniPlayerSessionOverlay(
             return@LaunchedEffect
         }
         snapshotFlow {
-            offsetXAnimatable.value.roundToInt() to animatedOffsetYState.value.roundToInt()
+            offsetXAnimatable.value.roundToInt() to offsetYAnimatable.value.roundToInt()
         }.collect { (x, y) ->
             miniPlayerManager.miniPlayerSourceBoundsPx = android.graphics.Rect(
                 x,
@@ -867,7 +895,7 @@ private fun MiniPlayerSessionOverlay(
             // [新增] 贴边隐藏的小胶囊视图
             StashedMiniPlayerView(
                 modifier = Modifier
-                    .offset { IntOffset(offsetXAnimatable.value.roundToInt(), animatedOffsetYState.value.roundToInt()) }
+                    .offset { IntOffset(offsetXAnimatable.value.roundToInt(), offsetYAnimatable.value.roundToInt()) }
                     .zIndex(101f)
                     .graphicsLayer { alpha = ((stashProgress.value - 0.35f) / 0.65f).coerceIn(0f, 1f) },
                 layoutPolicy = layoutPolicy,
@@ -907,7 +935,7 @@ private fun MiniPlayerSessionOverlay(
             AppCard(
                 modifier = Modifier
                     .then(autoHide.focusModifier)
-                    .offset { IntOffset(offsetXAnimatable.value.roundToInt(), animatedOffsetYState.value.roundToInt()) }
+                    .offset { IntOffset(offsetXAnimatable.value.roundToInt(), offsetYAnimatable.value.roundToInt()) }
                     .width(miniPlayerWidth)
                     .height(miniPlayerHeight)
                     .onVisibilityChanged(minFractionVisible = 0f) { miniPlayerInViewport = it }

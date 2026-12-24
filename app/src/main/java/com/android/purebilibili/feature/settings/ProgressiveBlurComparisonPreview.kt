@@ -172,10 +172,11 @@ private fun ProgressiveBlurComparisonPanel(
     val platformVersionTooLow = official && (Build.VERSION.SDK_INT < 36 ||
         Build.VERSION.SDK_INT_FULL < OFFICIAL_BACKDROP_MIN_FULL_SDK)
     var visible by remember { mutableStateOf(true) }
-    val active = visible && com.android.purebilibili.core.ui.rememberVisualWorkActive() &&
-        com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed.current &&
+    val active = visible && com.android.purebilibili.core.ui.blur.LocalProgressiveBackdropExposed.current &&
         !com.android.purebilibili.core.ui.blur.LocalAppLowBlurBudgetForced.current.value
-    val source = if (!official && supported && active && radius > 0.001f) rememberChromeBackdropSource() else null
+    val source = if (!official && supported && active && radius > 0.001f) {
+        rememberChromeBackdropSource(progressiveTopBlur = true)
+    } else null
     val effect = when {
         !active -> null
         !supported -> null
@@ -210,7 +211,7 @@ private fun ProgressiveBlurComparisonPanel(
                     accent = accent,
                     modifier = Modifier.fillMaxSize().then(source?.modifier ?: Modifier),
                 )
-                if (source == null || source.isReady) {
+                if (source == null || source.canDrawTopChrome) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()

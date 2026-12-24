@@ -1528,11 +1528,19 @@ class LivePlayerViewModel : ViewModel() {
         viewModelScope.launch {
             val result = LiveRepository.clickLike(roomId, account, currentState.anchorInfo.uid, clickTime)
             if (currentRoomId == roomId && TokenManager.accountIdentity.value == account) {
-                val message = result.fold(
-                    onSuccess = { localizedString(R.string.w12_like_success, "点赞成功") },
-                    onFailure = { it.toUserFriendlyMessage(localizedString(R.string.w12_like_failed, "点赞失败")) },
-                )
-                _events.tryEmit(LivePlayerEvent.LikeFeedback(message))
+                result.onSuccess {
+                    val bannerEnabled = NetworkModule.appContext
+                        ?.let(com.android.purebilibili.core.store.SettingsManager::isLikeFeedbackBannerEnabledSync) == true
+                    if (com.android.purebilibili.feature.comment.shouldShowLikeFeedbackMessage(success = true, bannerEnabled = bannerEnabled)) {
+                        _events.tryEmit(LivePlayerEvent.LikeFeedback(localizedString(R.string.w12_like_success, "点赞成功")))
+                    }
+                }.onFailure { error ->
+                    _events.tryEmit(
+                        LivePlayerEvent.LikeFeedback(
+                            error.toUserFriendlyMessage(localizedString(R.string.w12_like_failed, "点赞失败")),
+                        ),
+                    )
+                }
             }
         }
     }

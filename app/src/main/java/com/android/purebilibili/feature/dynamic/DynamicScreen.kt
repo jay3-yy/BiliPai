@@ -1007,6 +1007,8 @@ fun DynamicScreen(
     }
 
     AppScaffold(
+        // 顶栏位于各自的动画布局中，外层仅负责消息提示。
+        contentBackdropEnabled = false,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = {
             com.android.purebilibili.core.ui.components.AppSnackbarHost(
@@ -1060,12 +1062,14 @@ fun DynamicScreen(
                     appThemeConfig.headerBlurEnabled ||
                     appThemeConfig.liquidGlassEnabled
                 ) {
-                    com.android.purebilibili.core.ui.blur.rememberChromeBackdropSource()
+                    com.android.purebilibili.core.ui.blur.rememberChromeBackdropSource(
+                        progressiveTopBlur = appThemeConfig.progressiveTopBlurEnabled && !appThemeConfig.headerBlurEnabled,
+                    )
                 } else {
                     null
                 }
                 val dynamicDockBackdrop = dynamicDockSource?.takeIf {
-                    !(activePresentation.isLoading && activePresentation.items.isEmpty()) && it.isReady
+                    !(activePresentation.isLoading && activePresentation.items.isEmpty()) && it.canDrawTopChrome
                 }?.backdrop
                 SideEffect {
                     if (activeDynamicBackdrop != dynamicDockBackdrop) {
@@ -1260,8 +1264,14 @@ fun DynamicScreen(
                                         onCommentClick = onDynamicDetailClick,
                                         onRepostClick = { showRepostDialog = it },
                                         onLikeClick = { dynamicId ->
-                                            viewModel.likeDynamic(dynamicId) { _, msg ->
-                                                showFeedback(msg)
+                                            viewModel.likeDynamic(dynamicId) { success, msg ->
+                                                if (msg.isNotBlank() && com.android.purebilibili.feature.comment.shouldShowLikeFeedbackMessage(
+                                                        success = success,
+                                                        bannerEnabled = com.android.purebilibili.core.store.SettingsManager.isLikeFeedbackBannerEnabledSync(context),
+                                                    )
+                                                ) {
+                                                    showFeedback(msg)
+                                                }
                                             }
                                         },
                                         onWatchLaterClick = { aid ->
@@ -1498,8 +1508,14 @@ fun DynamicScreen(
                                     onCommentClick = onDynamicDetailClick,
                                     onRepostClick = { showRepostDialog = it },
                                     onLikeClick = { dynamicId ->
-                                        viewModel.likeDynamic(dynamicId) { _, msg ->
-                                            showFeedback(msg)
+                                        viewModel.likeDynamic(dynamicId) { success, msg ->
+                                            if (msg.isNotBlank() && com.android.purebilibili.feature.comment.shouldShowLikeFeedbackMessage(
+                                                    success = success,
+                                                    bannerEnabled = com.android.purebilibili.core.store.SettingsManager.isLikeFeedbackBannerEnabledSync(context),
+                                                )
+                                            ) {
+                                                showFeedback(msg)
+                                            }
                                         }
                                     },
                                     onWatchLaterClick = { aid ->

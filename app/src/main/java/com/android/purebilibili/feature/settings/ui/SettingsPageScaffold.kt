@@ -249,10 +249,11 @@ internal fun SettingsPageScaffold(
     // 顶栏与固定搜索框只采样下方列表，二者都留在录制节点之外。
     val chromeSource = if (progressiveBlurEnabled || glassSearchHeader != null) {
         rememberChromeBackdropSource(
-            recordingEnabled = LocalChromeBackdropRecordingAllowed.current && !lowBlurBudget,
+            progressiveTopBlur = progressiveBlurEnabled,
+            recordingEnabled = com.android.purebilibili.core.ui.blur.chromeBackdropAllowed(progressiveBlurEnabled) && !lowBlurBudget,
         )
     } else null
-    val backdrop = chromeSource?.takeIf { it.isReady }?.backdrop
+    val backdrop = chromeSource?.takeIf { it.canDrawTopChrome }?.backdrop
     val hazeState = if (
         headerBlurEnabled && !lowBlurBudget &&
         shouldAllowRenderEffectBackedHazeEffect(android.os.Build.VERSION.SDK_INT)

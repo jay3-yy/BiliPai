@@ -18,6 +18,9 @@ private const val FALLBACK_START_SCALE = 0.96f
 private const val IMAGE_PREVIEW_OPEN_DURATION_MS = 260
 private const val IMAGE_PREVIEW_CANCEL_RECOVER_DURATION_MS = 180
 private const val IMAGE_PREVIEW_VERTICAL_DISMISS_FRACTION = 0.18f
+private const val IMAGE_PREVIEW_VERTICAL_DISMISS_FLICK_MIN_OFFSET_PX = 40f
+private const val IMAGE_PREVIEW_VERTICAL_DISMISS_FLICK_VELOCITY_PX = 1250f
+private const val IMAGE_PREVIEW_VERTICAL_SNAP_BACK_OPPOSITE_VELOCITY_PX = 900f
 private const val IMAGE_PREVIEW_BLUR_QUANTUM_PX = 2f
 
 internal data class ImagePreviewTransitionFrame(
@@ -216,25 +219,28 @@ internal fun imagePreviewCloseSpring(): SpringSpec<Float> =
 internal fun clampImagePreviewDismissVelocity(velocityY: Float): Float =
     velocityY.coerceIn(-3000f, 3000f)
 
-/** Project px/s onto the return path, then convert to progress/s. Never reverse the exit. */
+/** Project 2D px/s release velocity onto the return path, then convert to progress/s. Never reverse the exit. */
 internal fun resolveImagePreviewDismissProgressVelocity(
     velocityY: Float,
     startRect: Rect?,
     targetRect: Rect?,
     containerHeightPx: Float,
     startProgress: Float = 1f,
+    velocityX: Float = 0f,
 ): Float {
-    val velocity = clampImagePreviewDismissVelocity(velocityY)
+    val vy = clampImagePreviewDismissVelocity(if (velocityY.isFinite()) velocityY else 0f)
+    val vx = clampImagePreviewDismissVelocity(if (velocityX.isFinite()) velocityX else 0f)
     val progress = startProgress.coerceIn(0f, 1f)
     val projectedVelocity = if (startRect != null && targetRect != null) {
         val dx = targetRect.center.x - startRect.center.x
         val dy = targetRect.center.y - startRect.center.y
-        -velocity * dy / (dx * dx + dy * dy).coerceAtLeast(120f * 120f)
+        -(vx * dx + vy * dy) / (dx * dx + dy * dy).coerceAtLeast(120f * 120f)
     } else {
-        -kotlin.math.abs(velocity) / containerHeightPx.coerceAtLeast(120f)
+        -kotlin.math.abs(vy) / containerHeightPx.coerceAtLeast(120f)
     }
     // Below the critically damped spring's natural frequency: no overshoot past the source.
-    return (projectedVelocity * progress).coerceIn(-12f * progress, 0f)
+    val result = (projectedVelocity * progress).coerceIn(-12f * progress, 0f)
+    return if (result == 0f) 0f else result
 }
 
 internal fun resolveImagePreviewDismissCornerRadiusDp(
@@ -418,13 +424,31 @@ internal fun resolveImagePreviewVerticalDragFrame(
 
 internal fun resolveImagePreviewVerticalDismissDecision(
     dragOffsetYPx: Float,
-    containerHeightPx: Float
+    containerHeightPx: Float,
+    velocityYPxPerSec: Float = 0f,
 ): ImagePreviewVerticalDismissDecision {
+    val safeOffset = if (dragOffsetYPx.isFinite()) dragOffsetYPx else 0f
+    val safeVelocity = if (velocityYPxPerSec.isFinite()) velocityYPxPerSec else 0f
+    val absOffset = kotlin.math.abs(safeOffset)
+    val absVelocity = kotlin.math.abs(safeVelocity)
+    val sameDirection = safeOffset * safeVelocity > 0f
+    val oppositeDirection = safeOffset * safeVelocity < 0f
     val threshold = maxOf(
         120f,
         containerHeightPx.coerceAtLeast(1f) * IMAGE_PREVIEW_VERTICAL_DISMISS_FRACTION
     )
-    return if (kotlin.math.abs(dragOffsetYPx) >= threshold) {
+    if (absOffset >= threshold) {
+        return if (oppositeDirection && absVelocity >= IMAGE_PREVIEW_VERTICAL_SNAP_BACK_OPPOSITE_VELOCITY_PX) {
+            ImagePreviewVerticalDismissDecision.SNAP_BACK
+        } else {
+            ImagePreviewVerticalDismissDecision.DISMISS
+        }
+    }
+    return if (
+        absOffset >= IMAGE_PREVIEW_VERTICAL_DISMISS_FLICK_MIN_OFFSET_PX &&
+        sameDirection &&
+        absVelocity >= IMAGE_PREVIEW_VERTICAL_DISMISS_FLICK_VELOCITY_PX
+    ) {
         ImagePreviewVerticalDismissDecision.DISMISS
     } else {
         ImagePreviewVerticalDismissDecision.SNAP_BACK

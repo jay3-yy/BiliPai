@@ -17,8 +17,50 @@ internal const val HOME_COVER_PRELOAD_MAX_DECODE_BYTES = 10L * 1024 * 1024
 // 滚动中重新计算窗口的最小间隔，用来把 fling 期间每帧的窗口重算压到可接受频率。
 internal const val HOME_COVER_PRELOAD_SCROLL_THROTTLE_MS = 140L
 
+// 高速 Fling 暂停封面预载与取色的进入/退出速率迟滞阈值（行/秒）。
+// 慢速跟手浏览保持 near 预载，只有高速掠过大量卡片时才让出解码线程与纹理上传带宽。
+internal const val HOME_COVER_FAST_FLING_ENTER_ROWS_PER_SEC = 7.5f
+internal const val HOME_COVER_FAST_FLING_EXIT_ROWS_PER_SEC = 3.0f
+
 // 可见行数脏值的兜底上限：超过 8 行的“可见区”一定不是真实布局，按 8 行估算即可。
 internal const val HOME_COVER_PRELOAD_VISIBLE_ROW_MAX = 8
+
+internal enum class HomeScrollSpeedTier { IDLE, SLOW_SCROLL, FAST_FLING }
+
+internal fun resolveHomeScrollSpeedTier(
+    isScrolling: Boolean,
+    rowsPerSecond: Float,
+    previousTier: HomeScrollSpeedTier = HomeScrollSpeedTier.IDLE,
+): HomeScrollSpeedTier {
+    if (!isScrolling) return HomeScrollSpeedTier.IDLE
+    val speed = if (rowsPerSecond.isFinite() && rowsPerSecond >= 0f) rowsPerSecond else 0f
+    return when (previousTier) {
+        HomeScrollSpeedTier.FAST_FLING -> if (speed > HOME_COVER_FAST_FLING_EXIT_ROWS_PER_SEC) {
+            HomeScrollSpeedTier.FAST_FLING
+        } else {
+            HomeScrollSpeedTier.SLOW_SCROLL
+        }
+        HomeScrollSpeedTier.IDLE,
+        HomeScrollSpeedTier.SLOW_SCROLL,
+        -> if (speed >= HOME_COVER_FAST_FLING_ENTER_ROWS_PER_SEC) {
+            HomeScrollSpeedTier.FAST_FLING
+        } else {
+            HomeScrollSpeedTier.SLOW_SCROLL
+        }
+    }
+}
+
+internal fun resolveHomeScrollRowsPerSecond(
+    previousAnchorIndex: Int,
+    currentAnchorIndex: Int,
+    columns: Int,
+    elapsedMillis: Long,
+): Float {
+    if (elapsedMillis <= 0L) return 0f
+    val safeColumns = columns.coerceAtLeast(1).toFloat()
+    val deltaRows = kotlin.math.abs(currentAnchorIndex - previousAnchorIndex) / safeColumns
+    return deltaRows * 1000f / elapsedMillis.toFloat()
+}
 
 /**
  * 首页信息流最近一次的滚动方向。
@@ -102,9 +144,10 @@ internal fun resolveHomeCoverPreloadWindow(
     isLowRamDevice: Boolean,
     isMeteredNetwork: Boolean = false,
     maxItems: Int = HOME_COVER_PRELOAD_MAX_ITEMS,
+    suspendForFastFlingOrMotion: Boolean = false,
 ): HomeCoverPreloadWindow {
     // 省流是第一优先级：连“紧邻一行”也不预取，否则省流开关形同虚设。
-    if (isDataSaverActive) return HomeCoverPreloadWindow()
+    if (isDataSaverActive || suspendForFastFlingOrMotion) return HomeCoverPreloadWindow()
     // 整屏 header / 轮播时没有可见视频卡：此时任何猜测都会把预取锚点弄错。
     if (visibleVideoRange == null) return HomeCoverPreloadWindow()
     if (totalItemCount <= 0) return HomeCoverPreloadWindow()

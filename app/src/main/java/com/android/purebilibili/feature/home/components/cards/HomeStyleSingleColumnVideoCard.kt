@@ -380,15 +380,31 @@ internal fun HomeStyleSingleColumnVideoCard(
             )
         },
         infoContent = {
-            AppText(
-                text = highlightedTitle ?: androidx.compose.ui.text.AnnotatedString(video.title),
-                modifier = Modifier.fillMaxWidth(),
-                style = contentTypography.title,
-                maxLines = videoCardTitleMaxLines(),
-                minLines = if (compactPartition) 1 else minOf(2, videoCardTitleMaxLines()),
-                overflow = videoCardTitleOverflow(),
-                color = AppContentColors.primaryText(),
-            )
+            val titleMaxLines = videoCardTitleMaxLines()
+            val titleMinLines = if (compactPartition) 1 else minOf(2, titleMaxLines)
+            val titleOverflow = videoCardTitleOverflow()
+            val titleColor = AppContentColors.primaryText()
+            if (highlightedTitle != null) {
+                AppText(
+                    text = highlightedTitle,
+                    modifier = Modifier.fillMaxWidth(),
+                    style = contentTypography.title,
+                    maxLines = titleMaxLines,
+                    minLines = titleMinLines,
+                    overflow = titleOverflow,
+                    color = titleColor,
+                )
+            } else {
+                AppText(
+                    text = video.title,
+                    modifier = Modifier.fillMaxWidth(),
+                    style = contentTypography.title,
+                    maxLines = titleMaxLines,
+                    minLines = titleMinLines,
+                    overflow = titleOverflow,
+                    color = titleColor,
+                )
+            }
         },
         supportingContent = {
             if (replaceOwnerWithPublishTime) {

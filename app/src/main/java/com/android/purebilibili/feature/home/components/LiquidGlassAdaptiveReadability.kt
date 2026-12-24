@@ -15,6 +15,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -141,11 +142,12 @@ internal fun rememberLiquidGlassAdaptiveReadabilityState(
     val activity = remember(context) { context.findLiquidGlassHostActivity() } ?: return state
     val tier = LocalGlassQualityTier.current
     val feedScrolling = com.android.purebilibili.feature.home.LocalHomeFeedScrollInProgress.current
+    val motionLocked = com.android.purebilibili.core.ui.HighPriorityMotionLock.isActive.collectAsState()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    androidx.compose.runtime.LaunchedEffect(activity, lifecycle, state, tier, feedScrolling) {
+    androidx.compose.runtime.LaunchedEffect(activity, lifecycle, state, tier, feedScrolling, motionLocked) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             snapshotFlow {
-                tier.value.allowsRealtimeBackdrop && state.inViewport && state.sampleBounds != null
+                !motionLocked.value && tier.value.allowsRealtimeBackdrop && state.inViewport && state.sampleBounds != null
             }.collectLatest { active ->
                 if (active) sampleVisibleChrome(activity, state) { feedScrolling.value }
             }
