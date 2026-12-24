@@ -59,7 +59,7 @@ internal fun HorizontalVideoCardFrame(
     }
     val effectiveAspectRatio = resolveHorizontalVideoCardAspectRatio(
         explicitAspectRatio = coverAspectRatio,
-        globalAspectRatio = com.android.purebilibili.core.ui.videoCardCoverAspectRatio(),
+        globalAspectRatio = com.android.purebilibili.core.ui.nonGridVideoCardCoverAspectRatio(),
         allowPortraitCover = allowPortraitCover,
     )
     val infoPadding = if (plainRow) 0.dp else if (compactPartition) 4.dp else HORIZONTAL_VIDEO_CARD_INFO_PADDING_DP.dp

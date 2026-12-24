@@ -358,7 +358,13 @@ internal fun HomeScreen(
     val uiSkinState by rememberUiSkinState(context)
     val homeUiSkinDecoration = rememberHomeUiSkinDecoration(uiSkinState)
     val overlayMotionSpec = remember { resolveHomeOverlayMotionSpec() }
-    val homeSettings = com.android.purebilibili.feature.settings.rememberSettingsHomeConfiguration()
+    val rawHomeSettings = com.android.purebilibili.feature.settings.rememberSettingsHomeConfiguration()
+    val homeSettings = remember(rawHomeSettings, uiSkinState) {
+        com.android.purebilibili.core.plugin.skin.resolveUiSkinHomeSettings(
+            homeSettings = rawHomeSettings,
+            uiSkinState = uiSkinState,
+        )
+    }
     val useRegularHomeGrid = !homeSettings.showFullVideoCardContent
     val gridStates = remember(useRegularHomeGrid) { mutableMapOf<HomeCategory, HomeFeedGridState>() }
     HomeCategory.entries.forEach { category ->

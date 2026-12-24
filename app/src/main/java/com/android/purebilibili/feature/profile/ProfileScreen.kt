@@ -1552,14 +1552,57 @@ private fun ProfileSpaceContent(
     var showPhotoPickerDialog by remember { mutableStateOf(false) }
     var showWallpaperActionSheet by remember { mutableStateOf(false) }
     val accountHeaderUrls = remember(accountHeaderPhotos) { accountHeaderPhotos.map { it.fullCover } }
-    var accountHeaderPreviewIndex by remember(user.mid, accountHeaderUrls) { mutableStateOf<Int?>(null) }
+    val uiSkinState = com.android.purebilibili.core.plugin.skin.LocalUiSkinState.current
+    val currentHeaderPreviewImages = remember(
+        accountHeaderUrls,
+        preferSkinBackground,
+        user.topPhoto,
+        uiSkinState,
+    ) {
+        fun normalizeImageModel(raw: String): String {
+            val trimmed = raw.trim()
+            return if (trimmed.startsWith("/")) java.io.File(trimmed).toURI().toString() else trimmed
+        }
+        val activeSkin = uiSkinState.activeSkin?.takeIf { uiSkinState.enabled }
+        if (preferSkinBackground && activeSkin != null) {
+            buildList {
+                if (user.topPhoto.isNotBlank()) add(normalizeImageModel(user.topPhoto))
+                activeSkin.assetFilePath(activeSkin.manifest.assets.homeProfileBackground)
+                    ?.let(::normalizeImageModel)?.let(::add)
+                activeSkin.assetFilePath(activeSkin.manifest.assets.homeProfileSquaredBackground)
+                    ?.let(::normalizeImageModel)?.let(::add)
+                activeSkin.manifest.assets.spaceBackgrounds.forEach { bg ->
+                    activeSkin.assetFilePath(bg.portrait)?.let(::normalizeImageModel)?.let(::add)
+                    activeSkin.assetFilePath(bg.landscape)?.let(::normalizeImageModel)?.let(::add)
+                }
+            }.distinct()
+        } else if (accountHeaderUrls.isNotEmpty() && customBackgroundUri.isNullOrEmpty()) {
+            accountHeaderUrls
+        } else if (user.topPhoto.isNotBlank()) {
+            listOf(normalizeImageModel(user.topPhoto))
+        } else {
+            accountHeaderUrls
+        }
+    }
+    val isPreviewingAccountCarousel = currentHeaderPreviewImages == accountHeaderUrls && accountHeaderUrls.isNotEmpty()
+    var accountHeaderPreviewIndex by remember(user.mid, currentHeaderPreviewImages) { mutableStateOf<Int?>(null) }
+    val openHeaderPreview: (() -> Unit)? = if (currentHeaderPreviewImages.isEmpty()) null else {
+        {
+            val initialIdx = if (isPreviewingAccountCarousel) {
+                accountHeaderIndex.coerceIn(currentHeaderPreviewImages.indices)
+            } else {
+                0
+            }
+            accountHeaderPreviewIndex = initialIdx
+        }
+    }
 
     accountHeaderPreviewIndex?.let { index ->
         ImagePreviewDialog(
-            images = accountHeaderUrls,
-            initialIndex = index,
-            publicContent = true,
-            onPageSelected = onAccountHeaderIndexChanged,
+            images = currentHeaderPreviewImages,
+            initialIndex = index.coerceIn(currentHeaderPreviewImages.indices),
+            publicContent = isPreviewingAccountCarousel,
+            onPageSelected = if (isPreviewingAccountCarousel) onAccountHeaderIndexChanged else null,
             onDismiss = { accountHeaderPreviewIndex = null },
         )
     }
@@ -1705,10 +1748,10 @@ private fun ProfileSpaceContent(
                     onSkinBackgroundChange(!preferSkinBackground)
                 }
             },
-            onAccountHeaderClick = if (accountHeaderUrls.isEmpty()) null else {
+            onAccountHeaderClick = openHeaderPreview?.let { open ->
                 {
                     showWallpaperActionSheet = false
-                    accountHeaderPreviewIndex = accountHeaderIndex.coerceIn(accountHeaderUrls.indices)
+                    open()
                 }
             },
         )
@@ -2220,6 +2263,7 @@ private fun ProfileSpaceContent(
                 photoBottomProvider = photoBottomProvider,
                 photoScrollConnection = photoConnection,
                 onCollapsePhoto = collapsePhoto,
+                onHeaderBackgroundClick = openHeaderPreview,
                 modifier = Modifier
                     .fillMaxWidth()
                     .align(Alignment.TopCenter)

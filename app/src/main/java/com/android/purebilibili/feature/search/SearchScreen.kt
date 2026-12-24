@@ -3143,7 +3143,7 @@ fun SearchResultCard(
                 .size(480, 300)
                 .build()
         }
-        val searchCoverAspectRatio = com.android.purebilibili.core.ui.videoCardCoverAspectRatio()
+        val searchCoverAspectRatio = com.android.purebilibili.core.ui.nonGridVideoCardCoverAspectRatio()
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -4292,7 +4292,7 @@ internal fun ArticleSearchResultCard(
         }
         if (item.imageUrls.isNotEmpty()) {
             HorizontalVideoCardFrame(
-                coverAspectRatio = com.android.purebilibili.core.ui.videoCardCoverAspectRatio(),
+                coverAspectRatio = com.android.purebilibili.core.ui.nonGridVideoCardCoverAspectRatio(),
                 horizontalCoverMaxWidthDp = com.android.purebilibili.feature.home.components.cards.WIDE_LIST_COVER_MAX_WIDTH_DP,
                 modifier = Modifier.fillMaxWidth(),
                 coverContent = {

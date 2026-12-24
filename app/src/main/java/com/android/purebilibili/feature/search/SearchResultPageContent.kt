@@ -461,9 +461,10 @@ internal fun SearchResultPageContent(
                         coverAspectRatio = searchGridCardLayout.coverAspectRatio,
                     )
                 }
-                val creatorRelatedCoverAspectRatio = com.android.purebilibili.core.ui.videoCardCoverAspectRatio()
+                // UP 主关联视频横滑卡片固定使用完整封面显示（16:9 + Fit + 不裁切），不受首页比例设置影响。
+                val creatorRelatedCoverAspectRatio = com.android.purebilibili.feature.home.HOME_FEED_FULL_COVER_ASPECT_RATIO
                 val creatorRelatedCoverRequestSpec = remember(
-                    searchCardWidthDp, density.density, creatorRelatedCoverAspectRatio,
+                    searchCardWidthDp, density.density,
                 ) {
                     resolveHomeCoverRequestSpec(
                         cardWidthDp = searchCardWidthDp,

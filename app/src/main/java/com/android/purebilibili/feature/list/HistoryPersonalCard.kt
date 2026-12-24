@@ -362,7 +362,7 @@ internal fun HistoryPersonalCard(
                     model = stationaryCoverRequest,
                     contentDescription = null,
                     contentScale = com.android.purebilibili.feature.home.resolveHomeFeedCoverContentScale(
-                        com.android.purebilibili.core.ui.videoCardCoverAspectRatio()
+                        com.android.purebilibili.core.ui.nonGridVideoCardCoverAspectRatio()
                     ),
                     modifier = Modifier.fillMaxSize(),
                     dimInDarkTheme = true,
@@ -416,7 +416,7 @@ internal fun HistoryPersonalCard(
                 model = stationaryCoverRequest,
                 contentDescription = video.title,
                 contentScale = com.android.purebilibili.feature.home.resolveHomeFeedCoverContentScale(
-                    com.android.purebilibili.core.ui.videoCardCoverAspectRatio()
+                    com.android.purebilibili.core.ui.nonGridVideoCardCoverAspectRatio()
                 ),
                 modifier = Modifier.fillMaxSize(),
             )

@@ -482,6 +482,12 @@ fun CommonListScreen(
         ?: androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     val historyDeleteSession by historyViewModel?.deleteSession?.collectAsStateWithLifecycle()
         ?: androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<HistoryDeleteSession?>(null) }
+    val historyEntryVisible = top.yukonga.miuix.kmp.nav.core.LocalNavEntryContentVisible.current
+    LaunchedEffect(historyViewModel, historyEntryVisible, historyDeleteSession != null) {
+        if (historyViewModel != null && !historyEntryVisible && historyDeleteSession != null) {
+            historyViewModel.finalizeActiveDeleteSessionImmediately()
+        }
+    }
     val isHistoryPaused by historyViewModel?.isHistoryPausedState?.collectAsStateWithLifecycle()
         ?: androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     val isHistoryManagementBusy by historyViewModel?.isHistoryManagementBusyState?.collectAsStateWithLifecycle()
@@ -4454,7 +4460,7 @@ private fun FavoriteSubscribedFolderPreview(
     title: String
 ) {
     val shape = AppShapes.mediaCover()
-    val coverAspectRatio = com.android.purebilibili.core.ui.videoCardCoverAspectRatio()
+    val coverAspectRatio = com.android.purebilibili.core.ui.nonGridVideoCardCoverAspectRatio()
     Box(
         modifier = Modifier
             .width(resolveFavoriteSubscribedFolderPreviewWidth())

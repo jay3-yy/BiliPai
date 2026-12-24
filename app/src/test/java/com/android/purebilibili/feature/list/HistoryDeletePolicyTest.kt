@@ -262,4 +262,32 @@ class HistoryDeletePolicyTest {
         assertEquals(false, shouldFinalizeHistoryDeleteSession(completed))
     }
 
+    @Test
+    fun `card dissolve effect is blocked when host entry is covered or inactive`() {
+        assertEquals(
+            true,
+            com.android.purebilibili.core.ui.animation.shouldRunCardDissolveEffect(
+                isDissolving = true,
+                entryVisible = true,
+                visualWorkActive = true,
+            ),
+        )
+        assertEquals(
+            false,
+            com.android.purebilibili.core.ui.animation.shouldRunCardDissolveEffect(
+                isDissolving = true,
+                entryVisible = false,
+                visualWorkActive = true,
+            ),
+        )
+        assertEquals(
+            false,
+            com.android.purebilibili.core.ui.animation.shouldRunCardDissolveEffect(
+                isDissolving = true,
+                entryVisible = true,
+                visualWorkActive = false,
+            ),
+        )
+    }
+
 }

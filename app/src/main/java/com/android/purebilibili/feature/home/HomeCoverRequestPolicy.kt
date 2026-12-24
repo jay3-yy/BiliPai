@@ -18,12 +18,13 @@ internal data class HomeCoverRequestSpec(
     val widthPx: Int,
     val heightPx: Int,
     val preferOfficial43Cover: Boolean = false,
+    val crop: Boolean = true,
 ) {
-    val cacheKeySuffix: String = "source_${widthPx}x$heightPx"
+    val cacheKeySuffix: String = if (crop) "source_${widthPx}x$heightPx" else "source_full_${widthPx}x$heightPx"
 
-    // 让 CDN 按卡片框比例裁切（_1c）。
+    // 完整显示档不让 CDN 居中裁切（crop = false），其他档位按卡片框比例裁切（_1c）。
     fun resolveUrl(url: String?): String =
-        FormatUtils.buildSizedImageUrl(url, width = widthPx, height = heightPx, crop = true)
+        FormatUtils.buildSizedImageUrl(url, width = widthPx, height = heightPx, crop = crop)
 }
 
 /** Shared identity for the visible cover and its ahead-of-scroll preload. */
@@ -67,5 +68,6 @@ internal fun resolveHomeCoverRequestSpec(
         widthPx = widthPx,
         heightPx = (widthPx / coverAspectRatio).roundToInt(),
         preferOfficial43Cover = isOfficialFourByThreeCoverRatio(coverAspectRatio),
+        crop = coverAspectRatio != HOME_FEED_FULL_COVER_ASPECT_RATIO,
     )
 }

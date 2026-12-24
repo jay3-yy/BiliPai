@@ -52,4 +52,28 @@ class HorizontalVideoCardLayoutPolicyTest {
         assertEquals(220f, resolveHorizontalVideoCoverWidthDp(700f, 16f / 10f), absoluteTolerance = 0.01f)
         assertEquals(138f * (4f / 3f), resolveHorizontalVideoCoverWidthDp(700f, 4f / 3f), absoluteTolerance = 0.01f)
     }
+
+    @Test
+    fun nonGridCoverAspectRatio_keepsWideRatiosAndFallsBackFromFourByThree() {
+        assertEquals(
+            16f / 10f,
+            com.android.purebilibili.core.ui.resolveNonGridVideoCardCoverAspectRatio(4f / 3f),
+            absoluteTolerance = 0.0001f,
+        )
+        assertEquals(
+            16f / 10f,
+            com.android.purebilibili.core.ui.resolveNonGridVideoCardCoverAspectRatio(16f / 10f),
+            absoluteTolerance = 0.0001f,
+        )
+        assertEquals(
+            16f / 9f,
+            com.android.purebilibili.core.ui.resolveNonGridVideoCardCoverAspectRatio(16f / 9f),
+            absoluteTolerance = 0.0001f,
+        )
+        assertEquals(
+            16f / 10f,
+            com.android.purebilibili.core.ui.resolveNonGridVideoCardCoverAspectRatio(Float.NaN),
+            absoluteTolerance = 0.0001f,
+        )
+    }
 }

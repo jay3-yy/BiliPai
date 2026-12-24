@@ -2366,7 +2366,7 @@ private fun WatchLaterVideoCard(
                 model = stationaryCoverRequest,
                 contentDescription = item.title,
                 contentScale = com.android.purebilibili.feature.home.resolveHomeFeedCoverContentScale(
-                    com.android.purebilibili.core.ui.videoCardCoverAspectRatio()
+                    com.android.purebilibili.core.ui.nonGridVideoCardCoverAspectRatio()
                 ),
                 modifier = Modifier.fillMaxSize(),
             )

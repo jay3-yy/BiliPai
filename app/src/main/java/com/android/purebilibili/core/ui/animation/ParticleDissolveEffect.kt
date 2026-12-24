@@ -157,6 +157,12 @@ fun Modifier.jiggleOnDissolve(
 
 // ==================== Particle dissolve effect ====================
 
+internal fun shouldRunCardDissolveEffect(
+    isDissolving: Boolean,
+    entryVisible: Boolean,
+    visualWorkActive: Boolean,
+): Boolean = isDissolving && entryVisible && visualWorkActive
+
 @Composable
 fun DissolvableVideoCard(
     isDissolving: Boolean,
@@ -188,6 +194,13 @@ fun DissolvableVideoCard(
     val latestOnReflowStarted by rememberUpdatedState(onReflowStarted)
     val latestIsDissolving by rememberUpdatedState(isDissolving)
     val publishGlobalState = shouldPublishGlobalDissolveState(publishGlobalDissolveState)
+    val navEntryVisible = top.yukonga.miuix.kmp.nav.core.LocalNavEntryContentVisible.current
+    val visualWorkActive = com.android.purebilibili.core.ui.rememberVisualWorkActive()
+    val canRunDissolveEffect = shouldRunCardDissolveEffect(
+        isDissolving = isDissolving,
+        entryVisible = navEntryVisible,
+        visualWorkActive = visualWorkActive,
+    )
 
     fun dispatchCompletionOnce() {
         if (!shouldDispatchDissolveCompletion(hasCompletedCurrentDissolve)) return
@@ -240,12 +253,21 @@ fun DissolvableVideoCard(
         }
     )
 
-    LaunchedEffect(isDissolving, cardId) {
+    LaunchedEffect(isDissolving, cardId, canRunDissolveEffect) {
         if (!isDissolving) {
             effectView?.dispose()
             effectView = null
             shouldCollapse = false
             keepContentHidden = false
+            return@LaunchedEffect
+        }
+        if (!canRunDissolveEffect) {
+            // 页面已被上层路由覆盖（如进入视频详情页/横竖屏切换）或退后台时，
+            // 禁止向 Activity Window 挂载粒子层，直接完成收口，避免错位重播。
+            effectView?.dispose()
+            effectView = null
+            keepContentHidden = keepInvisibleAfterDissolve
+            dispatchCompletionOnce()
             return@LaunchedEffect
         }
         hasCompletedCurrentDissolve = false

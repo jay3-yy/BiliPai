@@ -5,6 +5,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.gestures.FlingBehavior
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.layout.Box
@@ -66,6 +67,7 @@ internal fun ProfileIdentityHeader(
     photoBottomProvider: () -> Float = statsTopProvider,
     photoScrollConnection: NestedScrollConnection? = null,
     onCollapsePhoto: () -> Unit = {},
+    onHeaderBackgroundClick: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val textHaptics = rememberAppHapticFeedback(AppHapticScene.TEXT)
@@ -83,7 +85,20 @@ internal fun ProfileIdentityHeader(
     val measuredIdentityHeights = remember(LocalDensity.current, statusBarTopPadding) {
         intArrayOf(-1, -1)
     }
-    Box(modifier = modifier) {
+    val headerTapModifier = if (onHeaderBackgroundClick != null) {
+        Modifier.clickable(
+            interactionSource = remember { MutableInteractionSource() },
+            indication = null,
+            onClick = {
+                if (expandedFractionProvider() > 0.35f && photoFractionProvider() <= 0.05f) {
+                    onHeaderBackgroundClick()
+                }
+            },
+        )
+    } else {
+        Modifier
+    }
+    Box(modifier = modifier.then(headerTapModifier)) {
         ProfileAvatarEffect(
             user = user,
             expandedFractionProvider = expandedFractionProvider,

@@ -6,7 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import com.android.purebilibili.core.ui.videoCardCoverAspectRatio
+import com.android.purebilibili.core.ui.nonGridVideoCardCoverAspectRatio
 import com.android.purebilibili.core.util.FormatUtils
 import com.android.purebilibili.data.model.response.VideoItem
 import com.android.purebilibili.data.repository.FourByThreeCoverCache
@@ -62,7 +62,7 @@ internal fun resolvePreloadOfficial43Video(video: VideoItem, requestSpec: HomeCo
 /** 个人列表卡片（历史/收藏）用：按卡片框比例决定是否补官方 cover43。 */
 @Composable
 internal fun rememberPersonalCardCoverUrl(video: VideoItem): String {
-    val aspectRatio = videoCardCoverAspectRatio()
+    val aspectRatio = nonGridVideoCardCoverAspectRatio()
     val preferOfficial43 = isOfficialFourByThreeCoverRatio(aspectRatio)
     val requestSpec = remember(aspectRatio) {
         HomeCoverRequestSpec(widthPx = 0, heightPx = 0, preferOfficial43Cover = preferOfficial43)

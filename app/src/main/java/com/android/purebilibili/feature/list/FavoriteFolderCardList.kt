@@ -245,7 +245,7 @@ private fun FavoriteFolderCard(
                 )
             }
         }
-        val coverAspectRatio = com.android.purebilibili.core.ui.videoCardCoverAspectRatio()
+        val coverAspectRatio = com.android.purebilibili.core.ui.nonGridVideoCardCoverAspectRatio()
         Box(
             modifier = Modifier
                 .width(150.dp)

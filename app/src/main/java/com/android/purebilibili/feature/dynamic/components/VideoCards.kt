@@ -304,7 +304,7 @@ private fun VideoCardLargeCover(
     overlayModifier: Modifier = Modifier,
     modifier: Modifier = Modifier
 ) {
-    val coverAspectRatio = com.android.purebilibili.core.ui.videoCardCoverAspectRatio()
+    val coverAspectRatio = com.android.purebilibili.core.ui.nonGridVideoCardCoverAspectRatio()
     Box(
         modifier = modifier
             .fillMaxWidth()

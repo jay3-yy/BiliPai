@@ -204,7 +204,7 @@ fun ContentVideoGridSkeletonFixedColumns(
 
 @Composable
 fun ContentVideoGridItemSkeleton(
-    coverAspectRatio: Float = com.android.purebilibili.core.ui.videoCardCoverAspectRatio(),
+    coverAspectRatio: Float = com.android.purebilibili.core.ui.nonGridVideoCardCoverAspectRatio(),
     blockColor: Color = Color.Unspecified,
     modifier: Modifier = Modifier,
     infoHorizontalPadding: Dp = 0.dp,
@@ -255,7 +255,7 @@ fun ContentVideoGridItemSkeleton(
 @Composable
 private fun HorizontalContentVideoSkeleton(
     colorProvider: () -> Color,
-    coverAspectRatio: Float = com.android.purebilibili.core.ui.videoCardCoverAspectRatio(),
+    coverAspectRatio: Float = com.android.purebilibili.core.ui.nonGridVideoCardCoverAspectRatio(),
     modifier: Modifier = Modifier,
 ) {
     val typography = com.android.purebilibili.feature.home.components.cards.horizontalVideoCardTypography()
@@ -600,7 +600,7 @@ fun ContentMediaListSkeleton(
     contentPadding: PaddingValues = PaddingValues(vertical = 8.dp),
     useUserRow: Boolean = false,
     mediaRowCoverWidth: Dp = 128.dp,
-    mediaRowCoverAspectRatio: Float = com.android.purebilibili.core.ui.videoCardCoverAspectRatio(),
+    mediaRowCoverAspectRatio: Float = com.android.purebilibili.core.ui.nonGridVideoCardCoverAspectRatio(),
     mediaRowContentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
     mediaRowContentGap: Dp = 12.dp,
 ) {
