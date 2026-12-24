@@ -19,6 +19,9 @@ private fun resolveSettingsSearchParent(result: SettingsSearchResult): BiliPaiNa
     if (result.settingId == "privacy.comment_fraud_history") {
         return BiliPaiNavKey.CommentFraudHistorySettings
     }
+    if (result.settingId == "appearance.theme_skins") {
+        return BiliPaiNavKey.ThemeSkins
+    }
     // 场景内具体条目已指定分类时，不再被通用入口映射到其他子页。
     if (isSceneSettingsSearchTarget(result.target)) {
         result.page?.let { return resolveSettingsCategoryNavKey(it) }

@@ -205,25 +205,14 @@ class BottomBarUiSkinDecorationTest {
             decoration?.iconPathFor(BottomNavItem.LISTEN_VIDEO, selected = true)
         )
         assertEquals("/tmp/tail_icon_myself.png", decoration?.iconPathFor(BottomNavItem.PROFILE))
-        assertEquals("/tmp/tail_icon_myself.png", decoration?.iconPathFor(BottomNavItem.SETTINGS))
-        assertEquals("/tmp/tail_icon_shop.png", decoration?.iconPathFor(BottomNavItem.STORY))
-        assertEquals("/tmp/tail_icon_channel.png", decoration?.iconPathFor(BottomNavItem.LIVE))
-
-        // 可见自定义槽位发生资源重名冲突时自动分配尚未出场的角色贴图，避免相邻 Tab 撞脸
-        val customVisible = listOf(
-            BottomNavItem.HOME,
-            BottomNavItem.DYNAMIC,
-            BottomNavItem.PROFILE,
-            BottomNavItem.SETTINGS,
-        )
-        val distinctResolved = customVisible.mapNotNull { nav ->
-            decoration?.iconPathFor(nav, selected = false, visibleItems = customVisible)
-        }.toSet()
-        assertEquals(4, distinctResolved.size)
+        // Non-canonical destinations stay on native icons rather than hijacking unrelated character art
+        assertNull(decoration?.iconPathFor(BottomNavItem.SETTINGS))
+        assertNull(decoration?.iconPathFor(BottomNavItem.STORY))
+        assertNull(decoration?.iconPathFor(BottomNavItem.LIVE))
     }
 
     @Test
-    fun customBottomDestinationsAlwaysUseAnAvailableSkinIcon() {
+    fun customBottomDestinationsWithoutSkinMappingFallBackToNativeIcons() {
         val installed = InstalledUiSkinPackage(
             manifest = UiSkinManifest(
                 formatVersion = 1,
@@ -258,9 +247,18 @@ class BottomBarUiSkinDecorationTest {
             UiSkinState(enabled = true, activeSkin = installed)
         )
 
-        assertEquals("/tmp/tail_icon_myself.png", decoration?.iconPathFor(BottomNavItem.SETTINGS))
-        assertEquals("/tmp/tail_icon_main.png", decoration?.iconPathFor(BottomNavItem.LISTEN_VIDEO))
-        assertTrue(BottomNavItem.entries.all { decoration?.iconPathFor(it) != null })
+        assertNull(decoration?.iconPathFor(BottomNavItem.SETTINGS))
+        assertNull(decoration?.iconPathFor(BottomNavItem.LISTEN_VIDEO))
+        assertEquals("/tmp/tail_icon_main.png", decoration?.iconPathFor(BottomNavItem.HOME))
+        assertEquals("/tmp/tail_icon_myself.png", decoration?.iconPathFor(BottomNavItem.PROFILE))
+
+        // 整栏一致性：包含无图自定义项（如 SETTINGS）时，整排均回退到统一着色矢量图标
+        val mixedVisible = listOf(BottomNavItem.HOME, BottomNavItem.DYNAMIC, BottomNavItem.SETTINGS)
+        assertTrue(mixedVisible.all { decoration?.iconPathFor(it, visibleItems = mixedVisible) == null })
+
+        // 当全部可见项都有皮肤插画时，整排启用插画图标
+        val supportedVisible = listOf(BottomNavItem.HOME, BottomNavItem.DYNAMIC, BottomNavItem.PROFILE)
+        assertTrue(supportedVisible.all { decoration?.iconPathFor(it, visibleItems = supportedVisible) != null })
     }
 
     @Test
@@ -425,20 +423,21 @@ class BottomBarUiSkinDecorationTest {
         assertEquals("/tmp/head_bg.jpg", decoration?.topAtmosphereImagePath)
         assertEquals("/tmp/head_tab_bg.jpg", decoration?.topTabBackgroundImagePath)
         assertEquals("/tmp/search_bg.png", decoration?.searchCapsuleImagePath)
-        assertEquals("/tmp/side_bg.jpg", decoration?.sideBackgroundImagePath)
-        assertEquals("/tmp/side_bg_bottom.png", decoration?.sideBottomTrimImagePath)
+        // HOME_DRAWER surface is retired
+        assertNull(decoration?.sideBackgroundImagePath)
+        assertNull(decoration?.sideBottomTrimImagePath)
         assertEquals("/tmp/head_myself_bg.jpg", decoration?.profileBackgroundImagePath)
         assertEquals("/tmp/head_myself_squared_bg.jpg", decoration?.profileSquaredBackgroundImagePath)
         assertEquals("/tmp/head_myself_mp4_bg.mp4", decoration?.profileVideoBackgroundPath)
         assertEquals("once", decoration?.profileVideoPlayMode)
         assertEquals("light", decoration?.colorMode)
-        assertEquals(androidx.compose.ui.graphics.Color(0xFF336699), decoration?.sideBackgroundTint)
+        assertNull(decoration?.sideBackgroundTint)
         assertTrue(decoration?.topTabSkinIconPaths?.isEmpty() == true)
         assertNull(decoration?.topTabPartitionIconPath())
     }
 
     @Test
-    fun activeSkinMapsSelectedTintPublishAssetsAndIconMotion() {
+    fun activeSkinMapsSelectedTintAndIconMotionWhileRetiringDynamicPublish() {
         val installed = InstalledUiSkinPackage(
             manifest = UiSkinManifest(
                 formatVersion = 1,
@@ -481,24 +480,15 @@ class BottomBarUiSkinDecorationTest {
         val state = UiSkinState(enabled = true, activeSkin = installed)
         val decoration = resolveBottomBarUiSkinDecoration(state)
         val darkDecoration = resolveBottomBarUiSkinDecoration(state, isDark = true)
-        val publishDecoration = resolveDynamicPublishSkinDecoration(
-            state
-        )
+        val publishDecoration = resolveDynamicPublishSkinDecoration(state)
 
         assertEquals(androidx.compose.ui.graphics.Color(0xFF112233), decoration?.bottomUnselectedTint)
         assertEquals(androidx.compose.ui.graphics.Color(0xFF123456), decoration?.bottomSelectedTint)
         assertEquals(androidx.compose.ui.graphics.Color(0xFFAABBCC), darkDecoration?.bottomUnselectedTint)
         assertEquals(androidx.compose.ui.graphics.Color(0xFFFEDCBA), darkDecoration?.bottomSelectedTint)
-        assertEquals("/tmp/tail_icon_pub_btn_bg.png", publishDecoration?.iconPaths?.pathFor(false))
-        assertEquals(
-            "/tmp/tail_icon_selected_pub_btn_bg.png",
-            publishDecoration?.iconPaths?.pathFor(true)
-        )
+        assertNull(publishDecoration)
         assertEquals(true, decoration?.iconMotion?.enabled)
         assertEquals("once", decoration?.iconMotion?.mode)
-        assertEquals(androidx.compose.ui.graphics.Color.White, publishDecoration?.iconTint)
-        assertEquals(androidx.compose.ui.graphics.Color(0xFF446688), publishDecoration?.shadeTop)
-        assertEquals(androidx.compose.ui.graphics.Color(0xFF224466), publishDecoration?.shadeBottom)
     }
 
     @Test

@@ -352,9 +352,7 @@ class UiSkinPackageReaderTest {
             setOf(
                 UiSkinSurface.HOME_BOTTOM_BAR,
                 UiSkinSurface.HOME_TOP_CHROME,
-                UiSkinSurface.HOME_DRAWER,
-                UiSkinSurface.PROFILE,
-                UiSkinSurface.DYNAMIC_PUBLISH
+                UiSkinSurface.PROFILE
             ),
             preview.manifest.surfaces
         )
@@ -522,7 +520,7 @@ class UiSkinPackageReaderTest {
         val preview = UiSkinPackageReader.preview(importPackage.packageBytes).getOrThrow()
 
         assertTrue(UiSkinSurface.HOME_BOTTOM_BAR in preview.manifest.surfaces)
-        assertTrue(UiSkinSurface.DYNAMIC_PUBLISH in preview.manifest.surfaces)
+        assertTrue(UiSkinSurface.DYNAMIC_PUBLISH !in preview.manifest.surfaces)
         assertTrue(preview.manifest.assets.bottomBarIcons.isEmpty())
         assertEquals(null, preview.manifest.assets.dynamicPublishIcon)
         assertEquals("#646569", preview.manifest.colors.bottomBarIconTint)

@@ -18,6 +18,7 @@ internal enum class BiliPaiNavEntryContentRole {
     APPEARANCE_SETTINGS,
     HOME_SETTINGS,
     ICON_SETTINGS,
+    THEME_SKINS,
     ANIMATION_SETTINGS,
     PLAYBACK_SETTINGS,
     PERMISSION_SETTINGS,
@@ -133,6 +134,7 @@ private fun resolveSettingsNavEntryContentRole(key: BiliPaiNavKey): BiliPaiNavEn
     BiliPaiNavKey.AppearanceSettings -> BiliPaiNavEntryContentRole.APPEARANCE_SETTINGS
     BiliPaiNavKey.HomeSettings -> BiliPaiNavEntryContentRole.HOME_SETTINGS
     BiliPaiNavKey.IconSettings -> BiliPaiNavEntryContentRole.ICON_SETTINGS
+    BiliPaiNavKey.ThemeSkins -> BiliPaiNavEntryContentRole.THEME_SKINS
     BiliPaiNavKey.AnimationSettings -> BiliPaiNavEntryContentRole.ANIMATION_SETTINGS
     BiliPaiNavKey.PlaybackSettings -> BiliPaiNavEntryContentRole.PLAYBACK_SETTINGS
     BiliPaiNavKey.PermissionSettings -> BiliPaiNavEntryContentRole.PERMISSION_SETTINGS

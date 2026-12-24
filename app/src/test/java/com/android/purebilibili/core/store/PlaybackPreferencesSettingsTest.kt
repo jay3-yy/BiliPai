@@ -83,4 +83,44 @@ class PlaybackPreferencesSettingsTest {
         assertEquals(SettingsManager.MusicPlayerUiStyle.ALBUM, settings.musicPlayerUiStyle)
         assertEquals(SettingsManager.MusicLyricsUiStyle.ARC, settings.musicLyricsUiStyle)
     }
+
+    @Test
+    fun legacyMiniPlayerModeWithoutExitFlagsPreservesPipAndBackgroundPlayback() {
+        val pipOnly = SettingsManager.mapPlaybackPreferencesSettings(mutablePreferencesOf(
+            intPreferencesKey("mini_player_mode") to SettingsManager.MiniPlayerMode.SYSTEM_PIP.value,
+        ))
+        assertEquals(SettingsManager.MiniPlayerMode.SYSTEM_PIP, pipOnly.miniPlayerMode)
+        assertFalse(pipOnly.stopPlaybackOnExit)
+        assertTrue(pipOnly.backgroundPlaybackEnabled)
+
+        val both = SettingsManager.mapPlaybackPreferencesSettings(mutablePreferencesOf(
+            intPreferencesKey("mini_player_mode") to SettingsManager.MiniPlayerMode.IN_APP_AND_SYSTEM_PIP.value,
+        ))
+        assertEquals(SettingsManager.MiniPlayerMode.IN_APP_AND_SYSTEM_PIP, both.miniPlayerMode)
+        assertFalse(both.stopPlaybackOnExit)
+        assertTrue(both.backgroundPlaybackEnabled)
+
+        val explicitStopStillWins = resolveStoredPlaybackExitPreferences(
+            rawMiniPlayerMode = SettingsManager.MiniPlayerMode.SYSTEM_PIP.value,
+            rawStopPlaybackOnExit = true,
+            rawBackgroundPlaybackEnabled = null,
+        )
+        assertTrue(explicitStopStillWins.stopPlaybackOnExit)
+
+        val explicitBgEnabledAlone = resolveStoredPlaybackExitPreferences(
+            rawMiniPlayerMode = null,
+            rawStopPlaybackOnExit = null,
+            rawBackgroundPlaybackEnabled = true,
+        )
+        assertFalse(explicitBgEnabledAlone.stopPlaybackOnExit)
+        assertTrue(explicitBgEnabledAlone.backgroundPlaybackEnabled)
+
+        val explicitStopDisabledAlone = resolveStoredPlaybackExitPreferences(
+            rawMiniPlayerMode = null,
+            rawStopPlaybackOnExit = false,
+            rawBackgroundPlaybackEnabled = null,
+        )
+        assertFalse(explicitStopDisabledAlone.stopPlaybackOnExit)
+        assertTrue(explicitStopDisabledAlone.backgroundPlaybackEnabled)
+    }
 }

@@ -902,15 +902,17 @@ SettingsItemAnchor("playback.data_saver_mode") {
                                 backgroundPlaybackEnabled = backgroundPlaybackEnabled,
                                 miniPlayerMode = miniPlayerMode,
                             )
-                            val exitOptions = remember {
-                                PlaybackExitBehavior.entries.map { mode ->
-                                    AppSegmentOption(mode, mode.label, description = mode.description)
-                                }
+                            val exitOptions = PlaybackExitBehavior.entries.map { mode ->
+                                AppSegmentOption(
+                                    value = mode,
+                                    label = stringResource(mode.labelRes),
+                                    description = stringResource(mode.descriptionRes),
+                                )
                             }
                             SettingsSingleChoicePreference(
                                 icon = rememberSettingsSemanticIcon(SettingsIconRole.EXIT_PLAYER_MODE),
-                                title = "离开播放页行为",
-                                subtitle = currentExitBehavior.description,
+                                title = stringResource(R.string.pb_exit_behavior_title),
+                                subtitle = stringResource(currentExitBehavior.descriptionRes),
                                 options = exitOptions,
                                 selectedValue = currentExitBehavior,
                                 onSelectionChange = { behavior ->
@@ -2136,6 +2138,8 @@ private fun PlaybackCommentsInteractionSettingsSection(
         .collectAsStateWithLifecycle(initialValue = false)
     val commentHideSearchKeywords by remember(context) { SettingsManager.getCommentHideSearchKeywords(context) }
         .collectAsStateWithLifecycle(initialValue = true)
+    val commentPictureBadgeEnabled by remember(context) { SettingsManager.getCommentPictureBadgeEnabled(context) }
+        .collectAsStateWithLifecycle(initialValue = true)
     val commentIpLocationEnabled by remember(context) { SettingsManager.getCommentIpLocationEnabled(context) }
         .collectAsStateWithLifecycle(initialValue = true)
     val commentSexEnabled by remember(context) { SettingsManager.getCommentSexEnabled(context) }
@@ -2549,6 +2553,25 @@ SettingsItemAnchor("playback.comment_collapsed_reply_preview_limit") {
                     onCheckedChange = { enabled ->
                         scope.launch {
                             SettingsManager.setCommentHideSearchKeywords(context, enabled)
+                        }
+                    },
+                    iconTint = AppContentColors.secondaryText()
+                )
+            }
+        AppPreferenceDivider()
+            SettingsItemAnchor("playback.comment_picture_badge_enabled") {
+                AppSwitchPreference(
+                    icon = rememberSettingsSemanticIcon(SettingsIconRole.COMMENT_PICTURE_BADGE),
+                    title = playbackSettingTitle("playback.comment_picture_badge_enabled", context),
+                    subtitle = if (commentPictureBadgeEnabled) {
+                        stringResource(R.string.pb_comment_picture_badge_on)
+                    } else {
+                        stringResource(R.string.pb_comment_picture_badge_off)
+                    },
+                    checked = commentPictureBadgeEnabled,
+                    onCheckedChange = { enabled ->
+                        scope.launch {
+                            SettingsManager.setCommentPictureBadgeEnabled(context, enabled)
                         }
                     },
                     iconTint = AppContentColors.secondaryText()

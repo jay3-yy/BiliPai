@@ -7,12 +7,16 @@ import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.app.rememberStatusBarLazyGridState
 
 import android.content.Context
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,13 +26,16 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -41,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -59,6 +67,7 @@ import com.android.purebilibili.core.plugin.skin.UiSkinPackagePreview
 import com.android.purebilibili.core.plugin.skin.UiSkinSelection
 import com.android.purebilibili.core.plugin.skin.UiSkinSettingsStore
 import com.android.purebilibili.core.plugin.skin.UiSkinSurface
+import com.android.purebilibili.core.plugin.skin.isSupportedSurface
 import com.android.purebilibili.core.plugin.skin.normalizeSkinPackageUrl
 import com.android.purebilibili.core.plugin.skin.rememberUiSkinState
 import com.android.purebilibili.core.store.SettingsManager
@@ -75,6 +84,7 @@ import com.android.purebilibili.feature.settings.SettingsFunctionIcon
 import com.android.purebilibili.feature.settings.SettingsPageScrollHost
 import com.android.purebilibili.feature.settings.UiSkinCompositionPreview
 import com.android.purebilibili.feature.settings.UiSkinCompositionPreviewData
+import com.android.purebilibili.feature.settings.displayLabel
 import com.android.purebilibili.feature.settings.downloadUiSkinRemotePackage
 import com.android.purebilibili.feature.settings.parsePreviewColor
 import com.android.purebilibili.feature.settings.rememberSettingsVector
@@ -271,9 +281,9 @@ fun SkinCatalogScreen(
     }
 
     SettingsPageScaffold(
-        title = stringResource(R.string.w8s_skin_title_format, state.catalog.themes.size),
+        title = "皮肤商店 (${state.catalog.themes.size})",
         onBack = onBack,
-        backContentDescription = stringResource(R.string.w8s_skin_back_plugins),
+        backContentDescription = stringResource(R.string.common_back),
         bottomContentPadding = 0.dp,
         scrollHost = SettingsPageScrollHost.External,
     ) {
@@ -501,19 +511,35 @@ private fun SkinCatalogCard(
     isActive: Boolean,
     onClick: () -> Unit,
 ) {
+    val hasDynamicEffect = entry.capabilities.animatedIcons ||
+        entry.capabilities.profileVideo ||
+        entry.capabilities.loadingAnimation ||
+        entry.capabilities.likeEffect ||
+        entry.capabilities.playerProgress
+    val capabilitySummary = remember(entry.capabilities) {
+        entry.capabilities.labels().take(3).joinToString(" · ")
+    }
+    val cardShape = AppShapes.container(ContainerLevel.Card)
     AppSurface(
         onClick = onClick,
-        shape = AppShapes.container(ContainerLevel.Card),
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 1.dp,
+        shape = cardShape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(
+            width = if (isActive) 1.5.dp else 0.5.dp,
+            color = if (isActive) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+            },
+        ),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(modifier = Modifier.padding(8.dp)) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // 完整通栏展示装扮封面，避免文字条遮挡主体画面
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(4f / 3f)
-                    .clip(AppShapes.container(ContainerLevel.Chip))
+                    .aspectRatio(16f / 10f)
                     .background(MaterialTheme.colorScheme.surfaceVariant),
             ) {
                 PageAwareAsyncImage(
@@ -525,107 +551,119 @@ private fun SkinCatalogCard(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
                 )
-                if (isActive) {
+                val badgeText = when {
+                    isActive -> stringResource(R.string.w8s_skin_in_use)
+                    installedPkg != null -> stringResource(R.string.w8s_skin_filter_installed)
+                    entry.officialExample -> stringResource(R.string.w8s_skin_official_sample)
+                    else -> null
+                }
+                if (badgeText != null) {
+                    val badgeBg = when {
+                        isActive -> MaterialTheme.colorScheme.primary
+                        installedPkg != null -> MaterialTheme.colorScheme.secondaryContainer
+                        else -> Color.Black.copy(alpha = 0.56f)
+                    }
+                    val badgeFg = when {
+                        isActive -> MaterialTheme.colorScheme.onPrimary
+                        installedPkg != null -> MaterialTheme.colorScheme.onSecondaryContainer
+                        else -> Color.White
+                    }
                     AppSurface(
-                        shape = AppShapes.container(ContainerLevel.Chip),
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.align(Alignment.TopStart).padding(4.dp),
+                        shape = RoundedCornerShape(999.dp),
+                        color = badgeBg,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(8.dp),
                     ) {
                         AppText(
-                            text = stringResource(R.string.w8s_skin_in_use),
-                            color = MaterialTheme.colorScheme.onPrimary,
+                            text = badgeText,
+                            color = badgeFg,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                        )
-                    }
-                } else if (installedPkg != null) {
-                    AppSurface(
-                        shape = AppShapes.container(ContainerLevel.Chip),
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        modifier = Modifier.align(Alignment.TopStart).padding(4.dp),
-                    ) {
-                        AppText(
-                            text = stringResource(R.string.w8s_skin_filter_installed),
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            style = MaterialTheme.typography.labelSmall,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                        )
-                    }
-                } else if (entry.officialExample) {
-                    AppSurface(
-                        shape = AppShapes.container(ContainerLevel.Chip),
-                        color = AppContentColors.accent(),
-                        modifier = Modifier.align(Alignment.TopStart).padding(4.dp),
-                    ) {
-                        AppText(
-                            text = stringResource(R.string.w8s_skin_official_sample),
-                            color = AppContentColors.onAccent(),
-                            style = MaterialTheme.typography.labelSmall,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                         )
                     }
                 }
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    entry.colorSecondPage?.let { ColorChip(it) }
-                    entry.tailColor?.let { ColorChip(it) }
-                }
-                if (!entry.capabilities.isEmpty) {
+                if (hasDynamicEffect) {
                     AppSurface(
-                        shape = AppShapes.container(ContainerLevel.Chip),
+                        shape = RoundedCornerShape(999.dp),
                         color = Color.Black.copy(alpha = 0.52f),
                         modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(4.dp),
+                            .align(Alignment.BottomEnd)
+                            .padding(8.dp),
                     ) {
                         AppText(
-                            text = entry.capabilities.labels().take(3).joinToString(" · "),
+                            text = "动效",
                             color = Color.White,
                             style = MaterialTheme.typography.labelSmall,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
                         )
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(6.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 9.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                AppText(
-                    text = entry.displayName,
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    color = AppContentColors.primaryText(),
-                    modifier = Modifier.weight(1f),
-                )
-                AppText(
-                    text = stringResource(if (entry.isDark) R.string.w8s_skin_dark else R.string.w8s_skin_light),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = AppContentColors.secondaryText(),
-                    modifier = Modifier.padding(start = 6.dp),
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    AppText(
+                        text = entry.displayName,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        color = AppContentColors.primaryText(),
+                        modifier = Modifier.weight(1f),
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        entry.colorSecondPage?.let { ColorDot(it) }
+                        entry.tailColor?.let { ColorDot(it) }
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    AppText(
+                        text = capabilitySummary.ifBlank { "基础外观" },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = AppContentColors.secondaryText(),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    AppText(
+                        text = stringResource(if (entry.isDark) R.string.w8s_skin_dark else R.string.w8s_skin_light),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = AppContentColors.secondaryText().copy(alpha = 0.85f),
+                        modifier = Modifier.padding(start = 6.dp),
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun ColorChip(colorHex: String) {
+private fun ColorDot(colorHex: String) {
     val color = parsePreviewColor(colorHex, Color.Transparent)
+    if (color == Color.Transparent) return
     Box(
         modifier = Modifier
-            .size(12.dp)
-            .clip(AppShapes.container(ContainerLevel.Tag))
+            .size(9.dp)
+            .clip(CircleShape)
             .background(color)
+            .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f), CircleShape)
     )
 }
 
@@ -643,61 +681,39 @@ private fun SkinCatalogPreviewDialog(
     onActivateExisting: (() -> Unit)? = null,
     onInstall: () -> Unit,
 ) {
-    com.android.purebilibili.core.ui.AppAlertDialog(
-        onDismissRequest = { if (!installing) onDismiss() },
-        icon = {
-            SettingsFunctionIcon(
-                rememberSettingsVector(R.drawable.ph_paint_brush_24, R.drawable.ms_brush_fill_24),
-                title = entry.displayName,
-            )
-        },
-        title = { AppText(entry.displayName) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (loading) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        AppCircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                        AppText(stringResource(R.string.w8s_skin_preview_loading), style = MaterialTheme.typography.bodySmall)
-                    }
-                } else if (error != null) {
-                    AppText(error, color = AppContentColors.error(), style = MaterialTheme.typography.bodySmall)
-                } else if (previewData != null) {
-                    UiSkinCompositionPreview(data = previewData)
-                    AppText(
-                        text = stringResource(R.string.w8s_skin_preview_tip),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = AppContentColors.secondaryText(),
-                    )
-                    AppText(
-                        text = entry.licenseNote
-                            ?: stringResource(R.string.w8s_skin_credit_default),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = AppContentColors.secondaryText(),
-                    )
-                }
-                if (installError != null) {
-                    AppText(installError, color = AppContentColors.error(), style = MaterialTheme.typography.bodySmall)
-                }
-            }
-        },
-        confirmButton = {
-            when {
-                isActive -> AppDialogAction(onClick = onDismiss) { AppText(stringResource(R.string.w8s_skin_active_btn)) }
-                onActivateExisting != null -> AppDialogAction(onClick = onActivateExisting) { AppText(stringResource(R.string.w8s_skin_activate_now)) }
-                installed -> AppDialogAction(onClick = onDismiss) { AppText(stringResource(R.string.w8s_skin_done)) }
-                else -> AppDialogAction(
-                    onClick = onInstall,
-                    enabled = !loading && !installing && previewData != null && error == null,
-                ) {
-                    AppText(stringResource(if (installing) R.string.w8s_skin_importing else R.string.w8s_skin_download_apply))
-                }
-            }
-        },
-        dismissButton = {
-            if (!installing) {
-                AppDialogAction(onClick = onDismiss) { AppText(stringResource(R.string.w8s_action_close)) }
-            }
-        }
+    val actionLabel = when {
+        isActive -> stringResource(R.string.w8s_skin_active_btn)
+        onActivateExisting != null -> stringResource(R.string.w8s_skin_activate_now)
+        installed -> stringResource(R.string.w8s_skin_done)
+        installing -> stringResource(R.string.w8s_skin_importing)
+        else -> stringResource(R.string.w8s_skin_download_apply)
+    }
+    val onPrimaryAction: () -> Unit = when {
+        isActive -> onDismiss
+        onActivateExisting != null -> onActivateExisting
+        installed -> onDismiss
+        else -> onInstall
+    }
+    com.android.purebilibili.feature.settings.SkinDetailPreviewOverlay(
+        meta = com.android.purebilibili.feature.settings.SkinDetailPreviewMeta(
+            title = entry.displayName,
+            author = if (entry.officialExample) "BiliPai 官方示例" else "社区整理皮肤",
+            version = previewData?.manifest?.version?.let { "v$it" } ?: "v1.0",
+            sizeLabel = if (previewData?.assetFiles.isNullOrEmpty()) "纯配色" else "完整包",
+            modeLabel = if (entry.isDark) "深色系" else "浅色系",
+            description = entry.licenseNote
+                ?: "启用后将临时接管全局强调色、贴底底栏，并关闭冲突区域的顶底栏模糊与液态玻璃；停用皮肤后自动恢复你的原有外观设置。",
+            badgeText = if (entry.officialExample) "官方示例" else null,
+        ),
+        previewData = previewData,
+        loading = loading,
+        error = installError ?: error,
+        actionLabel = actionLabel,
+        actionEnabled = isActive || onActivateExisting != null || installed || (!loading && !installing && previewData != null && error == null),
+        actionBusy = installing,
+        isActive = isActive,
+        onActionClick = onPrimaryAction,
+        onDismiss = onDismiss,
     )
 }
 

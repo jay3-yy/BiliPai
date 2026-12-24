@@ -131,6 +131,12 @@ internal sealed interface BiliPaiNavKey : NavKey {
     }
 
     @Serializable
+    data object ThemeSkins : BiliPaiNavKey {
+        override val routeBase: String = "theme_skins"
+        override val wallpaperZone: WallpaperPageZone get() = WallpaperPageZone.EXCLUDED
+    }
+
+    @Serializable
     data object AnimationSettings : BiliPaiNavKey {
         override val routeBase: String = "animation_settings"
         override val wallpaperZone: WallpaperPageZone get() = WallpaperPageZone.EXCLUDED

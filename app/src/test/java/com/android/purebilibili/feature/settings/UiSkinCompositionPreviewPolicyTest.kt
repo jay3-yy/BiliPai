@@ -159,4 +159,60 @@ class UiSkinCompositionPreviewPolicyTest {
         assertNull(d.assetPath("assets/missing.png"))
         assertNull(d.assetPath(null))
     }
+
+    @Test
+    fun resolvePreviewDeviceSpecAdaptsAspectCutoutAndUserLayout() {
+        val punchHolePhone = resolvePreviewDeviceSpec(
+            screenWidthPx = 1080,
+            screenHeightPx = 2400,
+            topCornerRadiusPx = 108,
+            cutoutLeftPx = 500,
+            cutoutRightPx = 580,
+            cutoutTopPx = 10,
+            cutoutBottomPx = 90,
+            statusBarHeightPx = 110,
+            gridColumns = 2,
+            visibleBottomTabs = listOf(
+                com.android.purebilibili.feature.home.components.BottomNavItem.HOME,
+                com.android.purebilibili.feature.home.components.BottomNavItem.DYNAMIC,
+                com.android.purebilibili.feature.home.components.BottomNavItem.SETTINGS,
+                com.android.purebilibili.feature.home.components.BottomNavItem.FAVORITE,
+            ),
+        )
+        assertEquals(0.45f, punchHolePhone.aspectRatio, 0.001f)
+        assertEquals(0.10f, punchHolePhone.cornerRadiusRatio, 0.001f)
+        assertEquals(PreviewCutoutStyle.PUNCH_HOLE, punchHolePhone.cutoutStyle)
+        assertEquals(4, punchHolePhone.visibleBottomTabs.size)
+
+        val pillPhone = resolvePreviewDeviceSpec(
+            screenWidthPx = 1200,
+            screenHeightPx = 2600,
+            topCornerRadiusPx = 0,
+            cutoutLeftPx = 450,
+            cutoutRightPx = 750,
+            cutoutTopPx = 10,
+            cutoutBottomPx = 90,
+            statusBarHeightPx = 120,
+            gridColumns = 3,
+            visibleBottomTabs = emptyList(),
+        )
+        assertEquals(PreviewCutoutStyle.PILL, pillPhone.cutoutStyle)
+        assertEquals(3, pillPhone.gridColumns)
+        assertEquals(3, pillPhone.visibleBottomTabs.size)
+
+        val noCutoutDevice = resolvePreviewDeviceSpec(
+            screenWidthPx = 1600,
+            screenHeightPx = 2000,
+            topCornerRadiusPx = 40,
+            cutoutLeftPx = 0,
+            cutoutRightPx = 0,
+            cutoutTopPx = 0,
+            cutoutBottomPx = 0,
+            statusBarHeightPx = 80,
+            gridColumns = 1,
+            visibleBottomTabs = listOf(com.android.purebilibili.feature.home.components.BottomNavItem.HOME),
+        )
+        assertEquals(PreviewCutoutStyle.NONE, noCutoutDevice.cutoutStyle)
+        assertEquals(0.68f, noCutoutDevice.aspectRatio, 0.001f)
+    }
 }

@@ -50,6 +50,7 @@ private fun isSettingsBackCapsuleKey(key: BiliPaiNavKey): Boolean = when (key) {
     BiliPaiNavKey.AppearanceSettings,
     BiliPaiNavKey.HomeSettings,
     BiliPaiNavKey.IconSettings,
+    BiliPaiNavKey.ThemeSkins,
     BiliPaiNavKey.AnimationSettings,
     BiliPaiNavKey.PlaybackSettings,
     BiliPaiNavKey.PermissionSettings,
@@ -87,6 +88,7 @@ internal fun resolveLocalizedParentBackLabelText(
     -> context.getString(R.string.settings_title)
     BiliPaiNavKey.SettingsAssistant -> context.getString(R.string.settings_ai_assistant_title)
     BiliPaiNavKey.AppearanceSettings -> context.getString(R.string.nav_back_label_appearance)
+    BiliPaiNavKey.ThemeSkins -> "主题皮肤"
     BiliPaiNavKey.PlaybackSettings -> context.getString(R.string.nav_back_label_playback)
     is BiliPaiNavKey.PluginsSettings -> context.getString(R.string.nav_back_label_plugins)
     BiliPaiNavKey.HomeSettings -> context.getString(R.string.nav_back_label_home)

@@ -567,8 +567,10 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         booleanPreferencesKey("detailed_comment_time_enabled")
     private val KEY_COMMENT_REPLY_PREVIEW_VISIBLE =
         booleanPreferencesKey("comment_reply_preview_visible")
-    private val KEY_COMMENT_HIDE_SEARCH_KEYWORDS =
+    internal val KEY_COMMENT_HIDE_SEARCH_KEYWORDS =
         booleanPreferencesKey("comment_hide_search_keywords")
+    internal val KEY_COMMENT_PICTURE_BADGE_ENABLED =
+        booleanPreferencesKey("comment_picture_badge_enabled")
 
     /** 偏好的调用方作用域之外落盘专用；进程存续期即作用域生命期。 */
     internal val preferenceWriteScope =
@@ -5673,6 +5675,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         val detailedCommentTimeEnabled: Boolean = false,
         val commentReplyPreviewVisible: Boolean = true,
         val commentHideSearchKeywords: Boolean = true,
+        val commentPictureBadgeEnabled: Boolean = true,
     )
 
     val DEFAULT_INITIAL_APP_THEME_CONFIG = com.android.purebilibili.core.ui.AppThemeConfig(
@@ -5886,6 +5889,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                     detailedCommentTimeEnabled = preferences[KEY_DETAILED_COMMENT_TIME_ENABLED] ?: false,
                     commentReplyPreviewVisible = preferences[KEY_COMMENT_REPLY_PREVIEW_VISIBLE] ?: true,
                     commentHideSearchKeywords = preferences[KEY_COMMENT_HIDE_SEARCH_KEYWORDS] ?: true,
+                    commentPictureBadgeEnabled = preferences[KEY_COMMENT_PICTURE_BADGE_ENABLED] ?: true,
                 )
             }
             .distinctUntilChanged()
@@ -5909,6 +5913,17 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     suspend fun setCommentIpLocationEnabled(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
             preferences[KEY_COMMENT_IP_LOCATION_ENABLED] = enabled
+        }
+    }
+
+    fun getCommentPictureBadgeEnabled(context: Context): Flow<Boolean> =
+        context.settingsDataStore.data
+            .map { preferences -> preferences[KEY_COMMENT_PICTURE_BADGE_ENABLED] ?: true }
+            .distinctUntilChanged()
+
+    suspend fun setCommentPictureBadgeEnabled(context: Context, enabled: Boolean) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[KEY_COMMENT_PICTURE_BADGE_ENABLED] = enabled
         }
     }
 
@@ -6323,11 +6338,28 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
     
     // --- 小窗模式设置 ---
-    internal fun mapPlaybackPreferencesSettings(preferences: Preferences): PlaybackPreferencesSettings =
-        PlaybackPreferencesSettings(
-            miniPlayerMode = MiniPlayerMode.fromValue(preferences[KEY_MINI_PLAYER_MODE] ?: MiniPlayerMode.OFF.value),
-            stopPlaybackOnExit = preferences[KEY_STOP_PLAYBACK_ON_EXIT] ?: true,
-            backgroundPlaybackEnabled = preferences[KEY_BACKGROUND_PLAYBACK_ENABLED] ?: false,
+    private fun resolvePlaybackExitPreferences(preferences: Preferences): ResolvedPlaybackExitPreferences =
+        resolveStoredPlaybackExitPreferences(
+            rawMiniPlayerMode = preferences[KEY_MINI_PLAYER_MODE],
+            rawStopPlaybackOnExit = preferences[KEY_STOP_PLAYBACK_ON_EXIT],
+            rawBackgroundPlaybackEnabled = preferences[KEY_BACKGROUND_PLAYBACK_ENABLED],
+        )
+
+    private fun resolvePlaybackExitPreferencesSync(context: Context): ResolvedPlaybackExitPreferences {
+        val prefs = context.getSharedPreferences("mini_player", Context.MODE_PRIVATE)
+        return resolveStoredPlaybackExitPreferences(
+            rawMiniPlayerMode = if (prefs.contains("mode")) prefs.getInt("mode", MiniPlayerMode.OFF.value) else null,
+            rawStopPlaybackOnExit = if (prefs.contains("stop_playback_on_exit")) prefs.getBoolean("stop_playback_on_exit", true) else null,
+            rawBackgroundPlaybackEnabled = if (prefs.contains("background_playback_enabled")) prefs.getBoolean("background_playback_enabled", false) else null,
+        )
+    }
+
+    internal fun mapPlaybackPreferencesSettings(preferences: Preferences): PlaybackPreferencesSettings {
+        val exitPreferences = resolvePlaybackExitPreferences(preferences)
+        return PlaybackPreferencesSettings(
+            miniPlayerMode = exitPreferences.miniPlayerMode,
+            stopPlaybackOnExit = exitPreferences.stopPlaybackOnExit,
+            backgroundPlaybackEnabled = exitPreferences.backgroundPlaybackEnabled,
             audioFocusEnabled = preferences[KEY_AUDIO_FOCUS_ENABLED] ?: true,
             audioModeAutoPipEnabled = preferences[KEY_AUDIO_MODE_AUTO_PIP_ENABLED] ?: false,
             audioNowPlayingBarEnabled = preferences[KEY_AUDIO_NOW_PLAYING_BAR_ENABLED] ?: true,
@@ -6348,6 +6380,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             defaultAudioQuality = preferences[com.android.purebilibili.core.store.player.defaultAudioQualityPreferenceKey] ?: com.android.purebilibili.core.store.player.DEFAULT_AUDIO_QUALITY_FOLLOW_LAST,
             superIslandMediaShareEnabled = preferences[KEY_SUPER_ISLAND_MEDIA_SHARE_ENABLED] ?: true,
         )
+    }
 
     internal fun getPlaybackPreferencesSettings(context: Context): Flow<PlaybackPreferencesSettings> =
         context.settingsDataStore.data
@@ -6391,7 +6424,8 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
      * - false: 按后台播放模式执行
      */
     fun getStopPlaybackOnExit(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_STOP_PLAYBACK_ON_EXIT] ?: true }.distinctUntilChanged()
+        .map { preferences -> resolvePlaybackExitPreferences(preferences).stopPlaybackOnExit }
+        .distinctUntilChanged()
 
     suspend fun setStopPlaybackOnExit(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -6403,15 +6437,18 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getStopPlaybackOnExitSync(context: Context): Boolean {
-        return context.getSharedPreferences("mini_player", Context.MODE_PRIVATE)
-            .getBoolean("stop_playback_on_exit", true)
+        return resolvePlaybackExitPreferencesSync(context).stopPlaybackOnExit
     }
 
     fun getBackgroundPlaybackEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_BACKGROUND_PLAYBACK_ENABLED] ?: false }.distinctUntilChanged()
+        .map { preferences -> resolvePlaybackExitPreferences(preferences).backgroundPlaybackEnabled }
+        .distinctUntilChanged()
 
     fun effectiveBackgroundPlayback(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { (it[KEY_STOP_PLAYBACK_ON_EXIT] ?: true) == false && (it[KEY_BACKGROUND_PLAYBACK_ENABLED] ?: false) }
+        .map { preferences ->
+            val resolved = resolvePlaybackExitPreferences(preferences)
+            !resolved.stopPlaybackOnExit && resolved.backgroundPlaybackEnabled
+        }
         .distinctUntilChanged()
 
     suspend fun setBackgroundPlaybackEnabled(context: Context, value: Boolean) {
@@ -6427,8 +6464,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getBackgroundPlaybackEnabledSync(context: Context): Boolean {
-        return context.getSharedPreferences("mini_player", Context.MODE_PRIVATE)
-            .getBoolean("background_playback_enabled", false)
+        return resolvePlaybackExitPreferencesSync(context).backgroundPlaybackEnabled
     }
 
     fun getSuperIslandMediaShareEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data

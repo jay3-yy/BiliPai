@@ -609,18 +609,21 @@ private fun BottomBarSettingsContent(
                             }
                             AppPreferenceDivider()
                             SettingsItemAnchor("navigation.is_bottom_bar_floating") {
+                                val uiSkinState = com.android.purebilibili.core.plugin.skin.LocalUiSkinState.current
+                                val skinRestrictions = remember(uiSkinState) {
+                                    com.android.purebilibili.core.plugin.skin.resolveUiSkinSettingRestrictions(uiSkinState)
+                                }
+                                val lockedBySkin = skinRestrictions.restrictBottomBarFloating
                                 AppSwitchPreference(
                                     icon = rememberSettingsSemanticIcon(SettingsIconRole.FLOATING_BOTTOM_BAR),
                                     title = settingItemTitle("navigation.is_bottom_bar_floating"),
-                                    subtitle = stringResource(
-                                        if (isVerticalDock) {
-                                            R.string.nav_floating_bar_vertical_summary
-                                        } else {
-                                            R.string.nav_floating_bar_horizontal_summary
-                                        }
-                                    ),
-                                    checked = isBottomBarFloating || isVerticalDock,
-                                    enabled = !isVerticalDock,
+                                    subtitle = when {
+                                        lockedBySkin -> "已由皮肤「${skinRestrictions.activeSkinName.orEmpty()}」接管为贴底底栏，停用皮肤后自动恢复"
+                                        isVerticalDock -> stringResource(R.string.nav_floating_bar_vertical_summary)
+                                        else -> stringResource(R.string.nav_floating_bar_horizontal_summary)
+                                    },
+                                    checked = if (lockedBySkin) false else (isBottomBarFloating || isVerticalDock),
+                                    enabled = !isVerticalDock && !lockedBySkin,
                                     onCheckedChange = { enabled ->
                                         scope.launch { SettingsManager.setBottomBarFloating(context, enabled) }
                                     },

@@ -625,11 +625,21 @@ private fun AnimationSettingsContent(
                 AppPreferenceGroup(segment = AppPreferenceGroupSegment.FIRST) {
                     // 磨砂效果 (始终显示)
                     SettingsItemAnchor("animation.header_blur_enabled") {
+                        val uiSkinState = com.android.purebilibili.core.plugin.skin.LocalUiSkinState.current
+                        val skinRestrictions = remember(uiSkinState) {
+                            com.android.purebilibili.core.plugin.skin.resolveUiSkinSettingRestrictions(uiSkinState)
+                        }
+                        val lockedBySkin = skinRestrictions.restrictTopBarGlassAndBlur
                         AppSwitchPreference(
                             icon = rememberSettingsSemanticIcon(SettingsIconRole.TOP_BAR_BLUR),
                             title = localizedAnimationSettingTitle("animation.header_blur_enabled"),
-                            subtitle = stringResource(R.string.animation_header_blur_summary),
-                            checked = state.headerBlurEnabled,
+                            subtitle = if (lockedBySkin) {
+                                "已由皮肤「${skinRestrictions.activeSkinName.orEmpty()}」接管首页顶栏，停用皮肤后自动恢复"
+                            } else {
+                                stringResource(R.string.animation_header_blur_summary)
+                            },
+                            checked = if (lockedBySkin) false else state.headerBlurEnabled,
+                            enabled = !lockedBySkin,
                             onCheckedChange = { viewModel.toggleHeaderBlur(it) },
                             iconTint = AppContentColors.secondaryText()
                         )
@@ -671,11 +681,21 @@ private fun AnimationSettingsContent(
                     .collectAsStateWithLifecycle(initialValue = false)
                 AppPreferenceGroup(segment = AppPreferenceGroupSegment.LAST) {
                     SettingsItemAnchor("animation.bottom_bar_blur_enabled") {
+                        val uiSkinState = com.android.purebilibili.core.plugin.skin.LocalUiSkinState.current
+                        val skinRestrictions = remember(uiSkinState) {
+                            com.android.purebilibili.core.plugin.skin.resolveUiSkinSettingRestrictions(uiSkinState)
+                        }
+                        val lockedBySkin = skinRestrictions.restrictBottomBarGlassAndBlur
                         AppSwitchPreference(
                             icon = rememberSettingsSemanticIcon(SettingsIconRole.BOTTOM_BAR_BLUR),
                             title = localizedAnimationSettingTitle("animation.bottom_bar_blur_enabled"),
-                            subtitle = stringResource(R.string.animation_bottom_blur_summary),
-                            checked = state.bottomBarBlurEnabled,
+                            subtitle = if (lockedBySkin) {
+                                "已由皮肤「${skinRestrictions.activeSkinName.orEmpty()}」接管首页底栏，停用皮肤后自动恢复"
+                            } else {
+                                stringResource(R.string.animation_bottom_blur_summary)
+                            },
+                            checked = if (lockedBySkin) false else state.bottomBarBlurEnabled,
+                            enabled = !lockedBySkin,
                             onCheckedChange = { viewModel.toggleBottomBarBlur(it) },
                             iconTint = AppContentColors.secondaryText()
                         )

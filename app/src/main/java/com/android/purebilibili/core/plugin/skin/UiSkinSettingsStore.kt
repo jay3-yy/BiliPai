@@ -145,3 +145,22 @@ fun rememberUiSkinState(context: Context): State<UiSkinState> {
     val selection = remember(context) { UiSkinSettingsStore.observe(context) }
     return selection.collectAsStateWithLifecycle(initialValue = UiSkinState())
 }
+
+/**
+ * In-memory inbox for `.bpskin` files opened via system VIEW intents.
+ * Keeps `BiliPaiNavKey.ThemeSkins` route clean without encoding arbitrary SAF content URIs.
+ */
+object UiSkinImportInbox {
+    private val _pendingImportUri = kotlinx.coroutines.flow.MutableStateFlow<android.net.Uri?>(null)
+    val pendingImportUri: kotlinx.coroutines.flow.StateFlow<android.net.Uri?> = _pendingImportUri
+
+    fun submit(uri: android.net.Uri) {
+        _pendingImportUri.value = uri
+    }
+
+    fun consume(uri: android.net.Uri) {
+        if (_pendingImportUri.value == uri) {
+            _pendingImportUri.value = null
+        }
+    }
+}

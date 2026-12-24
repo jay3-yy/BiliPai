@@ -267,6 +267,7 @@
     <string name="w17_skin_conv_note_1">由用户本地 Rovniced/bilibili-skin 主题或官方装扮存档转换，输出包包含原存档装扮素材；</string>
     <string name="w17_skin_conv_note_2">仅供本地私用或在已获得授权时分享，不要将官方付费主题原图、角色立绘、图标原件或动效资源作为社区包分发。</string>
     <string name="w17_skin_no_pkg_url">皮肤 JSON 缺少 package_url，无法导入资源包</string>
+    <string name="w17_skin_clipboard_invalid_json">剪贴板内容不是有效的皮肤 JSON</string>
     <string name="w17_theme_no_renderable">该装扮效果没有当前版本可渲染的资源</string>
     <string name="w17_skin_dl_pkg_url_err">皮肤 JSON 需要下载 package_url，请检查网络后重试</string>
     <string name="w17_local_theme_pack">本地装扮资源包</string>

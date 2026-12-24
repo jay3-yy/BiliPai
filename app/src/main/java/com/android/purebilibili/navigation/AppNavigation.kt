@@ -522,35 +522,41 @@ fun AppNavigation(
         )
     val homeTopTabSettings = resolvedHomeTopTabSettings ?: return
     val homeSettings = resolvedHomeSettings ?: return
-    val effectiveHomeSettings = remember(homeSettings) {
-        resolveEffectiveHomeSettings(
+    val uiSkinState by rememberUiSkinState(context)
+    val skinAwareHomeSettings = remember(homeSettings, uiSkinState) {
+        com.android.purebilibili.core.plugin.skin.resolveUiSkinHomeSettings(
             homeSettings = homeSettings,
+            uiSkinState = uiSkinState,
+        )
+    }
+    val effectiveHomeSettings = remember(skinAwareHomeSettings) {
+        resolveEffectiveHomeSettings(
+            homeSettings = skinAwareHomeSettings,
         )
     }
     val liquidGlassRenderConfig = remember(
-        homeSettings.liquidGlassProgress,
-        homeSettings.liquidGlassAdvancedSettings,
-        homeSettings.liquidGlassReadabilityMode,
-        homeSettings.bottomBarLiquidGlassPreset,
-        homeSettings.navigationIconCrossScaleEnabled,
+        skinAwareHomeSettings.liquidGlassProgress,
+        skinAwareHomeSettings.liquidGlassAdvancedSettings,
+        skinAwareHomeSettings.liquidGlassReadabilityMode,
+        skinAwareHomeSettings.bottomBarLiquidGlassPreset,
+        skinAwareHomeSettings.navigationIconCrossScaleEnabled,
     ) {
         LiquidGlassRenderConfig(
             tuning = resolveLiquidGlassTuning(
-                progress = homeSettings.liquidGlassProgress,
-                advancedSettings = homeSettings.liquidGlassAdvancedSettings,
-                readabilityMode = homeSettings.liquidGlassReadabilityMode,
+                progress = skinAwareHomeSettings.liquidGlassProgress,
+                advancedSettings = skinAwareHomeSettings.liquidGlassAdvancedSettings,
+                readabilityMode = skinAwareHomeSettings.liquidGlassReadabilityMode,
             ),
-            preset = homeSettings.bottomBarLiquidGlassPreset,
-            navigationIconCrossScaleEnabled = homeSettings.navigationIconCrossScaleEnabled,
+            preset = skinAwareHomeSettings.bottomBarLiquidGlassPreset,
+            navigationIconCrossScaleEnabled = skinAwareHomeSettings.navigationIconCrossScaleEnabled,
         )
     }
-    val uiSkinState by rememberUiSkinState(context)
     val bottomBarUiSkinDecoration = rememberBottomBarUiSkinDecoration(uiSkinState)
     val homeUiSkinDecoration = rememberHomeUiSkinDecoration(uiSkinState)
     val dynamicPublishSkinDecoration = rememberDynamicPublishSkinDecoration(uiSkinState)
-    val appearance = remember(homeSettings) {
+    val appearance = remember(skinAwareHomeSettings) {
         resolveAppNavigationAppearance(
-            homeSettings = homeSettings,
+            homeSettings = skinAwareHomeSettings,
         )
     }
     // 仅在系统窗口接手时播放卡片转场，其余入口沿用普通页面转场。
@@ -5368,10 +5374,25 @@ fun AppNavigation(
                             viewModel = viewModel,
                             onBack = { performSystemBackAction() },
                             onVideoModeClick = { currentBvid, currentCid ->
-                                replaceNavigation3BackStack(
-                                    popBiliPaiNavKey(navigation3BackStack)
+                                val shouldOpenDifferentVideo = shouldNavigateAudioModeBackToCurrentVideo(
+                                    previousVideoBvid = previousVideoKey?.bvid,
+                                    currentVideoBvid = currentBvid,
                                 )
-                                navigateToVideoInNavigation3(currentBvid, currentCid, "")
+                                if (!shouldOpenDifferentVideo && previousVideoKey != null) {
+                                    performSystemBackAction()
+                                } else {
+                                    val keepFullscreen = context.resources.configuration.orientation ==
+                                        android.content.res.Configuration.ORIENTATION_LANDSCAPE
+                                    replaceNavigation3BackStack(
+                                        popBiliPaiNavKey(navigation3BackStack)
+                                    )
+                                    navigateToVideoInNavigation3(
+                                        bvid = currentBvid,
+                                        cid = currentCid,
+                                        coverUrl = "",
+                                        fullscreen = keepFullscreen,
+                                    )
+                                }
                             },
                             onUserClick = { mid ->
                                 if (mid > 0L) pushNavigation3Target(BiliPaiNavKey.Space(mid))
@@ -5896,6 +5917,7 @@ fun AppNavigation(
                         BiliPaiNavEntryContentRole.APPEARANCE_SETTINGS,
                         BiliPaiNavEntryContentRole.HOME_SETTINGS,
                         BiliPaiNavEntryContentRole.ICON_SETTINGS,
+                        BiliPaiNavEntryContentRole.THEME_SKINS,
                         BiliPaiNavEntryContentRole.ANIMATION_SETTINGS,
                         BiliPaiNavEntryContentRole.PLAYBACK_SETTINGS,
                         BiliPaiNavEntryContentRole.PERMISSION_SETTINGS,

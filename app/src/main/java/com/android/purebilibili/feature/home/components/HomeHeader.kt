@@ -2200,7 +2200,10 @@ internal fun HomeHeader(
     val searchRowFullyRevealed by remember(revealFractionProvider) {
         derivedStateOf { revealFractionProvider() >= 1f }
     }
-    val topActionSurfaceModifier = if (!searchRowMounted && !(topActionsBesideTabs && tabRowMounted)) {
+    val topActionSurfaceModifier = if (
+        usePlainIllustratedTopTabs ||
+        (!searchRowMounted && !(topActionsBesideTabs && tabRowMounted))
+    ) {
         Modifier
     } else if (topActionGlassActive) {
         Modifier.biliPaiFloatingDockShell(
@@ -3158,15 +3161,17 @@ private fun HomeHeaderTopTabsSlot(
     } else tabShadowElevationState.value
     val renderTabs: @Composable () -> Unit = {
         AppElasticElevationHost(modifier = Modifier.fillMaxWidth().then(tabsBackdropModifier)) {
-            uiSkinDecoration?.topTabBackgroundImagePath?.let { tabBackground ->
-                PageAwareAsyncImage(
-                    model = File(tabBackground),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    alignment = Alignment.BottomCenter,
-                    alpha = if (topChromeLiquidGlassEnabled) 0.42f else 1.0f,
-                    modifier = Modifier.matchParentSize().clearAndSetSemantics {},
-                )
+            if (!topActionsBesideTabs && uiSkinDecoration?.topAtmosphereImagePath.isNullOrBlank()) {
+                uiSkinDecoration?.topTabBackgroundImagePath?.let { tabBackground ->
+                    PageAwareAsyncImage(
+                        model = File(tabBackground),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        alignment = Alignment.BottomCenter,
+                        alpha = if (topChromeLiquidGlassEnabled) 0.42f else 1.0f,
+                        modifier = Modifier.matchParentSize().clearAndSetSemantics {},
+                    )
+                }
             }
             HomeTopTabChrome(
                 tabHeightState = currentTabHeightState,
@@ -3360,7 +3365,8 @@ private fun HomeHeaderTopTabsSlot(
                     AppIcon(
                         imageVector = topRightActionIcon,
                         contentDescription = null,
-                        tint = topForegroundColor,
+                        tint = resolvedSkinHeaderForeground?.takeIf { usePlainIllustratedTopTabs }
+                            ?: topForegroundColor,
                         modifier = Modifier.size(resolveHomeTopSettingsIconSize(topChromePolicy)),
                     )
                 }

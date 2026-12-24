@@ -186,14 +186,24 @@ private fun LiquidGlassSceneList(
     onSceneChanged: (AppLiquidGlassScene, Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val uiSkinState = com.android.purebilibili.core.plugin.skin.LocalUiSkinState.current
+    val skinRestrictions = remember(uiSkinState) {
+        com.android.purebilibili.core.plugin.skin.resolveUiSkinSettingRestrictions(uiSkinState)
+    }
     Column(modifier.fillMaxWidth()) {
         AppLiquidGlassScene.entries.forEachIndexed { index, scene ->
+            val restrictedBySkin = skinRestrictions.isGlassSceneRestricted(scene)
             SettingsItemAnchor(scene.settingId) {
                 AppSwitchPreference(
                     icon = rememberSettingsSemanticIcon(scene.iconRole),
                     title = scene.localizedTitle(),
-                    subtitle = scene.localizedDescription(),
-                    checked = settings.isEnabled(scene),
+                    subtitle = if (restrictedBySkin) {
+                        "已由皮肤「${skinRestrictions.activeSkinName.orEmpty()}」接管，停用皮肤后自动恢复"
+                    } else {
+                        scene.localizedDescription()
+                    },
+                    checked = if (restrictedBySkin) false else settings.isEnabled(scene),
+                    enabled = !restrictedBySkin,
                     onCheckedChange = { onSceneChanged(scene, it) },
                 )
             }

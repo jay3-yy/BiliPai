@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -466,6 +467,9 @@ internal fun LinkedBottomDock(
                 if (glassEnabled || !collapsedAtRest) {
                     Box(
                         modifier = Modifier
+                            // 展开态底栏置于听视频小横条上方，确保拖拽上移与液态玻璃透镜放大时不被横条遮挡，
+                            // 同时不改变 miuixBackdrop 捕获层与绘制树结构。
+                            .zIndex(if (phase == LinkedDockPhase.Expanded) 2f else 0f)
                             .offset {
                                 if (glassMorphMotion) {
                                     val compactX = (button - compactControlSize()) / 2

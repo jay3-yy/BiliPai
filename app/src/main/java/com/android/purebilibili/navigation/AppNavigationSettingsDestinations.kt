@@ -68,6 +68,7 @@ internal fun RenderAppSettingsNavigationDestination(
                         viewModel = settingsViewModelProvider(),
                         onBack = onSystemBack,
                         onNavigateToIconSettings = { onPushKey(BiliPaiNavKey.IconSettings) },
+                        onNavigateToThemeSkins = { onPushKey(BiliPaiNavKey.ThemeSkins) },
                     )
                 },
             ) {
@@ -221,6 +222,7 @@ internal fun RenderAppSettingsNavigationDestination(
                     viewModel = settingsViewModelProvider(),
                     onBack = onSystemBack,
                     onNavigateToIconSettings = { onPushKey(BiliPaiNavKey.IconSettings) },
+                    onNavigateToThemeSkins = { onPushKey(BiliPaiNavKey.ThemeSkins) },
                 )
             }
         }
@@ -245,6 +247,18 @@ internal fun RenderAppSettingsNavigationDestination(
                 com.android.purebilibili.feature.settings.IconSettingsScreen(
                     viewModel = settingsViewModelProvider(),
                     onBack = onSystemBack,
+                )
+            }
+        }
+        BiliPaiNavEntryContentRole.THEME_SKINS -> {
+            SettingsTabletNavEntryShell(
+                key = key,
+                onSystemBack = onSystemBack,
+                onPushKey = onPushKey,
+            ) {
+                com.android.purebilibili.feature.settings.screen.ThemeSkinScreen(
+                    onBack = onSystemBack,
+                    onOpenSkinCatalog = { onPushKey(BiliPaiNavKey.PluginSkinCatalog) },
                 )
             }
         }

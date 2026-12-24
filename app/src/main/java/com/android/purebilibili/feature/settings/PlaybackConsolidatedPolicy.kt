@@ -1,6 +1,8 @@
 package com.android.purebilibili.feature.settings
 
 import android.content.Context
+import androidx.annotation.StringRes
+import com.android.purebilibili.R
 import com.android.purebilibili.core.store.SettingsManager
 
 /**
@@ -10,6 +12,8 @@ import com.android.purebilibili.core.store.SettingsManager
 internal enum class PlaybackExitBehavior(
     val label: String,
     val description: String,
+    @StringRes val labelRes: Int,
+    @StringRes val descriptionRes: Int,
     val stopPlaybackOnExit: Boolean,
     val backgroundPlaybackEnabled: Boolean,
     val miniPlayerMode: SettingsManager.MiniPlayerMode,
@@ -17,6 +21,8 @@ internal enum class PlaybackExitBehavior(
     STOP(
         label = "停止播放",
         description = "离开播放页或切到后台时立即停止播放",
+        labelRes = R.string.pb_exit_behavior_stop_label,
+        descriptionRes = R.string.pb_exit_behavior_stop_desc,
         stopPlaybackOnExit = true,
         backgroundPlaybackEnabled = false,
         miniPlayerMode = SettingsManager.MiniPlayerMode.OFF,
@@ -24,6 +30,8 @@ internal enum class PlaybackExitBehavior(
     BACKGROUND_AUDIO(
         label = "后台音频播放",
         description = "离开播放页或锁屏后继续在后台播放声音",
+        labelRes = R.string.pb_exit_behavior_bg_audio_label,
+        descriptionRes = R.string.pb_exit_behavior_bg_audio_desc,
         stopPlaybackOnExit = false,
         backgroundPlaybackEnabled = true,
         miniPlayerMode = SettingsManager.MiniPlayerMode.OFF,
@@ -31,6 +39,8 @@ internal enum class PlaybackExitBehavior(
     IN_APP_MINI(
         label = "应用内小窗",
         description = "返回应用内其他页面时收起为悬浮小窗继续播放",
+        labelRes = R.string.pb_exit_behavior_in_app_mini_label,
+        descriptionRes = R.string.pb_exit_behavior_in_app_mini_desc,
         stopPlaybackOnExit = false,
         backgroundPlaybackEnabled = true,
         miniPlayerMode = SettingsManager.MiniPlayerMode.IN_APP_ONLY,
@@ -38,6 +48,8 @@ internal enum class PlaybackExitBehavior(
     SYSTEM_PIP(
         label = "系统画中画",
         description = "切到桌面或其他应用时自动进入系统画中画",
+        labelRes = R.string.pb_exit_behavior_system_pip_label,
+        descriptionRes = R.string.pb_exit_behavior_system_pip_desc,
         stopPlaybackOnExit = false,
         backgroundPlaybackEnabled = true,
         miniPlayerMode = SettingsManager.MiniPlayerMode.SYSTEM_PIP,
@@ -45,6 +57,8 @@ internal enum class PlaybackExitBehavior(
     IN_APP_AND_PIP(
         label = "小窗和画中画",
         description = "应用内使用悬浮小窗，切到桌面时进入系统画中画",
+        labelRes = R.string.pb_exit_behavior_both_label,
+        descriptionRes = R.string.pb_exit_behavior_both_desc,
         stopPlaybackOnExit = false,
         backgroundPlaybackEnabled = true,
         miniPlayerMode = SettingsManager.MiniPlayerMode.IN_APP_AND_SYSTEM_PIP,

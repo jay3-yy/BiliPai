@@ -135,6 +135,7 @@ internal fun resolvePageFreeDragPolicy(key: BiliPaiNavKey?): PageFreeDragPolicy 
     BiliPaiNavKey.AppearanceSettings,
     BiliPaiNavKey.HomeSettings,
     BiliPaiNavKey.IconSettings,
+    BiliPaiNavKey.ThemeSkins,
     BiliPaiNavKey.AnimationSettings,
     BiliPaiNavKey.PlaybackSettings,
     BiliPaiNavKey.PermissionSettings,

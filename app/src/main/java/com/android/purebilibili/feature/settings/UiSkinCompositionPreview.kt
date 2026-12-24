@@ -2,17 +2,20 @@ package com.android.purebilibili.feature.settings
 
 import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -59,12 +62,9 @@ import com.android.purebilibili.R
 import com.android.purebilibili.core.util.localizedString
 import androidx.compose.ui.res.stringResource
 
-private enum class SkinPreviewScene(private val defaultLabel: String, val labelRes: Int) {
-    FLOATING_GLASS("悬浮玻璃", R.string.w16b_skin_scene_glass),
-    PROGRESSIVE_BLUR("渐进顶栏", R.string.w16b_skin_scene_prog),
-    DOCKED_PLAIN("沉底原画", R.string.w16b_skin_scene_dock);
-
-    val label: String get() = localizedString(labelRes, defaultLabel)
+private enum class SkinPreviewTab(val label: String) {
+    HOME("首页实景"),
+    PROFILE("个人页"),
 }
 
 data class UiSkinCompositionPreviewData(
@@ -144,12 +144,14 @@ fun parsePreviewColor(value: String?, fallback: Color): Color {
 fun UiSkinCompositionPreview(
     data: UiSkinCompositionPreviewData,
     modifier: Modifier = Modifier,
-    showLiquidGlass: Boolean = true,
+    showLiquidGlass: Boolean = false,
 ) {
-    var selectedScene by remember(showLiquidGlass) {
-        mutableStateOf(if (showLiquidGlass) SkinPreviewScene.FLOATING_GLASS else SkinPreviewScene.DOCKED_PLAIN)
-    }
     val layers = remember(data) { resolveUiSkinCompositionLayers(data) }
+    val profilePath = layers.profileBackgroundImagePath ?: layers.profileSquaredBackgroundImagePath
+    val hasProfilePreview = !profilePath.isNullOrBlank() || !layers.profileVideoBackgroundPath.isNullOrBlank()
+    var selectedTab by remember(data.manifest.skinId, hasProfilePreview) {
+        mutableStateOf(SkinPreviewTab.HOME)
+    }
     val decoration = remember(data) {
         resolveBottomBarUiSkinDecoration(
             UiSkinState(
@@ -175,45 +177,45 @@ fun UiSkinCompositionPreview(
         layers.topForegroundTint.luminance() < 0.42f -> true
         else -> !data.darkMode
     }
-
-    val isDockedPlain = selectedScene == SkinPreviewScene.DOCKED_PLAIN
-    val isGlassScene = selectedScene == SkinPreviewScene.FLOATING_GLASS
-    val illustratedDocked = isDockedPlain && decoration.usesIllustratedNavigation(isTablet = false)
+    val illustratedDocked = decoration.usesIllustratedNavigation(isTablet = false)
+    val canvasBg = if (data.darkMode) Color(0xFF10131A) else Color(0xFFF4F6FA)
+    val frameShape = RoundedCornerShape(18.dp)
 
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        // 顶部多场景切换胶囊
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            SkinPreviewScene.entries.forEach { scene ->
-                val active = selectedScene == scene
-                AppSurface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = if (active) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerLow
-                    },
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .clickable { selectedScene = scene },
-                ) {
-                    AppText(
-                        text = scene.label,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+        if (hasProfilePreview) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SkinPreviewTab.entries.forEach { tab ->
+                    val active = selectedTab == tab
+                    AppSurface(
+                        shape = RoundedCornerShape(999.dp),
                         color = if (active) {
-                            MaterialTheme.colorScheme.onPrimaryContainer
+                            MaterialTheme.colorScheme.primaryContainer
                         } else {
-                            AppContentColors.secondaryText()
+                            MaterialTheme.colorScheme.surfaceContainerLow
                         },
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                    )
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .clickable { selectedTab = tab },
+                    ) {
+                        AppText(
+                            text = tab.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (active) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                AppContentColors.secondaryText()
+                            },
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                        )
+                    }
                 }
             }
         }
@@ -221,26 +223,34 @@ fun UiSkinCompositionPreview(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(AppShapes.container(ContainerLevel.Card))
-                .background(if (data.darkMode) Color(0xFF0E1422) else Color(0xFFF3F5F9)),
-            verticalArrangement = Arrangement.spacedBy(0.dp),
+                .clip(frameShape)
+                .background(canvasBg)
+                .border(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f), frameShape),
         ) {
-            PreviewTopAtmosphere(
-                layers = layers,
-                feathered = !isDockedPlain,
-                useDarkStatusIcons = useDarkStatusIcons,
-                darkMode = data.darkMode,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(124.dp),
-            )
-            PreviewExtendedSurfaces(layers = layers)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = if (illustratedDocked) 0.dp else 14.dp, vertical = 10.dp),
-                contentAlignment = Alignment.BottomCenter,
-            ) {
+            if (selectedTab == SkinPreviewTab.PROFILE && hasProfilePreview) {
+                PreviewProfileMockup(
+                    profileImagePath = profilePath,
+                    hasVideo = !layers.profileVideoBackgroundPath.isNullOrBlank(),
+                    accentColor = layers.bottomSelectedTint,
+                    darkMode = data.darkMode,
+                )
+            } else {
+                PreviewTopAtmosphere(
+                    layers = layers,
+                    feathered = false,
+                    useDarkStatusIcons = useDarkStatusIcons,
+                    darkMode = data.darkMode,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(114.dp),
+                )
+                PreviewHomeFeedSkeleton(
+                    darkMode = data.darkMode,
+                    accentColor = layers.bottomSelectedTint,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 10.dp),
+                )
                 if (illustratedDocked && decoration != null) {
                     IllustratedSkinBottomBar(
                         decoration = decoration,
@@ -259,10 +269,10 @@ fun UiSkinCompositionPreview(
                     PreviewFloatingOrDockedBar(
                         layers = layers,
                         decoration = decoration,
-                        dockShape = if (isDockedPlain) RoundedCornerShape(0.dp) else RoundedCornerShape(30.dp),
+                        dockShape = RoundedCornerShape(0.dp),
                         dockHeight = previewDockHeight(),
                         iconSize = previewDockIconSize(),
-                        liquidGlass = isGlassScene,
+                        liquidGlass = false,
                         darkMode = data.darkMode,
                     )
                 }
@@ -272,68 +282,190 @@ fun UiSkinCompositionPreview(
 }
 
 @Composable
-private fun PreviewExtendedSurfaces(
-    layers: UiSkinCompositionLayers,
+private fun PreviewHomeFeedSkeleton(
+    darkMode: Boolean,
+    accentColor: Color,
+    modifier: Modifier = Modifier,
 ) {
-    val hasDrawer = !layers.sideBackgroundImagePath.isNullOrBlank() ||
-        !layers.drawerBottomTrimImagePath.isNullOrBlank()
-    val profilePath = layers.profileBackgroundImagePath ?: layers.profileSquaredBackgroundImagePath
-    val hasProfile = !profilePath.isNullOrBlank() || !layers.profileVideoBackgroundPath.isNullOrBlank()
-    val hasPublish = !layers.publishIconImagePath.isNullOrBlank()
-    if (!hasDrawer && !hasProfile && !hasPublish) return
+    val cardBg = if (darkMode) Color(0xFF1A1E28) else Color.White
+    val thumbBg = if (darkMode) Color(0xFF252B38) else Color(0xFFE7ECF3)
+    val linePrimary = if (darkMode) Color(0xFF343B4C) else Color(0xFFD5DCE6)
+    val lineSecondary = if (darkMode) Color(0xFF272D3B) else Color(0xFFE4E9F0)
 
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (hasProfile && profilePath != null) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                PageAwareAsyncImage(
-                    model = File(profilePath),
-                    contentDescription = localizedString(R.string.w16a_skin_slot_prof_bg, "个人页背景"),
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(width = 64.dp, height = 40.dp)
-                        .clip(AppShapes.container(ContainerLevel.Chip)),
-                )
-                AppText(
-                    text = localizedString(R.string.w16b_skin_prev_bg, "空间/个人页背景"),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = AppContentColors.secondaryText(),
-                )
-            }
-        }
-        if (hasDrawer) {
-            Box(
+        repeat(2) { idx ->
+            Column(
                 modifier = Modifier
-                    .size(width = 56.dp, height = 40.dp)
-                    .clip(AppShapes.container(ContainerLevel.Chip))
-                    .background(layers.topAtmosphereTint.copy(alpha = 0.28f)),
+                    .weight(1f)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(cardBg)
+                    .padding(bottom = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                layers.sideBackgroundImagePath?.let { path ->
-                    PageAwareAsyncImage(
-                        model = File(path),
-                        contentDescription = localizedString(R.string.w16a_skin_slot_rail_bg, "侧栏背景"),
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(16f / 10f)
+                        .background(
+                            if (idx == 0) thumbBg else accentColor.copy(alpha = if (darkMode) 0.18f else 0.12f)
+                        ),
+                )
+                Column(
+                    modifier = Modifier.padding(horizontal = 7.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.88f)
+                            .height(7.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(linePrimary),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.56f)
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(lineSecondary),
                     )
                 }
             }
         }
-        Spacer(modifier = Modifier.weight(1f))
-        layers.publishIconImagePath?.let { path ->
-            PageAwareAsyncImage(
-                model = File(path),
-                contentDescription = localizedString(R.string.w16b_skin_prev_pub_btn, "中位发布图标"),
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.size(34.dp),
+    }
+}
+
+@Composable
+private fun PreviewProfileMockup(
+    profileImagePath: String?,
+    hasVideo: Boolean,
+    accentColor: Color,
+    darkMode: Boolean,
+) {
+    val cardBg = if (darkMode) Color(0xFF1A1E28) else Color.White
+    val linePrimary = if (darkMode) Color(0xFF343B4C) else Color(0xFFD5DCE6)
+    val lineSecondary = if (darkMode) Color(0xFF272D3B) else Color(0xFFE4E9F0)
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(148.dp)
+                .background(if (darkMode) Color(0xFF1B2335) else Color(0xFFDDE7F5)),
+        ) {
+            if (!profileImagePath.isNullOrBlank()) {
+                PageAwareAsyncImage(
+                    model = File(profileImagePath),
+                    contentDescription = localizedString(R.string.w16a_skin_slot_prof_bg, "个人页背景"),
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color.Black.copy(alpha = 0.08f),
+                            0.55f to Color.Transparent,
+                            1f to Color.Black.copy(alpha = 0.52f),
+                        )
+                    ),
             )
+            if (hasVideo) {
+                AppSurface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = Color.Black.copy(alpha = 0.56f),
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(10.dp),
+                ) {
+                    AppText(
+                        text = "动态头图",
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.9f))
+                        .border(1.5.dp, accentColor, CircleShape),
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .width(72.dp)
+                            .height(9.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(Color.White.copy(alpha = 0.92f)),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .width(48.dp)
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(Color.White.copy(alpha = 0.65f)),
+                    )
+                }
+            }
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                repeat(3) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(40.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(cardBg),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(28.dp)
+                                .height(7.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(linePrimary),
+                        )
+                    }
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(42.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(cardBg)
+                    .padding(horizontal = 10.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.45f)
+                        .height(7.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(lineSecondary),
+                )
+            }
         }
     }
 }

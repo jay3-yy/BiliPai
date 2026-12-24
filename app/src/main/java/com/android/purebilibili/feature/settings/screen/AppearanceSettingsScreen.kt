@@ -129,6 +129,7 @@ fun AppearanceSettingsScreen(
     viewModel: SettingsViewModel = viewModel(),
     onBack: () -> Unit,
     onNavigateToIconSettings: () -> Unit = {},
+    onNavigateToThemeSkins: () -> Unit = {},
     contentMode: AppearanceSettingsContentMode = AppearanceSettingsContentMode.APPEARANCE,
 ) {
     val context = LocalContext.current
@@ -187,6 +188,7 @@ fun AppearanceSettingsScreen(
                 navigation = navigation,
                 state = state,
                 onNavigateToIconSettings = onNavigateToIconSettings,
+                onNavigateToThemeSkins = onNavigateToThemeSkins,
                 contentMode = contentMode,
                 viewModel = viewModel,
                 context = context,
@@ -247,6 +249,7 @@ private fun AppearanceSettingsContent(
     modifier: Modifier = Modifier,
     state: SettingsUiState,
     onNavigateToIconSettings: () -> Unit,
+    onNavigateToThemeSkins: () -> Unit,
     contentMode: AppearanceSettingsContentMode,
     viewModel: SettingsViewModel,
     context: android.content.Context,
@@ -714,18 +717,47 @@ private fun AppearanceSettingsContent(
                             AppPreferenceDivider()
 
                             SettingsItemAnchor("appearance.md3_color_source") {
+                                val uiSkinState = com.android.purebilibili.core.plugin.skin.LocalUiSkinState.current
+                                val skinRestrictions = remember(uiSkinState) {
+                                    com.android.purebilibili.core.plugin.skin.resolveUiSkinSettingRestrictions(uiSkinState)
+                                }
                                 SettingsSingleChoicePreference(
                                     icon = rememberSettingsSemanticIcon(SettingsIconRole.MD3_COLOR_SOURCE),
                                     title = settingItemTitle("appearance.md3_color_source"),
-                                    subtitle = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                        context.getString(R.string.appearance_md3_color_source_wallpaper_summary)
-                                    } else {
-                                        context.getString(R.string.appearance_md3_color_source_fallback_summary)
+                                    subtitle = when {
+                                        skinRestrictions.restrictAccentColor ->
+                                            "已由皮肤「${skinRestrictions.activeSkinName.orEmpty()}」接管全局强调色，停用皮肤后自动恢复"
+                                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
+                                            context.getString(R.string.appearance_md3_color_source_wallpaper_summary)
+                                        else ->
+                                            context.getString(R.string.appearance_md3_color_source_fallback_summary)
                                     },
                                     options = md3ColorSourceOptions,
                                     selectedValue = state.md3ColorSource,
                                     onSelectionChange = viewModel::setMd3ColorSource
                                 )
+                            }
+                            AppPreferenceDivider()
+                            SettingsItemAnchor("appearance.theme_skins") {
+                                val uiSkinState = com.android.purebilibili.core.plugin.skin.LocalUiSkinState.current
+                                val activeSkinName = uiSkinState.activeSkin?.takeIf { uiSkinState.enabled }?.displayName
+                                SettingsNavigationContainerOrigin(
+                                    target = com.android.purebilibili.navigation3.BiliPaiNavKey.ThemeSkins,
+                                    onClick = onNavigateToThemeSkins,
+                                    last = false,
+                                ) { contentModifier, open ->
+                                    AppPreference(
+                                        icon = rememberSettingsVector(R.drawable.ph_paint_brush_24, R.drawable.ms_brush_fill_24),
+                                        title = "主题皮肤",
+                                        subtitle = if (activeSkinName != null) {
+                                            "当前已启用：$activeSkinName（冲突外观项已临时接管）"
+                                        } else {
+                                            "在线皮肤库、本地导入与剪贴板 JSON 导入"
+                                        },
+                                        onClick = open,
+                                        contentModifier = contentModifier,
+                                    )
+                                }
                             }
                             AppPreferenceDivider()
                             SettingsSingleChoicePreference(

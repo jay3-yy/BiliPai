@@ -267,6 +267,7 @@
     <string name="w17_skin_conv_note_1">由使用者本機 Rovniced/bilibili-skin 或官方裝扮封存轉換，包含原裝扮素材；</string>
     <string name="w17_skin_conv_note_2">僅供本機私用或經授權分享，勿將官方付費原圖、立繪或動效作為社群包分發。</string>
     <string name="w17_skin_no_pkg_url">佈景 JSON 缺少 package_url，無法匯入資源包</string>
+    <string name="w17_skin_clipboard_invalid_json">剪貼簿內容不是有效的佈景 JSON</string>
     <string name="w17_theme_no_renderable">此裝扮沒有目前版本可算繪的資源</string>
     <string name="w17_skin_dl_pkg_url_err">佈景 JSON 需下載 package_url，請檢查網路後重試</string>
     <string name="w17_local_theme_pack">本機裝扮資源包</string>
