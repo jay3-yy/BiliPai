@@ -449,7 +449,7 @@ internal fun FullscreenSwipeUpRelatedDrawer(
                                         onQueueItemClick(item)
                                     }
                             ) {
-                                val coverAspectRatio = com.android.purebilibili.core.ui.videoCardCoverAspectRatio()
+                                val coverAspectRatio = com.android.purebilibili.core.ui.nonGridVideoCardCoverAspectRatio()
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -571,7 +571,7 @@ internal fun FullscreenSwipeUpRelatedDrawer(
                                         onVideoClick(video)
                                     }
                             ) {
-                                val coverAspectRatio = com.android.purebilibili.core.ui.videoCardCoverAspectRatio()
+                                val coverAspectRatio = com.android.purebilibili.core.ui.nonGridVideoCardCoverAspectRatio()
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -697,7 +697,7 @@ internal fun EndScreenUpNextCountdownCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(rowSpacing),
                     ) {
-                        val coverAspectRatio = com.android.purebilibili.core.ui.videoCardCoverAspectRatio()
+                        val coverAspectRatio = com.android.purebilibili.core.ui.nonGridVideoCardCoverAspectRatio()
                         Box(
                             modifier = Modifier
                                 .width(thumbWidth)

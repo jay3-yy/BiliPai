@@ -10,7 +10,7 @@ import com.android.purebilibili.feature.home.HomeFeedSkeletonCard
 fun VideoCardSkeleton(
     modifier: Modifier = Modifier,
     @Suppress("UNUSED_PARAMETER") index: Int = 0,
-    coverAspectRatio: Float = com.android.purebilibili.core.ui.videoCardCoverAspectRatio(),
+    coverAspectRatio: Float = com.android.purebilibili.core.ui.nonGridVideoCardCoverAspectRatio(),
     compactMetadata: Boolean = false,
 ) {
     val animationGate = com.android.purebilibili.core.ui.rememberDecorativeAnimationGate(

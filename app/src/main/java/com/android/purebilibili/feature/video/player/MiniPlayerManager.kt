@@ -133,8 +133,10 @@ internal fun shouldEnterPipByPolicy(
     isActive: Boolean,
     stopPlaybackOnExit: Boolean,
     backgroundPlaybackEnabled: Boolean = true,
+    sessionOverride: Boolean? = null,
 ): Boolean {
-    if (stopPlaybackOnExit || !backgroundPlaybackEnabled) return false
+    if (stopPlaybackOnExit && sessionOverride != true) return false
+    if (!(sessionOverride ?: backgroundPlaybackEnabled)) return false
     return mode.supportsSystemPip && isActive
 }
 
@@ -3032,12 +3034,17 @@ class MiniPlayerManager private constructor(private val context: Context) :
     fun shouldEnterPip(): Boolean {
         val mode = getCurrentMode()
         val stopPlaybackOnExit = SettingsManager.getStopPlaybackOnExitSync(context)
-        val backgroundPlaybackEnabled = resolveEffectiveBackgroundPlaybackEnabled()
+        val backgroundKey = if (isLiveMode) "live:$currentRoomId" else currentBvid?.takeIf { it.isNotBlank() }?.let { "video:$it" }
+        val sessionOverride = remoteBackgroundOverride?.takeIf {
+            remoteAudio.active && it.first == currentBvid
+        }?.second ?: PlayerBackgroundPlaybackSessions.selection(player, backgroundKey)
+        val backgroundPlaybackEnabled = SettingsManager.getBackgroundPlaybackEnabledSync(context)
         val result = shouldEnterPipByPolicy(
             mode = mode,
             isActive = isActive && !isPageOwnedSession,
             stopPlaybackOnExit = stopPlaybackOnExit,
             backgroundPlaybackEnabled = backgroundPlaybackEnabled,
+            sessionOverride = sessionOverride,
         )
         val fingerprint = "$mode|$backgroundPlaybackEnabled|$isActive|$isPageOwnedSession|$stopPlaybackOnExit|$result"
         if (fingerprint != lastPipPolicyLogFingerprint) {

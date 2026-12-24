@@ -90,6 +90,18 @@ fun resolveCommentPictureUrls(pictures: List<ReplyPicture>): List<String> {
     return pictures.map { FormatUtils.normalizeImageUrl(it.imgSrc) }.filter { it.isNotEmpty() }
 }
 
+/** 评论图片右上角官方角标 URL（如大会员专属）；关闭开关或无角标时返回 null。 */
+fun resolveCommentPictureTopRightIconUrl(
+    picture: ReplyPicture,
+    showBadge: Boolean = true,
+): String? {
+    if (!showBadge) return null
+    val raw = picture.topRightIcon.trim()
+    if (raw.isEmpty()) return null
+    val normalized = FormatUtils.normalizeImageUrl(raw).trim()
+    return normalized.takeIf { it.isNotEmpty() }
+}
+
 /**
  * 单张图片的显示宽高比：来自服务端宽高并限制在 0.5–2 之间，未知时回退 4:3，
  * 与手机端 CommentPictures 一致。

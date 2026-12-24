@@ -40,6 +40,17 @@ internal class PlayerAudioEffectController(
                 }
             }
         }
+
+        private fun releaseOtherControllersForSession(
+            owner: PlayerAudioEffectController,
+            sessionId: Int,
+        ) {
+            activeControllers.toList().forEach { controller ->
+                if (controller !== owner && controller.boundSessionId == sessionId) {
+                    controller.release()
+                }
+            }
+        }
     }
 
     private var boundSessionId: Int = 0
@@ -84,6 +95,8 @@ internal class PlayerAudioEffectController(
         }
 
         release()
+        // 转场重叠期间同一 audioSessionId 只允许一个硬件效果实例，避免双倍增益叠加导致音量突增。
+        releaseOtherControllersForSession(owner = this, sessionId = sessionId)
         boundSessionId = sessionId
         val attached = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             attachDynamicsProcessing(sessionId)

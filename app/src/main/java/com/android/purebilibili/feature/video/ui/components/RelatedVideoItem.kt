@@ -344,7 +344,7 @@ fun RelatedVideoItem(
             .clip(cardShape)
             .clickable(onClick = triggerRelatedVideoClick)
     ) {
-        val effectiveCoverAspectRatio = stackedCoverAspectRatio ?: com.android.purebilibili.core.ui.videoCardCoverAspectRatio()
+        val effectiveCoverAspectRatio = stackedCoverAspectRatio ?: com.android.purebilibili.core.ui.nonGridVideoCardCoverAspectRatio()
         HorizontalVideoCardFrame(
             plainHorizontal = true,
             coverAspectRatio = effectiveCoverAspectRatio,

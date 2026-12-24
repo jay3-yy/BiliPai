@@ -10,9 +10,12 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -240,6 +243,7 @@ fun VideoProgressBar(
     chapterBar: (@Composable BoxScope.() -> Unit)? = null,
     fineScrubBottomOffsetDp: Dp = 0.dp,
     onFineScrubbingChanged: (Boolean) -> Unit = {},
+    videoAspectRatio: Float? = null,
 ) {
     var containerWidthPx by remember { mutableFloatStateOf(0f) }
     var dragTargetPositionMs by remember { mutableLongStateOf(displayPositionMs.coerceAtLeast(0L)) }
@@ -357,7 +361,7 @@ fun VideoProgressBar(
         ).dp
     } else 0.dp
     val fineScrubbingVisible = isSeekScrubbing && isFineScrubbingActive
-    val fineScrubbingAllowed = scrubbingConfig.fineScrubbingEnabled && !horizontalSeekOnly
+    val fineScrubbingAllowed = scrubbingConfig.fineScrubbingEnabled
     val showFineGuide = rememberFineScrubbingGuide(
         eligible = isSeekScrubbing && dragOriginPositionMs >= 0L && fineScrubbingAllowed &&
             !fineScrubbingVisible && activeSnapLabel.isNullOrBlank(),
@@ -398,6 +402,7 @@ fun VideoProgressBar(
         val filmstripDims = resolveFilmstripDimensions(
             containerWidthDp = containerWidthDp,
             videoshotData = videoshotData,
+            videoAspectRatio = videoAspectRatio,
         )
         val chapterExtraDp = if (viewPoints.isNotEmpty()) 18.dp else 0.dp
         val minFilmstripHeight = chapterExtraDp + 28.dp + 7.dp + 3.dp + filmstripDims.stripHeightDp.dp + 4.dp
@@ -451,6 +456,7 @@ fun VideoProgressBar(
                     sponsorMarkers = sponsorMarkers,
                     abLoopPointAMs = abLoopPointAMs,
                     abLoopPointBMs = abLoopPointBMs,
+                    videoAspectRatio = videoAspectRatio,
                     tiltDegreesProvider = { pendulumController.tiltDegrees },
                     statusLabel = resolveProgressSeekPreviewStatusLabel(
                         isPointerHovering = isPointerHovering,
@@ -572,7 +578,7 @@ fun VideoProgressBar(
                                             containerWidthPx = size.width.toFloat(),
                                             durationMs = duration,
                                             config = currentScrubbingConfig,
-                                            allowFineScrubbing = !horizontalSeekOnly,
+                                            allowFineScrubbing = true,
                                             enterFinePx = enterFinePx,
                                             exitFinePx = exitFinePx,
                                             snapPoints = currentSnapPoints,
@@ -618,12 +624,24 @@ fun VideoProgressBar(
                                         seekHapticPolicy.finish()
                                     }
                                     if (horizontalSeekOnly) {
-                                        detectHorizontalDragGestures(
-                                            onDragStart = startDrag,
-                                            onHorizontalDrag = { change, _ -> updateDrag(change) },
-                                            onDragEnd = endDrag,
-                                            onDragCancel = cancelDrag,
-                                        )
+                                        // 仅在横向起拖时抢占手势（保留竖屏 Pager 上下切视频），
+                                        // 起拖后监听全向位移以支持上滑展开/下滑收起精准时间轴胶片。
+                                        awaitEachGesture {
+                                            val down = awaitFirstDown(requireUnconsumed = false)
+                                            val dragStart = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ ->
+                                                change.consume()
+                                            } ?: return@awaitEachGesture
+                                            startDrag(dragStart.position)
+                                            updateDrag(dragStart)
+                                            val completed = drag(dragStart.id) { change ->
+                                                updateDrag(change)
+                                            }
+                                            if (completed) {
+                                                endDrag()
+                                            } else {
+                                                cancelDrag()
+                                            }
+                                        }
                                     } else {
                                         detectDragGestures(
                                             onDragStart = startDrag,
@@ -860,6 +878,7 @@ private fun ProgressSeekPreview(
     sponsorMarkers: List<SponsorProgressMarker> = emptyList(),
     abLoopPointAMs: Long? = null,
     abLoopPointBMs: Long? = null,
+    videoAspectRatio: Float? = null,
     tiltDegreesProvider: () -> Float = { 0f },
     statusLabel: String? = null,
 ) {
@@ -886,6 +905,7 @@ private fun ProgressSeekPreview(
             sponsorMarkers = sponsorMarkers,
             abLoopPointAMs = abLoopPointAMs,
             abLoopPointBMs = abLoopPointBMs,
+            videoAspectRatio = videoAspectRatio,
             modifier = Modifier.testTag("player_seek_preview"),
         )
         return

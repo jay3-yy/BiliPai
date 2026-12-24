@@ -1847,7 +1847,7 @@ private fun TabletCollectionPane(
                 shape = AppShapes.container(ContainerLevel.Card),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                val coverAspectRatio = com.android.purebilibili.core.ui.videoCardCoverAspectRatio()
+                val coverAspectRatio = com.android.purebilibili.core.ui.nonGridVideoCardCoverAspectRatio()
                 Box(
                     modifier = Modifier
                         .width(112.dp)
@@ -2380,7 +2380,7 @@ private fun TabletRelatedCarouselSkeleton(modifier: Modifier = Modifier) {
                     com.android.purebilibili.core.ui.skeleton.ContentSkeletonBlock(
                         color = color,
                         shape = AppShapes.container(ContainerLevel.Chip),
-                        modifier = Modifier.fillMaxWidth().aspectRatio(com.android.purebilibili.core.ui.videoCardCoverAspectRatio()),
+                        modifier = Modifier.fillMaxWidth().aspectRatio(com.android.purebilibili.core.ui.nonGridVideoCardCoverAspectRatio()),
                     )
                     Spacer(Modifier.height(6.dp))
                     com.android.purebilibili.core.ui.skeleton.ContentSkeletonText(
@@ -2472,7 +2472,7 @@ private fun TabletIntroRelatedSection(
                                 onRelatedVideoClick(video.bvid, navOptions)
                             },
                     ) {
-                        val coverAspectRatio = com.android.purebilibili.core.ui.videoCardCoverAspectRatio()
+                        val coverAspectRatio = com.android.purebilibili.core.ui.nonGridVideoCardCoverAspectRatio()
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -2577,7 +2577,7 @@ private fun TabletIntroCollectionStrip(
                     modifier = Modifier.width(142.dp),
                 ) {
                     Column(modifier = Modifier.padding(8.dp)) {
-                        val coverAspectRatio = com.android.purebilibili.core.ui.videoCardCoverAspectRatio()
+                        val coverAspectRatio = com.android.purebilibili.core.ui.nonGridVideoCardCoverAspectRatio()
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()

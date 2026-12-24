@@ -87,7 +87,11 @@ internal class LoudnessNormalizationAudioProcessor(
     override fun reset() {
         flush()
         configured = false
-        gain = 1f
+        // 同一播放器开关视频轨（如听视频返回横屏）触发重配时保留当前收敛增益，
+        // 避免高响度内容瞬间跳回 1.0 倍增益引起声音突增；关闭功能时归 1。
+        if (!enabled()) {
+            gain = 1f
+        }
     }
 
     private fun ensureBufferCapacity(size: Int) {

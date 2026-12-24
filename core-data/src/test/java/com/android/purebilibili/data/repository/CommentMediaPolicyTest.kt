@@ -90,4 +90,24 @@ class CommentMediaPolicyTest {
         assertEquals(3, resolveCommentPictureGridColumns(5))
         assertEquals(3, resolveCommentPictureGridColumns(COMMENT_PICTURE_MAX_COUNT))
     }
+
+    @Test
+    fun `top right icon url respects setting toggle and normalizes scheme`() {
+        val pic = ReplyPicture(
+            imgSrc = "https://i0.hdslb.com/bfs/new_dyn/pic.jpg",
+            topRightIcon = "http://i0.hdslb.com/bfs/activity-plat/static/vip_badge.png",
+        )
+        assertEquals(
+            "https://i0.hdslb.com/bfs/activity-plat/static/vip_badge.png",
+            resolveCommentPictureTopRightIconUrl(pic, showBadge = true),
+        )
+        assertEquals(
+            null,
+            resolveCommentPictureTopRightIconUrl(pic, showBadge = false),
+        )
+        assertEquals(
+            null,
+            resolveCommentPictureTopRightIconUrl(ReplyPicture(topRightIcon = "  "), showBadge = true),
+        )
+    }
 }

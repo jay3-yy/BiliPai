@@ -1797,34 +1797,7 @@ fun ReplyItemView(
     } else {
         null
     }
-    val uiSkinState = com.android.purebilibili.core.plugin.skin.LocalUiSkinState.current
-    val selfAccountMid = TokenManager.midCache ?: 0L
-    val currentReplyMemberMid = remember(item.member.mid, item.mid) { resolveReplyMemberMid(item) }
-    val localSkinCommentVisual = remember(
-        showResolvedIdentityDecorations,
-        currentReplyMemberMid,
-        selfAccountMid,
-        uiSkinState,
-    ) {
-        if (!showResolvedIdentityDecorations || selfAccountMid <= 0L || currentReplyMemberMid != selfAccountMid) {
-            null
-        } else {
-            val commentBgPath = uiSkinState.assetPath(
-                com.android.purebilibili.core.plugin.skin.UiSkinSurface.COMMENT_CARD
-            ) { it.commentCardBgImage }
-            if (commentBgPath.isNullOrBlank()) {
-                null
-            } else {
-                val skinColors = uiSkinState.activeSkin?.manifest?.colors
-                FanGroupTagVisual(
-                    fanNumber = uiSkinState.customFanNumber,
-                    cardBgImageUrl = java.io.File(commentBgPath).toURI().toString(),
-                    fanColorHex = skinColors?.commentFanNoColor ?: skinColors?.fanNoColor ?: "",
-                )
-            }
-        }
-    }
-    val biliPaiDecoration = localSkinCommentVisual ?: fanGroupVisual
+    val biliPaiDecoration = fanGroupVisual
     val replyOfficialBadge = remember(item.member.officialVerify) {
         resolveOfficialVerifyBadge(
             type = item.member.officialVerify.type,
@@ -4241,6 +4214,7 @@ fun CommentPictures(
 
     //  GIF 图片加载器
     val gifImageLoader = context.imageLoader
+    val showPictureBadge = com.android.purebilibili.core.ui.LocalCommentPictureBadgeEnabled.current
 
 
     // 根据图片数量选择不同的布局
@@ -4299,6 +4273,12 @@ fun CommentPictures(
                     imageUrl = imageUrls[0],
                     imageLoader = gifImageLoader,
                     decodeSize = thumbnailDecodeSize,
+                )
+                CommentPictureTopRightBadge(
+                    picture = pic,
+                    showBadge = showPictureBadge,
+                    imageLoader = gifImageLoader,
+                    isGridCell = false,
                 )
             }
         }
@@ -4364,6 +4344,12 @@ fun CommentPictures(
                                     imageLoader = gifImageLoader,
                                     decodeSize = thumbnailDecodeSize,
                                 )
+                                CommentPictureTopRightBadge(
+                                    picture = pic,
+                                    showBadge = showPictureBadge,
+                                    imageLoader = gifImageLoader,
+                                    isGridCell = true,
+                                )
 
                                 //  [新增] 最后一张图片显示多图角标（如 +3）
                                 if (globalIndex == displayItems.size - 1 && totalCount > 9) {
@@ -4387,4 +4373,36 @@ fun CommentPictures(
             }
         }
     }
+}
+
+@Composable
+private fun BoxScope.CommentPictureTopRightBadge(
+    picture: ReplyPicture,
+    showBadge: Boolean,
+    imageLoader: ImageLoader,
+    isGridCell: Boolean,
+) {
+    val badgeUrl = remember(picture.topRightIcon, showBadge) {
+        com.android.purebilibili.data.repository.resolveCommentPictureTopRightIconUrl(
+            picture = picture,
+            showBadge = showBadge,
+        )
+    } ?: return
+    val context = LocalContext.current
+    val request = remember(badgeUrl, context) {
+        ImageRequest.Builder(context)
+            .data(badgeUrl)
+            .crossfade(false)
+            .build()
+    }
+    PageAwareAsyncImage(
+        model = request,
+        contentDescription = null,
+        imageLoader = imageLoader,
+        contentScale = ContentScale.Fit,
+        modifier = Modifier
+            .align(Alignment.TopEnd)
+            .padding(if (isGridCell) 4.dp else 6.dp)
+            .height(if (isGridCell) 16.dp else 20.dp),
+    )
 }

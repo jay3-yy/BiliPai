@@ -424,6 +424,7 @@ open class VideoActivity : FragmentActivity() {
             val commentReplyPreviewVisible = commentDisplaySettings.commentReplyPreviewVisible
             val detailedCommentTimeEnabled = commentDisplaySettings.detailedCommentTimeEnabled
             val commentHideSearchKeywords = commentDisplaySettings.commentHideSearchKeywords
+            val commentPictureBadgeEnabled = commentDisplaySettings.commentPictureBadgeEnabled
             val liquidGlassEnabled = appThemeConfig.liquidGlassEnabled
             val uiEntranceAnimationEnabled = appThemeConfig.uiEntranceAnimationEnabled
             com.android.purebilibili.core.theme.ThemeSwitchSnapshotHost(
@@ -506,6 +507,7 @@ open class VideoActivity : FragmentActivity() {
                     com.android.purebilibili.core.ui.LocalCommentReplyPreviewVisible provides commentReplyPreviewVisible,
                     com.android.purebilibili.core.ui.LocalDetailedCommentTimeEnabled provides detailedCommentTimeEnabled,
                     com.android.purebilibili.core.ui.LocalCommentHideSearchKeywords provides commentHideSearchKeywords,
+                    com.android.purebilibili.core.ui.LocalCommentPictureBadgeEnabled provides commentPictureBadgeEnabled,
                     com.android.purebilibili.feature.aicu.LocalAicuNavigation provides { uid: Long? ->
                         startActivity(android.content.Intent(this@VideoActivity, com.android.purebilibili.MainActivity::class.java).apply {
                             putExtra(com.android.purebilibili.EXTRA_PENDING_NAVIGATION_ROUTE,

@@ -323,6 +323,22 @@
                 <data android:scheme="http" android:host="plugins.bilipai.app" android:pathPrefix="/plugin/install" />
                 <data android:scheme="http" android:host="plugins.bilipai.app" android:pathPrefix="/plugins/install" />
             </intent-filter>
+
+            <!-- 🎨 .bpskin Theme Skin File Open -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" android:host="*" android:mimeType="*/*" android:pathPattern=".*\\.bpskin" />
+                <data android:scheme="file" android:host="*" android:mimeType="*/*" android:pathPattern=".*\\.bpskin" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" android:host="*" android:pathPattern=".*\\.bpskin" />
+                <data android:scheme="file" android:host="*" android:pathPattern=".*\\.bpskin" />
+            </intent-filter>
         </activity>
 
         <activity

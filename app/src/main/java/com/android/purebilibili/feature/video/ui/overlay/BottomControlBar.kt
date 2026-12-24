@@ -216,6 +216,7 @@ fun BottomControlBar(
     showChapterSegmentBar: Boolean = true,
     onViewPointsToggle: () -> Unit = {},
     videoshotData: com.android.purebilibili.data.model.response.VideoshotData? = null,
+    videoAspectRatio: Float? = null,
     viewPoints: List<com.android.purebilibili.data.model.response.ViewPoint> = emptyList(),
     sponsorMarkers: List<SponsorProgressMarker> = emptyList(),
     pbpRidgeSamples: List<PbpRidgeSample> = emptyList(),
@@ -298,6 +299,16 @@ fun BottomControlBar(
     if (portraitFullscreenChrome) {
         // 进度条继承播放器采样许可，按钮行仍沿用竖屏原生布局。
         val portraitControlsTheme = com.android.purebilibili.core.ui.LocalAppThemeConfig.current
+        var fineScrubbingActive by remember { mutableStateOf(false) }
+        LaunchedEffect(isSeekScrubbing) {
+            if (!isSeekScrubbing) fineScrubbingActive = false
+        }
+        val reducedMotion = com.android.purebilibili.core.ui.motion.rememberSystemReduceMotion()
+        val bottomControlsAlpha by animateFloatAsState(
+            targetValue = if (fineScrubbingActive) 0f else 1f,
+            animationSpec = tween(durationMillis = if (reducedMotion) 0 else 130),
+            label = "portrait_bottom_controls_fine_scrub_alpha",
+        )
         Column(
             modifier = modifier
                 .fillMaxWidth()
@@ -318,12 +329,15 @@ fun BottomControlBar(
                     ),
                     seekAreaHeight = 40.dp,
                     horizontalSeekOnly = true,
+                    fineScrubBottomOffsetDp = PILI_PLAYER_BOTTOM_ROW_HEIGHT_DP.dp,
+                    onFineScrubbingChanged = { fineScrubbingActive = it },
                     onSeek = onSeek,
                     onSeekStart = onSeekStart,
                     onSeekDragStart = onSeekDragStart,
                     onSeekDragUpdate = onSeekDragUpdate,
                     onSeekDragCancel = onSeekDragCancel,
                     videoshotData = videoshotData,
+                    videoAspectRatio = videoAspectRatio,
                     viewPoints = if (showViewPoints) viewPoints else emptyList(),
                     sponsorMarkers = sponsorMarkers,
                     pbpRidgeSamples = if (heatmapEnabled) pbpRidgeSamples else emptyList(),
@@ -363,7 +377,10 @@ fun BottomControlBar(
                     isMuted = isMuted,
                     onMuteToggle = onMuteToggle,
                     onExitFullscreen = onToggleFullscreen,
-                    modifier = Modifier.fillMaxWidth().testTag("player_control_row"),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .graphicsLayer { alpha = bottomControlsAlpha }
+                        .testTag("player_control_row"),
                 )
             }
         }
@@ -415,6 +432,7 @@ fun BottomControlBar(
                         onSeekDragUpdate = onSeekDragUpdate,
                         onSeekDragCancel = onSeekDragCancel,
                         videoshotData = videoshotData,
+                        videoAspectRatio = videoAspectRatio,
                         viewPoints = if (showViewPoints) viewPoints else emptyList(),
                         sponsorMarkers = sponsorMarkers,
                         pbpRidgeSamples = if (heatmapEnabled) pbpRidgeSamples else emptyList(),

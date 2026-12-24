@@ -668,7 +668,8 @@ private fun UpPreviewVideoCard(
             .clip(AppShapes.container(ContainerLevel.Field))
             .clickable(onClick = onClick)
     ) {
-        val coverAspectRatio = com.android.purebilibili.core.ui.videoCardCoverAspectRatio()
+        // UP 主预览卡固定走完整封面显示样式（16:9 + Fit），不受首页卡片比例设置影响。
+        val coverAspectRatio = com.android.purebilibili.feature.home.HOME_FEED_FULL_COVER_ASPECT_RATIO
         Box(
             modifier = Modifier
                 .fillMaxWidth()

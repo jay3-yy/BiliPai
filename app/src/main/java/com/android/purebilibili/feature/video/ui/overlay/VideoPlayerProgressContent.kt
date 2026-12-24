@@ -73,6 +73,7 @@ internal fun PlayerControlProgressBar(
     chapterBar: (@Composable BoxScope.() -> Unit)? = null,
     fineScrubBottomOffsetDp: Dp = 0.dp,
     onFineScrubbingChanged: (Boolean) -> Unit = {},
+    videoAspectRatio: Float? = null,
 ) {
     val duration by remember(progressProvider) {
         derivedStateOf { progressProvider().duration }
@@ -116,6 +117,7 @@ internal fun PlayerControlProgressBar(
         chapterBar = chapterBar,
         fineScrubBottomOffsetDp = fineScrubBottomOffsetDp,
         onFineScrubbingChanged = onFineScrubbingChanged,
+        videoAspectRatio = videoAspectRatio,
     )
 }
 

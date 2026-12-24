@@ -817,6 +817,14 @@ class VideoProgressScrubbingPolicyTest {
         assertTrue(portrait.stripHeightDp < landscape.stripHeightDp)
         assertTrue(landscape.stripHeightDp < tablet.stripHeightDp)
 
+        val portraitVideo = resolveFilmstripDimensions(
+            containerWidthDp = 390f,
+            videoshotData = null,
+            videoAspectRatio = 9f / 16f,
+        )
+        assertTrue(portraitVideo.stripHeightDp > portrait.stripHeightDp)
+        assertTrue(portraitVideo.tileWidthDp < portraitVideo.stripHeightDp)
+
         val chapters = listOf(
             ViewPoint(content = "开场白", from = 0, to = 60),
             ViewPoint(content = "核心体验", from = 60, to = 180),

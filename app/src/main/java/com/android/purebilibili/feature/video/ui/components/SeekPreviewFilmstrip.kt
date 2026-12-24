@@ -98,6 +98,7 @@ internal fun SeekPreviewFilmstrip(
     sponsorMarkers: List<SponsorProgressMarker> = emptyList(),
     abLoopPointAMs: Long? = null,
     abLoopPointBMs: Long? = null,
+    videoAspectRatio: Float? = null,
 ) {
     com.android.purebilibili.feature.video.screen.VideoUiWorkConsumerEffect(
         com.android.purebilibili.feature.video.playback.policy.VideoUiWorkKind.SEEK_PREVIEW,
@@ -114,10 +115,11 @@ internal fun SeekPreviewFilmstrip(
     ) {
         val density = LocalDensity.current
         val containerWidthDp = maxWidth.value
-        val dimensions = remember(containerWidthDp, videoshotData) {
+        val dimensions = remember(containerWidthDp, videoshotData, videoAspectRatio) {
             resolveFilmstripDimensions(
                 containerWidthDp = containerWidthDp,
                 videoshotData = videoshotData,
+                videoAspectRatio = videoAspectRatio,
             )
         }
         val stripWidthPx = with(density) { maxWidth.toPx() }
@@ -191,6 +193,7 @@ internal fun SeekPreviewFilmstrip(
                         stripWidthPx = stripWidthPx,
                         tileWidthPx = tileWidthPx,
                         stepMs = stepMs,
+                        videoAspectRatio = videoAspectRatio,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(dimensions.stripHeightDp.dp),
@@ -384,6 +387,7 @@ private fun FilmstripSpriteCanvas(
     stripWidthPx: Float,
     tileWidthPx: Float,
     stepMs: Long,
+    videoAspectRatio: Float?,
     modifier: Modifier = Modifier,
 ) {
     val visibleTiles = remember(targetPositionMs, durationMs, stripWidthPx, tileWidthPx, stepMs) {
@@ -446,6 +450,7 @@ private fun FilmstripSpriteCanvas(
                 fullTileWidthPx = tileWidthPx,
                 stripHeightPx = h,
                 dividerWidthPx = dividerWidthPx,
+                videoAspectRatio = videoAspectRatio,
             )
         }
 
@@ -463,6 +468,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawFilmstripTile(
     fullTileWidthPx: Float,
     stripHeightPx: Float,
     dividerWidthPx: Float,
+    videoAspectRatio: Float?,
 ) {
     val dstLeft = tile.leftPx.roundToInt()
     val dstWidth = tile.widthPx.roundToInt().coerceAtLeast(1)
@@ -480,23 +486,33 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawFilmstripTile(
         val clampedCellWidth = rawCellWidth.coerceIn(1, (bitmap.width - cellLeft).coerceAtLeast(1))
         val clampedCellHeight = rawCellHeight.coerceIn(1, (bitmap.height - cellTop).coerceAtLeast(1))
 
-        // 按单帧目标比例居中裁切（ContentScale.Crop），铺满无黑边且无拉伸
+        // 竖屏视频的 16:9 雪碧图左右含黑边：先按视频实际比例裁去黑边，再按目标帧格居中裁切。
+        val contentCrop = resolveSeekPreviewSourceCrop(
+            sourceWidthPx = clampedCellWidth,
+            sourceHeightPx = clampedCellHeight,
+            videoAspectRatio = videoAspectRatio,
+        )
+        val contentLeft = (cellLeft + contentCrop.offsetX).coerceIn(0, (bitmap.width - 1).coerceAtLeast(0))
+        val contentTop = (cellTop + contentCrop.offsetY).coerceIn(0, (bitmap.height - 1).coerceAtLeast(0))
+        val contentWidth = contentCrop.width.coerceIn(1, (bitmap.width - contentLeft).coerceAtLeast(1))
+        val contentHeight = contentCrop.height.coerceIn(1, (bitmap.height - contentTop).coerceAtLeast(1))
+
         val targetAspect = (fullTileWidthPx / stripHeightPx.coerceAtLeast(1f)).coerceAtLeast(0.1f)
-        val sourceAspect = clampedCellWidth.toFloat() / clampedCellHeight.toFloat()
+        val sourceAspect = contentWidth.toFloat() / contentHeight.toFloat()
         val cropW: Int
         val cropH: Int
         val cropX: Int
         val cropY: Int
         if (sourceAspect > targetAspect) {
-            cropH = clampedCellHeight
-            cropW = (clampedCellHeight * targetAspect).roundToInt().coerceIn(1, clampedCellWidth)
-            cropX = cellLeft + (clampedCellWidth - cropW) / 2
-            cropY = cellTop
+            cropH = contentHeight
+            cropW = (contentHeight * targetAspect).roundToInt().coerceIn(1, contentWidth)
+            cropX = contentLeft + (contentWidth - cropW) / 2
+            cropY = contentTop
         } else {
-            cropW = clampedCellWidth
-            cropH = (clampedCellWidth / targetAspect).roundToInt().coerceIn(1, clampedCellHeight)
-            cropX = cellLeft
-            cropY = cellTop + (clampedCellHeight - cropH) / 2
+            cropW = contentWidth
+            cropH = (contentWidth / targetAspect).roundToInt().coerceIn(1, contentHeight)
+            cropX = contentLeft
+            cropY = contentTop + (contentHeight - cropH) / 2
         }
 
         // 末尾不足整格的最后一帧按比例截断源宽度，避免画面挤压

@@ -668,7 +668,9 @@ data class ReplyPicture(
     @SerialName("img_src") val imgSrc: String = "",
     @SerialName("img_width") val imgWidth: Int = 0,
     @SerialName("img_height") val imgHeight: Int = 0,
-    @SerialName("img_size") val imgSize: Float = 0f
+    @SerialName("img_size") val imgSize: Float = 0f,
+    @SerialName("top_right_icon") val topRightIcon: String = "",
+    @SerialName("play_gif_thumbnail") val playGifThumbnail: Boolean = false,
 )
 
 @Serializable

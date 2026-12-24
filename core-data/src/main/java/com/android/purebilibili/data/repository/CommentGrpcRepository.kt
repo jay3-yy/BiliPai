@@ -749,20 +749,31 @@ object CommentGrpcRepository {
         return ReplyRichTextOpus(opusId = opusId, oid = oid)
     }
 
-    private fun parsePicture(bytes: ByteArray): ReplyPicture {
+    internal fun parsePicture(bytes: ByteArray): ReplyPicture {
         var src = ""
         var width = 0
         var height = 0
         var size = 0f
+        var topRightIcon = ""
+        var playGifThumbnail = false
         ProtoWire.parseFields(bytes).forEach { field ->
             when (field.number) {
                 1 -> src = ProtoWire.stringValue(field)
                 2 -> width = ProtoWire.doubleValue(field).toInt()
                 3 -> height = ProtoWire.doubleValue(field).toInt()
                 4 -> size = ProtoWire.doubleValue(field).toFloat()
+                5 -> topRightIcon = ProtoWire.stringValue(field)
+                6 -> playGifThumbnail = field.varint != 0L
             }
         }
-        return ReplyPicture(imgSrc = src, imgWidth = width, imgHeight = height, imgSize = size)
+        return ReplyPicture(
+            imgSrc = src,
+            imgWidth = width,
+            imgHeight = height,
+            imgSize = size,
+            topRightIcon = topRightIcon,
+            playGifThumbnail = playGifThumbnail,
+        )
     }
 
     private fun parseReplyControl(bytes: ByteArray): GrpcReplyControl {

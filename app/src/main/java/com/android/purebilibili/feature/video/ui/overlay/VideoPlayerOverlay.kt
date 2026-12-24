@@ -1498,6 +1498,9 @@ private fun VideoPlayerOverlayContent(
                         if (!showVideoSettings) bottomActionOverflow = overflow
                     }) else null,
                     videoshotData = videoshotData,
+                    videoAspectRatio = player?.videoSize?.let { vs ->
+                        if (vs.width > 0 && vs.height > 0) vs.width.toFloat() / vs.height.toFloat() else null
+                    },
                     viewPoints = viewPoints,
                     sponsorMarkers = sponsorMarkers,
                     pbpRidgeSamples = pbpRidgeSamples,
@@ -4230,7 +4233,7 @@ private fun LandscapeVideoItem(
             .padding(4.dp)
     ) {
         // 封面
-        val coverAspectRatio = com.android.purebilibili.core.ui.videoCardCoverAspectRatio()
+        val coverAspectRatio = com.android.purebilibili.core.ui.nonGridVideoCardCoverAspectRatio()
         Box(
             modifier = Modifier
                 .aspectRatio(coverAspectRatio)
@@ -4297,7 +4300,7 @@ private fun LandscapeEpisodeItem(
         // 1. 封面 (如果有 arc 信息)
         if (episode.arc != null && requireNotNull(episode.arc).pic.isNotEmpty()) {
             val checkedEpisodeArc = requireNotNull(episode.arc)
-            val coverAspectRatio = com.android.purebilibili.core.ui.videoCardCoverAspectRatio()
+            val coverAspectRatio = com.android.purebilibili.core.ui.nonGridVideoCardCoverAspectRatio()
             Box(
                 modifier = Modifier
                     .aspectRatio(coverAspectRatio)

@@ -513,14 +513,31 @@ internal fun resolveFilmstripStepMs(
 }
 
 /**
- * 按容器宽度与雪碧图比例计算胶片带高度和单帧宽度。
- * 视觉密度对标横屏约 9~11 帧、竖屏约 5~6 帧的连续缩略图带。
+ * 按容器宽度、雪碧图比例与视频实际宽高比计算胶片带高度和单帧宽度。
+ * 横屏视频对标约 9~11 帧（窄屏 5~6 帧）；竖屏视频（aspect < 1）采用竖向帧格并配合去黑边裁切，
+ * 避免 16:9 雪碧图左右黑边占据胶片带，同时略增高度保证竖图预览清晰。
  */
 internal fun resolveFilmstripDimensions(
     containerWidthDp: Float,
     videoshotData: VideoshotData? = null,
+    videoAspectRatio: Float? = null,
 ): FilmstripDimensions {
     val safeWidth = containerWidthDp.takeIf { it.isFinite() && it > 0f } ?: 360f
+    val portraitAspect = videoAspectRatio?.takeIf { it.isFinite() && it >= 0.1f && it < 1f }
+    if (portraitAspect != null) {
+        val stripHeightDp = when {
+            safeWidth >= 900f -> 76
+            safeWidth >= 600f -> 68
+            safeWidth >= 340f -> 58
+            else -> 50
+        }
+        val tileAspect = portraitAspect.coerceIn(9f / 16f, 0.85f)
+        val tileWidthDp = (stripHeightDp * tileAspect).toInt().coerceIn(30, 56)
+        return FilmstripDimensions(
+            stripHeightDp = stripHeightDp,
+            tileWidthDp = tileWidthDp,
+        )
+    }
     val stripHeightDp = when {
         safeWidth >= 900f -> 60
         safeWidth >= 600f -> 54

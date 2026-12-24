@@ -136,6 +136,28 @@ class BackgroundPlaybackPolicyTest {
     }
 
     @Test
+    fun sessionOverrideAllowsOrDisablesSystemPipForCurrentVideo() {
+        assertTrue(
+            shouldEnterPipByPolicy(
+                mode = SettingsManager.MiniPlayerMode.SYSTEM_PIP,
+                isActive = true,
+                stopPlaybackOnExit = true,
+                backgroundPlaybackEnabled = false,
+                sessionOverride = true,
+            )
+        )
+        assertFalse(
+            shouldEnterPipByPolicy(
+                mode = SettingsManager.MiniPlayerMode.SYSTEM_PIP,
+                isActive = true,
+                stopPlaybackOnExit = false,
+                backgroundPlaybackEnabled = true,
+                sessionOverride = false,
+            )
+        )
+    }
+
+    @Test
     fun systemPipRequiresActivePlayback() {
         assertTrue(
             shouldEnterPipByPolicy(
