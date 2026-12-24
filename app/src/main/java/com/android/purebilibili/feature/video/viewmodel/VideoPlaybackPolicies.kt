@@ -490,6 +490,30 @@ internal fun buildPlaybackVideoUrlCandidates(
     }
 }
 
+/** 镜像没有同步到冷门文件时返回这些状态码；同一文件换签名重取仍会失败。 */
+internal fun isMissingMediaFileStatus(code: Int): Boolean = code == 403 || code == 404 || code == 567
+
+/** 同一媒体文件在各镜像上路径相同，用 host + path 标识「某镜像缺某文件」，不受签名参数变化影响。 */
+internal fun mediaFileKey(url: String): String? {
+    val uri = runCatching { java.net.URI(url) }.getOrNull() ?: return null
+    val host = uri.host?.lowercase() ?: return null
+    return host + uri.rawPath.orEmpty()
+}
+
+internal fun isMissingMediaFile(url: String?, missingMediaFiles: Set<String>): Boolean =
+    url?.let(::mediaFileKey)?.let { it in missingMediaFiles } == true
+
+/** 排除已知缺文件的线路；全部命中时保留原列表，交给后续重取或报错流程。 */
+internal fun excludeMissingMediaFileCandidates(
+    candidates: List<PlaybackCdnCandidate>,
+    missingMediaFiles: Set<String>,
+): List<PlaybackCdnCandidate> {
+    if (missingMediaFiles.isEmpty()) return candidates
+    return candidates.filterNot {
+        isMissingMediaFile(it.videoUrl, missingMediaFiles) || isMissingMediaFile(it.audioUrl, missingMediaFiles)
+    }.ifEmpty { candidates }
+}
+
 internal fun shouldFallbackFromCdnRewrite(
     state: PlaybackCdnFallbackState,
     playbackReady: Boolean

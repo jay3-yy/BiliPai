@@ -263,6 +263,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
     private var refreshedPlaybackSource: Pair<String, Long>? = null
     private var recoveryMedia: Triple<String, Long, String>? = null
     private val failedRecoveryTrackUrls = mutableSetOf<String>()
+    private val missingMediaFiles = mutableSetOf<String>()
     private var recoveryQualityAttempted = false
     private val _playbackRecoveryUpdate = MutableStateFlow<PlaybackRecoveryUpdate?>(null)
     internal val playbackRecoveryUpdate = _playbackRecoveryUpdate.asStateFlow()
@@ -1977,6 +1978,11 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 .firstOrNull()
                 ?.dataSpec
                 ?.takeIf { it.httpMethod == DataSpec.HTTP_METHOD_GET }
+            generateSequence(error.cause) { it.cause }
+                .filterIsInstance<HttpDataSource.InvalidResponseCodeException>()
+                .firstOrNull { isMissingMediaFileStatus(it.responseCode) }
+                ?.let { mediaFileKey(it.dataSpec.uri.toString()) }
+                ?.let(missingMediaFiles::add)
             if (failedRequest != null && recoverFailedTrack(current, failedRequest.uri.toString())) return@launch
             if (failedRequest != null && playbackCdnFallbackState.usesCdnRewrite) {
                 publishPlaybackRecovery(current, w10bStr(R.string.w10b_recovery_checking_backup, "播放请求失败，正在检查备用线路"))
@@ -2058,7 +2064,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         }
         failedRecoveryTrackUrls += failedUrl
         val backup = alternatives.firstOrNull {
-            it !in failedRecoveryTrackUrls && it.startsWith("https://") &&
+            it !in failedRecoveryTrackUrls && !isMissingMediaFile(it, missingMediaFiles) && it.startsWith("https://") &&
                 normalizeBiliCdnHost(hostFromCdnUrl(it)) != null && !isRiskyCdnUrl(it)
         } ?: return false
         val videoUrl = if (audioFailed) current.playUrl else backup
@@ -2109,7 +2115,9 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         }
         val alternatives = state.fallbackCandidates.mapNotNull { candidate ->
             if (candidate.videoUrl in failedRecoveryTrackUrls ||
-                candidate.audioUrl?.let { it in failedRecoveryTrackUrls } == true
+                candidate.audioUrl?.let { it in failedRecoveryTrackUrls } == true ||
+                isMissingMediaFile(candidate.videoUrl, missingMediaFiles) ||
+                isMissingMediaFile(candidate.audioUrl, missingMediaFiles)
             ) return@mapNotNull null
             val url = if (useAudio) candidate.audioUrl else candidate.videoUrl
             url?.takeIf {
@@ -10396,14 +10404,14 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         val cdnRewrite = cdnPlugin?.rewritePlaybackCandidates(rawVideoUrls, rawAudioUrls)
         val preference = playbackCdnPreference.value
 
-        val preferredCandidates = applyPlaybackCdnPreference(
+        val preferredCandidates = excludeMissingMediaFileCandidates(applyPlaybackCdnPreference(
             candidates = cdnRewrite?.candidates ?: originalCandidates,
             preference = preference,
             pluginApplied = cdnRewrite != null,
             measuredPreference = if (cdnRewrite == null && preference == PlaybackCdnPreference.AUTO) {
                 com.android.purebilibili.feature.plugin.CdnSpeedTest.recommendedPreference()
             } else null,
-        )
+        ), missingMediaFiles)
         val allVideoUrls = preferredCandidates.map { it.videoUrl }
         val allAudioUrls = preferredCandidates.map { it.audioUrl.orEmpty() }
         val selectedVideoUrl = allVideoUrls.firstOrNull() ?: videoUrl
@@ -10597,11 +10605,13 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
 
     private fun fallbackFromCdnRewrite(reason: String, measured: PlaybackCdnCandidate? = null): Boolean {
         val saved = playbackCdnFallbackState
-        val previous = if (saved.usesCdnRewrite && failedRecoveryTrackUrls.isNotEmpty()) {
+        val previous = if (saved.usesCdnRewrite && (failedRecoveryTrackUrls.isNotEmpty() || missingMediaFiles.isNotEmpty())) {
             val remaining = saved.fallbackCandidates.filter {
                 (it.videoUrl != saved.selectedVideoUrl || it.audioUrl != saved.selectedAudioUrl) &&
                     it.videoUrl !in failedRecoveryTrackUrls &&
-                    it.audioUrl?.let { url -> url in failedRecoveryTrackUrls } != true
+                    it.audioUrl?.let { url -> url in failedRecoveryTrackUrls } != true &&
+                    !isMissingMediaFile(it.videoUrl, missingMediaFiles) &&
+                    !isMissingMediaFile(it.audioUrl, missingMediaFiles)
             }
             saved.copy(
                 fallbackVideoUrl = remaining.firstOrNull()?.videoUrl,
@@ -10624,6 +10634,8 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 val next = current.allVideoUrls.indices.firstOrNull {
                     it !in attemptedPlaybackStallRecoveryCdnIndexes &&
                         current.allVideoUrls[it] !in failedRecoveryTrackUrls &&
+                        !isMissingMediaFile(current.allVideoUrls[it], missingMediaFiles) &&
+                        !isMissingMediaFile(current.allAudioUrls.getOrNull(it), missingMediaFiles) &&
                         current.allAudioUrls.getOrNull(it)?.let { url -> url in failedRecoveryTrackUrls } != true
                 } ?: return false
                 attemptedPlaybackStallRecoveryCdnIndexes += next
