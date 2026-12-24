@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release694_hl_scroll_perf_t">Smoother scrolling &amp; page transitions</string>
+    <string name="release694_hl_scroll_perf_d">Switches glass menus, preference popups, comment and dynamic gallery anchors to lazy coordinate resolution, and reduces recomposition across Home, comments, bottom tabs, and top-bar transitions.</string>
+    <string name="release694_hl_not_interested_undo_t">One-tap undo for Home Not Interested</string>
+    <string name="release694_hl_not_interested_undo_d">Adds an Undo action to the feedback banner after dismissing a recommended video so accidental taps restore the card in place and revert local blocks.</string>
+    <string name="release694_hl_search_reset_t">One-tap filter reset &amp; clearer network errors</string>
+    <string name="release694_hl_search_reset_d">Promotes Reset Filters as the primary action on empty filtered search results, and standardizes human-readable error messages for rate limits and server errors.</string>
+    <string name="release694_hl_live_companion_t">Multi-window live danmaku &amp; split-pane fixes</string>
+    <string name="release694_hl_live_companion_d">Fixes live danmaku pausing or clipping in multi-window and overlay states, and keeps the mounted player alive when switching videos in companion split view.</string>
+    <string name="release694_hl_queue_settings_t">Audio queue auto-scroll &amp; steady settings padding</string>
+    <string name="release694_hl_queue_settings_d">Scrolls the Listen Video queue near the current track when opened or toggled, and prevents scroll jump in Settings and Settings Search when the bottom bar hides.</string>
+</resources>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release694_hl_scroll_perf_t">全域滑動與頁面切換流暢度最佳化</string>
+    <string name="release694_hl_scroll_perf_d">將玻璃選單、設定彈窗、評論與動態圖庫錨點改為惰性座標計算，收斂首頁、評論區、底欄切換與頂欄轉場重組開銷。</string>
+    <string name="release694_hl_not_interested_undo_t">首頁不感興趣支援一鍵復原</string>
+    <string name="release694_hl_not_interested_undo_d">對推薦卡片點擊不感興趣後，回饋列新增復原入口，誤觸可立即依原位置恢復影片並撤回本次本機封鎖。</string>
+    <string name="release694_hl_search_reset_t">搜尋空態重設篩選與錯誤提示完善</string>
+    <string name="release694_hl_search_reset_d">篩選後無搜尋結果時支援一鍵重設全部影片篩選條件，並統一網路限流與服務異常的可讀錯誤提示。</string>
+    <string name="release694_hl_live_companion_t">直播彈幕多視窗與分割畫面切影片修復</string>
+    <string name="release694_hl_live_companion_d">修復直播間在分割小視窗與彈層開啟時彈幕誤暫停及區域裁切異常，並修復伴隨分割頁內切影片時誤卸播放器的問題。</string>
+    <string name="release694_hl_queue_settings_t">聽影片佇列定位與設定頁防抖動</string>
+    <string name="release694_hl_queue_settings_d">聽影片展開或切換清單檢視時自動定位至目前播放曲目，並修復設定頁與設定搜尋底欄隱藏時的底部跳動。</string>
+</resources>

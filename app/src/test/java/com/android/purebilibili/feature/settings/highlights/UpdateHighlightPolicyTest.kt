@@ -12,6 +12,30 @@ import kotlin.test.assertTrue
 
 class UpdateHighlightPolicyTest {
     @Test
+    fun upgradeFrom693ShowsSupportFirstAndFeatureHighlightsFor0152() {
+        val upgraded = prepareUpdateHighlights(
+            history = UpdateHighlightHistory(
+                lastVersionCode = 693,
+                pendingIds = emptySet(),
+            ),
+            currentVersionCode = 694,
+            isExistingInstall = true,
+        )
+        val entries = latestReleaseHighlights(694)
+        assertEquals(6, entries.size)
+        assertEquals(entries.size, entries.map { it.id }.distinct().size)
+        assertTrue(entries.all { it.introducedVersionCode == 694 })
+        assertEquals(UpdateHighlightAction.OPEN_DONATE, entries.first().action)
+        assertTrue(entries.drop(1).none { it.action == UpdateHighlightAction.OPEN_DONATE })
+        assertTrue(entries.any { it.id.startsWith("scroll_transition_perf_") })
+        assertTrue(entries.any { it.id.startsWith("home_not_interested_undo_") })
+        assertTrue(entries.any { it.id.startsWith("search_reset_friendly_error_") })
+        assertTrue(entries.any { it.id.startsWith("live_danmaku_companion_fix_") })
+        assertTrue(entries.any { it.id.startsWith("music_queue_settings_scroll_") })
+        assertEquals(entries, resolveAutomaticReleaseHighlights(694, upgraded.pendingIds, AppThemeSettings()))
+    }
+
+    @Test
     fun upgradeFrom692ShowsSupportFirstAndFeatureHighlightsFor0151() {
         val upgraded = prepareUpdateHighlights(
             history = UpdateHighlightHistory(

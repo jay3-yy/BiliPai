@@ -1501,7 +1501,8 @@ internal val updateHighlightCatalog: List<UpdateHighlight>
     release0138Highlights(676) + release0139Highlights(677) + release0140Highlights(678) +
     release0141Highlights(679) + release0142Highlights(682) + release0143Highlights(683) +
     release0145Highlights(686) + release0146Highlights(687) + release0147Highlights(688) +
-        release0149Highlights(690) + release0150Highlights(692) + release0151Highlights(693)
+        release0149Highlights(690) + release0150Highlights(692) + release0151Highlights(693) +
+        release0152Highlights(694)
 
 private fun supportAuthorHighlight(versionCode: Int): UpdateHighlight = UpdateHighlight(
     id = "support_author_polish_$versionCode",
@@ -1801,6 +1802,75 @@ private fun release0147Highlights(versionCode: Int): List<UpdateHighlight> = lis
         badge = localizedString(R.string.settings_category_support_title, "帮助与关于"),
         actionLabel = localizedString(R.string.settings_title, "设置"),
         icon = UpdateHighlightIcon.NETWORK_SHIELD,
+    ),
+)
+
+private fun release0152Highlights(versionCode: Int): List<UpdateHighlight> = listOf(
+    supportAuthorHighlight(versionCode),
+    UpdateHighlight(
+        id = "scroll_transition_perf_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release694_hl_scroll_perf_t, "全局滑动与页面切换流畅度优化"),
+        description = localizedString(
+            R.string.release694_hl_scroll_perf_d,
+            "将玻璃菜单、设置弹窗、评论与动态图库锚点改为惰性坐标计算，收敛首页、评论区、底栏切换与顶栏转场重组开销。",
+        ),
+        action = UpdateHighlightAction.OPEN_APPEARANCE_SETTINGS,
+        badge = localizedString(R.string.w16a_hl_pb_opt_badge, "体验优化"),
+        actionLabel = localizedString(R.string.settings_category_appearance_title, "界面外观"),
+        icon = UpdateHighlightIcon.SPEED,
+    ),
+    UpdateHighlight(
+        id = "home_not_interested_undo_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release694_hl_not_interested_undo_t, "首页不感兴趣支持一键撤销"),
+        description = localizedString(
+            R.string.release694_hl_not_interested_undo_d,
+            "对推荐卡片点击不感兴趣后，反馈条新增撤销入口，误触可立即按原位置恢复视频并撤回本次本地屏蔽。",
+        ),
+        action = UpdateHighlightAction.OPEN_HOME_SETTINGS,
+        badge = localizedString(R.string.w16a_hl_home_settings_btn, "首页设置"),
+        actionLabel = localizedString(R.string.w16a_hl_home_settings_btn, "首页设置"),
+        icon = UpdateHighlightIcon.HOME,
+    ),
+    UpdateHighlight(
+        id = "search_reset_friendly_error_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release694_hl_search_reset_t, "搜索空态重置筛选与错误提示完善"),
+        description = localizedString(
+            R.string.release694_hl_search_reset_d,
+            "筛选后无搜索结果时支持一键重置全部视频筛选条件，并统一网络限流与服务异常的可读错误提示。",
+        ),
+        action = UpdateHighlightAction.OPEN_SETTINGS,
+        badge = localizedString(R.string.w16a_hl_pb_opt_badge, "体验优化"),
+        actionLabel = localizedString(R.string.settings_title, "设置"),
+        icon = UpdateHighlightIcon.SEARCH,
+    ),
+    UpdateHighlight(
+        id = "live_danmaku_companion_fix_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release694_hl_live_companion_t, "直播弹幕多窗与分屏切视频修复"),
+        description = localizedString(
+            R.string.release694_hl_live_companion_d,
+            "修复直播间在分屏小窗与弹层打开时弹幕误暂停及区域裁切异常，并修复伴随分屏页内切视频时误卸播放器的问题。",
+        ),
+        action = UpdateHighlightAction.OPEN_PLAYBACK_SETTINGS,
+        badge = localizedString(R.string.release653_hl_player_action, "播放设置"),
+        actionLabel = localizedString(R.string.release653_hl_player_action, "播放设置"),
+        icon = UpdateHighlightIcon.VIDEO_COMPANION,
+    ),
+    UpdateHighlight(
+        id = "music_queue_settings_scroll_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release694_hl_queue_settings_t, "听视频队列定位与设置页防抖动"),
+        description = localizedString(
+            R.string.release694_hl_queue_settings_d,
+            "听视频展开或切换列表视图时自动定位到当前播放曲目，并修复设置页与设置搜索底栏隐藏时的底部跳动。",
+        ),
+        action = UpdateHighlightAction.OPEN_LISTEN_VIDEO,
+        badge = localizedString(R.string.w13_listen_video, "听视频"),
+        actionLabel = localizedString(R.string.w13_listen_video, "听视频"),
+        icon = UpdateHighlightIcon.PLAYBACK_QUEUE,
     ),
 )
 

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release694_hl_scroll_perf_t">全局滑动与页面切换流畅度优化</string>
+    <string name="release694_hl_scroll_perf_d">将玻璃菜单、设置弹窗、评论与动态图库锚点改为惰性坐标计算，收敛首页、评论区、底栏切换与顶栏转场重组开销。</string>
+    <string name="release694_hl_not_interested_undo_t">首页不感兴趣支持一键撤销</string>
+    <string name="release694_hl_not_interested_undo_d">对推荐卡片点击不感兴趣后，反馈条新增撤销入口，误触可立即按原位置恢复视频并撤回本次本地屏蔽。</string>
+    <string name="release694_hl_search_reset_t">搜索空态重置筛选与错误提示完善</string>
+    <string name="release694_hl_search_reset_d">筛选后无搜索结果时支持一键重置全部视频筛选条件，并统一网络限流与服务异常的可读错误提示。</string>
+    <string name="release694_hl_live_companion_t">直播弹幕多窗与分屏切视频修复</string>
+    <string name="release694_hl_live_companion_d">修复直播间在分屏小窗与弹层打开时弹幕误暂停及区域裁切异常，并修复伴随分屏页内切视频时误卸播放器的问题。</string>
+    <string name="release694_hl_queue_settings_t">听视频队列定位与设置页防抖动</string>
+    <string name="release694_hl_queue_settings_d">听视频展开或切换列表视图时自动定位到当前播放曲目，并修复设置页与设置搜索底栏隐藏时的底部跳动。</string>
+</resources>
