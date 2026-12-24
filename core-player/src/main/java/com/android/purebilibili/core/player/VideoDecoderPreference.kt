@@ -49,26 +49,30 @@ internal fun <T> orderVideoDecoders(
 
 /**
  * 只调整视频候选顺序，不删除候选，不改变音频排序或安全/隧道解码查询条件。
- * 保持 Media3 默认的异步 MediaCodec 缓冲队列策略（API 31+ 自动启用，旧系统保持稳定兼容）。
+ * 每次查询都读取 [preferHardware]，复用中的播放器在下次初始化解码器时按最新设置选择。
  * 由 Media3 继续判断具体格式支持；偏好不保证设备具备对应的可用解码器。
  */
-fun DefaultRenderersFactory.withVideoDecoderPreference(preferHardware: Boolean): DefaultRenderersFactory =
-    setMediaCodecSelector { mimeType, requiresSecureDecoder, requiresTunnelingDecoder ->
-        val decoders = MediaCodecSelector.DEFAULT.getDecoderInfos(
-            mimeType, requiresSecureDecoder, requiresTunnelingDecoder
-        )
-        if (mimeType.startsWith("video/")) decoders.forEach {
-            VideoDecoderCapabilities.record(it.name, it.hardwareAccelerated, it.softwareOnly)
-        }
-        orderVideoDecoders(
-            mimeType = mimeType,
-            decoders = decoders,
-            preferHardware = preferHardware,
-            isHardware = { it.hardwareAccelerated },
-            isSoftware = { it.softwareOnly },
-            decoderName = { it.name },
-        )
+internal fun videoDecoderSelector(
+    preferHardware: () -> Boolean,
+    base: MediaCodecSelector = MediaCodecSelector.DEFAULT,
+): MediaCodecSelector = MediaCodecSelector { mimeType, requiresSecureDecoder, requiresTunnelingDecoder ->
+    val decoders = base.getDecoderInfos(mimeType, requiresSecureDecoder, requiresTunnelingDecoder)
+    if (mimeType.startsWith("video/")) decoders.forEach {
+        VideoDecoderCapabilities.record(it.name, it.hardwareAccelerated, it.softwareOnly)
     }
+    orderVideoDecoders(
+        mimeType = mimeType,
+        decoders = decoders,
+        preferHardware = preferHardware(),
+        isHardware = { it.hardwareAccelerated },
+        isSoftware = { it.softwareOnly },
+        decoderName = { it.name },
+    )
+}
+
+/** 保持 Media3 默认的异步 MediaCodec 缓冲队列策略（API 31+ 自动启用，旧系统保持稳定兼容）。 */
+fun DefaultRenderersFactory.withVideoDecoderPreference(preferHardware: () -> Boolean): DefaultRenderersFactory =
+    setMediaCodecSelector(videoDecoderSelector(preferHardware))
         .setEnableDecoderFallback(true)
 
 /** 启用 Media3 动态调度，使播放循环按解码/渲染到期时间精准休眠以降低播放期 CPU 唤醒。 */

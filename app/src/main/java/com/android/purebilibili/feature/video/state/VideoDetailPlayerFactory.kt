@@ -13,8 +13,8 @@ import com.android.purebilibili.core.player.HiResCompatibleRenderersFactory
 import com.android.purebilibili.core.player.PlaybackHttpDataSourceFactory
 import com.android.purebilibili.core.player.PlaybackMediaCache
 import com.android.purebilibili.core.player.withDynamicScheduling
-import com.android.purebilibili.core.player.withVideoDecoderPreference
-import com.android.purebilibili.core.player.VideoDecoderDiagnostics
+import com.android.purebilibili.core.player.withAppVideoDecoderDiagnostics
+import com.android.purebilibili.core.player.withAppVideoDecoderPreference
 import com.android.purebilibili.core.store.DataSaverState
 import com.android.purebilibili.core.store.SettingsManager
 import com.android.purebilibili.core.util.Logger
@@ -58,7 +58,6 @@ internal fun ExoPlayer.Builder.applyAppPlaybackDefaults(
 
 private data class BuiltVideoDetailPlayer(
     val player: ExoPlayer,
-    val preferHardware: Boolean,
     val playbackSpeed: Float,
 )
 
@@ -66,7 +65,7 @@ private data class BuiltVideoDetailPlayer(
 internal fun createVideoDetailPlayer(context: Context): ExoPlayer {
     val built = buildVideoDetailPlayerRaw(context)
     built.player.setPlaybackSpeed(built.playbackSpeed)
-    return VideoDecoderDiagnostics.attach(built.player, built.preferHardware, context)
+    return built.player.withAppVideoDecoderDiagnostics(context)
 }
 
 private fun buildVideoDetailPlayerRaw(context: Context): BuiltVideoDetailPlayer {
@@ -91,11 +90,9 @@ private fun buildVideoDetailPlayerRaw(context: Context): BuiltVideoDetailPlayer 
             "firstQuarterMax=${bufferPolicy.earlyPlaybackMaxBufferMs}"
     )
 
-    // 构造和诊断共用同一偏好快照，后台准备期间的设置变化不改写本实例的记录。
-    val preferHardware = com.android.purebilibili.core.store.PlayerSettingsCache.isHwDecodeEnabled(context)
     val renderersFactory = com.android.purebilibili.core.player.createAppAudioRenderersFactory(context)
         .setExtensionRendererMode(androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
-        .withVideoDecoderPreference(preferHardware)
+        .withAppVideoDecoderPreference(context)
 
     val playbackSpeed = SettingsManager.getPreferredPlaybackSpeedSync(context)
     val player = ExoPlayer.Builder(context)
@@ -109,7 +106,7 @@ private fun buildVideoDetailPlayerRaw(context: Context): BuiltVideoDetailPlayer 
         )
         .applyAppPlaybackDefaults(context)
         .build()
-    return BuiltVideoDetailPlayer(player = player, preferHardware = preferHardware, playbackSpeed = playbackSpeed)
+    return BuiltVideoDetailPlayer(player = player, playbackSpeed = playbackSpeed)
 }
 
 /** 调用方持有未交接资源；取消创建也等待构造结束并在主线程释放。 */
@@ -125,7 +122,7 @@ internal suspend fun prepareVideoDetailPlayer(context: Context): PendingResource
         val built = requireNotNull(created)
         withContext(Dispatchers.Main.immediate) {
             built.player.setPlaybackSpeed(built.playbackSpeed)
-            VideoDecoderDiagnostics.attach(built.player, built.preferHardware, appContext)
+            built.player.withAppVideoDecoderDiagnostics(appContext)
         }
         val pending = PendingResource(built.player) { it.release() }
         handedOff = true
