@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release696_hl_portrait_fs_t">竖屏同窗全屏零闪烁与丝滑进出动画</string>
+    <string name="release696_hl_portrait_fs_d">内联详情页与竖屏全屏共享同一播放面原地迁移并接入纯图层弹簧缩放，消除进出全屏闪黑与闪封面，暂停态也能无缝衔接。</string>
+    <string name="release696_hl_skin_sync_t">全新主题皮肤中心与账号装扮同步</string>
+    <string name="release696_hl_skin_sync_d">新增独立主题皮肤页与详情预览，支持一键同步当前登录 B 站账号的官方/大会员装扮，完善皮肤包导入与底栏装饰适配。</string>
+    <string name="release696_hl_audio_fix_t">听视频音效接入与音量防突增修复</string>
+    <string name="release696_hl_audio_fix_d">听视频页面同步支持硬件音效与音量增益，保留响度归一化收敛增益并互斥释放旧会话效果，修复切回视频时的声音突增。</string>
+    <string name="release696_hl_filmstrip_t">竖屏胶片带预览与小窗体验改进</string>
+    <string name="release696_hl_filmstrip_d">进度条雪碧图胶片带适配竖屏视频比例并去黑边裁切，同步优化小窗/PiP 入口策略与评论区媒体展示。</string>
+    <string name="release696_hl_card_ratio_t">横卡封面比例保护与列表导航优化</string>
+    <string name="release696_hl_card_ratio_d">开启 4:3 封面档时相关推荐与横向列表保持 16:10 比例避免压窄，并优化历史列表、搜索、个人页与返回交互。</string>
+</resources>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release696_hl_portrait_fs_t">直式同窗全螢幕零閃爍與滑順進出動畫</string>
+    <string name="release696_hl_portrait_fs_d">內嵌詳情頁與直式全螢幕共享同一播放面原地遷移並接入純圖層彈簧縮放，消除進出全螢幕閃黑與閃封面，暫停態也能無縫銜接。</string>
+    <string name="release696_hl_skin_sync_t">全新主題面板中心與帳號裝扮同步</string>
+    <string name="release696_hl_skin_sync_d">新增獨立主題面板頁與詳情預覽，支援一鍵同步目前登入 B 站帳號的官方/大會員裝扮，完善面板包匯入與底欄裝飾適配。</string>
+    <string name="release696_hl_audio_fix_t">聽影片音效接入與音量防突增修復</string>
+    <string name="release696_hl_audio_fix_d">聽影片頁面同步支援硬體音效與音量增益，保留響度歸一化收斂增益並互斥釋放舊工作階段效果，修復切回影片時的聲音突增。</string>
+    <string name="release696_hl_filmstrip_t">直式膠片帶預覽與小窗體驗改進</string>
+    <string name="release696_hl_filmstrip_d">進度條雪碧圖膠片帶適配直式影片比例並去黑邊裁切，同步最佳化小窗/PiP 入口策略與評論區媒體顯示。</string>
+    <string name="release696_hl_card_ratio_t">橫卡封面比例保護與清單導覽最佳化</string>
+    <string name="release696_hl_card_ratio_d">開啟 4:3 封面檔時相關推薦與橫向清單維持 16:10 比例避免壓窄，並最佳化歷史清單、搜尋、個人頁與返回互動。</string>
+</resources>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release696_hl_portrait_fs_t">Flicker-Free Portrait Fullscreen &amp; Smooth Morph</string>
+    <string name="release696_hl_portrait_fs_d">Inline detail and portrait fullscreen now migrate the same PlayerView in place with spring layer scaling, eliminating black/cover flashes even when paused.</string>
+    <string name="release696_hl_skin_sync_t">Theme Skin Center &amp; Account Garb Sync</string>
+    <string name="release696_hl_skin_sync_d">Added a dedicated theme skin screen with detail preview and one-tap sync for your logged-in Bilibili account\'s equipped official/VIP skin.</string>
+    <string name="release696_hl_audio_fix_t">Audio Mode Effects &amp; Loudness Spike Fix</string>
+    <string name="release696_hl_audio_fix_d">Audio mode now applies hardware audio effects and gain presets while preserving loudness convergence and preventing duplicate session gain spikes.</string>
+    <string name="release696_hl_filmstrip_t">Portrait Filmstrip Preview &amp; PiP Polish</string>
+    <string name="release696_hl_filmstrip_d">Seek preview filmstrips now adapt to portrait video aspect ratios with letterbox cropping, alongside PiP entry and comment media improvements.</string>
+    <string name="release696_hl_card_ratio_t">Horizontal Card Ratio &amp; List Navigation Polish</string>
+    <string name="release696_hl_card_ratio_d">Non-grid horizontal cards keep a 16:10 ratio under the 4:3 cover setting, paired with history, search, profile, and back-navigation refinements.</string>
+</resources>

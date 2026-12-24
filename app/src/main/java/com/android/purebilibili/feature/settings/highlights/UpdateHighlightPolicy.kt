@@ -1502,7 +1502,7 @@ internal val updateHighlightCatalog: List<UpdateHighlight>
     release0141Highlights(679) + release0142Highlights(682) + release0143Highlights(683) +
     release0145Highlights(686) + release0146Highlights(687) + release0147Highlights(688) +
         release0149Highlights(690) + release0150Highlights(692) + release0151Highlights(693) +
-        release0152Highlights(694)
+        release0152Highlights(694) + release0153Highlights(696)
 
 private fun supportAuthorHighlight(versionCode: Int): UpdateHighlight = UpdateHighlight(
     id = "support_author_polish_$versionCode",
@@ -1802,6 +1802,75 @@ private fun release0147Highlights(versionCode: Int): List<UpdateHighlight> = lis
         badge = localizedString(R.string.settings_category_support_title, "帮助与关于"),
         actionLabel = localizedString(R.string.settings_title, "设置"),
         icon = UpdateHighlightIcon.NETWORK_SHIELD,
+    ),
+)
+
+private fun release0153Highlights(versionCode: Int): List<UpdateHighlight> = listOf(
+    supportAuthorHighlight(versionCode),
+    UpdateHighlight(
+        id = "portrait_in_window_fullscreen_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release696_hl_portrait_fs_t, "竖屏同窗全屏零闪烁与丝滑进出动画"),
+        description = localizedString(
+            R.string.release696_hl_portrait_fs_d,
+            "内联详情页与竖屏全屏共享同一播放面原地迁移并接入纯图层弹簧缩放，消除进出全屏闪黑与闪封面，暂停态也能无缝衔接。",
+        ),
+        action = UpdateHighlightAction.OPEN_PLAYBACK_SETTINGS,
+        badge = localizedString(R.string.release653_hl_player_action, "播放设置"),
+        actionLabel = localizedString(R.string.release653_hl_player_action, "播放设置"),
+        icon = UpdateHighlightIcon.SPEED,
+    ),
+    UpdateHighlight(
+        id = "theme_skin_account_sync_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release696_hl_skin_sync_t, "全新主题皮肤中心与账号装扮同步"),
+        description = localizedString(
+            R.string.release696_hl_skin_sync_d,
+            "新增独立主题皮肤页与详情预览，支持一键同步当前登录 B 站账号的官方/大会员装扮，完善皮肤包导入与底栏装饰适配。",
+        ),
+        action = UpdateHighlightAction.OPEN_APPEARANCE_SETTINGS,
+        badge = localizedString(R.string.settings_category_appearance_title, "界面外观"),
+        actionLabel = localizedString(R.string.settings_category_appearance_title, "界面外观"),
+        icon = UpdateHighlightIcon.PALETTE,
+    ),
+    UpdateHighlight(
+        id = "audio_loudness_effect_fix_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release696_hl_audio_fix_t, "听视频音效接入与音量防突增修复"),
+        description = localizedString(
+            R.string.release696_hl_audio_fix_d,
+            "听视频页面同步支持硬件音效与音量增益，保留响度归一化收敛增益并互斥释放旧会话效果，修复切回视频时的声音突增。",
+        ),
+        action = UpdateHighlightAction.OPEN_LISTEN_VIDEO,
+        badge = localizedString(R.string.w13_listen_video, "听视频"),
+        actionLabel = localizedString(R.string.w13_listen_video, "听视频"),
+        icon = UpdateHighlightIcon.PLAYBACK_QUEUE,
+    ),
+    UpdateHighlight(
+        id = "portrait_filmstrip_and_pip_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release696_hl_filmstrip_t, "竖屏胶片带预览与小窗体验改进"),
+        description = localizedString(
+            R.string.release696_hl_filmstrip_d,
+            "进度条雪碧图胶片带适配竖屏视频比例并去黑边裁切，同步优化小窗/PiP 入口策略与评论区媒体展示。",
+        ),
+        action = UpdateHighlightAction.OPEN_PLAYBACK_SETTINGS,
+        badge = localizedString(R.string.w16a_hl_pb_opt_badge, "体验优化"),
+        actionLabel = localizedString(R.string.release653_hl_player_action, "播放设置"),
+        icon = UpdateHighlightIcon.VIDEO_COMPANION,
+    ),
+    UpdateHighlight(
+        id = "non_grid_card_ratio_polish_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release696_hl_card_ratio_t, "横卡封面比例保护与列表导航优化"),
+        description = localizedString(
+            R.string.release696_hl_card_ratio_d,
+            "开启 4:3 封面档时相关推荐与横向列表保持 16:10 比例避免压窄，并优化历史列表、搜索、个人页与返回交互。",
+        ),
+        action = UpdateHighlightAction.OPEN_HOME_SETTINGS,
+        badge = localizedString(R.string.w16a_hl_home_settings_btn, "首页设置"),
+        actionLabel = localizedString(R.string.w16a_hl_home_settings_btn, "首页设置"),
+        icon = UpdateHighlightIcon.HOME,
     ),
 )
 
