@@ -3,8 +3,10 @@ package com.android.purebilibili.feature.video.ui.overlay
 import androidx.compose.runtime.key
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.unit.IntSize
 import com.android.purebilibili.danmaku.engine.DanmakuClickCapture
 import com.android.purebilibili.feature.video.danmaku.DanmakuTapAnchor
 import com.android.purebilibili.feature.video.danmaku.configureAsPassiveDanmakuOverlay
@@ -85,7 +87,8 @@ fun LiveDanmakuOverlay(
 ) = key(sessionKey, useIndependentSurface) {
     val context = LocalContext.current
     val density = context.resources.displayMetrics.density
-    val safeDisplayArea = displayArea.takeIf(Float::isFinite)?.coerceIn(0.25f, 1f) ?: 1f
+    val safeDisplayArea = resolveSafeLiveDanmakuDisplayArea(displayArea)
+    var viewportSize by remember { mutableStateOf(IntSize.Zero) }
     val latestDanmakuSettings by rememberUpdatedState(danmakuSettings)
     val latestIsFullscreen by rememberUpdatedState(isFullscreen)
     val latestCaptureReady by rememberUpdatedState(onCaptureReady)
@@ -173,7 +176,7 @@ fun LiveDanmakuOverlay(
         },
         modifier = modifier
             .fillMaxWidth()
-            .fillMaxHeight(safeDisplayArea)
+            .onSizeChanged { viewportSize = it }
             .onGloballyPositioned { coordinates ->
                 val bounds = coordinates.boundsInWindow()
                 inViewport = coordinates.isAttached && bounds.width > 0f && bounds.height > 0f &&
@@ -185,6 +188,8 @@ fun LiveDanmakuOverlay(
                 view.engine.setTargetFrameRateHz(targetFrameRateHz)
                 lastTargetFrameRateRef[0] = targetFrameRateHz
             }
+            val viewportWidthPx = viewportSize.width.takeIf { it > 0 } ?: view.width
+            val viewportHeightPx = viewportSize.height.takeIf { it > 0 } ?: view.height
             val configKey = LiveDanmakuConfigKey(
                 opacity = danmakuSettings.opacity,
                 fontScale = danmakuSettings.fontScale,
@@ -200,43 +205,19 @@ fun LiveDanmakuOverlay(
                 safeDisplayArea = safeDisplayArea,
                 isFullscreen = isFullscreen,
                 density = density,
-                viewportWidthPx = view.width,
-                viewportHeightPx = view.height,
+                viewportWidthPx = viewportWidthPx,
+                viewportHeightPx = viewportHeightPx,
             )
             if (lastAppliedConfigKey != configKey) {
                 lastAppliedConfigKey = configKey
-                val textSize = resolveDanmakuTextSizePx(
-                    density = density,
-                    fontScale = danmakuSettings.fontScale,
-                    isFullscreen = isFullscreen
-                )
-                val strokeWidth = resolveDanmakuStrokeWidthPx(density, danmakuSettings.strokeWidth)
                 view.engine.updateConfig(
-                    DanmakuRenderConfig(
-                        alpha = (danmakuSettings.opacity.coerceIn(0f, 1f) * 255).toInt(),
-                        textSizePx = textSize,
-                        typeface = resolveDanmakuTypeface(danmakuSettings.fontWeight),
-                        strokeWidthPx = strokeWidth,
-                        scrollDurationMs = resolveDanmakuScrollDurationMillis(
-                            scrollDurationSeconds = danmakuSettings.scrollDurationSeconds,
-                            speedFactor = danmakuSettings.speed,
-                            scrollFixedVelocity = danmakuSettings.scrollFixedVelocity,
-                            viewportWidthPx = view.width
-                        ),
-                        lineHeightPx = textSize * danmakuSettings.lineHeight.coerceIn(1f, 3f),
-                        lineCount = resolveDanmakuVisibleLineCount(
-                            visibleHeightPx = view.height.toFloat(),
-                            areaRatioHint = safeDisplayArea,
-                            fontSize = textSize,
-                            strokeWidth = strokeWidth,
-                            strokeEnabled = strokeWidth > 0f,
-                            lineHeight = danmakuSettings.lineHeight,
-                            massiveMode = danmakuSettings.massiveMode
-                        ),
-                        pinnedDurationMs = resolveDanmakuPinnedDurationMillis(
-                            danmakuSettings.staticDurationSeconds
-                        ),
-                        textColorOverride = danmakuSettings.textColor,
+                    resolveLiveDanmakuRenderConfig(
+                        danmakuSettings = danmakuSettings,
+                        displayArea = safeDisplayArea,
+                        isFullscreen = isFullscreen,
+                        density = density,
+                        viewportWidthPx = viewportWidthPx,
+                        viewportHeightPx = viewportHeightPx,
                     )
                 )
             }

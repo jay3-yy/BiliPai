@@ -321,4 +321,38 @@ class VideoDetailEntryWorkHandoffTest {
             ),
         )
     }
+
+    @Test
+    fun mountedCompanionHostSkipsOpeningPreviewAndRePrepareOnInPageVideoSwitch() {
+        // Fresh entry with no reused or prepared player shows the opening preview and prepares a player.
+        kotlin.test.assertTrue(
+            shouldShowVideoDetailOpeningPreview(
+                hasMountedStateHolder = false,
+                reuseAtEntry = false,
+                hasPreparedPlayer = false,
+            ),
+        )
+        kotlin.test.assertFalse(
+            shouldSkipVideoDetailEntryPlayerPrepare(
+                hasMountedStateHolder = false,
+                reuseAtEntry = false,
+            ),
+        )
+
+        // Once StateHolder is mounted (e.g., tablet split-screen companion pane), switching to a new bvid
+        // must keep StateHolder mounted without falling back to VideoDetailOpeningPreview or creating a new ExoPlayer.
+        kotlin.test.assertFalse(
+            shouldShowVideoDetailOpeningPreview(
+                hasMountedStateHolder = true,
+                reuseAtEntry = false,
+                hasPreparedPlayer = false,
+            ),
+        )
+        kotlin.test.assertTrue(
+            shouldSkipVideoDetailEntryPlayerPrepare(
+                hasMountedStateHolder = true,
+                reuseAtEntry = false,
+            ),
+        )
+    }
 }

@@ -99,4 +99,23 @@ class SettingsScreenPolicyTest {
         )
         assertEquals(null, reverseJitter.bottomBarVisible)
     }
+
+    @Test
+    fun settingsContentBottomPadding_dropsReservedSpaceWhenBottomBarHides() {
+        val visiblePadding = resolveSettingsContentBottomPadding(
+            navigationBarsBottom = androidx.compose.ui.unit.Dp(24f),
+            bottomBarVisible = true,
+            isBottomBarFloating = true,
+            bottomBarLabelMode = 0,
+            isTablet = false,
+        )
+        val hiddenPadding = resolveSettingsContentBottomPadding(
+            navigationBarsBottom = androidx.compose.ui.unit.Dp(24f),
+            bottomBarVisible = false,
+            isBottomBarFloating = true,
+            bottomBarLabelMode = 0,
+            isTablet = false,
+        )
+        kotlin.test.assertTrue(visiblePadding > hiddenPadding)
+    }
 }

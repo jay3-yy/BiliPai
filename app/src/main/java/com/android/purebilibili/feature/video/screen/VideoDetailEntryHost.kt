@@ -80,6 +80,17 @@ internal class PreparedVideoEntry(
     }
 }
 
+internal fun shouldShowVideoDetailOpeningPreview(
+    hasMountedStateHolder: Boolean,
+    reuseAtEntry: Boolean,
+    hasPreparedPlayer: Boolean,
+): Boolean = !hasMountedStateHolder && !reuseAtEntry && !hasPreparedPlayer
+
+internal fun shouldSkipVideoDetailEntryPlayerPrepare(
+    hasMountedStateHolder: Boolean,
+    reuseAtEntry: Boolean,
+): Boolean = hasMountedStateHolder || reuseAtEntry
+
 /** 详情接管前由入场协程持有新实例；返回或切走当前路由时释放尚未交接的实例。 */
 @Composable
 internal fun rememberVideoDetailEntryPlayer(

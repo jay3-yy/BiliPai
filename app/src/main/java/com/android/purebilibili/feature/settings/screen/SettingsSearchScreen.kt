@@ -85,7 +85,12 @@ fun SettingsSearchScreen(
         bottomBarLabelMode = 0,
         isTablet = windowSizeClass.isTablet,
     )
-    val contentBottomPadding = maxOf(bottomInset, LocalBottomBarContentPadding.current)
+    val liveContentBottomPadding = maxOf(bottomInset, LocalBottomBarContentPadding.current)
+    val contentBottomPadding = com.android.purebilibili.core.ui.rememberStickyBottomBarContentPadding(
+        autoHideEnabled = true,
+        liveBottomPadding = liveContentBottomPadding,
+        isBottomBarVisible = bottomBarVisible,
+    )
 
     val pinGlassSearch = useSettingsSearchContentBackdrop()
     val searchHeader: @Composable (Backdrop?) -> Unit = { backdrop ->

@@ -4,6 +4,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -78,23 +79,32 @@ internal fun VideoDetailScreen(
     sourceClickNs: Long? = null,
 ) {
     val context = LocalContext.current
-    val reuseAtEntry = remember(context, bvid, cid) {
-        val manager = miniPlayerManager ?: MiniPlayerManager.getInstance(context)
-        shouldReuseMiniPlayerAtEntry(
-            isMiniPlayerActive = manager.isActive,
-            miniPlayerBvid = manager.currentBvid,
-            miniPlayerCid = manager.currentCid,
-            hasMiniPlayerInstance = manager.player != null,
-            requestBvid = bvid,
-            requestCid = cid,
-        )
+    // 伴随分屏复用同一宿主做页内切视频时，已挂载的 StateHolder 必须留在树中由 LaunchedEffect(bvid, cid) 接管，
+    // 不能因新 bvid 触发入场占位早退而卸载现有播放器与 ViewModel 状态。
+    val mountedStateHolderRef = remember(context) { booleanArrayOf(false) }
+    val hasMountedStateHolder = mountedStateHolderRef[0]
+    val reuseAtEntry = remember(context, bvid, cid, hasMountedStateHolder) {
+        hasMountedStateHolder || run {
+            val manager = miniPlayerManager ?: MiniPlayerManager.getInstance(context)
+            shouldReuseMiniPlayerAtEntry(
+                isMiniPlayerActive = manager.isActive,
+                miniPlayerBvid = manager.currentBvid,
+                miniPlayerCid = manager.currentCid,
+                hasMiniPlayerInstance = manager.player != null,
+                requestBvid = bvid,
+                requestCid = cid,
+            )
+        }
     }
     val pending = rememberVideoDetailEntryPlayer(
         context = context,
         bvid = bvid,
         cid = cid,
         preparedPlayer = preparedPlayer,
-        reuseAtEntry = reuseAtEntry,
+        reuseAtEntry = shouldSkipVideoDetailEntryPlayerPrepare(
+            hasMountedStateHolder = hasMountedStateHolder,
+            reuseAtEntry = reuseAtEntry,
+        ),
         canPrepare = isVisible || isPlaybackSessionActive,
     )
     val horizontalAdaptationEnabled = rememberVideoDetailHorizontalAdaptation(context)
@@ -108,7 +118,13 @@ internal fun VideoDetailScreen(
     val entryCover = rememberVideoDetailEntryCover(
         bvid, sourceClickNs ?: openingSeed?.takeIf { it.bvid == bvid }?.clickNs,
     )
-    if (!reuseAtEntry && pending == null) {
+    if (
+        shouldShowVideoDetailOpeningPreview(
+            hasMountedStateHolder = hasMountedStateHolder,
+            reuseAtEntry = reuseAtEntry,
+            hasPreparedPlayer = pending != null,
+        )
+    ) {
         VideoDetailOpeningPreview(
             entryCover = entryCover,
             coverUrl = coverUrl,
@@ -125,6 +141,12 @@ internal fun VideoDetailScreen(
             directPortraitEntry = directPortraitEntryFromRoute,
         )
         return
+    }
+    DisposableEffect(mountedStateHolderRef) {
+        mountedStateHolderRef[0] = true
+        onDispose {
+            mountedStateHolderRef[0] = false
+        }
     }
 
     val miniPlayerMode by remember(context) {

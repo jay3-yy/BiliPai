@@ -602,10 +602,12 @@ private fun LiveRoomScreen(
         }
     }
     val livePageActive = LocalVisualWorkAllowed.current
+    val liveInMultiWindowPlayback = rememberIsInMultiWindowPlaybackMode() ||
+        (isLiveActivityInMultiWindowMode && !pipPresentation)
     val liveDanmakuInVisibleMultiWindow = shouldKeepLiveDanmakuActiveInMultiWindow(
         pageActive = livePageActive,
         lifecycleState = liveHostLifecycleState,
-        inMultiWindowPlayback = rememberIsInMultiWindowPlaybackMode(),
+        inMultiWindowPlayback = liveInMultiWindowPlayback,
     )
     val liveChatWorkActive = liveVisualWorkActive || liveDanmakuInVisibleMultiWindow
     val landscapeInteractionAvailable = isLandscape &&
@@ -778,12 +780,14 @@ private fun LiveRoomScreen(
         if (canInteractWithRoom) panels.reportTarget = item
         else showLiveFeedback(context.getString(R.string.sm_live_not_logged_in))
     }
-    // 房间内的原生菜单和醒目留言窗口可以接管焦点，画面仍在可见的直播页面内。
+    // 弹幕是画面内容，打开菜单/弹层或在系统分屏/自由小窗可见时不因失焦暂停，进后台后停止。
     val liveDanmakuVisualWorkActive = {
-        keepLiveDanmakuForReturn || liveChatWorkActive || shouldRunVisualWork(
+        com.android.purebilibili.feature.video.ui.overlay.shouldRunLiveDanmakuRenderWork(
             pageActive = livePageActive,
-            resumed = liveHostLifecycleState.isAtLeast(Lifecycle.State.RESUMED),
-            focused = panels.chatWindowFocused,
+            lifecycleState = liveHostLifecycleState,
+            isInPipMode = pipPresentation,
+            inMultiWindowPlayback = liveInMultiWindowPlayback,
+            keepForReturn = keepLiveDanmakuForReturn,
         )
     }
 
