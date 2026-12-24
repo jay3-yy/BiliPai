@@ -881,8 +881,10 @@ internal fun HomeCategoryPageContent(
                 }
                 if (todayWatchEnabled) {
                     item(key = "home_today_watch", fullLine = true) {
-                        val imageWorkAllowed = pageImageWorkAllowed && visualWorkActive &&
-                            "home_today_watch" in visibleLazyItemKeys.value
+                        val todayWatchVisible by remember(visibleLazyItemKeys) {
+                            derivedStateOf { "home_today_watch" in visibleLazyItemKeys.value }
+                        }
+                        val imageWorkAllowed = pageImageWorkAllowed && visualWorkActive && todayWatchVisible
                         CompositionLocalProvider(LocalPageImageLoadingAllowed provides imageWorkAllowed) {
                             TodayWatchPlanCard(
                                 selectedMode = todayWatchMode,
@@ -1359,7 +1361,9 @@ private fun HomeCategoryHeroCarouselSlot(
     onVideoClick: (HomeVideoClickRequest) -> Unit,
     onGetPreviewUrl: suspend (String, Long) -> String?,
 ) {
-    val heroVisible = "home_hero_carousel" in visibleLazyItemKeys.value
+    val heroVisible by remember(visibleLazyItemKeys) {
+        derivedStateOf { "home_hero_carousel" in visibleLazyItemKeys.value }
+    }
     val heroWorkAllowed = pageImageWorkAllowed && heroVisible && visualWorkActive
     // Visible covers resume first; automatic motion shares the existing quiet window.
     val heroMotionAllowed = heroWorkAllowed && auxiliaryWorkAllowed.value &&

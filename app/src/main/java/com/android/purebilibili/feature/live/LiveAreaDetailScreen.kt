@@ -427,17 +427,14 @@ private fun LiveAreaRoomPage(
                     val card = remember(room, showFirstFrame) {
                         LiveRoomCardUiModel(room.roomid, room.title, room.displayCover(showFirstFrame), room.uname, room.viewerCount(), room.areaName, room.watchedShow?.textLarge.orEmpty())
                     }
-                    val cardBounds = remember { androidx.compose.runtime.mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
                     LiveRoomCard(
                         model = card,
                         enableSharedCoverTransition = true,
                         onClick = { onLiveClick(room.roomid, room.title, room.uname) },
                         onLongPress = { bounds ->
-                            cardBounds.value = bounds
                             actionCardBounds = bounds
                             actionCard = card
                         },
-                        onBoundsChanged = { cardBounds.value = it },
                     )
                 }
             }

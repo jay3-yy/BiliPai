@@ -46,7 +46,9 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 
 import androidx.compose.foundation.background
@@ -4220,7 +4222,7 @@ fun CommentPictures(
     val imageUrls = remember(pictures) {
         resolveCommentPictureUrls(pictures)
     }
-    val galleryRects = remember(imageUrls) { mutableMapOf<Int, Rect>() }
+    val galleryCoords = remember(imageUrls) { mutableMapOf<Int, LayoutCoordinates>() }
     val context = LocalContext.current
     val totalCount = pictures.size  //  [优化] 保存总图片数用于角标显示
     // 单图 Card / 九宫格 Field 的真实圆角不同，捕获时构造锚点供回位 morph 使用
@@ -4241,8 +4243,10 @@ fun CommentPictures(
             val pic = pictures[0]
             //  [优化] 更好的比例计算；比例规则下沉 core-data 后委托共享实现
             val aspectRatio = resolveCommentSinglePictureAspectRatio(pic)
-            val imageRectState = com.android.purebilibili.feature.dynamic.components.rememberImagePreviewSourceRect()
-            val sourceHidden = isImagePreviewSourceHidden(imageRectState.value, imageUrls.firstOrNull())
+            val imageCoordsRef = remember(imageUrls.firstOrNull()) { arrayOfNulls<LayoutCoordinates>(1) }
+            val sourceHidden = isImagePreviewSourceHidden(sourceKey = imageUrls.firstOrNull()) {
+                imageCoordsRef[0]?.takeIf { it.isAttached }?.boundsInWindow()
+            }
 
             Box(
                 modifier = Modifier
@@ -4253,21 +4257,26 @@ fun CommentPictures(
                     .alpha(if (sourceHidden) 0f else 1f)
                     .clip(AppShapes.container(ContainerLevel.Card))  //  [优化] 更大圆角 8dp → 12dp
                     .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .onGloballyPositioned { coordinates ->
-                        val bounds = coordinates.boundsInWindow()
-                        imageRectState.value = bounds
-                        galleryRects[0] = bounds
+                    .onPlaced { coordinates ->
+                        imageCoordsRef[0] = coordinates
+                        galleryCoords[0] = coordinates
                     }
                     .appActionClickable(
                         interactionSource = null,
                         indication = null,
                         enabled = !sourceHidden,
                     ) {
-                        val anchor = imageRectState.value?.let {
+                        val rect = imageCoordsRef[0]?.takeIf { it.isAttached }?.boundsInWindow()
+                        val resolvedGallery = buildMap(galleryCoords.size) {
+                            galleryCoords.forEach { (idx, coords) ->
+                                if (coords.isAttached) put(idx, coords.boundsInWindow())
+                            }
+                        }
+                        val anchor = rect?.let {
                             ImagePreviewSourceAnchor(
                                 it,
                                 singleImageCornerDp,
-                                galleryRects = galleryRects.toMap(),
+                                galleryRects = resolvedGallery,
                                 sourceKey = imageUrls.firstOrNull(),
                             )
                         }
@@ -4299,8 +4308,10 @@ fun CommentPictures(
                         row.forEachIndexed { colIndex, pic ->
                             val globalIndex = rowIndex * columns + colIndex
                             val cellImageUrl = imageUrls.getOrNull(globalIndex)
-                            val imageRectState = com.android.purebilibili.feature.dynamic.components.rememberImagePreviewSourceRect()
-                            val sourceHidden = isImagePreviewSourceHidden(imageRectState.value, cellImageUrl)
+                            val imageCoordsRef = remember(cellImageUrl) { arrayOfNulls<LayoutCoordinates>(1) }
+                            val sourceHidden = isImagePreviewSourceHidden(sourceKey = cellImageUrl) {
+                                imageCoordsRef[0]?.takeIf { it.isAttached }?.boundsInWindow()
+                            }
 
                             Box(
                                 modifier = Modifier
@@ -4309,21 +4320,26 @@ fun CommentPictures(
                                     .alpha(if (sourceHidden) 0f else 1f)
                                     .clip(AppShapes.container(ContainerLevel.Field))  //  [优化] 更大圆角 6dp → 10dp
                                     .background(MaterialTheme.colorScheme.surfaceVariant)
-                                    .onGloballyPositioned { coordinates ->
-                                        val bounds = coordinates.boundsInWindow()
-                                        imageRectState.value = bounds
-                                        galleryRects[globalIndex] = bounds
+                                    .onPlaced { coordinates ->
+                                        imageCoordsRef[0] = coordinates
+                                        galleryCoords[globalIndex] = coordinates
                                     }
                                     .appActionClickable(
                                         interactionSource = null,
                                         indication = null,
                                         enabled = !sourceHidden,
                                     ) {
-                                        val anchor = imageRectState.value?.let {
+                                        val rect = imageCoordsRef[0]?.takeIf { it.isAttached }?.boundsInWindow()
+                                        val resolvedGallery = buildMap(galleryCoords.size) {
+                                            galleryCoords.forEach { (idx, coords) ->
+                                                if (coords.isAttached) put(idx, coords.boundsInWindow())
+                                            }
+                                        }
+                                        val anchor = rect?.let {
                                             ImagePreviewSourceAnchor(
                                                 it,
                                                 gridImageCornerDp,
-                                                galleryRects = galleryRects.toMap(),
+                                                galleryRects = resolvedGallery,
                                                 sourceKey = cellImageUrl,
                                             )
                                         }

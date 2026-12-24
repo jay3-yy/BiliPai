@@ -3030,7 +3030,7 @@ private fun ProfileSpaceHeader(
                                 scaleY = scale
                             }
                             .imagePreviewSourceBounds(avatarSourceRect)
-                            .alpha(if (isImagePreviewSourceHidden(avatarSourceRect.value)) 0f else 1f)
+                            .alpha(if (isImagePreviewSourceHidden { avatarSourceRect.value }) 0f else 1f)
                             .clip(CircleShape)
                             .border(2.dp, heroChrome.avatarBorderColor, CircleShape)
                             .clickable(onClick = onAvatarClick),
@@ -4382,7 +4382,7 @@ private fun ProfileDynamicMajorContent(item: SpaceDynamicItem, onVideoClick: (St
         ?: major?.article?.title?.takeIf { it.isNotBlank() }
     val clickableBvid = major?.archive?.bvid?.takeIf { it.isNotBlank() }
     var selectedImageIndex by remember(item.id_str, imageUrls) { mutableIntStateOf(-1) }
-    var sourceRect by remember(item.id_str, imageUrls) { mutableStateOf<Rect?>(null) }
+    val sourceRectState = com.android.purebilibili.feature.dynamic.components.rememberImagePreviewSourceRect()
     val context = LocalContext.current
     val dynamicPreviewTextVisible = LocalDynamicImagePreviewTextVisible.current
     val previewText = remember(item, title) {
@@ -4411,15 +4411,18 @@ private fun ProfileDynamicMajorContent(item: SpaceDynamicItem, onVideoClick: (St
             )
         }
         if (cover.isNotBlank()) {
-            val coverSourceHidden = isImagePreviewSourceHidden(sourceRect)
-            PageAwareAsyncImage(
-                model = ImageRequest.Builder(context)
+            val coverSourceHidden = isImagePreviewSourceHidden(sourceKey = cover) { sourceRectState.value }
+            val coverRequest = remember(context, cover) {
+                ImageRequest.Builder(context)
                     .data(cover)
                     .memoryCacheKey(resolveImagePreviewPlaceholderCacheKey(cover) ?: cover)
                     // This image participates in the Hero flight; don't add a second fade
                     // when the source node becomes visible after the return animation.
                     .crossfade(false)
-                    .build(),
+                    .build()
+            }
+            PageAwareAsyncImage(
+                model = coverRequest,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
@@ -4428,13 +4431,11 @@ private fun ProfileDynamicMajorContent(item: SpaceDynamicItem, onVideoClick: (St
                     .aspectRatio(1f)
                     .alpha(if (coverSourceHidden) 0f else 1f)
                     .clip(AppShapes.container(ContainerLevel.Chip))
-                    .onGloballyPositioned { coordinates ->
-                        sourceRect = coordinates.boundsInWindow()
-                    }
+                    .imagePreviewSourceBounds(sourceRectState)
                     .then(
                         if (clickableBvid == null && imageUrls.isNotEmpty()) {
                             Modifier.clickable(interactionSource = null, indication = null) {
-                                prepareImagePreviewSourceTransition(sourceRect)
+                                prepareImagePreviewSourceTransition(sourceRectState.value, cover)
                                 selectedImageIndex = 0
                             }
                         } else {
@@ -4450,7 +4451,7 @@ private fun ProfileDynamicMajorContent(item: SpaceDynamicItem, onVideoClick: (St
         ImagePreviewDialog(
             images = imageUrls,
             initialIndex = selectedImageIndex.coerceIn(imageUrls.indices),
-            sourceRect = sourceRect,
+            sourceRect = sourceRectState.value,
             sourceCornerRadiusDp = AppShapes.containerCornerDp(ContainerLevel.Chip).value,
             textContent = previewText,
             defaultTextVisible = dynamicPreviewTextVisible,

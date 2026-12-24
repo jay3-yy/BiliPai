@@ -79,7 +79,8 @@ internal fun Modifier.messageGlassContainer(
             positionY = coordinates.positionInRoot().y,
             screenHeightPx = screenHeightPx,
         )
-        if (yFraction.floatValue != next) {
+        // 按 2% 屏幕高度量化更新，避免聊天滚动每 1 像素都触发所有气泡 drawBehind 重绘。
+        if (kotlin.math.abs(yFraction.floatValue - next) >= 0.02f) {
             yFraction.floatValue = next
         }
     }

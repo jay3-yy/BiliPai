@@ -68,7 +68,6 @@ internal class SystemWindowControlNeighbor(
     var motionGroup: Any? = null
     var returnHandledByOwner = false
     var eligible = false
-    var inViewport by mutableStateOf(false)
     val pressure = Animatable(0f)
     val groupLanding = NavigationReturnLanding()
 
@@ -259,8 +258,9 @@ internal fun ObserveSystemWindowControlNeighbor(
     returnHandledByOwner: Boolean,
     motionGroup: Any? = null,
 ) {
-    val inViewport = control.inViewport
-    val active = rememberVisualWorkActive() && pageActive && inViewport
+    // 滚动期间不再每帧算 boundsInWindow() 维护 inViewport 快照状态；
+    // capture / linkShared 触发与下方 event != null 动画时惰性校验 visibleBounds()。
+    val active = rememberVisualWorkActive() && pageActive
     val enabled = LocalComponentMotionEnabled.current && !LocalSystemReduceMotion.current
     SideEffect {
         control.eligible = active && enabled
@@ -273,8 +273,8 @@ internal fun ObserveSystemWindowControlNeighbor(
     }
     val event = control.motion
     val shared = control.sharedMotion
-    LaunchedEffect(control, event, shared, active, enabled, pageActive, inViewport) {
-        if (shared != null || !enabled || !pageActive || !inViewport) {
+    LaunchedEffect(control, event, shared, active, enabled, pageActive) {
+        if (shared != null || !enabled || !pageActive) {
             control.pressure.snapTo(0f)
             return@LaunchedEffect
         }
@@ -282,7 +282,7 @@ internal fun ObserveSystemWindowControlNeighbor(
             if (event?.phase?.running != true) control.pressure.snapTo(0f)
             return@LaunchedEffect
         }
-        if (event == null) {
+        if (event == null || control.visibleBounds() == null) {
             control.pressure.snapTo(0f)
             return@LaunchedEffect
         }

@@ -6,7 +6,9 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.drawBehind
@@ -94,15 +96,32 @@ internal fun PushingReplyMemberAvatar(
     val avatarOffset: Density.() -> IntOffset = {
         commentAvatarPushPlacement(listState, itemKey, 10.dp, 1.dp, contentHeightPxProvider, allowNeighborContact)
     }
+    // 只在跨越 0 <-> 非 0 边界的那一帧翻转，避免 drawWithContent 每帧重复扫描 visibleItemsInfo。
+    val pushedFromHeader = if (hideWhenAtHeader) {
+        remember(itemKey) { mutableStateOf(false) }
+    } else null
     ReplyMemberAvatar(
         member = member,
         placeholderColor = placeholderColor,
         lightweightMode = lightweightMode,
         modifier = modifier
-            .offset(avatarOffset)
-            .drawWithContent {
-                if (!hideWhenAtHeader || avatarOffset().y != 0) drawContent()
-            },
+            .offset {
+                val resolved = avatarOffset()
+                if (pushedFromHeader != null) {
+                    val isPushed = resolved.y != 0
+                    if (pushedFromHeader.value != isPushed) {
+                        pushedFromHeader.value = isPushed
+                    }
+                }
+                resolved
+            }
+            .then(
+                if (pushedFromHeader != null) {
+                    Modifier.drawWithContent {
+                        if (pushedFromHeader.value) drawContent()
+                    }
+                } else Modifier
+            ),
         onClick = {
             // 头像已经离开作者栏时，普通导航保留这次点击，避免只缩回静止的文字。
             if (avatarOffset(density).y == 0) onClickAtHeader() else onClick()
@@ -131,31 +150,49 @@ internal fun Density.commentAvatarPushPlacement(
     allowNeighborContact: Boolean,
 ): IntOffset {
     val layout = listState.layoutInfo
-    val item = layout.visibleItemsInfo.firstOrNull { it.key == itemKey }
-    val offset = if (item == null || layout.reverseLayout) {
-        0
-    } else {
-        val nextComment = if (allowNeighborContact) {
-            layout.visibleItemsInfo.firstOrNull {
-                it.index == item.index + 1 && isCommentAvatarItemKey(it.key)
-            }
-        } else null
-        resolveCommentAvatarPushOffset(
-            nextAvatarTopPx = nextComment?.let { it.offset + topInset.roundToPx() },
-            avatarDiameterPx = NAGRAM_CHAT_AVATAR_SIZE_DP.dp.roundToPx(),
-            itemOffsetPx = item.offset,
-            // A root comment may share its lazy item with a section title. Its avatar
-            // must leave with the comment rather than drift into that title.
-            itemHeightPx = item.size,
-            contentHeightPx = contentHeightPxProvider?.invoke(),
-            topInsetPx = topInset.roundToPx(),
-            bottomInsetPx = bottomInset.roundToPx(),
-            // Respect the existing top content inset below floating chrome.
-            viewportTopPx = layout.viewportStartOffset + layout.beforeContentPadding,
-            minimumSlotPx = 48.dp.roundToPx(),
-            imageBottomOffsetPx = 44.dp.roundToPx(),
-        )
+    if (layout.reverseLayout) return IntOffset.Zero
+    val visibleItems = layout.visibleItemsInfo
+    var itemIndexInVisible = -1
+    for (i in visibleItems.indices) {
+        if (visibleItems[i].key == itemKey) {
+            itemIndexInVisible = i
+            break
+        }
     }
+    if (itemIndexInVisible < 0) return IntOffset.Zero
+    val item = visibleItems[itemIndexInVisible]
+    val nextComment = if (allowNeighborContact) {
+        val targetIndex = item.index + 1
+        val immediateNext = visibleItems.getOrNull(itemIndexInVisible + 1)
+        if (immediateNext != null && immediateNext.index == targetIndex) {
+            immediateNext.takeIf { isCommentAvatarItemKey(it.key) }
+        } else {
+            var found: androidx.compose.foundation.lazy.LazyListItemInfo? = null
+            for (i in visibleItems.indices) {
+                val candidate = visibleItems[i]
+                if (candidate.index == targetIndex) {
+                    if (isCommentAvatarItemKey(candidate.key)) found = candidate
+                    break
+                }
+            }
+            found
+        }
+    } else null
+    val offset = resolveCommentAvatarPushOffset(
+        nextAvatarTopPx = nextComment?.let { it.offset + topInset.roundToPx() },
+        avatarDiameterPx = NAGRAM_CHAT_AVATAR_SIZE_DP.dp.roundToPx(),
+        itemOffsetPx = item.offset,
+        // A root comment may share its lazy item with a section title. Its avatar
+        // must leave with the comment rather than drift into that title.
+        itemHeightPx = item.size,
+        contentHeightPx = contentHeightPxProvider?.invoke(),
+        topInsetPx = topInset.roundToPx(),
+        bottomInsetPx = bottomInset.roundToPx(),
+        // Respect the existing top content inset below floating chrome.
+        viewportTopPx = layout.viewportStartOffset + layout.beforeContentPadding,
+        minimumSlotPx = 48.dp.roundToPx(),
+        imageBottomOffsetPx = 44.dp.roundToPx(),
+    )
     return IntOffset(0, offset)
 }
 

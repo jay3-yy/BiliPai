@@ -34,8 +34,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import com.android.purebilibili.core.ui.adaptive.onSecondaryClick
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -116,22 +117,28 @@ internal fun LiveRoomCard(
     )
 
     val boundsCallback by rememberUpdatedState(onBoundsChanged)
-    val cardBounds = remember { mutableStateOf<Rect?>(null) }
+    // 仅持有 LayoutCoordinates 引用，长按或右键时惰性计算 boundsInWindow()，
+    // 避免直播列表滚动时每帧遍历坐标树并回写快照状态。
+    val cardCoordsRef = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val resolveCardBounds: () -> Rect? = {
+        cardCoordsRef[0]?.takeIf { it.isAttached }?.boundsInWindow()
+    }
     Box(
         modifier = modifier
             .fillMaxWidth()
             .then(containerTransition.modifier)
-            .onGloballyPositioned { coordinates ->
-                val bounds = coordinates.boundsInWindow()
-                cardBounds.value = bounds
-                boundsCallback?.invoke(bounds)
+            .onPlaced { coordinates ->
+                cardCoordsRef[0] = coordinates
+                boundsCallback?.let { callback ->
+                    callback(coordinates.boundsInWindow())
+                }
             }
             .onSecondaryClick(onLongPress?.let { callback -> { _: Offset ->
-                cardBounds.value?.let(callback)
+                resolveCardBounds()?.let(callback)
             } })
             .appCombinedClickable(
                 onClick = containerTransition.onClick,
-                onLongClick = { cardBounds.value?.let { bounds -> onLongPress?.invoke(bounds) } },
+                onLongClick = { resolveCardBounds()?.let { bounds -> onLongPress?.invoke(bounds) } },
                 role = Role.Button
             )
     ) {

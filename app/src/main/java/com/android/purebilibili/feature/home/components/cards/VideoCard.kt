@@ -2948,13 +2948,12 @@ private fun videoCardWallpaperInfoBackground(
     val homeScrollTickProvider = LocalHomeScrollTickProvider.current
     val wallpaperHazeState = LocalWallpaperHazeState.current
     // Wallpaper-only Haze for realtime blur (never main content HazeState).
+    // resolveBlurBudget 不按滚动/转场切换采样档位，避免起滑/停滑时整屏卡片无效重组。
     val hazeModifier = if (useRealtimeInfoHaze) {
         Modifier.unifiedBlur(
             hazeState = requireNotNull(wallpaperHazeState),
             shape = infoSurfaceShape,
             surfaceType = BlurSurfaceType.BOTTOM_BAR,
-            isScrolling = LocalHomeCardScrolling.current?.value == true,
-            isTransitionRunning = LocalHomeCardTransitionRunning.current?.value == true,
             forceLowBudget = false
         )
     } else {
@@ -3491,14 +3490,12 @@ internal fun HomeVideoBadgePill(
         // Wallpaper-only HazeState (sibling source), never main content HazeState —
         // badges live inside the main hazeSource and would SO the render tree otherwise.
         val hazeState = LocalWallpaperHazeState.current
-        // Motion changes input sampling quality while keeping blur radius and fill stable.
+        // resolveBlurBudget 不按滚动/转场切换采样档位，避免起滑/停滑时整屏徽章无效重组。
         val glassModifier = if (useRealtimeHaze && hazeState != null) {
             modifier.unifiedBlur(
                 hazeState = hazeState,
                 shape = shape,
                 surfaceType = BlurSurfaceType.BOTTOM_BAR,
-                isScrolling = LocalHomeCardScrolling.current?.value == true,
-                isTransitionRunning = LocalHomeCardTransitionRunning.current?.value == true,
                 forceLowBudget = false
             )
         } else {

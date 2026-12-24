@@ -212,6 +212,7 @@ data class DynamicCardPresentation(
     val detailImageLayout: DynamicDetailImageLayout = DynamicDetailImageLayout.EXPANDED,
     val allowCopyFullText: Boolean = false,
     val wallpaperColor: androidx.compose.ui.graphics.Color? = null,
+    val showDisputeWarning: Boolean? = null,
 )
 
 /** 信息流正文最多展示 6 行，溢出后通过「展开更多」进入详情。 */
@@ -590,11 +591,11 @@ fun DynamicCardV2(
 
         //  风险提示条（module_dispute：如“视频内含有危险行为，请勿模仿”，点击打开 jump_url）
         item.modules.module_dispute?.takeIf(::shouldShowDynamicDispute)?.let { dispute ->
-            val showDispute by androidx.compose.runtime.remember(context) {
+            val showDispute = presentation.showDisputeWarning ?: androidx.compose.runtime.remember(context) {
                 com.android.purebilibili.core.store.ContentDisplaySettings.observe(
                     context, com.android.purebilibili.core.store.ContentDisplaySettings.DYNAMIC_WARNING
                 )
-            }.collectAsStateWithLifecycle(initialValue = false)
+            }.collectAsStateWithLifecycle(initialValue = false).value
             if (showDispute) {
                 val disputeColors = resolveAccessibleContainerColors(
                     containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
@@ -2364,7 +2365,7 @@ private fun DynamicOpusFullBody(
                                 target = opusExpandedSourceRects,
                                 pageIndex = currentImageIndex,
                             )
-                            .alpha(if (isImagePreviewSourceHidden(expandedImageSourceRect.value)) 0f else 1f)
+                            .alpha(if (isImagePreviewSourceHidden { expandedImageSourceRect.value }) 0f else 1f)
                             .appActionClickable(
                                 interactionSource = null,
                                 indication = null,

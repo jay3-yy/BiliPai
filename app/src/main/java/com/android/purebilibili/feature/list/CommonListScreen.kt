@@ -88,6 +88,7 @@ import androidx.compose.ui.platform.LocalDensity // [New]
 import androidx.compose.ui.zIndex // [New]
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned // [New]
+import androidx.compose.ui.layout.onPlaced
 import com.android.purebilibili.core.store.SettingsManager // [New]
 import com.android.purebilibili.core.store.CommonListHeaderCollapseMode
 import com.android.purebilibili.core.store.HomeDurationStyle
@@ -4110,13 +4111,13 @@ private fun HistoryArticleCard(
     val coverTransitionKey = remember(articleId) {
         resolveArticleSharedTransitionKey(articleId, ArticleSharedElementSlot.COVER)
     }
-    val cardBoundsRef = remember { object { var value: androidx.compose.ui.geometry.Rect? = null } }
+    val cardCoordsRef = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
     val triggerArticleClick = articleCardClick@{
         if (CardPositionManager.isVideoNavigationDebounceActive()) {
             // 防抖窗口内的点击注定被导航层拒绝；recordCardPosition 同样会清空在飞转场的冻结像素。
             return@articleCardClick
         }
-        cardBoundsRef.value?.let { bounds ->
+        cardCoordsRef[0]?.takeIf { it.isAttached }?.boundsInRoot()?.let { bounds ->
             CardPositionManager.recordCardPosition(
                 bounds = bounds,
                 screenWidth = screenWidthPx,
@@ -4152,8 +4153,8 @@ private fun HistoryArticleCard(
             .fillMaxWidth()
             .adaptiveCardHoverEffect(shape = AppShapes.container(ContainerLevel.Sheet))
             .then(cardSurface.modifier)
-            .onGloballyPositioned { coordinates ->
-                cardBoundsRef.value = coordinates.boundsInRoot()
+            .onPlaced { coordinates ->
+                cardCoordsRef[0] = coordinates
             }
             .onSecondaryClick(secondaryClickHandler)
             .appCombinedClickable(

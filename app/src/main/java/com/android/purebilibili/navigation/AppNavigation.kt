@@ -893,16 +893,12 @@ fun AppNavigation(
             if (mainBottomPagerState.selectedPage != page) videoNavigationRequests.invalidate()
             mainBottomPagerState.snapToPage(page)
         }
-        com.android.purebilibili.navigation3.RegisterFairMemoryNavigationState(
+        RegisterBottomPagerFairMemoryState(
             activity = hostActivity,
             backStack = navigation3BackStack,
-            bottomRoute = visibleBottomBarItems.getOrNull(mainBottomPagerState.settledPage)?.route.orEmpty(),
-        ) {
-            com.android.purebilibili.core.lifecycle.FairMemoryNavigationState(
-                backStack = navigation3BackStack.toList(),
-                bottomRoute = visibleBottomBarItems.getOrNull(mainBottomPagerState.settledPage)?.route.orEmpty(),
-            )
-        }
+            visibleBottomBarItems = visibleBottomBarItems,
+            mainBottomPagerState = mainBottomPagerState,
+        )
         val bottomPagerDraggingProvider = remember { { false } }
         val bottomPagerSaveableStateHolder = key(memoryRecovery.snapshot?.savedAtMs) {
             rememberSaveableStateHolder()
@@ -913,8 +909,6 @@ fun AppNavigation(
                 switchMainBottomPagerPage(lastPage)
             }
         }
-        val bottomPagerRenderBudget =
-            resolveBottomPagerRenderBudget(isNavigating = mainBottomPagerState.isNavigating)
         val currentBottomNavItem = remember(
             mainBottomPagerState.selectedPage,
             visibleBottomBarItems
@@ -2923,7 +2917,6 @@ fun AppNavigation(
             isPagerNavigating = mainBottomPagerState.isNavigating,
             isNavigationSettled = effectiveNavSettled,
         )
-        val bottomPagerBackgroundWorkAllowed = bottomPagerBackgroundWorkAllowedNow()
         LaunchedEffect(currentRoute, currentBottomNavItem) {
             scrollOffsetState.floatValue = 0f
             homeFeedScrollInProgressState.value = false
@@ -3058,19 +3051,20 @@ fun AppNavigation(
             scrollOffsetState = scrollOffsetState,
             homeFeedScrollInProgressState = homeFeedScrollInProgressState,
         ) {
-            com.android.purebilibili.feature.settings.highlights.UpdateHighlightsHost(
-                onAnnualReport = { report -> navigateToSystemCardWindowOrPush(report) },
-                allowAutomatic = !entryDialogsBlocked &&
+            AppUpdateHighlightsBridge(
+                mainBottomPagerState = mainBottomPagerState,
+                allowAutomaticBase = !entryDialogsBlocked &&
                     com.android.purebilibili.feature.settings.highlights.isHomeRouteForAutomaticHighlights(
                         isMainHostTop = currentNavigation3Key == BiliPaiNavKey.MainHost,
                         isHomeBottomTab = currentBottomNavItem == BottomNavItem.HOME,
                         currentRoute = currentRoute,
                         homeRoute = ScreenRoutes.Home.route,
                     ) &&
-                    !foregroundSettling && !deferGlobalWallpaperPalette && !mainBottomPagerState.isNavigating &&
+                    !foregroundSettling && !deferGlobalWallpaperPalette &&
                     !isInPipMode && miniPlayerManager?.isPlaying != true &&
                     miniPlayerManager?.isMiniMode != true &&
                     !hasPendingExternalNavigation,
+                onAnnualReport = { report -> navigateToSystemCardWindowOrPush(report) },
             )
             fun markNavigation3VideoReturnBeforeBackAction(targetKey: BiliPaiNavKey?) {
                 val fromRoute = navigation3BackStack.lastOrNull()?.toLegacyRoute()
@@ -4550,7 +4544,9 @@ fun AppNavigation(
                         skinSquaredBackgroundImagePath = homeUiSkinDecoration?.profileSquaredBackgroundImagePath,
                         skinVideoBackgroundPath = homeUiSkinDecoration?.profileVideoBackgroundPath,
                         skinVideoPlayMode = homeUiSkinDecoration?.profileVideoPlayMode,
-                        deferImmersiveRenderBudget = bottomPagerRenderBudget.deferProfileImmersiveBackground,
+                        deferImmersiveRenderBudget = resolveBottomPagerRenderBudget(
+                            isNavigating = mainBottomPagerState.isNavigating,
+                        ).deferProfileImmersiveBackground,
                         scrollToTopChannel = profileScrollChannel
                     )
                 }
@@ -5802,7 +5798,7 @@ fun AppNavigation(
                                                 ),
                                                 com.android.purebilibili.core.ui.LocalVisualWorkAllowed provides (
                                                     page == mainBottomPagerState.settledPage &&
-                                                        bottomPagerBackgroundWorkAllowed && feedPaneVisible
+                                                        bottomPagerBackgroundWorkAllowedNow() && feedPaneVisible
                                                 ),
                                                 LocalVideoCardSharedElementSourceRoute provides pageKey.toLegacyRoute(),
                                                 com.android.purebilibili.core.ui.components.LocalPageImageLoadingAllowed provides (
@@ -6324,7 +6320,9 @@ fun AppNavigation(
                     bottomBarItemLabels = bottomBarItemLabels,
                     dynamicUnreadDisplay = dynamicUnreadDisplay,
                     bottomBarHomeSettings = bottomBarHomeSettings,
-                    isPagerTransitionRunning = bottomPagerRenderBudget.isTransitionRunning,
+                    isPagerTransitionRunning = resolveBottomPagerRenderBudget(
+                        isNavigating = mainBottomPagerState.isNavigating,
+                    ).isTransitionRunning,
                     isFeedScrollInProgress = homeFeedScrollInProgressState.value,
                     collapseLinkedPlaybackDock = collapseLinkedPlaybackDock,
                     mainBottomPagerState = mainBottomPagerState,
@@ -6690,28 +6688,30 @@ private fun rememberAppNavigationTransitionSettleGate(
     LaunchedEffect(
         isMainHostTop,
         navSettledNow,
-        mainBottomPagerState.isNavigating,
+        mainBottomPagerState,
         cardTransitionGestureActive,
     ) {
         if (!isMainHostTop || navSettledNow) {
             navigationSettleTimedOut = false
             return@LaunchedEffect
         }
-        if (!shouldArmNavigationSettleTimeout(
-                isMainHostTop = isMainHostTop,
-                isNavigationSettled = navSettledNow,
-                isPagerNavigating = mainBottomPagerState.isNavigating,
-                isCardGestureInProgress = cardTransitionGestureActive,
+        snapshotFlow { mainBottomPagerState.isNavigating }.collectLatest { isPagerNavigating ->
+            if (!shouldArmNavigationSettleTimeout(
+                    isMainHostTop = isMainHostTop,
+                    isNavigationSettled = navSettledNow,
+                    isPagerNavigating = isPagerNavigating,
+                    isCardGestureInProgress = cardTransitionGestureActive,
+                )
+            ) {
+                return@collectLatest
+            }
+            kotlinx.coroutines.delay(CARD_TRANSITION_STUCK_TIMEOUT_MS)
+            com.android.purebilibili.core.util.Logger.w(
+                "AppNavigation",
+                "MainHost navigation settle timed out (${CARD_TRANSITION_STUCK_TIMEOUT_MS}ms); releasing background work gate",
             )
-        ) {
-            return@LaunchedEffect
+            navigationSettleTimedOut = true
         }
-        kotlinx.coroutines.delay(CARD_TRANSITION_STUCK_TIMEOUT_MS)
-        com.android.purebilibili.core.util.Logger.w(
-            "AppNavigation",
-            "MainHost navigation settle timed out (${CARD_TRANSITION_STUCK_TIMEOUT_MS}ms); releasing background work gate",
-        )
-        navigationSettleTimedOut = true
     }
     val hasReturningDetailOnStack = hasReturningDetailDestination(navigation3BackStack)
     val effectiveNavSettled = navSettledNow || navigationSettleTimedOut
@@ -7883,5 +7883,38 @@ private fun AppNavigationChromeCompositionLocals(
         com.android.purebilibili.feature.home.LocalHomeFeedScrollInProgress provides
             homeFeedScrollInProgressState,
         content = content,
+    )
+}
+
+@Composable
+private fun RegisterBottomPagerFairMemoryState(
+    activity: androidx.activity.ComponentActivity?,
+    backStack: List<BiliPaiNavKey>,
+    visibleBottomBarItems: List<BottomNavItem>,
+    mainBottomPagerState: MainBottomPagerState,
+) {
+    if (activity == null) return
+    val settledRoute = visibleBottomBarItems.getOrNull(mainBottomPagerState.settledPage)?.route.orEmpty()
+    com.android.purebilibili.navigation3.RegisterFairMemoryNavigationState(
+        activity = activity,
+        backStack = backStack,
+        bottomRoute = settledRoute,
+    ) {
+        com.android.purebilibili.core.lifecycle.FairMemoryNavigationState(
+            backStack = backStack.toList(),
+            bottomRoute = visibleBottomBarItems.getOrNull(mainBottomPagerState.settledPage)?.route.orEmpty(),
+        )
+    }
+}
+
+@Composable
+private fun AppUpdateHighlightsBridge(
+    mainBottomPagerState: MainBottomPagerState,
+    allowAutomaticBase: Boolean,
+    onAnnualReport: (BiliPaiNavKey) -> Unit,
+) {
+    com.android.purebilibili.feature.settings.highlights.UpdateHighlightsHost(
+        onAnnualReport = onAnnualReport,
+        allowAutomatic = allowAutomaticBase && !mainBottomPagerState.isNavigating,
     )
 }

@@ -360,7 +360,7 @@ private fun Modifier.nonEmptyHorizontalEdgeInset(
     }
 }
 
-val LocalTopBarActionTransition = androidx.compose.runtime.staticCompositionLocalOf<Modifier> { Modifier }
+val LocalTopBarActionTransition = androidx.compose.runtime.compositionLocalOf<Modifier> { Modifier }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

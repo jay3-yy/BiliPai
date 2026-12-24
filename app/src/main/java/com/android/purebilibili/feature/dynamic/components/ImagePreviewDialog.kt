@@ -259,18 +259,34 @@ private fun rememberImagePreviewHostWindowId(): Int {
 fun isImagePreviewSourceHidden(
     bounds: androidx.compose.ui.geometry.Rect?,
     sourceKey: String? = null,
+): Boolean = isImagePreviewSourceHidden(sourceKey = sourceKey) { bounds }
+
+/**
+ * 惰性判定原位缩略图是否应隐藏：
+ * - 直接订阅 Compose 快照状态，避免每张缩略图启动 2 个 Lifecycle Flow 收集协程；
+ * - 预览未打开或已通过 [sourceKey] 判定时完全不调用 [boundsProvider]，消除滚动组合期无谓的 `boundsInWindow()`。
+ */
+@Composable
+fun isImagePreviewSourceHidden(
+    sourceKey: String? = null,
+    boundsProvider: () -> androidx.compose.ui.geometry.Rect?,
 ): Boolean {
     val hostWindowId = rememberImagePreviewHostWindowId()
-    val activeKeys by ImagePreviewOverlayController.activeSourceKeys.collectAsStateWithLifecycle()
-    val activeKey = activeKeys[hostWindowId]
-    // 身份匹配优先：九宫格等入口用图片 URL 判定，不受窗口坐标/缩放差异影响。
-    if (sourceKey != null && activeKey != null) {
-        return sourceKey == activeKey
+    val latestBoundsProvider = rememberUpdatedState(boundsProvider)
+    val hidden by remember(hostWindowId, sourceKey) {
+        derivedStateOf {
+            val activeKey = ImagePreviewOverlayController.activeSourceKeysState.value[hostWindowId]
+            // 身份匹配优先：九宫格等入口用图片 URL 判定，不受窗口坐标/缩放差异影响。
+            if (sourceKey != null && activeKey != null) {
+                return@derivedStateOf sourceKey == activeKey
+            }
+            val sourceRect = ImagePreviewOverlayController.activeSourceRectsState.value[hostWindowId]
+                ?: return@derivedStateOf false
+            val bounds = latestBoundsProvider.value() ?: return@derivedStateOf false
+            sourceRect.inflate(8f).contains(bounds.center)
+        }
     }
-    val activeSourceRects by ImagePreviewOverlayController.activeSourceRects.collectAsStateWithLifecycle()
-    val sourceRect = activeSourceRects[hostWindowId] ?: return false
-    if (bounds == null) return false
-    return sourceRect.inflate(8f).contains(bounds.center)
+    return hidden
 }
 
 @Composable
@@ -301,14 +317,14 @@ internal fun prepareImagePreviewSourceTransition(
 
 private object ImagePreviewOverlayController {
     private val _requests = MutableStateFlow<Map<Int, ImagePreviewOverlayRequest>>(emptyMap())
-    private val _activeSourceRects = MutableStateFlow<Map<Int, androidx.compose.ui.geometry.Rect>>(emptyMap())
+    private val _activeSourceRects = mutableStateOf<Map<Int, androidx.compose.ui.geometry.Rect>>(emptyMap())
     private val _preparedSourceRect = MutableStateFlow<androidx.compose.ui.geometry.Rect?>(null)
     private var preparedSourceKey: String? = null
-    private val _activeSourceKeys = MutableStateFlow<Map<Int, String>>(emptyMap())
+    private val _activeSourceKeys = mutableStateOf<Map<Int, String>>(emptyMap())
     private val _sourceImages = MutableStateFlow<Map<Int, Map<String, Image>>>(emptyMap())
     val requests = _requests.asStateFlow()
-    val activeSourceRects = _activeSourceRects.asStateFlow()
-    val activeSourceKeys = _activeSourceKeys.asStateFlow()
+    val activeSourceRectsState: State<Map<Int, androidx.compose.ui.geometry.Rect>> = _activeSourceRects
+    val activeSourceKeysState: State<Map<Int, String>> = _activeSourceKeys
     val sourceImages = _sourceImages.asStateFlow()
 
     private fun hostWindowIdForToken(token: Long): Int? =
@@ -340,8 +356,8 @@ private object ImagePreviewOverlayController {
     fun show(request: ImagePreviewOverlayRequest) {
         val windowId = request.hostWindowId
         _sourceImages.update { it - windowId }
-        _activeSourceRects.update { it - windowId }
-        _activeSourceKeys.update { it - windowId }
+        _activeSourceRects.value = _activeSourceRects.value - windowId
+        _activeSourceKeys.value = _activeSourceKeys.value - windowId
         val activeSourceRect = request.activeSourceRect ?: _preparedSourceRect.value
         val resolvedRequest = request.copy(
             activeSourceRect = activeSourceRect,
@@ -360,8 +376,10 @@ private object ImagePreviewOverlayController {
     ) {
         val windowId = hostWindowIdForToken(token) ?: return
         // 翻到无身份键的页时清空键，回退到几何判定。
-        _activeSourceKeys.update { current ->
-            if (sourceKey == null) current - windowId else current + (windowId to sourceKey)
+        _activeSourceKeys.value = if (sourceKey == null) {
+            _activeSourceKeys.value - windowId
+        } else {
+            _activeSourceKeys.value + (windowId to sourceKey)
         }
         _requests.update { current ->
             val existing = current[windowId]
@@ -371,8 +389,10 @@ private object ImagePreviewOverlayController {
                 current + (windowId to existing.copy(activeSourceRect = sourceRect))
             }
         }
-        _activeSourceRects.update { current ->
-            if (sourceRect == null) current - windowId else current + (windowId to sourceRect)
+        _activeSourceRects.value = if (sourceRect == null) {
+            _activeSourceRects.value - windowId
+        } else {
+            _activeSourceRects.value + (windowId to sourceRect)
         }
     }
 
@@ -390,8 +410,8 @@ private object ImagePreviewOverlayController {
         _requests.update { current ->
             if (current[windowId]?.token == token) current - windowId else current
         }
-        _activeSourceRects.update { it - windowId }
-        _activeSourceKeys.update { it - windowId }
+        _activeSourceRects.value = _activeSourceRects.value - windowId
+        _activeSourceKeys.value = _activeSourceKeys.value - windowId
         _sourceImages.update { it - windowId }
         _preparedSourceRect.value = null
         preparedSourceKey = null
@@ -405,8 +425,8 @@ private object ImagePreviewOverlayController {
     fun revealSourceBeforeRemoval(token: Long) {
         val windowId = hostWindowIdForToken(token) ?: return
         if (_activeSourceRects.value[windowId] != null || _activeSourceKeys.value[windowId] != null) {
-            _activeSourceRects.update { it - windowId }
-            _activeSourceKeys.update { it - windowId }
+            _activeSourceRects.value = _activeSourceRects.value - windowId
+            _activeSourceKeys.value = _activeSourceKeys.value - windowId
         }
     }
 }

@@ -7,8 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalDensity
@@ -182,9 +181,6 @@ internal fun SystemWindowCardSource?.anchorModifier(
             onPositioned = { coordinates = it; neighbor.coordinates = it },
             returnHandledByOwner = returnHandledByOwner,
         )
-        .onGloballyPositioned {
-            neighbor.updateViewport(it)
-        }
 }
 
 /** 同组的原地操作只参与联动，点击时仍执行自己的操作。 */
@@ -201,9 +197,8 @@ internal fun rememberSystemWindowControlNeighborModifier(): Modifier {
     ObserveSystemWindowControlNeighbor(neighbor, pageActive = true, returnHandledByOwner = false, motionGroup = group)
     return neighbor.groupLandingModifier(group)
         .then(neighbor.modifier)
-        .onGloballyPositioned {
+        .onPlaced {
             neighbor.coordinates = it
-            neighbor.updateViewport(it)
         }
 }
 
@@ -213,11 +208,6 @@ private fun SystemWindowControlNeighbor.groupLandingModifier(group: NavigationCo
         groupLanding,
         isSourceVisible = { visibleBounds() != null },
     )
-
-private fun SystemWindowControlNeighbor.updateViewport(coordinates: androidx.compose.ui.layout.LayoutCoordinates) {
-    val visible = coordinates.boundsInWindow()
-    inViewport = visible.width > 1f && visible.height > 1f
-}
 
 // 空锚点与可见内容分离的入口，把联动层显式放到可见内容上。
 internal fun SystemWindowCardSource?.neighborMotionModifier(): Modifier = this?.neighbor?.modifier ?: Modifier

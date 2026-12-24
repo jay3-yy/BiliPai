@@ -379,7 +379,7 @@ internal fun HomeScreen(
     val tokenSessionRestored by com.android.purebilibili.core.store.TokenManager.sessionRestored.collectAsStateWithLifecycle()
     val downloadSelection = remember(currentCategory, popularSubCategory, downloadAccount) { HomeDownloadSelection() }
     val targetVideoItemState = remember { mutableStateOf<VideoItem?>(null) }
-    var dissolvingNotInterestedVideo by remember { mutableStateOf<VideoItem?>(null) }
+    var dissolvingNotInterestedBvids by remember { mutableStateOf<Set<String>>(emptySet()) }
     val pendingNotInterestedVideoState = remember { mutableStateOf<VideoItem?>(null) }
     var pendingNotInterestedVideo by pendingNotInterestedVideoState
     val pendingVideoShare = remember {
@@ -786,14 +786,14 @@ internal fun HomeScreen(
     val onDissolveCompleteCallback = remember(viewModel) {
         { bvid: String ->
             viewModel.completeVideoDissolve(bvid)
-            if (dissolvingNotInterestedVideo?.bvid == bvid) {
-                dissolvingNotInterestedVideo = null
+            if (bvid in dissolvingNotInterestedBvids) {
+                dissolvingNotInterestedBvids = dissolvingNotInterestedBvids - bvid
             }
         }
     }
     val onDismissVideoCallback = remember {
         { video: VideoItem ->
-            if (dissolvingNotInterestedVideo == null && pendingNotInterestedVideo == null) {
+            if (pendingNotInterestedVideo == null) {
                 targetVideoItemState.value = null
                 pendingNotInterestedVideo = video
             }
@@ -810,21 +810,21 @@ internal fun HomeScreen(
         pendingNotInterestedVideo = null
         val dissolveEnabled = homeSettings.cardRemovalDissolveMode != CardRemovalDissolveMode.OFF &&
             !systemReduceMotion && isThanosEffectSupported(context)
-        if (dissolveEnabled) dissolvingNotInterestedVideo = video
+        if (dissolveEnabled) {
+            dissolvingNotInterestedBvids = dissolvingNotInterestedBvids + video.bvid
+            coroutineScope.launch {
+                // A lazy card can leave composition before mounting its particle effect.
+                delay(6_000L)
+                if (video.bvid in dissolvingNotInterestedBvids) {
+                    onDissolveCompleteCallback(video.bvid)
+                }
+            }
+        }
         viewModel.markNotInterested(
             video = video,
             reason = reason,
             dissolveAnimationEnabled = dissolveEnabled,
         )
-        pendingQuickFilterFeedback = com.android.purebilibili.feature.plugin.QuickContentFilterTarget.fromVideo(video)
-    }
-    LaunchedEffect(dissolvingNotInterestedVideo) {
-        val video = dissolvingNotInterestedVideo ?: return@LaunchedEffect
-        // A lazy card can leave composition before mounting its particle effect.
-        delay(6_000L)
-        if (dissolvingNotInterestedVideo?.bvid == video.bvid) {
-            onDissolveCompleteCallback(video.bvid)
-        }
     }
     val cardAnimationEnabled = homePerformanceConfig.cardAnimationEnabled && !systemReduceMotion
     // 过渡由用户设置控制；系统“减弱动效”开启时统一关闭。
@@ -1419,6 +1419,7 @@ internal fun HomeScreen(
     val sleepReminderNeedsBackdrop = chromeBackdropAndRefresh.sleepReminderNeedsBackdrop
     val refreshDeltaTipNeedsBackdrop = chromeBackdropAndRefresh.refreshDeltaTipNeedsBackdrop
     val pinchHudNeedsBackdrop = chromeBackdropAndRefresh.pinchHudNeedsBackdrop
+    val refreshUndoNeedsBackdrop = chromeBackdropAndRefresh.refreshUndoNeedsBackdrop
     val homeMiuixBackdropSource = chromeBackdropAndRefresh.homeMiuixBackdropSource
     val readyHomeMiuixBackdrop = chromeBackdropAndRefresh.readyHomeMiuixBackdrop
     val hazeState = chromeBackdropAndRefresh.hazeState
@@ -2156,130 +2157,94 @@ internal fun HomeScreen(
 
         //  ===== Header Overlay (毛玻璃效果) =====
         //  Header 现在在外层 Box 内、hazeSource 外部，可以正确模糊内层内容
-        //  [Restored] Header 始终显示，不再随 Loading/Error 状态隐藏
-        //  这保证了 Tab 指示器状态的连续性，防止消失或重置
-        val isFeedScrollInProgress by remember(activeGridState, pagerState, topTabEntries, subscriptionListState) {
-            derivedStateOf {
-                if (resolveHomeTopTabEntryOrNull(topTabEntries, pagerState.currentPage) == HomeTopTabEntry.Subscriptions) {
-                    if (subscriptionArticleOpen) subscriptionArticleScrolling
-                    else subscriptionListState.isScrollInProgress
-                } else activeGridState?.isScrollInProgress == true
-            }
-        }
-        if (isTopLevelActive) {
-            SideEffect {
-                globalFeedScrollInProgress.value = isFeedScrollInProgress
-            }
-        }
-        DisposableEffect(isTopLevelActive) {
-            if (!isTopLevelActive) {
-                globalFeedScrollInProgress.value = false
-            }
-            onDispose {
-                if (isTopLevelActive) {
-                    globalFeedScrollInProgress.value = false
-                }
-            }
-        }
-        val homeInteractionMotionBudget = resolveHomeInteractionMotionBudget(
-            isPagerScrolling = pagerState.isScrollInProgress,
-            isProgrammaticPageSwitchInProgress = pagerCoordinator.isSwitching,
-            isFeedScrolling = isFeedScrollInProgress
-        )
-        val isHeaderTransitionRunning by remember(pagerState, headerScrollState, isFeedScrollInProgress) {
-            derivedStateOf {
-                resolveHomeHeaderTransitionRunning(
-                    isFeedScrolling = isFeedScrollInProgress,
-                    isPagerScrolling = pagerState.isScrollInProgress,
-                    isHeaderSettleAnimating = headerScrollState.isSettling
-                )
-            }
-        }
-        TrackJankStateFlag(
-            stateName = "home:header_transition",
-            isActive = isHeaderTransitionRunning
-        )
-        val forceLowBlurBudget = false
-        // Calculate parameters based on scroll
-        val topTabsCollapsedForHeader = if (collapseTabsOnScroll) {
-            headerScrollState.tabsCollapsed
-        } else {
-            false
-        }
-        val headerDepthDensity = LocalDensity.current
-        val activeHeaderDepthClock = videoCardClock?.takeIf {
-            !homeFeedOwnsVideoCardSnapshot && it.phase != VideoCardTransitionBackgroundPhase.IDLE &&
-                (homeHeaderVisibilityState.currentState || homeHeaderVisibilityState.targetState)
-        }
-        HomeChromeOverlayHost(
-            viewModel = viewModel,
-            user = user,
-            isTopLevelActive = isTopLevelActive,
-            pageOnScreen = pageOnScreen,
-            drawerMounted = drawerMounted,
-            homeFeedUnobscured = homeFeedUnobscured,
-            isHomeAvatarDrawerEnabled = isHomeAvatarDrawerEnabled,
-            activeHeaderDepthClock = activeHeaderDepthClock,
-            videoCardTransitionBackgroundState = videoCardTransitionBackgroundState,
-            homeHeaderVisibilityState = homeHeaderVisibilityState,
-            messageBadgeMode = messageBadgeMode,
-            topTabEntries = topTabEntries,
-            localizedTopTabLabels = localizedTopTabLabels,
-            topTabKeys = topTabKeys,
-            displayedTabIndex = displayedTabIndex,
+        //  将滚动起停/顶栏折叠/回顶帧读取隔离在独立 Composable 中，避免触发 HomeScreen 顶层作用域重组。
+        HomeChromeOverlayScrollBridge(
+            activeGridState = activeGridState,
             pagerState = pagerState,
-            headerOffsetProvider = headerOffsetProvider,
-            collapseSearchOnScroll = collapseSearchOnScroll,
+            pagerCoordinator = pagerCoordinator,
+            topTabEntries = topTabEntries,
+            subscriptionListState = subscriptionListState,
+            subscriptionArticleOpen = subscriptionArticleOpen,
+            subscriptionArticleScrolling = subscriptionArticleScrolling,
+            isTopLevelActive = isTopLevelActive,
+            globalFeedScrollInProgress = globalFeedScrollInProgress,
+            headerScrollState = headerScrollState,
             collapseTabsOnScroll = collapseTabsOnScroll,
-            openHomeDrawer = openHomeDrawer,
-            onHeaderNavigate = onHeaderNavigate,
-            headerReturn = headerReturn,
-            selectHomeTopTab = ::selectHomeTopTab,
-            requestHomeScrollToTop = ::requestHomeScrollToTop,
-            onPartitionClick = onPartitionClick,
-            readyHomeHaze = readyHomeHaze,
-            headerUsesHomeHaze = headerUsesHomeHaze,
-            isRefreshing = isRefreshing,
-            readyHomeMiuixBackdrop = readyHomeMiuixBackdrop,
-            effectiveHomeSettings = effectiveHomeSettings,
-            homeSettings = homeSettings,
-            topTabsCollapsedForHeader = topTabsCollapsedForHeader,
-            returnTabRevealFraction = headerScrollState.returnTabRevealFraction,
-            motionTier = deviceUiProfile.motionTier,
-            isFeedScrollInProgress = isFeedScrollInProgress,
-            isHeaderTransitionRunning = isHeaderTransitionRunning,
-            forceLowBlurBudget = forceLowBlurBudget,
-            homeInteractionMotionBudget = homeInteractionMotionBudget,
-            homeUiSkinDecoration = homeUiSkinDecoration,
-            listTopPadding = listTopPadding,
-            homeListBottomPadding = homeListBottomPadding,
-            isLiquidGlassEnabled = isLiquidGlassEnabled,
-            isHeaderBlurEnabled = isHeaderBlurEnabled,
-            isBottomBarBlurEnabled = isBottomBarBlurEnabled,
-            sleepReminderBackdrop = homeMiuixBackdropSource?.takeIf { sleepReminderNeedsBackdrop && it.isReady }?.backdrop,
-            refreshDeltaTipBackdrop = homeMiuixBackdropSource?.takeIf { refreshDeltaTipNeedsBackdrop && it.isReady }?.backdrop,
-            pinchHudBackdrop = homeMiuixBackdropSource?.takeIf { pinchHudNeedsBackdrop && it.isReady }?.backdrop,
-            refreshPillBackdrop = refreshPillBackdropSource?.takeIf { it.isReady }?.backdrop,
-            homeLiquidGlassTuning = homeLiquidGlassTuning,
-            sleepReminderBannerVisibleState = sleepReminderBannerVisibleState,
-            sleepReminderBannerHeightPxState = sleepReminderBannerHeightPxState,
-            refreshDeltaTipText = refreshDeltaTipText,
-            refreshDeltaTipVisibility = refreshDeltaTipVisibility,
-            isPinchPillVisible = isPinchPillVisible,
-            effectiveGridColumns = effectiveGridColumns,
-            refreshUndoVisible = refreshUndoVisible,
-            refreshUndoDismissed = refreshUndoDismissed,
-            onDismissRefreshUndo = { refreshUndoDismissed = true },
-            refreshNewItemsKey = refreshNewItemsKey,
-            refreshLocatorVisible = refreshLocatorVisible,
-            currentCategory = currentCategory,
-            downloadSelection = downloadSelection,
-            onDownloadClick = onDownloadClick,
-            targetVideoItemState = targetVideoItemState,
-            pendingVideoShare = pendingVideoShare,
-            wrappedOnVideoClick = wrappedOnVideoClick,
-            onDismissVideoCallback = onDismissVideoCallback,
-            homeChromeBlurEnabled = homeChromeBlurEnabled,
+            videoCardClock = videoCardClock,
+            homeFeedOwnsVideoCardSnapshot = homeFeedOwnsVideoCardSnapshot,
+            homeHeaderVisibilityState = homeHeaderVisibilityState,
+            content = { isFeedScrollInProgress, isHeaderTransitionRunning, homeInteractionMotionBudget, topTabsCollapsedForHeader, returnTabRevealFraction, activeHeaderDepthClock ->
+                HomeChromeOverlayHost(
+                    viewModel = viewModel,
+                    user = user,
+                    isTopLevelActive = isTopLevelActive,
+                    pageOnScreen = pageOnScreen,
+                    drawerMounted = drawerMounted,
+                    homeFeedUnobscured = homeFeedUnobscured,
+                    isHomeAvatarDrawerEnabled = isHomeAvatarDrawerEnabled,
+                    activeHeaderDepthClock = activeHeaderDepthClock,
+                    videoCardTransitionBackgroundState = videoCardTransitionBackgroundState,
+                    homeHeaderVisibilityState = homeHeaderVisibilityState,
+                    messageBadgeMode = messageBadgeMode,
+                    topTabEntries = topTabEntries,
+                    localizedTopTabLabels = localizedTopTabLabels,
+                    topTabKeys = topTabKeys,
+                    displayedTabIndex = displayedTabIndex,
+                    pagerState = pagerState,
+                    headerOffsetProvider = headerOffsetProvider,
+                    collapseSearchOnScroll = collapseSearchOnScroll,
+                    collapseTabsOnScroll = collapseTabsOnScroll,
+                    openHomeDrawer = openHomeDrawer,
+                    onHeaderNavigate = onHeaderNavigate,
+                    headerReturn = headerReturn,
+                    selectHomeTopTab = ::selectHomeTopTab,
+                    requestHomeScrollToTop = ::requestHomeScrollToTop,
+                    onPartitionClick = onPartitionClick,
+                    readyHomeHaze = readyHomeHaze,
+                    headerUsesHomeHaze = headerUsesHomeHaze,
+                    isRefreshing = isRefreshing,
+                    readyHomeMiuixBackdrop = readyHomeMiuixBackdrop,
+                    effectiveHomeSettings = effectiveHomeSettings,
+                    homeSettings = homeSettings,
+                    topTabsCollapsedForHeader = topTabsCollapsedForHeader,
+                    returnTabRevealFraction = returnTabRevealFraction,
+                    motionTier = deviceUiProfile.motionTier,
+                    isFeedScrollInProgress = isFeedScrollInProgress,
+                    isHeaderTransitionRunning = isHeaderTransitionRunning,
+                    forceLowBlurBudget = false,
+                    homeInteractionMotionBudget = homeInteractionMotionBudget,
+                    homeUiSkinDecoration = homeUiSkinDecoration,
+                    listTopPadding = listTopPadding,
+                    homeListBottomPadding = homeListBottomPadding,
+                    isLiquidGlassEnabled = isLiquidGlassEnabled,
+                    isHeaderBlurEnabled = isHeaderBlurEnabled,
+                    isBottomBarBlurEnabled = isBottomBarBlurEnabled,
+                    sleepReminderBackdrop = homeMiuixBackdropSource?.takeIf { sleepReminderNeedsBackdrop && it.isReady }?.backdrop,
+                    refreshDeltaTipBackdrop = homeMiuixBackdropSource?.takeIf { refreshDeltaTipNeedsBackdrop && it.isReady }?.backdrop,
+                    pinchHudBackdrop = homeMiuixBackdropSource?.takeIf { pinchHudNeedsBackdrop && it.isReady }?.backdrop,
+                    refreshPillBackdrop = homeMiuixBackdropSource?.takeIf { refreshUndoNeedsBackdrop && it.isReady }?.backdrop,
+                    homeLiquidGlassTuning = homeLiquidGlassTuning,
+                    sleepReminderBannerVisibleState = sleepReminderBannerVisibleState,
+                    sleepReminderBannerHeightPxState = sleepReminderBannerHeightPxState,
+                    refreshDeltaTipText = refreshDeltaTipText,
+                    refreshDeltaTipVisibility = refreshDeltaTipVisibility,
+                    isPinchPillVisible = isPinchPillVisible,
+                    effectiveGridColumns = effectiveGridColumns,
+                    refreshUndoVisible = refreshUndoVisible,
+                    refreshUndoDismissed = refreshUndoDismissed,
+                    onDismissRefreshUndo = { refreshUndoDismissed = true },
+                    refreshNewItemsKey = refreshNewItemsKey,
+                    refreshLocatorVisible = refreshLocatorVisible,
+                    currentCategory = currentCategory,
+                    downloadSelection = downloadSelection,
+                    onDownloadClick = onDownloadClick,
+                    targetVideoItemState = targetVideoItemState,
+                    pendingVideoShare = pendingVideoShare,
+                    wrappedOnVideoClick = wrappedOnVideoClick,
+                    onDismissVideoCallback = onDismissVideoCallback,
+                    homeChromeBlurEnabled = homeChromeBlurEnabled,
+                )
+            },
         )
         } // Unified header/feed depth snapshot
         } // VideoPreviewPeekSession scope
@@ -4102,6 +4067,7 @@ private class HomeChromeBackdropAndRefreshState(
     val sleepReminderNeedsBackdrop: Boolean,
     val refreshDeltaTipNeedsBackdrop: Boolean,
     val pinchHudNeedsBackdrop: Boolean,
+    val refreshUndoNeedsBackdrop: Boolean,
     val homeMiuixBackdropSource: com.android.purebilibili.core.ui.blur.ChromeBackdropSource?,
     val readyHomeMiuixBackdrop: top.yukonga.miuix.kmp.blur.Backdrop?,
     val hazeState: dev.chrisbanes.haze.HazeState?,
@@ -4169,13 +4135,22 @@ private fun rememberHomeChromeBackdropAndRefreshState(
     val refreshDeltaTipNeedsBackdrop = refreshOverlayGlassEnabled() &&
         isTopLevelActive && pageOnScreen && homeFeedUnobscured &&
         (refreshDeltaTipVisibility.currentState || refreshDeltaTipVisibility.targetState)
+    val refreshUndoVisible = homeSettings.homeRefreshUndoVisible &&
+        currentCategory == HomeCategory.RECOMMEND && viewModel.undoAvailable.collectAsStateWithLifecycle().value
+    val refreshUndoDismissedState = remember(refreshNewItemsKey, homeSettings.homeRefreshUndoVisible) {
+        mutableStateOf(false)
+    }
+    val refreshUndoNeedsBackdrop = refreshOverlayGlassEnabled() &&
+        isTopLevelActive && pageOnScreen && homeFeedUnobscured &&
+        refreshUndoVisible && !refreshUndoDismissedState.value
     val pinchHudNeedsBackdrop = refreshOverlayGlassEnabled() && isPinchPillVisible
     val mountHomeChromeBackdrop = shouldCaptureHomeChromeBackdrop || refreshDeltaTipNeedsBackdrop ||
-        sleepReminderNeedsBackdrop || pinchHudNeedsBackdrop
+        sleepReminderNeedsBackdrop || pinchHudNeedsBackdrop || refreshUndoNeedsBackdrop
     val homeChromeRecordingAllowed = LocalChromeBackdropRecordingAllowed.current
     val recordHomeChromeBackdrop = mountHomeChromeBackdrop && homeChromeRecordingAllowed && (
         headerNeedsBackdrop || (drawerMounted && isLiquidGlassEnabled) || previewNeedsBackdrop ||
-            refreshDeltaTipNeedsBackdrop || sleepReminderNeedsBackdrop || pinchHudNeedsBackdrop
+            refreshDeltaTipNeedsBackdrop || sleepReminderNeedsBackdrop || pinchHudNeedsBackdrop ||
+            refreshUndoNeedsBackdrop
         )
     val rasterizeHomeChromeBackdrop by remember(
         isLiquidGlassEnabled, cardTransitionEnabled, systemReduceMotion,
@@ -4229,11 +4204,6 @@ private fun rememberHomeChromeBackdropAndRefreshState(
         (headerMounted && headerUsesHomeHaze) || (drawerMounted && isHeaderBlurEnabled) || previewNeedsBackdrop
         )
     val readyHomeHaze = hazeState?.takeIf { recordHomeHaze && recoverableBlurEnabled(it) }
-    val refreshUndoVisible = homeSettings.homeRefreshUndoVisible &&
-        currentCategory == HomeCategory.RECOMMEND && viewModel.undoAvailable.collectAsStateWithLifecycle().value
-    val refreshUndoDismissedState = remember(refreshNewItemsKey, homeSettings.homeRefreshUndoVisible) {
-        mutableStateOf(false)
-    }
     val hasRefreshDivider = shouldShowRecommendOldContentDivider(
         currentCategory = HomeCategory.RECOMMEND,
         refreshNewItemsKey = refreshNewItemsKey,
@@ -4245,8 +4215,9 @@ private fun rememberHomeChromeBackdropAndRefreshState(
     val refreshLocatorDismissedState = rememberSaveable(refreshNewItemsKey) { mutableStateOf(false) }
     val refreshLocatorVisible = homeSettings.refreshLocatorButtonVisible &&
         hasRefreshDivider && !refreshLocatorDismissedState.value
-    val refreshPillCaptureNeeded = currentCategory == HomeCategory.RECOMMEND &&
-        ((refreshUndoVisible && !refreshUndoDismissedState.value) || refreshLocatorVisible)
+    // 撤销刷新胶囊位于外层 Overlay，直接复用 homeMiuixBackdropSource；
+    // 仅内层 LastPositionPill 需要单独的 refreshPillBackdropSource，避免嵌套二次全屏录制。
+    val refreshPillCaptureNeeded = currentCategory == HomeCategory.RECOMMEND && refreshLocatorVisible
     val refreshPillBackdropSource = if (refreshPillCaptureNeeded && refreshOverlayGlassEnabled()) {
         rememberChromeBackdropSource(
             recordingEnabled = homeChromeRecordingAllowed && pageOnScreen && homeFeedUnobscured,
@@ -4265,6 +4236,7 @@ private fun rememberHomeChromeBackdropAndRefreshState(
         sleepReminderNeedsBackdrop = sleepReminderNeedsBackdrop,
         refreshDeltaTipNeedsBackdrop = refreshDeltaTipNeedsBackdrop,
         pinchHudNeedsBackdrop = pinchHudNeedsBackdrop,
+        refreshUndoNeedsBackdrop = refreshUndoNeedsBackdrop,
         homeMiuixBackdropSource = homeMiuixBackdropSource,
         readyHomeMiuixBackdrop = readyHomeMiuixBackdrop,
         hazeState = hazeState,
@@ -4278,5 +4250,97 @@ private fun rememberHomeChromeBackdropAndRefreshState(
         refreshLocatorVisible = refreshLocatorVisible,
         refreshPillBackdropSource = refreshPillBackdropSource,
         videoPreviewPeekSession = videoPreviewPeekSession,
+    )
+}
+
+@Composable
+private fun HomeChromeOverlayScrollBridge(
+    activeGridState: HomeFeedGridState?,
+    pagerState: androidx.compose.foundation.pager.PagerState,
+    pagerCoordinator: HomePagerCoordinator,
+    topTabEntries: List<HomeTopTabEntry>,
+    subscriptionListState: androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState,
+    subscriptionArticleOpen: Boolean,
+    subscriptionArticleScrolling: Boolean,
+    isTopLevelActive: Boolean,
+    globalFeedScrollInProgress: MutableState<Boolean>,
+    headerScrollState: HomeHeaderScrollState,
+    collapseTabsOnScroll: Boolean,
+    videoCardClock: com.android.purebilibili.core.ui.transition.VideoCardTransitionClock?,
+    homeFeedOwnsVideoCardSnapshot: Boolean,
+    homeHeaderVisibilityState: MutableTransitionState<Boolean>,
+    content: @Composable (
+        isFeedScrollInProgress: Boolean,
+        isHeaderTransitionRunning: Boolean,
+        homeInteractionMotionBudget: HomeInteractionMotionBudget,
+        topTabsCollapsedForHeader: Boolean,
+        returnTabRevealFraction: Float?,
+        activeHeaderDepthClock: com.android.purebilibili.core.ui.transition.VideoCardTransitionClock?,
+    ) -> Unit,
+) {
+    val isFeedScrollInProgress by remember(
+        activeGridState,
+        pagerState,
+        topTabEntries,
+        subscriptionListState,
+        subscriptionArticleOpen,
+        subscriptionArticleScrolling,
+    ) {
+        derivedStateOf {
+            if (resolveHomeTopTabEntryOrNull(topTabEntries, pagerState.currentPage) == HomeTopTabEntry.Subscriptions) {
+                if (subscriptionArticleOpen) subscriptionArticleScrolling
+                else subscriptionListState.isScrollInProgress
+            } else activeGridState?.isScrollInProgress == true
+        }
+    }
+    if (isTopLevelActive) {
+        SideEffect {
+            globalFeedScrollInProgress.value = isFeedScrollInProgress
+        }
+    }
+    DisposableEffect(isTopLevelActive) {
+        if (!isTopLevelActive) {
+            globalFeedScrollInProgress.value = false
+        }
+        onDispose {
+            if (isTopLevelActive) {
+                globalFeedScrollInProgress.value = false
+            }
+        }
+    }
+    val homeInteractionMotionBudget = resolveHomeInteractionMotionBudget(
+        isPagerScrolling = pagerState.isScrollInProgress,
+        isProgrammaticPageSwitchInProgress = pagerCoordinator.isSwitching,
+        isFeedScrolling = isFeedScrollInProgress,
+    )
+    val isHeaderTransitionRunning by remember(pagerState, headerScrollState, isFeedScrollInProgress) {
+        derivedStateOf {
+            resolveHomeHeaderTransitionRunning(
+                isFeedScrolling = isFeedScrollInProgress,
+                isPagerScrolling = pagerState.isScrollInProgress,
+                isHeaderSettleAnimating = headerScrollState.isSettling,
+            )
+        }
+    }
+    TrackJankStateFlag(
+        stateName = "home:header_transition",
+        isActive = isHeaderTransitionRunning,
+    )
+    val topTabsCollapsedForHeader = if (collapseTabsOnScroll) {
+        headerScrollState.tabsCollapsed
+    } else {
+        false
+    }
+    val activeHeaderDepthClock = videoCardClock?.takeIf {
+        !homeFeedOwnsVideoCardSnapshot && it.phase != VideoCardTransitionBackgroundPhase.IDLE &&
+            (homeHeaderVisibilityState.currentState || homeHeaderVisibilityState.targetState)
+    }
+    content(
+        isFeedScrollInProgress,
+        isHeaderTransitionRunning,
+        homeInteractionMotionBudget,
+        topTabsCollapsedForHeader,
+        headerScrollState.returnTabRevealFraction,
+        activeHeaderDepthClock,
     )
 }
