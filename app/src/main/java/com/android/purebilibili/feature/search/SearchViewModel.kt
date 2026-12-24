@@ -37,6 +37,7 @@ import com.android.purebilibili.data.repository.SearchUpOrder
 import com.android.purebilibili.data.repository.SearchUserType
 import com.android.purebilibili.data.repository.resolveSearchVideoMergeKey
 import com.android.purebilibili.data.repository.toggleSearchDurationSelection
+import com.android.purebilibili.core.util.toUserFriendlyMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -525,6 +526,25 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun resetVideoFilters() {
+        val current = _uiState.value
+        if (!hasActiveSearchVideoFilters(current.searchDurations, current.videoTid, current.pubTimeType)) {
+            return
+        }
+        _uiState.update {
+            it.copy(
+                searchDurations = emptySet(),
+                videoTid = 0,
+                pubTimeType = SearchVideoPubTimeType.ALL,
+                pubBegin = null,
+                pubEnd = null,
+            )
+        }
+        if (current.submittedQuery.isNotBlank() && current.showResults) {
+            search(current.submittedQuery, updateDraft = false)
+        }
+    }
+
     fun setUpOrder(order: SearchUpOrder) {
         _uiState.update { it.copy(upOrder = order) }
         if (_uiState.value.submittedQuery.isNotBlank() && _uiState.value.showResults) {
@@ -654,8 +674,8 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
                         query = normalizedKeyword,
                         isSearching = refresh is androidx.paging.LoadState.Loading,
                         isLoadingMore = append is androidx.paging.LoadState.Loading,
-                        error = if (refresh is androidx.paging.LoadState.Error) refresh.error.message ?: "搜索失败" else null,
-                        loadMoreError = if (append is androidx.paging.LoadState.Error) append.error.message ?: "加载更多失败" else null,
+                        error = if (refresh is androidx.paging.LoadState.Error) refresh.error.toUserFriendlyMessage("搜索失败，请稍后重试") else null,
+                        loadMoreError = if (append is androidx.paging.LoadState.Error) append.error.toUserFriendlyMessage("加载更多失败，请稍后重试") else null,
                     )
                     val visiblePage = merged.withoutBlockedVideoTags(resolvedBlockedVideoBvids)
                     val resolvedTotalResults = firstChunk?.info?.totalResults ?: last?.info?.totalResults
@@ -1049,7 +1069,7 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
             result.onSuccess {
                 _watchLaterAddedEvents.tryEmit(Unit)
             }.onFailure { e ->
-                AppStatusPillBus.showOrToast(getApplication(), e.message ?: "添加失败")
+                AppStatusPillBus.showOrToast(getApplication(), e.toUserFriendlyMessage("添加失败，请稍后重试"))
             }
         }
     }

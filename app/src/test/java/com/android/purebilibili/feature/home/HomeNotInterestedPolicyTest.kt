@@ -242,4 +242,32 @@ class HomeNotInterestedPolicyTest {
         assertTrue(action.keywords.isEmpty())
     }
 
+    @Test
+    fun `restoreVideoAfterNotInterestedUndo reinserts at original index without duplicating`() {
+        val v1 = VideoItem(bvid = "BV1", title = "A")
+        val v2 = VideoItem(bvid = "BV2", title = "B")
+        val v3 = VideoItem(bvid = "BV3", title = "C")
+
+        val restored = restoreVideoAfterNotInterestedUndo(
+            videos = listOf(v1, v3),
+            video = v2,
+            originalIndex = 1,
+        )
+        assertEquals(listOf("BV1", "BV2", "BV3"), restored.map { it.bvid })
+
+        val noDuplicate = restoreVideoAfterNotInterestedUndo(
+            videos = restored,
+            video = v2,
+            originalIndex = 0,
+        )
+        assertEquals(listOf("BV1", "BV2", "BV3"), noDuplicate.map { it.bvid })
+
+        val clamped = restoreVideoAfterNotInterestedUndo(
+            videos = listOf(v1),
+            video = v3,
+            originalIndex = 99,
+        )
+        assertEquals(listOf("BV1", "BV3"), clamped.map { it.bvid })
+    }
+
 }

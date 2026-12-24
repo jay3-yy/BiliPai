@@ -244,8 +244,10 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private val todayDislikedKeywords = linkedSetOf<String>()
     private val pendingNotInterestedRefilterBvids = mutableSetOf<String>()
     private var lastHomeFeedNotice: Pair<AccountSessionIdentity, String?>? = null
-    private val _feedbackEvents = Channel<String>(capacity = Channel.BUFFERED)
+    private val _feedbackEvents = Channel<HomeFeedbackEvent>(capacity = Channel.BUFFERED)
     val feedbackEvents = _feedbackEvents.receiveAsFlow()
+    private var nextNotInterestedUndoTokenId = 0L
+    private var latestNotInterestedUndo: HomeNotInterestedUndoRecord? = null
     private var todayWatchPluginObserverJob: Job? = null
     private var observedTodayWatchPlugin: TodayWatchControls? = null
     private var lastObservedTodayWatchConfig: TodayWatchPluginConfig? = null
@@ -1366,7 +1368,31 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     ) {
         accountRequests.launch {
             val identity = accountRequests.identity
+            val currentCategory = _uiState.value.currentCategory
+            val currentVideos = _uiState.value.categoryStates[currentCategory]?.videos.orEmpty()
+            val originalIndex = currentVideos.indexOfFirst { it.bvid == video.bvid }
+                .takeIf { it >= 0 } ?: 0
             val action = resolveHomeNotInterestedAction(video, reason)
+            val normalizedBvid = video.bvid.trim()
+            val addedBvid = normalizedBvid.isNotBlank() && normalizedBvid !in todayDislikedBvids
+            val addedCreatorMid = action.shouldBlockCreator && action.creatorMid !in blockedMids
+            val addedKeywords = action.keywords
+                .map { it.trim().lowercase() }
+                .filter { it.isNotBlank() && it !in todayDislikedKeywords }
+                .toSet()
+            val undoTokenId = ++nextNotInterestedUndoTokenId
+            latestNotInterestedUndo = HomeNotInterestedUndoRecord(
+                tokenId = undoTokenId,
+                accountKey = identity.toString(),
+                category = currentCategory,
+                video = video,
+                originalIndex = originalIndex,
+                action = action,
+                addedBvid = addedBvid,
+                addedCreatorMid = addedCreatorMid,
+                addedKeywords = addedKeywords,
+            )
+
             recordTodayWatchNegativeFeedback(video, action)
             if (action.shouldBlockCreator) {
                 blockedUpRepository.blockUp(
@@ -1412,17 +1438,98 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                     val result = ActionRepository.submitRecommendationFeedback(metadata, reason)
                     ensureAccountCurrent(identity)
                     result.onSuccess {
-                        _feedbackEvents.send(reason.toast.ifBlank { w11HomeStr(R.string.w11_feedback_submitted, "已提交推荐反馈") })
+                        _feedbackEvents.send(
+                            HomeFeedbackEvent(
+                                message = reason.toast.ifBlank { w11HomeStr(R.string.w11_feedback_submitted, "已提交推荐反馈") },
+                                undoTokenId = undoTokenId,
+                            )
+                        )
                     }.onFailure { error ->
                         val failureDetail = (error as? ContentRequestException)?.message
                         val message = w11HomeStr(R.string.w11_feedback_local_server_fail, "已在本地生效，服务器同步失败")
-                        _feedbackEvents.send(if (failureDetail.isNullOrBlank()) message else "$message：$failureDetail")
+                        _feedbackEvents.send(
+                            HomeFeedbackEvent(
+                                message = if (failureDetail.isNullOrBlank()) message else "$message：$failureDetail",
+                                undoTokenId = undoTokenId,
+                            )
+                        )
                     }
                 }
             } else {
-                _feedbackEvents.send(w11HomeStr(R.string.w11_feedback_local_blocked_unsynced, "已在本地屏蔽所选内容，未同步推荐偏好"))
+                _feedbackEvents.send(
+                    HomeFeedbackEvent(
+                        message = w11HomeStr(R.string.w11_feedback_local_blocked_unsynced, "已在本地屏蔽所选内容，未同步推荐偏好"),
+                        undoTokenId = undoTokenId,
+                    )
+                )
             }
             Logger.d("HomeVM", "已记录不感兴趣: ${video.bvid}, reason=${reason.name}")
+        }
+    }
+
+    fun undoNotInterested(tokenId: Long) {
+        val currentIdentityKey = accountRequests.identity.toString()
+        val record = latestNotInterestedUndo
+            ?.takeIf { it.tokenId == tokenId && it.accountKey == currentIdentityKey }
+            ?: return
+        latestNotInterestedUndo = null
+        val bvid = record.video.bvid.trim()
+        pendingNotInterestedRefilterBvids.remove(record.video.bvid)
+        if (record.addedBvid && bvid.isNotBlank()) {
+            todayDislikedBvids.remove(bvid)
+        }
+        if (record.addedCreatorMid && record.action.creatorMid > 0L) {
+            todayDislikedCreatorMids.remove(record.action.creatorMid)
+            blockedMids = blockedMids - record.action.creatorMid
+        }
+        if (record.addedKeywords.isNotEmpty()) {
+            todayDislikedKeywords.removeAll(record.addedKeywords)
+        }
+
+        _uiState.update { current ->
+            current.updateHomeCategoryContent(record.category) { oldState ->
+                oldState.copy(
+                    videos = restoreVideoAfterNotInterestedUndo(
+                        videos = oldState.videos,
+                        video = record.video,
+                        originalIndex = record.originalIndex,
+                    ).toImmutableList()
+                )
+            }.copy(
+                dissolvingVideos = (current.dissolvingVideos - record.video.bvid).toImmutableSet()
+            )
+        }
+
+        accountRequests.launch {
+            val identity = accountRequests.identity
+            val appContext = getApplication<Application>()
+            withContext(Dispatchers.IO) {
+                var snapshot = TodayWatchFeedbackStore.getSnapshot(appContext)
+                if (record.addedBvid && bvid.isNotBlank()) {
+                    snapshot = snapshot.withoutDislikedVideo(bvid)
+                }
+                if (record.addedCreatorMid && record.action.creatorMid > 0L) {
+                    snapshot = snapshot.withoutDislikedCreator(record.action.creatorMid)
+                }
+                record.addedKeywords.forEach { keyword ->
+                    snapshot = snapshot.withoutDislikedKeyword(keyword)
+                }
+                TodayWatchFeedbackStore.saveSnapshot(appContext, snapshot)
+            }
+            if (record.addedCreatorMid && record.action.creatorMid > 0L) {
+                if (record.action.shouldSyncCreatorToBilibiliBlockedList) {
+                    blockedUpRepository.unblockUpWithBilibiliSync(record.action.creatorMid)
+                } else {
+                    blockedUpRepository.unblockUp(record.action.creatorMid)
+                }
+                ensureAccountCurrent(identity)
+            }
+            val message = if (record.addedCreatorMid) {
+                "已撤销，已取消屏蔽该 UP 主"
+            } else {
+                "已撤销不感兴趣"
+            }
+            _feedbackEvents.send(HomeFeedbackEvent(message = message))
         }
     }
 
@@ -2161,7 +2268,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         if (currentCategory == HomeCategory.RECOMMEND && videoResult.isSuccess) {
             val notice = identity to homeFeedNotice
             if (lastHomeFeedNotice != notice) {
-                homeFeedNotice?.let { _feedbackEvents.send(it) }
+                homeFeedNotice?.let { _feedbackEvents.send(HomeFeedbackEvent(message = it)) }
                 lastHomeFeedNotice = notice
             }
         }

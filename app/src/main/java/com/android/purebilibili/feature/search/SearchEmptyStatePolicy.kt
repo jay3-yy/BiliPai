@@ -53,6 +53,24 @@ internal fun resolveSearchEmptyStateCopy(
     )
 }
 
+enum class SearchEmptyPrimaryAction {
+    RETRY_SEARCH,
+    RESET_FILTERS,
+}
+
+internal fun resolveSearchEmptyPrimaryAction(
+    reason: SearchEmptyStateReason,
+    searchType: SearchType,
+    hasActiveVideoFilters: Boolean,
+): SearchEmptyPrimaryAction {
+    val supportsVideoFilters = searchType == SearchType.ALL || searchType == SearchType.VIDEO
+    return if (supportsVideoFilters && hasActiveVideoFilters && reason != SearchEmptyStateReason.NONE) {
+        SearchEmptyPrimaryAction.RESET_FILTERS
+    } else {
+        SearchEmptyPrimaryAction.RETRY_SEARCH
+    }
+}
+
 internal fun externalVideoSearchUrl(reason: SearchEmptyStateReason, type: SearchType, query: String): String? {
     if (reason != SearchEmptyStateReason.NO_RESULTS || query.isBlank() ||
         (type != SearchType.ALL && type != SearchType.VIDEO)

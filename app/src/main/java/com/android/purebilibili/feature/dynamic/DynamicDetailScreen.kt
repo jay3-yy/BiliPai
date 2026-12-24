@@ -331,8 +331,15 @@ fun DynamicDetailScreen(
         activeCommentListState,
         enabled = !dynamicOverlayActive,
     )
-    LaunchedEffect(commentsRefreshError) {
-        commentsRefreshError?.let { message ->
+    LaunchedEffect(commentsRefreshError, comments.isEmpty(), commentsLoading, uiState) {
+        val message = commentsRefreshError ?: return@LaunchedEffect
+        val detailDynamicId = (uiState as? DynamicDetailUiState.Success)?.item?.id_str
+        val inlineErrorVisible = commentUiState.pinnedReplyError == null &&
+            commentUiState.refreshError != null &&
+            commentUiState.dynamicId == detailDynamicId &&
+            comments.isEmpty() &&
+            !commentsLoading
+        if (!inlineErrorVisible) {
             showFeedback(message)
         }
     }

@@ -338,10 +338,13 @@ fun SearchLandingContent(
             title = { AppText(stringResource(R.string.search_history_clear_title)) },
             text = { AppText(stringResource(R.string.search_history_clear_message)) },
             confirmButton = {
-                AppDialogAction(onClick = {
-                    showClearHistoryConfirmation = false
-                    onClearHistory()
-                }) {
+                AppDialogAction(
+                    onClick = {
+                        showClearHistoryConfirmation = false
+                        onClearHistory()
+                    },
+                    tone = com.android.purebilibili.core.ui.AppDialogActionTone.DESTRUCTIVE,
+                ) {
                     AppText(stringResource(R.string.common_clear))
                 }
             },

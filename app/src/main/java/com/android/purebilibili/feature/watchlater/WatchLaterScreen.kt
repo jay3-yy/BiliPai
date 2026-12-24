@@ -193,6 +193,7 @@ import com.android.purebilibili.core.ui.motion.rememberSystemReduceMotion
 import com.android.purebilibili.R
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.core.util.localizedString
+import com.android.purebilibili.core.util.toUserFriendlyMessage
 import com.android.purebilibili.core.ui.AppStatusPillBus
 import com.android.purebilibili.core.ui.AppDialogAction
 
@@ -646,16 +647,20 @@ class WatchLaterViewModel(application: Application) : AndroidViewModel(applicati
                 } else {
                     result.exceptionOrNull()?.let { if (it is CancellationException) throw it }
                     restoreRemovedItem()
+                    val detail = result.exceptionOrNull()?.toUserFriendlyMessage(
+                        localizedString(R.string.w13_retry_later, "请稍后重试")
+                    ) ?: localizedString(R.string.w13_retry_later, "请稍后重试")
                     AppStatusPillBus.showOrToast(
                         getApplication(),
-                        localizedString(R.string.w13_wl_remove_failed_fmt, "移除失败: ${result.exceptionOrNull()?.message ?: "请稍后重试"}", result.exceptionOrNull()?.message ?: localizedString(R.string.w13_retry_later, "请稍后重试")))
+                        localizedString(R.string.w13_wl_remove_failed_fmt, "移除失败: $detail", detail))
                 }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 if (!accountRequests.isCurrent(identity)) return@launch
                 e.printStackTrace()
                 restoreRemovedItem()
-                AppStatusPillBus.showOrToast(getApplication(), localizedString(R.string.w13_wl_remove_failed_fmt, "移除失败: ${e.message}", e.message.orEmpty()))
+                val detail = e.toUserFriendlyMessage(localizedString(R.string.w13_retry_later, "请稍后重试"))
+                AppStatusPillBus.showOrToast(getApplication(), localizedString(R.string.w13_wl_remove_failed_fmt, "移除失败: $detail", detail))
             }
         }
     }
@@ -691,9 +696,12 @@ class WatchLaterViewModel(application: Application) : AndroidViewModel(applicati
                         totalCount = (latest.totalCount - 1).coerceAtLeast(0),
                     )
                 }
+                val detail = result.exceptionOrNull()?.toUserFriendlyMessage(
+                    localizedString(R.string.w13_retry_later, "请稍后重试")
+                ) ?: localizedString(R.string.w13_retry_later, "请稍后重试")
                 AppStatusPillBus.showOrToast(
                     getApplication(),
-                    localizedString(R.string.w13_wl_undo_failed_fmt, "撤销失败: ${result.exceptionOrNull()?.message ?: "请稍后重试"}", result.exceptionOrNull()?.message ?: localizedString(R.string.w13_retry_later, "请稍后重试"))
+                    localizedString(R.string.w13_wl_undo_failed_fmt, "撤销失败: $detail", detail)
                 )
             }
         }
@@ -773,7 +781,8 @@ class WatchLaterViewModel(application: Application) : AndroidViewModel(applicati
                     _uiState.update { latest ->
                         if (latest.filter != requestFilter) latest else snapshotState
                     }
-                    AppStatusPillBus.showOrToast(getApplication(), localizedString(R.string.w13_wl_batch_delete_failed_fmt, "批量删除失败: ${e.message}", e.message.orEmpty()))
+                    val detail = e.toUserFriendlyMessage(localizedString(R.string.w13_retry_later, "请稍后重试"))
+                    AppStatusPillBus.showOrToast(getApplication(), localizedString(R.string.w13_wl_batch_delete_failed_fmt, "批量删除失败: $detail", detail))
                 }
             }
         }

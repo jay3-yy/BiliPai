@@ -992,19 +992,25 @@ fun SearchScreen(
         resultGridState, resultListState,
     ) {
         snapshotFlow {
-            val index = if (state.searchType == SearchType.VIDEO || state.searchType == SearchType.ALL) {
-                resultGridState.firstVisibleItemIndex
+            // 滚动期间不读取逐像素变化的 scrollOffset，避免每像素分配对象并唤醒协程。
+            if (isSearchResultsScrolling) {
+                null
             } else {
-                resultListState.firstVisibleItemIndex
+                val index = if (state.searchType == SearchType.VIDEO || state.searchType == SearchType.ALL) {
+                    resultGridState.firstVisibleItemIndex
+                } else {
+                    resultListState.firstVisibleItemIndex
+                }
+                val offset = if (state.searchType == SearchType.VIDEO || state.searchType == SearchType.ALL) {
+                    resultGridState.firstVisibleItemScrollOffset
+                } else {
+                    resultListState.firstVisibleItemScrollOffset
+                }
+                index to offset
             }
-            val offset = if (state.searchType == SearchType.VIDEO || state.searchType == SearchType.ALL) {
-                resultGridState.firstVisibleItemScrollOffset
-            } else {
-                resultListState.firstVisibleItemScrollOffset
-            }
-            Triple(index, offset, isSearchResultsScrolling)
-        }.collect { (index, offset, scrolling) ->
-            if (!scrolling) {
+        }.collect { settled ->
+            if (settled != null) {
+                val (index, offset) = settled
                 animateSearchHeaderOffsetTo(resolveCommonListHeaderOffsetForSettledContent(
                     firstVisibleItemIndex = if (state.showResults) index else 0,
                     firstVisibleItemScrollOffset = if (state.showResults) offset else 0,
@@ -1016,8 +1022,9 @@ fun SearchScreen(
             }
         }
     }
+    val latestSearchResultsAtTop by rememberUpdatedState(isSearchResultsAtTop)
     val searchHeaderScrollConnection = remember(
-        pinSearchInput, searchHeaderCollapseMode, searchCollapseDistancePx, isSearchResultsAtTop, headerScrollDirection,
+        pinSearchInput, searchHeaderCollapseMode, searchCollapseDistancePx, headerScrollDirection,
     ) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
@@ -1026,7 +1033,8 @@ fun SearchScreen(
                 if (kotlin.math.abs(available.y) < kotlin.math.abs(available.x)) return Offset.Zero
                 // 到顶后的剩余滚动交给展开动画，避免直接归零或被连续回调打断。
                 headerScrollDirection[0] = available.y
-                if (isSearchResultsAtTop && available.y > 0f) {
+                val atTop = latestSearchResultsAtTop
+                if (atTop && available.y > 0f) {
                     animateSearchHeaderOffsetTo(0f)
                     return Offset.Zero
                 }
@@ -1036,7 +1044,7 @@ fun SearchScreen(
                     currentOffsetPx = searchHeaderOffsetPx,
                     contentConsumedDeltaYPx = available.y,
                     maxCollapsePx = searchCollapseDistancePx,
-                    isAtTop = isSearchResultsAtTop,
+                    isAtTop = atTop,
                     mode = searchHeaderCollapseMode,
                 )
                 return Offset.Zero
@@ -1791,6 +1799,12 @@ fun SearchScreen(
                                     resultBottomPadding = resultBottomPadding,
                                     onLoadMore = viewModel::loadMoreResults,
                                     onRetrySearch = { viewModel.search(it, updateDraft = false) },
+                                    hasActiveVideoFilters = hasActiveSearchVideoFilters(
+                                        durations = state.searchDurations,
+                                        videoTid = state.videoTid,
+                                        pubTimeType = state.pubTimeType,
+                                    ),
+                                    onResetVideoFilters = viewModel::resetVideoFilters,
                                     onSwitchSearchType = viewModel::setSearchType,
                                     onWatchLater = viewModel::addToWatchLater,
                                     onNavigateSearchTarget = onNavigateSearchTarget,

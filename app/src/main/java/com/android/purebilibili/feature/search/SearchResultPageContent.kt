@@ -116,6 +116,8 @@ internal fun SearchResultPageContent(
     resultBottomPadding: androidx.compose.ui.unit.Dp,
     onLoadMore: () -> Unit,
     onRetrySearch: (String) -> Unit,
+    hasActiveVideoFilters: Boolean = false,
+    onResetVideoFilters: (() -> Unit)? = null,
     onSwitchSearchType: ((SearchType) -> Unit)? = null,
     onWatchLater: (String, Long) -> Unit,
     onNavigateSearchTarget: (BilibiliNavigationTarget) -> Boolean,
@@ -318,11 +320,22 @@ internal fun SearchResultPageContent(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    val emptyPrimaryAction = resolveSearchEmptyPrimaryAction(
+                        reason = pageResultState.emptyStateReason,
+                        searchType = targetSearchType,
+                        hasActiveVideoFilters = hasActiveVideoFilters,
+                    )
+                    val useResetFilters = emptyPrimaryAction == SearchEmptyPrimaryAction.RESET_FILTERS &&
+                        onResetVideoFilters != null
                     com.android.purebilibili.core.ui.EmptyState(
                         message = copy.title,
                         subtitle = copy.subtitle,
-                        actionText = stringResource(R.string.search_again),
-                        onAction = { onRetrySearch(pageResultState.query) },
+                        actionText = if (useResetFilters) "清除筛选条件" else stringResource(R.string.search_again),
+                        onAction = if (useResetFilters) {
+                            onResetVideoFilters
+                        } else {
+                            { onRetrySearch(pageResultState.query) }
+                        },
                     )
                     ExternalVideoSearch(pageResultState.emptyStateReason, targetSearchType, pageResultState.query)
                     if (onSwitchSearchType != null) {
@@ -569,6 +582,21 @@ internal fun SearchResultPageContent(
                         }
                     )
                     .then(if (searchHazeEnabled) Modifier.hazeSourceCompat(state = hazeState) else Modifier)
+            val searchVideoKeys = remember(pageResultState.searchResults, targetSearchType) {
+                pageResultState.searchResults.mapIndexed { index, video ->
+                    resolveSearchResultLazyItemKey(targetSearchType, index, video.bvid, video.id)
+                }
+            }
+            val alignedSearchRows = remember(searchVideoKeys, showFullCardContent, effectiveSearchGridColumns) {
+                if (showFullCardContent || effectiveSearchGridColumns == 1) emptyList() else {
+                    com.android.purebilibili.feature.home.resolveHomeFeedAlignedRows(
+                        searchVideoKeys.size, effectiveSearchGridColumns,
+                    ).map { row ->
+                        val rowKey = row.joinToString(prefix = "search_video_row_", separator = "_") { searchVideoKeys[it] }
+                        rowKey to row
+                    }
+                }
+            }
             LazyVerticalStaggeredGrid(
                 columns = StaggeredGridCells.Fixed(effectiveSearchGridColumns),
                 state = activePageGridState,
@@ -576,18 +604,7 @@ internal fun SearchResultPageContent(
                 horizontalArrangement = searchGridHorizontalArrangement,
                 verticalItemSpacing = searchGridCardLayout.verticalItemSpacingDp.dp,
                 modifier = videoGridModifier
-    ) {
-            val searchVideoKeys = pageResultState.searchResults.mapIndexed { index, video ->
-                resolveSearchResultLazyItemKey(targetSearchType, index, video.bvid, video.id)
-            }
-            val alignedSearchRows = if (showFullCardContent || effectiveSearchGridColumns == 1) emptyList() else {
-                com.android.purebilibili.feature.home.resolveHomeFeedAlignedRows(
-                    searchVideoKeys.size, effectiveSearchGridColumns,
-                ).map { row ->
-                    val rowKey = row.joinToString(prefix = "search_video_row_", separator = "_") { searchVideoKeys[it] }
-                    rowKey to row
-                }
-            }
+            ) {
             if (targetSearchType == SearchType.ALL) {
                 pageResultState.correctionTip?.let { tip ->
                     item(key = "all_correction_tip", contentType = "search_correction", span = StaggeredGridItemSpan.FullLine) {

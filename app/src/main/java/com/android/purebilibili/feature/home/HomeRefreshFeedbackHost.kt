@@ -47,14 +47,24 @@ internal fun HomeRefreshFeedbackHost(
     val refreshNewItemsCount by viewModel.refreshNewItemsCount.collectAsStateWithLifecycle()
     val refreshNewItemsHandledKey by viewModel.refreshNewItemsHandledKey.collectAsStateWithLifecycle()
     LaunchedEffect(viewModel, snackbarHostState, bulletinController) {
-        viewModel.feedbackEvents.collect { message ->
+        viewModel.feedbackEvents.collect { event ->
+            val undoTokenId = event.undoTokenId
+            val undoLabel = if (undoTokenId != null) context.getString(R.string.w13_undo) else null
             if (bulletinController != null) {
-                bulletinController.show(message = message)
+                bulletinController.show(
+                    message = event.message,
+                    actionLabel = undoLabel,
+                    onAction = undoTokenId?.let { id -> { viewModel.undoNotInterested(id) } },
+                )
             } else {
-                snackbarHostState.showSnackbar(
-                    message = message,
+                val result = snackbarHostState.showSnackbar(
+                    message = event.message,
+                    actionLabel = undoLabel,
                     duration = SnackbarDuration.Short
                 )
+                if (result == SnackbarResult.ActionPerformed && undoTokenId != null) {
+                    viewModel.undoNotInterested(undoTokenId)
+                }
             }
         }
     }
@@ -73,7 +83,7 @@ internal fun HomeRefreshFeedbackHost(
                     bulletinController.show(message = message)
                 } else {
                     snackbarHostState.showSnackbar(
-                        message = " $message",
+                        message = message,
                         duration = SnackbarDuration.Short
                     )
                 }

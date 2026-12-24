@@ -137,7 +137,14 @@ fun Throwable.toUserFriendlyMessage(fallback: String = localizedString(R.string.
             localizedString(R.string.w17_net_ssl_fail, "安全连接失败，请检查网络环境")
         this is java.io.EOFException || "connection reset" in lower || "stream was reset" in lower ->
             localizedString(R.string.w17_net_interrupted, "网络连接已中断，请重试")
+        this is retrofit2.HttpException && (code() == 412 || code() == 429) ->
+            "请求过于频繁，请稍后重试"
+        "http 412" in lower || "http 429" in lower ->
+            "请求过于频繁，请稍后重试"
+        this is retrofit2.HttpException && code() in 500..599 ->
+            "服务暂时不可用，请稍后重试"
         raw.isNotBlank() && CJK_CHAR_REGEX.containsMatchIn(raw) -> raw
+        cause != null && cause !== this -> cause!!.toUserFriendlyMessage(fallback)
         else -> fallback
     }
 }

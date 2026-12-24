@@ -98,4 +98,40 @@ class SearchEmptyStatePolicyTest {
             )
         )
     }
+
+    @Test
+    fun `resolveSearchEmptyPrimaryAction prefers resetting filters when video filters are active`() {
+        assertEquals(
+            SearchEmptyPrimaryAction.RESET_FILTERS,
+            resolveSearchEmptyPrimaryAction(
+                reason = SearchEmptyStateReason.NO_RESULTS,
+                searchType = SearchType.VIDEO,
+                hasActiveVideoFilters = true,
+            )
+        )
+        assertEquals(
+            SearchEmptyPrimaryAction.RESET_FILTERS,
+            resolveSearchEmptyPrimaryAction(
+                reason = SearchEmptyStateReason.FILTERED_OUT,
+                searchType = SearchType.ALL,
+                hasActiveVideoFilters = true,
+            )
+        )
+        assertEquals(
+            SearchEmptyPrimaryAction.RETRY_SEARCH,
+            resolveSearchEmptyPrimaryAction(
+                reason = SearchEmptyStateReason.NO_RESULTS,
+                searchType = SearchType.VIDEO,
+                hasActiveVideoFilters = false,
+            )
+        )
+        assertEquals(
+            SearchEmptyPrimaryAction.RETRY_SEARCH,
+            resolveSearchEmptyPrimaryAction(
+                reason = SearchEmptyStateReason.NO_RESULTS,
+                searchType = SearchType.UP,
+                hasActiveVideoFilters = true,
+            )
+        )
+    }
 }
