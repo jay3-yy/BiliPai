@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -16,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -62,6 +64,7 @@ internal fun PortraitVideoCoverLayer(
     videoHeight: Int,
     showBuffering: Boolean,
     networkSpeedBytesPerSecond: Long? = null,
+    handoffFrame: ImageBitmap? = null,
     modifier: Modifier = Modifier,
 ) {
     AnimatedVisibility(
@@ -106,17 +109,29 @@ internal fun PortraitVideoCoverLayer(
                                 .build()
                         }
                     }
-                    PageAwareAsyncImage(
-                        colorFilter = rememberContentImageDimFilter(),
-                        model = imageModel,
-                        contentDescription = null,
-                        modifier = Modifier.requiredSize(
-                            with(density) { imageSize.width.toDp() },
-                            with(density) { imageSize.height.toDp() },
-                        ),
-                        // Thumbnail dimensions are independent of the actual video format.
-                        contentScale = ContentScale.Crop,
-                    )
+                    if (handoffFrame != null) {
+                        Image(
+                            bitmap = handoffFrame,
+                            contentDescription = null,
+                            modifier = Modifier.requiredSize(
+                                with(density) { imageSize.width.toDp() },
+                                with(density) { imageSize.height.toDp() },
+                            ),
+                            contentScale = ContentScale.Crop,
+                        )
+                    } else {
+                        PageAwareAsyncImage(
+                            colorFilter = rememberContentImageDimFilter(),
+                            model = imageModel,
+                            contentDescription = null,
+                            modifier = Modifier.requiredSize(
+                                with(density) { imageSize.width.toDp() },
+                                with(density) { imageSize.height.toDp() },
+                            ),
+                            // Thumbnail dimensions are independent of the actual video format.
+                            contentScale = ContentScale.Crop,
+                        )
+                    }
                 }
             }
             if (showBuffering) {

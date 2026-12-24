@@ -359,7 +359,22 @@ internal fun VideoPlayerOutputStage(
                 },
             )
 
-            (portraitExitPreview(params) ?: params.outputHandoffFrame)?.let { frame ->
+            val syncPortraitHandoff = LocalPortraitTransitionHandoff.current
+            val syncPortraitHandoffFrame = if (!params.isPortraitFullscreen && !params.isInPipMode &&
+                !params.isAudioOnly && !params.requiresHdrSurface && !params.shouldUseAnime4kPipeline
+            ) {
+                syncPortraitHandoff?.matchingFrame(playerState.player)
+            } else {
+                null
+            }
+            LaunchedEffect(syncPortraitHandoff, syncPortraitHandoffFrame, params.hasCurrentOutputFrame) {
+                if (syncPortraitHandoff != null && syncPortraitHandoffFrame != null && params.hasCurrentOutputFrame) {
+                    androidx.compose.runtime.withFrameNanos { }
+                    androidx.compose.runtime.withFrameNanos { }
+                    syncPortraitHandoff.clear()
+                }
+            }
+            (syncPortraitHandoffFrame ?: portraitExitPreview(params) ?: params.outputHandoffFrame)?.let { frame ->
                 Image(
                     bitmap = frame,
                     contentDescription = null,

@@ -2054,7 +2054,8 @@ internal fun VideoDetailScreenStateHolder(
     val portraitExitFrame = remember(currentBvid, playbackTargetCid) {
         com.android.purebilibili.feature.video.ui.section.PortraitExitFrame(portraitExitScope)
     }
-    val sharedDetailPlayerView = com.android.purebilibili.feature.video.ui.section.rememberSharedDetailPlayerView()
+    val portraitTransitionHandoff = com.android.purebilibili.feature.video.ui.section
+        .rememberPortraitTransitionHandoffState()
     val portraitFullscreenGeometry = remember(currentBvid) { PortraitInWindowFullscreenGeometry() }
     // 详情页内容共享这些状态对象，Compose 生成的内容方法只捕获对象，
     // 避免把每个设置、播放器句柄和转场字段展开为独立的 DEX 参数。
@@ -2062,7 +2063,7 @@ internal fun VideoDetailScreenStateHolder(
         com.android.purebilibili.core.ui.LocalVisualWorkAllowed provides
             (com.android.purebilibili.core.ui.LocalVisualWorkAllowed.current && relatedParentUiSnapshot?.pausedForCollapse == null),
         com.android.purebilibili.feature.video.ui.section.LocalPortraitExitFrame provides portraitExitFrame,
-        com.android.purebilibili.feature.video.ui.section.LocalSharedDetailPlayerView provides sharedDetailPlayerView,
+        com.android.purebilibili.feature.video.ui.section.LocalPortraitTransitionHandoff provides portraitTransitionHandoff,
         com.android.purebilibili.feature.video.ui.components.LocalRelatedVideoNavigationAllowed provides relatedVideoNavigationAllowedProvider,
         com.android.purebilibili.feature.video.ui.components.LocalFavoriteFolderMenuAnchor provides favoriteFolderMenuAnchor,
         com.android.purebilibili.feature.share.LocalReplyShareContext provides replyShareContext,
@@ -2558,6 +2559,7 @@ internal fun VideoDetailScreenStateHolder(
                     )
                 )
             }
+            portraitTransitionHandoff.captureFromActiveTexture(playerState.player)
             presentationState.setPortraitFullscreen(true)
         }
     }
@@ -2859,11 +2861,9 @@ internal fun VideoDetailScreenStateHolder(
     )
 
     fun exitPortraitToDetail() {
-        // 共享 TextureView 原地迁移时无需异步 PixelCopy 截帧，直接同步退出触发无缝缩回动画；
-        // HDR / Anime4K 等不支持图层变形的场景仍走截帧垫底兜底。
-        if (portraitInWindowFullscreenMotion.transitionEnabled &&
-            portraitInWindowFullscreenMotion.surfaceTransformSupported
-        ) {
+        // TextureView 模式下同步捕获当前播放帧垫底并立即退出触发弹簧缩回；
+        // HDR / SurfaceView / Anime4K 等场景回退原有异步截帧兜底。
+        if (portraitTransitionHandoff.captureFromActiveTexture(playerState.player)) {
             presentationState.setPortraitFullscreen(false)
             return
         }

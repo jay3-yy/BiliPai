@@ -6407,105 +6407,12 @@ internal fun VideoPlayerNativeOutput(
     keepCoverForManualStart: Boolean,
     modifier: Modifier,
 ) {
+    @Suppress("UNUSED_VARIABLE")
+    val ignoredSurfaceRebuildKey = surfaceRebuildKey
     var playerViewRef by playerViewState
     var hasCurrentOutputFrame by hasCurrentOutputFrameState
     var outputHandoffFrame by outputHandoffFrameState
-    val sharedDetailPlayerView = LocalSharedDetailPlayerView.current
-    val onUpdatePlayerView: (PlayerView) -> Unit = { playerView ->
-        // AndroidView 首次挂载也会执行 update。统一在这里交接输出，
-        // 在绑定可能立刻派发首帧的小窗播放器前，先注册持久监听。
-        playerState.attachPlayerListeners()
-        playerViewRef = playerView
-        if (isPortraitFullscreen) {
-            hasCurrentOutputFrame = false
-        } else if (
-            shouldBindDirectPlayerView &&
-            shouldReuseExistingPortraitSurfaceFrame(
-                viewPlayer = playerView.player,
-                targetPlayer = playerState.player,
-                matchesCurrentMedia = playerState.player.videoSize.width > 0 &&
-                    playerState.player.videoSize.height > 0,
-            )
-        ) {
-            // 从竖屏全屏原地迁回同一 PlayerView：保留现有连续帧，避免重置为未出画触发封面闪烁。
-            hasCurrentOutputFrame = true
-        }
-        if (shouldBindDirectPlayerView) {
-            if (playerView.player !== playerState.player) {
-                playerView.player = playerState.player
-            }
-        } else if (playerView.player != null) {
-            playerView.player = null
-        }
-        playerView.setKeepContentOnPlayerReset(
-            shouldKeepInlinePlayerContentOnReset(
-                isPortraitFullscreen = isPortraitFullscreen,
-                forceCoverDuringReturnAnimation = forceCoverDuringReturnAnimation
-            )
-        )
-        (playerView.videoSurfaceView as? TextureView)?.isOpaque = !isTransitionActive.value && sharedSurfaceVisible
-        applyPlayerViewResizeMode(
-            playerView = playerView,
-            resizeMode = targetResizeMode,
-            forceRelayout = false,
-        )
-        playerView.keepScreenOn = shouldBindDirectPlayerView && keepVideoPlaybackAwakeState.value
-        // Keep the decoder output attached so cancelling the gesture reveals a live frame.
-        playerView.alpha = if (effectiveSharedSurfaceVisible) 1f else 0f
-        playerView.videoSurfaceView?.alpha = if (miniPlayerPreviewCoversVideo || !effectiveSharedSurfaceVisible) 0f else 1f
-        playerView.visibility = if (effectiveSharedSurfaceVisible && !handingOffToMiniPlayer && !anime4kFrameVisible && shouldShowInlinePlayerView(
-                isPortraitFullscreen = isPortraitFullscreen,
-                forceCoverDuringReturnAnimation = forceCoverDuringReturnAnimation,
-                shouldKeepCoverForManualStart = keepCoverForManualStart
-            )
-        ) {
-            View.VISIBLE
-        } else {
-            View.INVISIBLE
-        }
-    }
-    val onResetPlayerView: (PlayerView) -> Unit = { view ->
-        cancelPlayerViewViewportRefresh(view)
-        measuredPlayerViewportSize.value = IntSize.Zero
-        val texture = view.videoSurfaceView as? TextureView
-        if (hasCurrentOutputFrame && texture?.isAvailable == true &&
-            texture.width > 0 && texture.height > 0
-        ) {
-            val ratio = minOf(1f, 640f / maxOf(texture.width, texture.height))
-            outputHandoffFrame = try {
-                com.android.purebilibili.core.ui.transition.VideoCardTransitionDiagnostics.measureWork(
-                    "output_handoff_readback",
-                    detail = { "texture=${texture.width}x${texture.height} ratio=$ratio fullscreen=$isFullscreen" },
-                ) {
-                    texture.getBitmap(
-                        (texture.width * ratio).roundToInt().coerceAtLeast(1),
-                        (texture.height * ratio).roundToInt().coerceAtLeast(1),
-                    )?.asImageBitmap()
-                }
-            } catch (_: IllegalStateException) {
-                null
-            }
-        }
-        hasCurrentOutputFrame = false
-    }
-    val onReleasePlayerView: (PlayerView) -> Unit = { view ->
-        cancelPlayerViewViewportRefresh(view)
-        if (playerViewRef === view) playerViewRef = null
-    }
-    if (sharedDetailPlayerView != null) {
-        sharedDetailPlayerView(
-            SharedDetailPlayerViewParams(
-                useTextureSurface = useTextureSurface,
-                surfaceRebuildKey = surfaceRebuildKey,
-                modifier = modifier,
-                onFactoryCreated = { hasCurrentOutputFrame = false },
-                onUpdate = onUpdatePlayerView,
-                onReset = onResetPlayerView,
-                onRelease = onReleasePlayerView,
-            )
-        )
-        return
-    }
+    val portraitHandoff = LocalPortraitTransitionHandoff.current
     AndroidView(
         factory = { ctx ->
             hasCurrentOutputFrame = false
@@ -6525,14 +6432,77 @@ internal fun VideoPlayerNativeOutput(
                     }
                 }
         },
-        update = onUpdatePlayerView,
+        update = { playerView ->
+            // AndroidView 首次挂载也会执行 update。统一在这里交接输出，
+            // 在绑定可能立刻派发首帧的小窗播放器前，先注册持久监听。
+            playerState.attachPlayerListeners()
+            playerViewRef = playerView
+            if (!isPortraitFullscreen && shouldBindDirectPlayerView) {
+                portraitHandoff?.activePlayerView = playerView
+            }
+            if (isPortraitFullscreen) hasCurrentOutputFrame = false
+            playerView.player = if (shouldBindDirectPlayerView) playerState.player else null
+            playerView.setKeepContentOnPlayerReset(
+                shouldKeepInlinePlayerContentOnReset(
+                    isPortraitFullscreen = isPortraitFullscreen,
+                    forceCoverDuringReturnAnimation = forceCoverDuringReturnAnimation
+                )
+            )
+            (playerView.videoSurfaceView as? TextureView)?.isOpaque = !isTransitionActive.value && sharedSurfaceVisible
+            applyPlayerViewResizeMode(
+                playerView = playerView,
+                resizeMode = targetResizeMode,
+                forceRelayout = false,
+            )
+            playerView.keepScreenOn = shouldBindDirectPlayerView && keepVideoPlaybackAwakeState.value
+            // Keep the decoder output attached so cancelling the gesture reveals a live frame.
+            playerView.alpha = if (effectiveSharedSurfaceVisible) 1f else 0f
+            playerView.videoSurfaceView?.alpha = if (miniPlayerPreviewCoversVideo || !effectiveSharedSurfaceVisible) 0f else 1f
+            playerView.visibility = if (effectiveSharedSurfaceVisible && !handingOffToMiniPlayer && !anime4kFrameVisible && shouldShowInlinePlayerView(
+                    isPortraitFullscreen = isPortraitFullscreen,
+                    forceCoverDuringReturnAnimation = forceCoverDuringReturnAnimation,
+                    shouldKeepCoverForManualStart = keepCoverForManualStart
+                )
+            ) {
+                View.VISIBLE
+            } else {
+                View.INVISIBLE
+            }
+        },
         // 移动到横屏/内联宿主时保留同一 PlayerView 与播放绑定。
         // SDR 在重挂载前保留限尺寸的交接帧，直到实际出画后的绘制边界再撤掉。
         // 不清空播放绑定；HDR 不进行纹理截图或输出面降级。
-        onReset = onResetPlayerView,
+        onReset = { view ->
+            cancelPlayerViewViewportRefresh(view)
+            measuredPlayerViewportSize.value = IntSize.Zero
+            val texture = view.videoSurfaceView as? TextureView
+            if (hasCurrentOutputFrame && texture?.isAvailable == true &&
+                texture.width > 0 && texture.height > 0
+            ) {
+                val ratio = minOf(1f, 640f / maxOf(texture.width, texture.height))
+                outputHandoffFrame = try {
+                    com.android.purebilibili.core.ui.transition.VideoCardTransitionDiagnostics.measureWork(
+                        "output_handoff_readback",
+                        detail = { "texture=${texture.width}x${texture.height} ratio=$ratio fullscreen=$isFullscreen" },
+                    ) {
+                        texture.getBitmap(
+                            (texture.width * ratio).roundToInt().coerceAtLeast(1),
+                            (texture.height * ratio).roundToInt().coerceAtLeast(1),
+                        )?.asImageBitmap()
+                    }
+                } catch (_: IllegalStateException) {
+                    null
+                }
+            }
+            hasCurrentOutputFrame = false
+        },
         onRelease = { view ->
-            onReleasePlayerView(view)
+            cancelPlayerViewViewportRefresh(view)
+            if (portraitHandoff?.activePlayerView === view) {
+                portraitHandoff.activePlayerView = null
+            }
             view.player = null
+            if (playerViewRef === view) playerViewRef = null
         },
         modifier = modifier,
     )

@@ -2,86 +2,103 @@
 
 package com.android.purebilibili.feature.video.ui.section
 
-import android.view.LayoutInflater
+import android.view.SurfaceView
+import android.view.TextureView
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.key
-import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.media3.common.Player
 import androidx.media3.ui.PlayerView
-import com.android.purebilibili.R
-import com.android.purebilibili.feature.video.ui.components.cancelPlayerViewViewportRefresh
+import kotlin.math.roundToInt
 
 /**
- * 内联详情页与竖屏全屏 Pager 之间通过 movableContentOf 原地迁移的单一 PlayerView 槽位。
- * 同一帧内从一个宿主移到另一个宿主时只触发 onReset + update，不销毁重建 Surface/Texture，
- * 避免进出竖屏全屏时断开 ExoPlayer 输出造成的闪黑与闪封面。
+ * 详情页内联与竖屏全屏之间的双向交接帧持有者。
+ *
+ * PortraitVideoPager 位于 VerticalPager（SubcomposeLayout）内，在布局阶段才组合子项，
+ * 跨宿主切换时 TextureView 会经历 detach/reattach。本持有者在切换前同步捕获当前 TextureView
+ * 画面帧（无需异步 PixelCopy），在新宿主真实出首帧前垫底，既避免闪黑/闪封面，又不伪造
+ * 首帧状态或跳过 PlayerView 正常重绑。
  */
 @Stable
-internal class SharedDetailPlayerViewParams(
-    val useTextureSurface: Boolean,
-    val surfaceRebuildKey: Any? = null,
-    val modifier: Modifier = Modifier,
-    val onFactoryCreated: (PlayerView) -> Unit = {},
-    val onUpdate: (PlayerView) -> Unit,
-    val onReset: (PlayerView) -> Unit = {},
-    val onRelease: (PlayerView) -> Unit = {},
-)
+internal class PortraitTransitionHandoffState {
+    class Frame(
+        val player: Player,
+        val mediaId: String?,
+        val image: ImageBitmap,
+    )
 
-internal typealias SharedDetailPlayerViewSlot = @Composable (SharedDetailPlayerViewParams) -> Unit
+    var activePlayerView: PlayerView? = null
+    var handoffFrame by mutableStateOf<Frame?>(null)
+        private set
 
-internal val LocalSharedDetailPlayerView =
-    staticCompositionLocalOf<SharedDetailPlayerViewSlot?> { null }
+    fun captureFromActiveTexture(player: Player): Boolean {
+        val view = activePlayerView ?: return false
+        if (view.player !== player) return false
+        val texture = view.videoSurfaceView as? TextureView ?: return false
+        if (!texture.isAvailable || texture.width <= 0 || texture.height <= 0) return false
+        val ratio = minOf(1f, 640f / maxOf(texture.width, texture.height))
+        val width = (texture.width * ratio).roundToInt().coerceAtLeast(1)
+        val height = (texture.height * ratio).roundToInt().coerceAtLeast(1)
+        val bitmap = try {
+            texture.getBitmap(width, height)
+        } catch (_: IllegalStateException) {
+            null
+        } ?: return false
+        handoffFrame = Frame(
+            player = player,
+            mediaId = player.currentMediaItem?.mediaId,
+            image = bitmap.asImageBitmap(),
+        )
+        return true
+    }
+
+    fun matchingFrame(player: Player): ImageBitmap? {
+        val frame = handoffFrame ?: return null
+        if (frame.player !== player) return null
+        val currentMediaId = player.currentMediaItem?.mediaId
+        if (frame.mediaId != null && currentMediaId != null && frame.mediaId != currentMediaId) {
+            return null
+        }
+        return frame.image
+    }
+
+    fun clear() {
+        handoffFrame = null
+    }
+}
+
+internal val LocalPortraitTransitionHandoff =
+    staticCompositionLocalOf<PortraitTransitionHandoffState?> { null }
+
+/** 检查 PlayerView 底层渲染表面是否真实有效，避免对未就绪的新建视图误判为已出画。 */
+internal fun hasValidVideoSurface(view: PlayerView?): Boolean {
+    return when (val surface = view?.videoSurfaceView) {
+        is TextureView -> surface.isAvailable
+        is SurfaceView -> surface.holder.surface?.isValid == true
+        else -> false
+    }
+}
 
 /**
- * 复用已有 PlayerView 跨宿主迁移时，如果该视图仍绑定着同一播放器且媒体身份一致，
- * 说明输出面上已有连续帧（含暂停态静态帧），新宿主可直接沿用而无需重新盖封面或强制重绑。
+ * 复用已有 PlayerView 跨宿主迁移时，必须同时满足：
+ * 1. 非本次新建（reusedExistingView = true）；
+ * 2. 仍绑定着同一播放器且媒体身份一致；
+ * 3. 底层渲染表面真实有效（hasValidSurface = true）。
  */
 internal fun shouldReuseExistingPortraitSurfaceFrame(
     viewPlayer: Player?,
     targetPlayer: Player,
     matchesCurrentMedia: Boolean,
-): Boolean = viewPlayer === targetPlayer && matchesCurrentMedia
+    hasValidSurface: Boolean = true,
+): Boolean = viewPlayer === targetPlayer && matchesCurrentMedia && hasValidSurface
 
 @Composable
-internal fun rememberSharedDetailPlayerView(): SharedDetailPlayerViewSlot {
-    return remember {
-        movableContentOf<SharedDetailPlayerViewParams> { params ->
-            key(params.useTextureSurface, params.surfaceRebuildKey) {
-                AndroidView(
-                    factory = { ctx ->
-                        val layoutRes = if (params.useTextureSurface) {
-                            R.layout.view_detail_player_texture
-                        } else {
-                            R.layout.view_detail_player_surface
-                        }
-                        (LayoutInflater.from(ctx).inflate(layoutRes, null, false) as PlayerView).apply {
-                            setEnableComposeSurfaceSyncWorkaround(true)
-                            useController = false
-                            setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
-                            setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
-                            params.onFactoryCreated(this)
-                        }
-                    },
-                    update = { view ->
-                        params.onUpdate(view)
-                    },
-                    onReset = { view ->
-                        cancelPlayerViewViewportRefresh(view)
-                        params.onReset(view)
-                    },
-                    onRelease = { view ->
-                        cancelPlayerViewViewportRefresh(view)
-                        params.onRelease(view)
-                        view.player = null
-                    },
-                    modifier = params.modifier,
-                )
-            }
-        }
-    }
+internal fun rememberPortraitTransitionHandoffState(): PortraitTransitionHandoffState {
+    return remember { PortraitTransitionHandoffState() }
 }

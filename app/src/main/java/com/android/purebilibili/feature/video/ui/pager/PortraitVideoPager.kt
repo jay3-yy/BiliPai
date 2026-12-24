@@ -3255,10 +3255,7 @@ private fun VideoPageItem(
             return@LaunchedEffect
         }
 
-        // 接管播放器输出。若共享 PlayerView 已绑定同一播放器且已有连续帧，跳过重复重绑避免闪烁。
-        if (view.player === exoPlayer && enhancement.nativeFirstFrame) {
-            return@LaunchedEffect
-        }
+        // 接管播放器输出。尺寸变化只更新视口，避免解绑正在出画的表面。
         rebindPlayerSurfaceIfNeeded(playerView = view, player = exoPlayer)
     }
 
@@ -4438,11 +4435,18 @@ private fun VideoPageItem(
             hasRenderedFirstFrame = hasRenderedFirstFrame,
             hasRenderedSurfaceFrame = enhancement.hasRenderedOutputFrame,
         )
+        val portraitHandoffFrame = if (isCurrentPage && !isAudioOnly && !surfaceHdrRequired && !enhancement.pipelineActive) {
+            com.android.purebilibili.feature.video.ui.section.LocalPortraitTransitionHandoff.current
+                ?.matchingFrame(exoPlayer)
+        } else {
+            null
+        }
         PortraitVideoCoverLayer(
             visible = isAudioOnly || showCover,
             animateReveal = preferTexture && !enhancement.pipelineActive && portraitVisualWorkActive &&
                 isCurrentPage && !isInPipMode && !com.android.purebilibili.core.ui.LocalSystemReduceMotion.current,
             cover = cover,
+            handoffFrame = portraitHandoffFrame,
             currentVideoAspect = currentVideoAspect,
             viewportAspect = portraitPagerViewportAspect,
             fillContainer = portraitPagerFillContainer,
