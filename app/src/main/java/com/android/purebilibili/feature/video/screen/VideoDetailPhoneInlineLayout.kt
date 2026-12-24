@@ -139,6 +139,8 @@ internal class VideoDetailPhoneInlineLayoutParams(
     val isPortraitFullscreen: Boolean,
     val isPipMode: Boolean,
     val useTabletLayout: Boolean,
+    val portraitFullscreenGeometry: PortraitInWindowFullscreenGeometry? = null,
+    val portraitFullscreenMotion: PortraitInWindowFullscreenMotionState? = null,
     val videoCardTransitionDensity: Density,
     val returnMediaGeometry: VideoDetailReturnMediaGeometry,
     val introListState: LazyListState,
@@ -685,8 +687,14 @@ private fun VideoDetailPhonePlayerAmbientHost(
         videoCardTransitionDensity = params.videoCardTransitionDensity,
     )
 
+    val elevatePlayerForPortraitExit = params.portraitFullscreenMotion?.let { motion ->
+        motion.isMorphing || (motion.previousPortraitFullscreen == true && !params.isPortraitFullscreen)
+    } == true
+
     PlayerAmbientLayout(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (elevatePlayerForPortraitExit) Modifier.zIndex(2f) else Modifier),
         fullscreen = params.isFullscreenMode,
         playerModifier = playerContainerModifier
             .fillMaxWidth()
@@ -714,6 +722,17 @@ private fun VideoDetailPhonePlayerAmbientHost(
                 },
                 removedInlineTopInsetProvider = phoneReturnGeometry.removedPlayerTopInsetProvider,
             )
+            .then(
+                if (params.portraitFullscreenMotion != null && params.portraitFullscreenGeometry != null) {
+                    Modifier.portraitFullscreenExitLayer(
+                        state = params.portraitFullscreenMotion,
+                        inlineBoundsProvider = { params.portraitFullscreenGeometry.playerBoundsInRoot },
+                        windowSizeProvider = { params.portraitFullscreenGeometry.rootSize },
+                    )
+                } else {
+                    Modifier
+                }
+            )
             .onSizeChanged { params.returnMediaGeometry.viewportSize.value = it }
             .videoDetailPhoneReturnBacking(
                 phoneReturnGeometry = phoneReturnGeometry,
@@ -728,9 +747,12 @@ private fun VideoDetailPhonePlayerAmbientHost(
                         ownsCardTransition = params.entryOwnsMiuixCardTransition,
                         committedCardReturn = params.isCommittedCardReturn,
                         exposure = params.videoCardDepthBackgroundState.exposureProvider(),
-                    )
+                    ) || params.portraitFullscreenMotion?.isMorphing == true
                 },
             ) { layoutCoordinates ->
+                if (!params.isFullscreenMode && !params.isPortraitFullscreen && !params.isPipMode) {
+                    params.portraitFullscreenGeometry?.recordPlayer(layoutCoordinates)
+                }
                 val position = layoutCoordinates.positionInWindow()
                 val rootPosition = layoutCoordinates.positionInRoot()
                 val size = layoutCoordinates.size
@@ -910,8 +932,9 @@ private fun VideoDetailPhoneBodyRevealContainer(
                     (if (params.scopedHeroDriver.enabled) params.entryOwnsMiuixCardTransition
                     else params.liveReturnMorph || params.detailShellSharedBoundsEnabled) &&
                         !holdFullyOpaque
+                val portraitExitChromeAlpha = params.portraitFullscreenMotion?.exitChromeAlpha() ?: 1f
                 if (freezePredictiveBackContent) {
-                    alpha = 1f
+                    alpha = portraitExitChromeAlpha
                     scaleX = 1f
                     scaleY = 1f
                     clip = false
@@ -928,7 +951,7 @@ private fun VideoDetailPhoneBodyRevealContainer(
                         isCommittedCardReturn = params.isCommittedCardReturn,
                         preserveNativeViewport = params.scopedHeroDriver.enabled,
                     )
-                    alpha = frame.alpha
+                    alpha = frame.alpha * portraitExitChromeAlpha
                     scaleX = if (params.scopedHeroDriver.enabled) 1f else frame.scale
                     scaleY = if (params.scopedHeroDriver.enabled) 1f else frame.scale
                     transformOrigin = TransformOrigin(0.5f, 0f)
@@ -944,7 +967,7 @@ private fun VideoDetailPhoneBodyRevealContainer(
                         liveReturnMorph = false,
                         isQuickReturn = params.isQuickReturningFromDetail,
                         morphDepthProgress = params.videoCardDepthBackgroundState.progressProvider(),
-                    )
+                    ) * portraitExitChromeAlpha
                 }
             },
     ) {

@@ -57,6 +57,8 @@ internal fun VideoDetailPortraitOverlayAdapter(
     sharedPlayer: ExoPlayer?,
     useTextureSurfaceForNavigation: Boolean,
     isPlayerSurfaceReady: Boolean = true,
+    portraitFullscreenMotion: PortraitInWindowFullscreenMotionState? = null,
+    portraitFullscreenGeometry: PortraitInWindowFullscreenGeometry? = null,
     onExitFullscreen: () -> Unit,
     onHomeClick: () -> Unit,
     onVideoChange: (String) -> Unit,
@@ -143,7 +145,18 @@ internal fun VideoDetailPortraitOverlayAdapter(
             EnterTransition.None
         },
         exit = portraitExitTransition,
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .then(
+                if (portraitFullscreenMotion != null && portraitFullscreenGeometry != null) {
+                    Modifier.portraitFullscreenEnterLayer(
+                        state = portraitFullscreenMotion,
+                        inlineBoundsProvider = { portraitFullscreenGeometry.playerBoundsInRoot },
+                    )
+                } else {
+                    Modifier
+                }
+            ),
     ) {
         success?.let { playableState ->
             val info = playableState.info

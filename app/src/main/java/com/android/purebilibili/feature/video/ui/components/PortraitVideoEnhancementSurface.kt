@@ -10,12 +10,13 @@ import android.view.LayoutInflater
 import android.view.Surface
 import android.view.View
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -39,7 +40,10 @@ import com.android.purebilibili.plugin.sdk.Anime4KConfig
 import com.android.purebilibili.plugin.sdk.Anime4KPreset
 import com.android.purebilibili.plugin.sdk.VideoEnhancementAlgorithm
 import com.android.purebilibili.plugin.sdk.VideoEnhancementPluginApi
+import com.android.purebilibili.feature.video.ui.section.LocalSharedDetailPlayerView
+import com.android.purebilibili.feature.video.ui.section.SharedDetailPlayerViewParams
 import com.android.purebilibili.feature.video.ui.section.VideoOutputRouter
+import com.android.purebilibili.feature.video.ui.section.shouldReuseExistingPortraitSurfaceFrame
 import com.android.purebilibili.feature.video.util.captureSurfaceViewBitmap
 import com.android.purebilibili.feature.video.util.captureVideoScreenshot
 import kotlinx.coroutines.Dispatchers
@@ -87,6 +91,9 @@ internal class PortraitVideoEnhancementSession internal constructor(
         mediaStartTimeMs = SystemClock.elapsedRealtime()
         nativeFirstFrame = false
     }
+
+    internal fun matchesExpectedMedia(mediaId: String?): Boolean =
+        mediaId != null && mediaId in expectedMediaIds
 
     internal fun onFrameRendered(mediaId: String, output: Any, renderTimeMs: Long): Boolean {
         if (mediaId !in expectedMediaIds || renderTimeMs < mediaStartTimeMs) return false
@@ -276,11 +283,112 @@ internal fun PortraitVideoEnhancementSurface(
     com.android.purebilibili.core.ui.foldable.ReportActiveFoldableSurfaceView(
         active = !preferTexture || session.usePipeline,
     )
-    BoxWithConstraints(modifier) {
-        val expectedWidth = if (constraints.hasBoundedWidth) constraints.maxWidth else 0
-        val expectedHeight = if (constraints.hasBoundedHeight) constraints.maxHeight else 0
-        key(session.player, preferTexture) {
-            val lastViewportRefreshState = remember { arrayOfNulls<Any>(7) }
+    var containerSize by remember { mutableStateOf(IntSize.Zero) }
+    val expectedWidth = containerSize.width
+    val expectedHeight = containerSize.height
+    val sharedDetailPlayerView = LocalSharedDetailPlayerView.current
+    val lastViewportRefreshState = remember { arrayOfNulls<Any>(7) }
+    val nativeModifier = Modifier.fillMaxSize().graphicsLayer {
+        scaleX = if (flippedHorizontal) -1f else 1f
+        scaleY = if (flippedVertical) -1f else 1f
+    }
+    val onUpdateNativeView: (PlayerView) -> Unit = { view ->
+        session.nativeView = view
+        latestViewChanged(view)
+        view.alpha = 1f
+        view.videoSurfaceView?.alpha = 1f
+        view.setKeepContentOnPlayerReset(true)
+        if (!session.pipelineActive) {
+            if (shouldReuseExistingPortraitSurfaceFrame(
+                    viewPlayer = view.player,
+                    targetPlayer = session.player,
+                    matchesCurrentMedia = session.matchesExpectedMedia(session.player.currentMediaItem?.mediaId) &&
+                        session.player.videoSize.width > 0 &&
+                        session.player.videoSize.height > 0,
+                )
+            ) {
+                // 原地迁移已出画的共享 PlayerView：直接标记首帧就绪，不闪回静态封面。
+                session.nativeFirstFrame = true
+            } else if (view.player !== session.player) {
+                session.nativeFirstFrame = false
+                view.player = session.player
+            }
+        }
+        view.keepScreenOn = keepScreenOn
+        // 原生布局完成及视频格式变化都需要恢复视口；仅在实际参数变化时调度刷新，
+        // 避免父级重组每帧重复触发 PlayerView 重排。
+        val videoWidth = session.videoSize.width
+        val videoHeight = session.videoSize.height
+        val frameAspect = contentAspectRatio.takeIf { it.isFinite() && it > 0f }
+        if (lastViewportRefreshState[0] !== view ||
+            lastViewportRefreshState[1] != resizeMode ||
+            lastViewportRefreshState[2] != videoWidth ||
+            lastViewportRefreshState[3] != videoHeight ||
+            lastViewportRefreshState[4] != expectedWidth ||
+            lastViewportRefreshState[5] != expectedHeight ||
+            lastViewportRefreshState[6] != frameAspect
+        ) {
+            lastViewportRefreshState[0] = view
+            lastViewportRefreshState[1] = resizeMode
+            lastViewportRefreshState[2] = videoWidth
+            lastViewportRefreshState[3] = videoHeight
+            lastViewportRefreshState[4] = expectedWidth
+            lastViewportRefreshState[5] = expectedHeight
+            lastViewportRefreshState[6] = frameAspect
+            if (frameAspect != null &&
+                resizeMode == AspectRatioFrameLayout.RESIZE_MODE_FIT
+            ) {
+                view.findViewById<AspectRatioFrameLayout>(
+                    androidx.media3.ui.R.id.exo_content_frame,
+                )?.setAspectRatio(frameAspect)
+            }
+            schedulePlayerViewViewportRefresh(
+                playerView = view,
+                resizeMode = resizeMode,
+                expectedWidth = expectedWidth,
+                expectedHeight = expectedHeight,
+                videoWidth = videoWidth,
+                videoHeight = videoHeight,
+            )
+        }
+        val shouldHideNative = !surfaceVisible || (session.pipelineActive && session.firstFrame)
+        val targetVisibility = if (shouldHideNative) View.INVISIBLE else View.VISIBLE
+        if (view.visibility != targetVisibility) {
+            view.visibility = targetVisibility
+        }
+    }
+    val onResetNativeView: (PlayerView) -> Unit = { view ->
+        lastViewportRefreshState.fill(null)
+        cancelPlayerViewViewportRefresh(view)
+    }
+    val onReleaseNativeView: (PlayerView) -> Unit = { view ->
+        lastViewportRefreshState.fill(null)
+        cancelPlayerViewViewportRefresh(view)
+        if (session.nativeView === view) {
+            session.nativeFirstFrame = false
+            session.nativeView = null
+            latestViewChanged(null)
+        }
+    }
+    Box(modifier.onSizeChanged { containerSize = it }) {
+        if (sharedDetailPlayerView != null) {
+            sharedDetailPlayerView(
+                SharedDetailPlayerViewParams(
+                    useTextureSurface = preferTexture,
+                    modifier = nativeModifier,
+                    onFactoryCreated = { view ->
+                        session.nativeFirstFrame = false
+                        session.nativeView = view
+                        latestViewChanged(view)
+                        view.player = if (!session.pipelineActive) session.player else null
+                        view.setKeepContentOnPlayerReset(true)
+                    },
+                    onUpdate = onUpdateNativeView,
+                    onReset = onResetNativeView,
+                    onRelease = onReleaseNativeView,
+                )
+            )
+        } else key(session.player, preferTexture) {
             AndroidView(
                 factory = { ctx ->
                     val view = if (preferTexture) LayoutInflater.from(ctx)
@@ -298,74 +406,13 @@ internal fun PortraitVideoEnhancementSurface(
                     }
                 },
                 // 跨页通过 movableContentOf 迁移同一 PlayerView 时保留底层播放器绑定，避免切页重建 Surface。
-                onReset = { view ->
-                    lastViewportRefreshState.fill(null)
-                    cancelPlayerViewViewportRefresh(view)
-                },
-                update = { view ->
-                    session.nativeView = view
-                    latestViewChanged(view)
-                    if (!session.pipelineActive && view.player !== session.player) {
-                        session.nativeFirstFrame = false
-                        view.player = session.player
-                    }
-                    view.keepScreenOn = keepScreenOn
-                    // 原生布局完成及视频格式变化都需要恢复视口；仅在实际参数变化时调度刷新，
-                    // 避免父级重组每帧重复触发 PlayerView 重排。
-                    val videoWidth = session.videoSize.width
-                    val videoHeight = session.videoSize.height
-                    val frameAspect = contentAspectRatio.takeIf { it.isFinite() && it > 0f }
-                    if (lastViewportRefreshState[0] !== view ||
-                        lastViewportRefreshState[1] != resizeMode ||
-                        lastViewportRefreshState[2] != videoWidth ||
-                        lastViewportRefreshState[3] != videoHeight ||
-                        lastViewportRefreshState[4] != expectedWidth ||
-                        lastViewportRefreshState[5] != expectedHeight ||
-                        lastViewportRefreshState[6] != frameAspect
-                    ) {
-                        lastViewportRefreshState[0] = view
-                        lastViewportRefreshState[1] = resizeMode
-                        lastViewportRefreshState[2] = videoWidth
-                        lastViewportRefreshState[3] = videoHeight
-                        lastViewportRefreshState[4] = expectedWidth
-                        lastViewportRefreshState[5] = expectedHeight
-                        lastViewportRefreshState[6] = frameAspect
-                        if (frameAspect != null &&
-                            resizeMode == AspectRatioFrameLayout.RESIZE_MODE_FIT
-                        ) {
-                            view.findViewById<AspectRatioFrameLayout>(
-                                androidx.media3.ui.R.id.exo_content_frame,
-                            )?.setAspectRatio(frameAspect)
-                        }
-                        schedulePlayerViewViewportRefresh(
-                            playerView = view,
-                            resizeMode = resizeMode,
-                            expectedWidth = expectedWidth,
-                            expectedHeight = expectedHeight,
-                            videoWidth = videoWidth,
-                            videoHeight = videoHeight,
-                        )
-                    }
-                    val shouldHideNative = !surfaceVisible || (session.pipelineActive && session.firstFrame)
-                    val targetVisibility = if (shouldHideNative) View.INVISIBLE else View.VISIBLE
-                    if (view.visibility != targetVisibility) {
-                        view.visibility = targetVisibility
-                    }
-                },
+                onReset = onResetNativeView,
+                update = onUpdateNativeView,
                 onRelease = { view ->
-                    lastViewportRefreshState.fill(null)
-                    cancelPlayerViewViewportRefresh(view)
-                    if (session.nativeView === view) {
-                        session.nativeFirstFrame = false
-                        session.nativeView = null
-                        latestViewChanged(null)
-                    }
+                    onReleaseNativeView(view)
                     view.player = null
                 },
-                modifier = Modifier.fillMaxSize().graphicsLayer {
-                    scaleX = if (flippedHorizontal) -1f else 1f
-                    scaleY = if (flippedVertical) -1f else 1f
-                },
+                modifier = nativeModifier,
             )
         }
         if (session.usePipeline) key(session) {

@@ -3255,7 +3255,10 @@ private fun VideoPageItem(
             return@LaunchedEffect
         }
 
-        // 接管播放器输出。尺寸变化只更新视口，避免解绑正在出画的表面。
+        // 接管播放器输出。若共享 PlayerView 已绑定同一播放器且已有连续帧，跳过重复重绑避免闪烁。
+        if (view.player === exoPlayer && enhancement.nativeFirstFrame) {
+            return@LaunchedEffect
+        }
         rebindPlayerSurfaceIfNeeded(playerView = view, player = exoPlayer)
     }
 
@@ -4287,8 +4290,11 @@ private fun VideoPageItem(
         }
 
         // Wait for persisted surface settings while retaining format-aware HDR selection.
+        val portraitFullscreenMotion =
+            com.android.purebilibili.feature.video.screen.LocalPortraitInWindowFullscreenMotion.current
         val preferTexture = com.android.purebilibili.feature.video.ui.section.shouldUsePlayerPageTexture(
             hdr = surfaceHdrRequired,
+            inWindowFullscreenHost = !enhancement.pipelineActive && portraitFullscreenMotion != null,
             glassSupported = portraitGlassSupported,
             existingTextureRequest = shouldUseTextureSurfaceForFlip(
                 isFlippedHorizontal = portraitFlippedHorizontal && !surfaceHdrRequired,
@@ -4298,6 +4304,12 @@ private fun VideoPageItem(
                 requiresHdrSurfaceOutput = surfaceHdrRequired,
             ),
         )
+        androidx.compose.runtime.SideEffect {
+            if (isCurrentPage) {
+                portraitFullscreenMotion?.surfaceTransformSupported =
+                    preferTexture && !enhancement.pipelineActive
+            }
+        }
         val portraitDanmakuVisible = danmakuEnabled && pipDanmakuVisible && !portraitCleanScreen
         val portraitDanmakuPaused = !isCurrentPage || !portraitVisualWorkActive ||
             !portraitDanmakuVisible || !isPortraitPlaybackAllowed
@@ -5184,10 +5196,20 @@ private fun VideoPageItem(
             )
         // 竖屏与横屏共用功能组件，玻璃材质在控制栏内部适配。
         if (isCurrentPage && !portraitCleanScreen) {
-            com.android.purebilibili.feature.video.ui.overlay.VideoPlayerOverlay(
-                state = portraitOverlayState,
-                actions = portraitOverlayActions,
-            )
+            val portraitOverlayMotion =
+                com.android.purebilibili.feature.video.screen.LocalPortraitInWindowFullscreenMotion.current
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        alpha = portraitOverlayMotion?.enterChromeAlpha() ?: 1f
+                    },
+            ) {
+                com.android.purebilibili.feature.video.ui.overlay.VideoPlayerOverlay(
+                    state = portraitOverlayState,
+                    actions = portraitOverlayActions,
+                )
+            }
             val portraitDecoderContext = androidx.compose.ui.platform.LocalContext.current
             val portraitDecoderState by remember(exoPlayer) {
                 com.android.purebilibili.core.player.VideoDecoderDiagnostics.observe(exoPlayer)
