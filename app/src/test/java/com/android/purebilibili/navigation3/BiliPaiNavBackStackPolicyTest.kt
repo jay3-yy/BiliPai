@@ -380,6 +380,6 @@ class BiliPaiNavBackStackPolicyTest {
         val replacement = popAudioModeToNowPlayingBackStack(mutableStack)
         mutableStack.clear()
         mutableStack.addAll(replacement)
-        assertEquals(listOf(BiliPaiNavKey.MainHost), mutableStack)
+        assertEquals(listOf<BiliPaiNavKey>(BiliPaiNavKey.MainHost), mutableStack.toList())
     }
 }

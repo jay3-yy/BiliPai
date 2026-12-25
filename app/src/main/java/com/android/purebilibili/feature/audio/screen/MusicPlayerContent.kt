@@ -2108,8 +2108,7 @@ internal fun MusicPlayerContent(
                             }
                             add(MusicMoreMenuEntry.QUEUE) { showQueue = true }
                             add(MusicMoreMenuEntry.IMPORT_PLAYLIST) { showImportDialog = true }
-                            onVideoModeClick?.let { add(MusicMoreMenuEntry.VIDEO_MODE, action = it) }
-                            onMinimize?.let { add(MusicMoreMenuEntry.MINI_PLAYER, action = it) }
+                            onVideoModeClick?.let { add(MusicMoreMenuEntry.VIDEO_MODE, action = it) }; onMinimize?.let { add(MusicMoreMenuEntry.MINI_PLAYER, action = it) }
                             onNearbyHandoffClick?.let { add(MusicMoreMenuEntry.NEARBY_HANDOFF, action = it) }
                             onCollectionClick?.let { add(MusicMoreMenuEntry.COLLECTION, action = it) }
                             onSpeedClick?.let { add(MusicMoreMenuEntry.SPEED, currentValue = speedValue, action = it) }

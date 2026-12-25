@@ -82,6 +82,36 @@ private data class AudioPlaybackSnapshot(
     val playbackSpeed: Float = 1f
 )
 
+private fun minimizeAudioModeToBottomBar(
+    context: android.content.Context,
+    scope: kotlinx.coroutines.CoroutineScope,
+    miniPlayerManager: MiniPlayerManager,
+    info: com.android.purebilibili.data.model.response.ViewInfo,
+    displayTitle: String,
+    durationMs: Long,
+    onMinimize: () -> Unit,
+) {
+    if (info.bvid.isNotBlank() && info.cid > 0L) {
+        PlaylistManager.adoptCurrentPlayback(
+            PlaylistItem(
+                bvid = info.bvid,
+                cid = info.cid,
+                title = displayTitle,
+                cover = info.pic,
+                owner = info.owner.name,
+                duration = durationMs.coerceAtLeast(0L) / 1000L,
+                ownerFace = FormatUtils.fixImageUrl(info.owner.face),
+            )
+        )
+    }
+    AudioNowPlayingSession.markListening()
+    miniPlayerManager.exitMiniMode(animate = false)
+    if (!SettingsManager.getAudioNowPlayingBarEnabledSync(context)) {
+        scope.launch { SettingsManager.setAudioNowPlayingBarEnabled(context, true) }
+    }
+    onMinimize()
+}
+
 internal fun resolveAudioModeTrackTitle(
     videoTitle: String,
     currentCid: Long,
@@ -710,29 +740,7 @@ internal fun AudioModeMusicPlayer(
         customizeMoreMenu = true,
         onBack = onBack,
         onMinimize = onMinimizeToBar?.let { minimize ->
-            {
-                if (info.bvid.isNotBlank() && info.cid > 0L) {
-                    PlaylistManager.adoptCurrentPlayback(
-                        PlaylistItem(
-                            bvid = info.bvid,
-                            cid = info.cid,
-                            title = displayTitle,
-                            cover = info.pic,
-                            owner = info.owner.name,
-                            duration = (playback.durationMs.takeIf { it > 0L } ?: metadataDurationMs) / 1000L,
-                            ownerFace = FormatUtils.fixImageUrl(info.owner.face),
-                        )
-                    )
-                }
-                AudioNowPlayingSession.markListening()
-                sleepTimerMiniManager.exitMiniMode(animate = false)
-                if (!SettingsManager.getAudioNowPlayingBarEnabledSync(context)) {
-                    historyScope.launch {
-                        SettingsManager.setAudioNowPlayingBarEnabled(context, true)
-                    }
-                }
-                minimize()
-            }
+            { minimizeAudioModeToBottomBar(context, historyScope, sleepTimerMiniManager, info, displayTitle, playback.durationMs.takeIf { it > 0L } ?: metadataDurationMs, minimize) }
         },
         onPlayPause = { player?.handleAudioModePlayPause() },
         onSeek = { positionMs ->

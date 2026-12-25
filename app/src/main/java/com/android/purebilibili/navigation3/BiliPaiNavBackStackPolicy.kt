@@ -171,11 +171,12 @@ internal fun popAudioModeToNowPlayingBackStack(
     var endExclusive = currentStack.size
     while (endExclusive > 1) {
         val top = currentStack[endExclusive - 1]
-        val route = top.toLegacyRoute()
+        val routeBase = top.routeBase
+        val probeRoute = if (routeBase == "story") routeBase else "$routeBase/"
         val shouldSkip = top is BiliPaiNavKey.AudioMode ||
             top is BiliPaiNavKey.VideoDetail ||
-            isAudioNowPlayingPlayerDestination(route) ||
-            hasAudioNowPlayingConflictingBottomBarDestination(route)
+            isAudioNowPlayingPlayerDestination(probeRoute) ||
+            hasAudioNowPlayingConflictingBottomBarDestination(probeRoute)
         if (!shouldSkip) break
         endExclusive--
     }
