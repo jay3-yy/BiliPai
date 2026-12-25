@@ -18,7 +18,6 @@ internal fun StateFlow<LiveListUiState>.filteredLiveContent(
     snapshots: Flow<ContentFilterSnapshot> = ContentFilterRules.current.filterNotNull(),
 ): StateFlow<LiveListUiState> {
     val contentRooms = ContentListProjection<LiveRoomItem>()
-    val followedRooms = ContentListProjection<LiveRoomItem>()
     return contentFiltered(scope, snapshots) { state, rules ->
         state.copy(
             // 仅过滤展示列表；原始分页保留，撤销或删除规则后可直接恢复。
@@ -32,10 +31,8 @@ internal fun StateFlow<LiveListUiState>.filteredLiveContent(
                     true
                 }
             }.toImmutableList(),
-            followItems = followedRooms.filter(state.followItems, rules) { room ->
-                // 直播屏蔽只作用于推荐列表；“我关注的直播”天然是关注关系，必须整体豁免。
-                true
-            }.toImmutableList(),
+            // 直播屏蔽只作用于推荐列表；“我关注的直播”天然是关注关系，整体豁免。
+            followItems = state.followItems,
         )
     }
 }

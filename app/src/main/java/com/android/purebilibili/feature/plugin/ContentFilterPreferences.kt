@@ -86,17 +86,14 @@ internal fun SharedContentFilterPreferences() {
     LiveBlockPreference(LiveBlockField.TITLE)
     LiveBlockPreference(LiveBlockField.UP_NAME)
     LiveBlockPreference(LiveBlockField.AREA)
-    val contextForScope = LocalContext.current
-    val scopeFlow = remember(contextForScope) { ContentFilterRules.observeLiveAreaBlocksRecommendOnly(contextForScope) }
-    val areaRecommendOnly by scopeFlow.collectAsStateWithLifecycle(initialValue = true)
-    val saveAreaScope = rememberCoroutineScope()
     AppSwitchPreference(
         title = stringResource(R.string.live_block_area_recommend_only),
         subtitle = stringResource(R.string.live_block_area_recommend_only_desc),
-        checked = areaRecommendOnly,
+        checked = rules?.liveAreaBlocksRecommendOnly ?: true,
+        enabled = rules != null,
         onCheckedChange = { enabled ->
-            saveAreaScope.launch {
-                ContentFilterRules.saveLiveAreaBlocksRecommendOnly(contextForScope, enabled)
+            scope.launch {
+                ContentFilterRules.saveLiveAreaBlocksRecommendOnly(context, enabled)
             }
         },
     )

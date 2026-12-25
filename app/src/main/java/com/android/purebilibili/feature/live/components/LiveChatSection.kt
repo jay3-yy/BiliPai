@@ -722,10 +722,14 @@ internal fun LiveLikeButton(
         onDispose {
             autoRepeatJob.value?.cancel()
             flushJob?.cancel()
+            val pending = likeCount
+            likeCount = 0
+            latestOnCountChange(0)
+            if (latestCanLike && pending > 0) latestOnLike(pending)
         }
     }
 
-    SideEffect { latestOnCountChange(likeCount) }
+    LaunchedEffect(likeCount) { latestOnCountChange(likeCount) }
 
     LaunchedEffect(pressSource) {
         pressSource.interactions.collect { interaction ->

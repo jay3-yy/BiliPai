@@ -241,6 +241,19 @@ class LiveRealtimeMessagePolicyTest {
             ).jsonObject,
         )
         assertTrue(different != buyItem.eventKey)
+
+        val missingTimestamps = liveGuardEventKey(
+            Json.parseToJsonElement(
+                """
+                {
+                  "uid": 42,
+                  "guard_level": 3,
+                  "num": 1
+                }
+                """
+            ).jsonObject,
+        )
+        assertEquals("", missingTimestamps)
     }
 
     @Test

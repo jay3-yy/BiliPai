@@ -216,6 +216,7 @@ class LivePlayerViewModel : ViewModel() {
     companion object {
         private const val MAX_PLAYBACK_RELOAD_ATTEMPTS = 1
         private const val MAX_ACTIVE_SUPER_CHAT_ITEMS = 100
+        private const val MAX_SEEN_SUPER_CHAT_IDS = 500
         private const val MAX_CHAT_HISTORY_ITEMS = 200
         private const val CHAT_HISTORY_PUBLISH_INTERVAL_MS = 50L
     }
@@ -243,6 +244,7 @@ class LivePlayerViewModel : ViewModel() {
     val chatHistory = _chatHistory.asStateFlow()
     // 实时消息、预加载和设置在主线程更新同一份历史，发布时才复制为 UI 快照。
     private val recentChatMessages = ArrayDeque<LiveChatMessage>(MAX_CHAT_HISTORY_ITEMS)
+    private val seenSuperChatIds = LinkedHashSet<Long>()
     private var nextChatSequence = 0L
     private var applyingChatBatch = false
 
@@ -1278,7 +1280,8 @@ class LivePlayerViewModel : ViewModel() {
                     superChatEndTime = endTime
                 )
                 if (persistSuperChats || remainingLiveSuperChatSeconds(endTime, nowSeconds) > 0) prefetchedSuperChats += item
-                if (isDuplicateLiveSuperChat(item, recentChatMessages.map { it.item })) return@onSuccess
+                if (isSeenOrDuplicateSuperChat(item)) return@forEach
+                rememberSeenSuperChatId(item.superChatId)
                 recordChatHistory(item)
             }
             publishChatHistory()
@@ -1293,6 +1296,7 @@ class LivePlayerViewModel : ViewModel() {
         superChatEnabled = enabled
         if (!enabled) {
             superChatMenuPauses.clear()
+            seenSuperChatIds.clear()
             _superChatItems.value = emptyList()
             if (recentChatMessages.removeAll { it.item.isSuperChat }) publishChatHistory()
             scheduleSuperChatExpiry()
@@ -1909,7 +1913,8 @@ class LivePlayerViewModel : ViewModel() {
                         .take(MAX_ACTIVE_SUPER_CHAT_ITEMS)
                 }
                 scheduleSuperChatExpiry()
-                if (isDuplicateLiveSuperChat(roomBoundItem, recentChatMessages.map { it.item })) return
+                if (isSeenOrDuplicateSuperChat(roomBoundItem)) return
+                rememberSeenSuperChatId(roomBoundItem.superChatId)
                 emitLiveChatItem(roomBoundItem)
                 _superChatFlashFlow.tryEmit(roomBoundItem)
             }
@@ -2014,8 +2019,25 @@ class LivePlayerViewModel : ViewModel() {
         _chatHistory.value = recentChatMessages.toList()
     }
 
+    private fun isSeenOrDuplicateSuperChat(item: LiveDanmakuItem): Boolean =
+        (item.isSuperChat && item.superChatId > 0L && item.superChatId in seenSuperChatIds) ||
+            isDuplicateLiveSuperChat(item, recentChatMessages.asSequence().map { it.item }.asIterable())
+
+    private fun rememberSeenSuperChatId(id: Long) {
+        if (id <= 0L) return
+        seenSuperChatIds.add(id)
+        if (seenSuperChatIds.size > MAX_SEEN_SUPER_CHAT_IDS) {
+            val iterator = seenSuperChatIds.iterator()
+            if (iterator.hasNext()) {
+                iterator.next()
+                iterator.remove()
+            }
+        }
+    }
+
     private fun clearChatHistory() {
         recentChatMessages.clear()
+        seenSuperChatIds.clear()
         nextChatSequence = 0L
         _liveRoomStats.value = LiveRoomDynamicStats()
         publishChatHistory()

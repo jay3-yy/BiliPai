@@ -253,13 +253,14 @@ private fun parseGuardMessage(json: JsonObject, cmd: String): LiveRealtimeAction
     )
 }
 
-/** 同一笔大航海会同时推送 GUARD_BUY 与 USER_TOAST_MSG；用订单身份合成去重键。 */
+/** 同一笔大航海会同时推送 GUARD_BUY 与 USER_TOAST_MSG；仅在具备订单身份与时间戳时合成去重键。 */
 internal fun liveGuardEventKey(data: JsonObject): String {
     val uid = data.long("uid").takeIf { it > 0L } ?: data.long("mid")
     val level = data.int("guard_level").takeIf { it > 0 } ?: data.int("guardLevel")
     val num = data.int("num", 1).coerceAtLeast(1)
     val startTime = data.long("start_time")
     val endTime = data.long("end_time")
+    if (uid <= 0L || (startTime <= 0L && endTime <= 0L)) return ""
     return "guard:$uid:$level:$num:$startTime:$endTime"
 }
 

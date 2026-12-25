@@ -155,7 +155,7 @@ import com.android.purebilibili.feature.video.ui.section.PlayerPageBackdropCaptu
 import com.android.purebilibili.feature.video.ui.section.PlayerSurfaceGlassLayer
 import com.android.purebilibili.feature.video.ui.section.playerOutputViewport
 import androidx.compose.animation.ExperimentalSharedTransitionApi
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import com.android.purebilibili.core.ui.LocalSharedTransitionScope
 import com.android.purebilibili.core.ui.LocalAnimatedVisibilityScope
@@ -339,8 +339,8 @@ private fun LiveRoomScreen(
     val canEnterLivePip = successState != null && !isLiveAudioOnly && !switchingAudioOnly
     val roomInfo = successState?.roomInfo ?: RoomInfo()
     val anchorInfo = successState?.anchorInfo ?: AnchorInfo()
-    var medalRefreshTrigger by remember { mutableStateOf(0) }
-    var liveLikeBurstCount by remember { mutableStateOf(0) }
+    var medalRefreshTrigger by remember(roomId, siteId, roomAccount) { mutableIntStateOf(0) }
+    var liveLikeBurstCount by remember(roomId, siteId, roomAccount) { mutableIntStateOf(0) }
     val medalContent = key(roomId, siteId, roomAccount, anchorInfo.uid) {
         if (siteId == "bilibili" && canInteractWithRoom && anchorInfo.uid > 0L) {
             rememberLiveRoomMedalControl(
@@ -1101,41 +1101,40 @@ private fun LiveRoomScreen(
     )
 
     if (!pipPresentation && liveLikeBurstCount > 0) {
-        val burstScale by animateFloatAsState(
-            targetValue = 1f,
-            animationSpec = tween(durationMillis = 240),
-            label = "live-like-burst-center-scale",
-        )
-        androidx.compose.runtime.CompositionLocalProvider(
-            com.android.purebilibili.core.ui.components.LocalAppGlassMenuBackdrop provides
-                livePlayerBackdrop.readyBackdrop,
+        val burstScale = remember { Animatable(0.84f) }
+        val burstAlpha = remember { Animatable(0f) }
+        LaunchedEffect(Unit) {
+            burstAlpha.animateTo(1f, tween(durationMillis = 120))
+        }
+        LaunchedEffect(liveLikeBurstCount) {
+            burstScale.snapTo(if (liveLikeBurstCount == 1) 0.84f else 1.14f)
+            burstScale.animateTo(1f, tween(durationMillis = 140))
+        }
+        androidx.compose.foundation.layout.Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .zIndex(120f),
+            contentAlignment = Alignment.Center,
         ) {
             androidx.compose.foundation.layout.Box(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .zIndex(120f),
-                contentAlignment = Alignment.Center,
-            ) {
-                androidx.compose.foundation.layout.Box(
-                    modifier = Modifier
-                        .graphicsLayer(
-                            scaleX = 0.86f + 0.14f * burstScale,
-                            scaleY = 0.86f + 0.14f * burstScale,
-                            alpha = 0.72f + 0.28f * burstScale,
-                        )
-                        .background(
-                            roomColorTokens.baseBackgroundColor.copy(alpha = 0.42f),
-                            androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
-                        )
-                        .padding(horizontal = 28.dp, vertical = 18.dp),
-                ) {
-                    AppText(
-                        text = "❤ x$liveLikeBurstCount",
-                        style = MaterialTheme.typography.displaySmall,
-                        color = androidx.compose.ui.graphics.Color.White,
-                        fontWeight = FontWeight.Bold,
+                    .graphicsLayer(
+                        scaleX = burstScale.value,
+                        scaleY = burstScale.value,
+                        alpha = burstAlpha.value,
                     )
-                }
+                    .background(
+                        roomColorTokens.baseBackgroundColor.copy(alpha = 0.42f),
+                        androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+                    )
+                    .padding(horizontal = 28.dp, vertical = 18.dp),
+            ) {
+                AppText(
+                    text = "❤ x$liveLikeBurstCount",
+                    style = MaterialTheme.typography.displaySmall,
+                    color = androidx.compose.ui.graphics.Color.White,
+                    fontWeight = FontWeight.Bold,
+                )
             }
         }
     }
