@@ -147,7 +147,7 @@
     <string name="w15_ff_zone_kw_title">影片分區封鎖</string>
     <string name="w15_ff_zone_kw_sub">依 B 站官方主/子分區過濾（如「動畫」「MMD·3D」「遊戲」「單機遊戲」），不含影片下方標籤；每行一個，支援正則</string>
     <string name="w15_ff_tag_kw_title">影片標籤封鎖</string>
-    <string name="w15_ff_tag_kw_sub">依影片簡介下方的標籤過濾（如「絕區零」「麥當勞」），支援長按推薦卡片快速新增；每行一個，包含匹配</string>
+    <string name="w15_ff_tag_kw_sub">依影片簡介下方的標籤過濾（如「使命召喚」「戰雷」），支援長按推薦卡片快速新增；每行一個，包含匹配</string>
     <string name="w15_ff_sec_users">封鎖使用者 / 白名單</string>
     <string name="w15_ff_whitelist_title">白名單使用者</string>
     <string name="w15_ff_whitelist_sub">每行一個 UID，白名單使用者完全豁免過濾</string>
