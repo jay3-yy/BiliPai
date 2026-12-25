@@ -1241,7 +1241,7 @@ private fun Md3GesturePercentText(
                 },
                 label = "md3-gesture-percent-roll"
             ) { value ->
-                val blur by transition.animateFloat(
+                val blurState = transition.animateFloat(
                     transitionSpec = { tween(120) },
                     label = "md3-gesture-percent-blur"
                 ) { state -> if (state == EnterExitState.Visible) 0f else 1.5f }
@@ -1249,7 +1249,15 @@ private fun Md3GesturePercentText(
                     text = value.toString(),
                     color = color,
                     style = textStyle,
-                    modifier = Modifier.blur(blur.dp, BlurredEdgeTreatment.Unbounded),
+                    modifier = Modifier.graphicsLayer {
+                        val blurDp = blurState.value
+                        renderEffect = if (blurDp > 0.05f) {
+                            com.android.purebilibili.core.ui.transition.BlurRenderEffectCache
+                                .resolveShared(blurDp.dp.toPx(), unbounded = true)
+                        } else {
+                            null
+                        }
+                    },
                     maxLines = 1,
                     tapToCopyEnabled = false
                 )

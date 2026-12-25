@@ -64,13 +64,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalContext
@@ -257,71 +259,54 @@ fun LoginBackground() {
                 )
         )
 
-        val lowBlurBudgetForced = com.android.purebilibili.core.ui.performance.isLowBlurBudgetForced()
-        if (!lowBlurBudgetForced) {
-            Box(
-                modifier = Modifier
-                    // lambda 版 offset 在放置阶段求值，drift 变化不再触发重组与重新测量
-                    .offset { IntOffset(x = (-132 + drift.value).dp.roundToPx(), y = (-92).dp.roundToPx()) }
-                    .size(300.dp)
-                    .blur(100.dp)
-                    .background(palette.orbBlue, CircleShape)
-            )
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .offset(x = 102.dp, y = 124.dp)
-                    .size(320.dp)
-                    .blur(115.dp)
-                    .background(palette.orbPurple, CircleShape)
-            )
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .offset { IntOffset(x = (-76 - drift.value).dp.roundToPx(), y = 180.dp.roundToPx()) }
-                    .size(220.dp)
-                    .blur(95.dp)
-                    .background(palette.orbMint, CircleShape)
-            )
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .offset(x = 68.dp, y = (-34).dp)
-                    .size(180.dp)
-                    .blur(72.dp)
-                    .background(palette.accentGlow, CircleShape)
-            )
-        }
-    }
-}
-
-@Composable
-fun GlassCard(
-    modifier: Modifier = Modifier,
-    shape: Shape = AppShapes.container(ContainerLevel.Floating),
-    content: @Composable BoxScope.() -> Unit
-) {
-    val palette = rememberLoginPalette()
-
-    Box(
-        modifier = modifier
-            .clip(shape)
-            .background(palette.panelFill)
-            .border(1.dp, palette.panelStroke, shape)
-    ) {
-        Box(
+        // 用单层缓存径向渐变光晕替代 4 个 72-115dp 超大离屏高斯模糊圆，
+        // 视觉柔焦近似一致，省去每帧 4 块离屏目标和多 Pass 卷积，低预算下也能保留氛围光。
+        Spacer(
             modifier = Modifier
-                .matchParentSize()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            palette.primaryText.copy(alpha = if (com.android.purebilibili.core.ui.isAppInDarkTheme()) 0.05f else 0.35f),
-                            Color.Transparent,
-                        )
+                .fillMaxSize()
+                .drawWithCache {
+                    fun softOrbBrush(color: Color, radiusPx: Float): Brush = Brush.radialGradient(
+                        0.0f to color.copy(alpha = color.alpha * 0.85f),
+                        0.34f to color.copy(alpha = color.alpha * 0.62f),
+                        0.60f to color.copy(alpha = color.alpha * 0.26f),
+                        0.82f to color.copy(alpha = color.alpha * 0.08f),
+                        1.0f to Color.Transparent,
+                        center = Offset.Zero,
+                        radius = radiusPx,
                     )
-                )
+                    val blueRadius = 285.dp.toPx()
+                    val purpleRadius = 315.dp.toPx()
+                    val mintRadius = 238.dp.toPx()
+                    val accentRadius = 187.dp.toPx()
+                    val blueBrush = softOrbBrush(palette.orbBlue, blueRadius)
+                    val purpleBrush = softOrbBrush(palette.orbPurple, purpleRadius)
+                    val mintBrush = softOrbBrush(palette.orbMint, mintRadius)
+                    val accentBrush = softOrbBrush(palette.accentGlow, accentRadius)
+                    val blueBaseX = 18.dp.toPx()
+                    val blueBaseY = 58.dp.toPx()
+                    val purpleCenterX = size.width - 58.dp.toPx()
+                    val purpleCenterY = size.height - 36.dp.toPx()
+                    val mintBaseX = 34.dp.toPx()
+                    val mintBaseY = size.height * 0.5f + 180.dp.toPx()
+                    val accentCenterX = size.width - 22.dp.toPx()
+                    val accentCenterY = 56.dp.toPx()
+                    onDrawBehind {
+                        val driftPx = drift.value.dp.toPx()
+                        translate(left = blueBaseX + driftPx, top = blueBaseY) {
+                            drawCircle(brush = blueBrush, radius = blueRadius, center = Offset.Zero)
+                        }
+                        translate(left = purpleCenterX, top = purpleCenterY) {
+                            drawCircle(brush = purpleBrush, radius = purpleRadius, center = Offset.Zero)
+                        }
+                        translate(left = mintBaseX - driftPx, top = mintBaseY) {
+                            drawCircle(brush = mintBrush, radius = mintRadius, center = Offset.Zero)
+                        }
+                        translate(left = accentCenterX, top = accentCenterY) {
+                            drawCircle(brush = accentBrush, radius = accentRadius, center = Offset.Zero)
+                        }
+                    }
+                }
         )
-        content()
     }
 }
 

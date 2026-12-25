@@ -4,6 +4,8 @@ package com.android.purebilibili.core.ui.blur
 import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.draw.BlurredEdgeTreatment
@@ -103,11 +105,17 @@ fun Modifier.unifiedBlur(
     ) return this
     if (!shouldAllowRenderEffectBackedHazeEffect(Build.VERSION.SDK_INT)) return this
 
-    // 运行时视觉守卫：连续掉帧时把毛玻璃/液态玻璃一并降级。调用点自带的
-    // motionTier / forceLowBudget 语义正交，这里取更保守者而非覆盖。
-    val guard = LocalRuntimeVisualGuard.current.value
-    val effectiveMotionTier = minMotionTier(motionTier, guard.effectiveMotionTier)
-    val effectiveForceLowBudget = forceLowBudget || guard.forceLowBlurBudget
+    // 运行时视觉守卫：连续掉帧时把毛玻璃/液态玻璃一并降级。仅订阅实际影响模糊的二元组，
+    // 避免守卫内无关字段波动触发全屏所有 unifiedBlur 节点连带重组。
+    val guardState = LocalRuntimeVisualGuard.current
+    val guardBlurPolicy by remember(guardState) {
+        derivedStateOf {
+            val g = guardState.value
+            g.effectiveMotionTier to g.forceLowBlurBudget
+        }
+    }
+    val effectiveMotionTier = minMotionTier(motionTier, guardBlurPolicy.first)
+    val effectiveForceLowBudget = forceLowBudget || guardBlurPolicy.second
 
     val budget = remember(
         surfaceType,

@@ -436,20 +436,27 @@ half4 main(float2 coord) {
         color = content.eval(refracted);
     } else {
         float2 disp = d * grad * (chromaticAberration * weight);
-        if (length(disp) <= 0.15) {
+        float dispLen = length(disp);
+        if (dispLen <= 0.15) {
             color = content.eval(refracted);
+        } else if (dispLen <= 0.85) {
+            // 亚像素级色散过渡带 3-tap 与 7-tap 经双线性滤波几乎等价，省 57% 纹理采样带宽。
+            half4 r = content.eval(refracted + disp);
+            half4 g = content.eval(refracted);
+            half4 b = content.eval(refracted - disp);
+            color = half4(r.r, g.g, b.b, (r.a + g.a + b.a) / 3.0);
         } else {
-        half4 c0 = content.eval(refracted + disp);
-        half4 c1 = content.eval(refracted + disp * (2.0 / 3.0));
-        half4 c2 = content.eval(refracted + disp * (1.0 / 3.0));
-        half4 c3 = content.eval(refracted);
-        half4 c4 = content.eval(refracted - disp * (1.0 / 3.0));
-        half4 c5 = content.eval(refracted - disp * (2.0 / 3.0));
-        half4 c6 = content.eval(refracted - disp);
-        color.r = (c0.r + c1.r + c2.r) / 3.5 + c6.r / 7.0;
-        color.g = c1.g / 7.0 + (c2.g + c3.g + c4.g) / 3.5;
-        color.b = (c4.b + c5.b + c6.b) / 3.0;
-        color.a = (c0.a + c1.a + c2.a + c3.a + c4.a + c5.a + c6.a) / 7.0;
+            half4 c0 = content.eval(refracted + disp);
+            half4 c1 = content.eval(refracted + disp * (2.0 / 3.0));
+            half4 c2 = content.eval(refracted + disp * (1.0 / 3.0));
+            half4 c3 = content.eval(refracted);
+            half4 c4 = content.eval(refracted - disp * (1.0 / 3.0));
+            half4 c5 = content.eval(refracted - disp * (2.0 / 3.0));
+            half4 c6 = content.eval(refracted - disp);
+            color.r = (c0.r + c1.r + c2.r) / 3.5 + c6.r / 7.0;
+            color.g = c1.g / 7.0 + (c2.g + c3.g + c4.g) / 3.5;
+            color.b = (c4.b + c5.b + c6.b) / 3.0;
+            color.a = (c0.a + c1.a + c2.a + c3.a + c4.a + c5.a + c6.a) / 7.0;
         }
     }
     if (rimAlpha > 0.001) {

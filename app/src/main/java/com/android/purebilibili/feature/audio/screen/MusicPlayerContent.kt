@@ -5793,11 +5793,6 @@ private fun LyricLineContent(
         transitionSpec = { if (reduceMotion) snap() else AppMotionTokens.standardSpec() },
         label = "lyric_alpha"
     ) { it.alphaPercent / 100f }
-    val focusModifier = if (Build.VERSION.SDK_INT >= 31 && blurRadius.value > 0.dp) {
-        Modifier.blur(blurRadius.value, edgeTreatment = BlurredEdgeTreatment.Unbounded)
-    } else {
-        Modifier
-    }
     val textStyle = when {
         immersive && isCurrent -> MaterialTheme.typography.headlineLarge
         immersive -> MaterialTheme.typography.titleMedium
@@ -5816,8 +5811,16 @@ private fun LyricLineContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .then(focusModifier)
-            .graphicsLayer { this.alpha = alpha.value }
+            .graphicsLayer {
+                this.alpha = alpha.value
+                val blurDp = blurRadius.value
+                renderEffect = if (blurDp > 0.dp) {
+                    com.android.purebilibili.core.ui.transition.BlurRenderEffectCache
+                        .resolveShared(blurDp.toPx(), unbounded = true)
+                } else {
+                    null
+                }
+            }
             .appActionClickable(onClick = onClick),
         horizontalAlignment = if (centerAligned) Alignment.CenterHorizontally else Alignment.Start,
     ) {

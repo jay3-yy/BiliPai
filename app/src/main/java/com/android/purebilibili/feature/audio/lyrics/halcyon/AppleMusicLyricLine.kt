@@ -270,7 +270,7 @@ internal fun AppleMusicLyricLine(
     } else {
         0.dp
     }
-    val animatedLineBlurDp by androidx.compose.animation.core.animateDpAsState(
+    val animatedLineBlurDpState = androidx.compose.animation.core.animateDpAsState(
         targetValue = targetLineBlurDp,
         animationSpec = tween(durationMillis = if (userScrolling) 160 else 260),
         label = "lyric_line_rack_focus_blur",
@@ -284,10 +284,22 @@ internal fun AppleMusicLyricLine(
                     scaleX = scale.value
                     scaleY = scale.value
                     alpha = lineAlpha.value
+                    val blurDp = animatedLineBlurDpState.value
+                    val blurEffect = if (blurDp > 0.1.dp) {
+                        com.android.purebilibili.core.ui.transition.BlurRenderEffectCache
+                            .resolveShared(blurDp.toPx())
+                    } else {
+                        null
+                    }
+                    renderEffect = blurEffect
                     // Fade each draw command instead of compositing the row off-screen, so the
                     // dim/bright karaoke passes keep blending exactly as they did when the row
-                    // alpha lived in the text colors.
-                    compositingStrategy = CompositingStrategy.ModulateAlpha
+                    // alpha lived in the text colors; renderEffect requires Auto when active.
+                    compositingStrategy = if (blurEffect != null) {
+                        CompositingStrategy.Auto
+                    } else {
+                        CompositingStrategy.ModulateAlpha
+                    }
                     translationY = (distance * -2f) * density
                     transformOrigin = TransformOrigin(
                         pivotFractionX = when (textAlign) {
@@ -298,14 +310,6 @@ internal fun AppleMusicLyricLine(
                         pivotFractionY = 0.5f
                     )
                 }
-            .then(
-                if (animatedLineBlurDp > 0.1.dp) {
-                    // 平滑变焦景深：手动滑动浏览歌词时渐进退去模糊变清晰，回落播放态时柔焦回归。
-                    Modifier.blur(animatedLineBlurDp)
-                } else {
-                    Modifier
-                }
-            )
             .then(
                 if (interactive) {
                     Modifier.appleMusicTouchRipple(
