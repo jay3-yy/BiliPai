@@ -3057,21 +3057,6 @@ fun AppNavigation(
             scrollOffsetState = scrollOffsetState,
             homeFeedScrollInProgressState = homeFeedScrollInProgressState,
         ) {
-            AppUpdateHighlightsBridge(
-                mainBottomPagerState = mainBottomPagerState,
-                allowAutomaticBase = !entryDialogsBlocked &&
-                    com.android.purebilibili.feature.settings.highlights.isHomeRouteForAutomaticHighlights(
-                        isMainHostTop = currentNavigation3Key == BiliPaiNavKey.MainHost,
-                        isHomeBottomTab = currentBottomNavItem == BottomNavItem.HOME,
-                        currentRoute = currentRoute,
-                        homeRoute = ScreenRoutes.Home.route,
-                    ) &&
-                    !foregroundSettling && !deferGlobalWallpaperPalette &&
-                    !isInPipMode && miniPlayerManager?.isPlaying != true &&
-                    miniPlayerManager?.isMiniMode != true &&
-                    !hasPendingExternalNavigation,
-                onAnnualReport = { report -> navigateToSystemCardWindowOrPush(report) },
-            )
             fun markNavigation3VideoReturnBeforeBackAction(targetKey: BiliPaiNavKey?) {
                 val fromRoute = navigation3BackStack.lastOrNull()?.toLegacyRoute()
                 val targetRoute = targetKey?.toLegacyRoute()
@@ -6227,6 +6212,22 @@ fun AppNavigation(
                 }
                 } // global companion layout
                 }
+                // 必须画在内容之上：挂在内容之前会被首页不透明内容整块盖住，只在侧栏下方的透明缝隙露出。
+                AppUpdateHighlightsBridge(
+                    mainBottomPagerState = mainBottomPagerState,
+                    allowAutomaticBase = !entryDialogsBlocked &&
+                        com.android.purebilibili.feature.settings.highlights.isHomeRouteForAutomaticHighlights(
+                            isMainHostTop = currentNavigation3Key == BiliPaiNavKey.MainHost,
+                            isHomeBottomTab = currentBottomNavItem == BottomNavItem.HOME,
+                            currentRoute = currentRoute,
+                            homeRoute = ScreenRoutes.Home.route,
+                        ) &&
+                        !foregroundSettling && !deferGlobalWallpaperPalette &&
+                        !isInPipMode && miniPlayerManager?.isPlaying != true &&
+                        miniPlayerManager?.isMiniMode != true &&
+                        !hasPendingExternalNavigation,
+                    onAnnualReport = { report -> navigateToSystemCardWindowOrPush(report) },
+                )
             } // End of Content Box
             if (isRightSidebar) {
                 renderSideBar()
@@ -7441,10 +7442,13 @@ private fun rememberAppNavigationAudioAndDockState(
             } == true
         )
     val sharedNowPlayingOwnerOnBottomBar = activeSharedNowPlayingOrigin?.owner == BiliPaiNavKey.MainHost
+    // 侧栏模式没有底栏：听视频/卡片转场不得临时挂载或揭示底栏。
+    val dockTransitionRevealAllowed = !useSideNavigation
     val finalBottomBarVisible = feedPaneVisible &&
         (
             (showBottomBar && (driveBottomBarByProgress || videoCardSourceChromeVisible)) ||
-                (sharedNowPlayingTransitionVisible && (sourceIsBottomBarDestination || sharedNowPlayingOwnerOnBottomBar))
+                (dockTransitionRevealAllowed && sharedNowPlayingTransitionVisible &&
+                    (sourceIsBottomBarDestination || sharedNowPlayingOwnerOnBottomBar))
             ) &&
         resolveBottomBarVisibleForMode(
             mode = bottomBarVisibilityMode,
@@ -7469,8 +7473,7 @@ private fun rememberAppNavigationAudioAndDockState(
             bottomBarVisibilityMode != SettingsManager.BottomBarVisibilityMode.ALWAYS_HIDDEN &&
             (
                 bottomBarMountGate ||
-                    driveBottomBarByProgress ||
-                    sharedNowPlayingTransitionVisible ||
+                    (dockTransitionRevealAllowed && (driveBottomBarByProgress || sharedNowPlayingTransitionVisible)) ||
                     bottomBarVisibilityState.currentState ||
                     bottomBarVisibilityState.targetState
             )

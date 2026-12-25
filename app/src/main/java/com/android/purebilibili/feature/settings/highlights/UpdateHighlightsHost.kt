@@ -766,8 +766,8 @@ private fun AnnualReportInvitation(onChoice: (BiliPaiNavKey.Web?) -> Unit) {
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
                 ),
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 520.dp),
+                    .widthIn(max = 520.dp)
+                    .fillMaxWidth(),
             ) {
                 Row(
                     modifier = Modifier
