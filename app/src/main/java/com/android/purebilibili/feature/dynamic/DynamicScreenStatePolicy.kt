@@ -208,6 +208,11 @@ internal fun sortDynamicFollowedUsers(
                 .thenByDescending { it.uid in sortUpdateMids }
                 .thenByDescending { it.lastActiveTs }
                 .thenBy { it.name }
+        com.android.purebilibili.core.store.home.DynamicUpListSortMode.RED_DOT_SINK ->
+            compareByDescending<SidebarUser> { it.isPinned }
+                .thenByDescending { it.lastActiveTs }
+                .thenBy { it.name }
+                .thenBy { it.uid in sortUpdateMids }
         com.android.purebilibili.core.store.home.DynamicUpListSortMode.NAME_ASC ->
             compareByDescending<SidebarUser> { it.isPinned }
                 .thenBy { it.name }

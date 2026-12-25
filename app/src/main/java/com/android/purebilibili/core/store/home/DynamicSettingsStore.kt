@@ -20,6 +20,9 @@ internal val dynamicUpListSortModePreferencesKey = intPreferencesKey("dynamic_up
 internal val dynamicUpUpdateRedDotVisiblePreferencesKey =
     booleanPreferencesKey("dynamic_up_update_red_dot_visible")
 
+internal val dynamicUpListRedDotSinkPreferencesKey =
+    booleanPreferencesKey("dynamic_up_list_red_dot_sink")
+
 internal val dynamicReturnAutoRefreshMinutesPreferencesKey =
     intPreferencesKey("dynamic_return_auto_refresh_minutes")
 
@@ -34,6 +37,8 @@ enum class DynamicUpListSortMode(
     RECENT_ACTIVE(1, "最近活跃", "置顶与直播后，按最近发布动态的时间排列"),
     /** 仅未读更新优先：置顶 → 有未读更新 → 最近活跃 → 名称（直播不单独提权） */
     UPDATES_ONLY_PRIORITY(2, "仅未读优先", "置顶后按红点更新与最近活跃排列，直播不单独置前"),
+    /** 红点头像沉底：置顶 → 最近活跃 → 名称 → 有红点更新 */
+    RED_DOT_SINK(4, "红点沉底", "置顶后最近活跃优先，带未读红点的 UP 主排在最后"),
     /** 按名称固定排列：置顶 → 名称 */
     NAME_ASC(3, "按名称", "置顶后按 UP 主名称顺序固定排列");
 
@@ -94,6 +99,20 @@ object DynamicSettingsStore {
 
     suspend fun setUpListSortMode(context: Context, mode: DynamicUpListSortMode) {
         context.settingsDataStore.edit { it[dynamicUpListSortModePreferencesKey] = mode.value }
+    }
+
+    fun resolveUpListRedDotSink(preferences: Preferences): Boolean =
+        preferences[dynamicUpListRedDotSinkPreferencesKey] ?: false
+
+    fun observeUpListRedDotSink(context: Context): Flow<Boolean> =
+        context.settingsDataStore.data
+            .map(::resolveUpListRedDotSink)
+            .distinctUntilChanged()
+
+    suspend fun setUpListRedDotSink(context: Context, enabled: Boolean) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[dynamicUpListRedDotSinkPreferencesKey] = enabled
+        }
     }
 
     internal fun resolveUpUpdateRedDotVisible(preferences: Preferences): Boolean =

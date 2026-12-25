@@ -567,6 +567,9 @@ fun DynamicScreen(
     }.collectAsStateWithLifecycle(
         initialValue = com.android.purebilibili.core.store.home.DynamicUpListSortMode.UPDATES_FIRST
     )
+    val upListRedDotSink by remember(context) {
+        com.android.purebilibili.core.store.home.DynamicSettingsStore.observeUpListRedDotSink(context)
+    }.collectAsStateWithLifecycle(initialValue = false)
     val shouldShowHorizontalUserList = upListVisible && displayMode.isHorizontalUserList()
 
     val appThemeConfig = com.android.purebilibili.core.ui.LocalAppThemeConfig.current
@@ -1738,6 +1741,12 @@ fun DynamicScreen(
             onUpListSortModeChange = { mode ->
                 scope.launch {
                     com.android.purebilibili.core.store.home.DynamicSettingsStore.setUpListSortMode(context, mode)
+                }
+            },
+            upListRedDotSink = upListRedDotSink,
+            onUpListRedDotSinkChange = { enabled ->
+                scope.launch {
+                    com.android.purebilibili.core.store.home.DynamicSettingsStore.setUpListRedDotSink(context, enabled)
                 }
             },
             onFilterChange = updateFeedTypeFilter,

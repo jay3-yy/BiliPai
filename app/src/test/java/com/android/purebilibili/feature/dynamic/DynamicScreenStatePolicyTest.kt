@@ -1275,6 +1275,25 @@ class DynamicScreenStatePolicyTest {
     }
 
     @Test
+    fun `red dot sink mode sorts update users last`() {
+        val users = listOf(
+            buildSidebarUser(11L, name = "a", lastActiveTs = 10L),
+            buildSidebarUser(22L, name = "b", lastActiveTs = 20L),
+            buildSidebarUser(33L, name = "c", lastActiveTs = 30L),
+        )
+        val sorted = sortDynamicFollowedUsers(
+            users = users,
+            pinnedUserIds = emptySet(),
+            hiddenUserIds = emptySet(),
+            showHidden = true,
+            sortUpdateMids = setOf(11L),
+            sortMode = com.android.purebilibili.core.store.home.DynamicUpListSortMode.RED_DOT_SINK,
+        ).map { it.uid }
+
+        assertEquals(listOf(33L, 22L, 11L), sorted)
+    }
+
+    @Test
     fun `seen post cap keeps the newest authors only`() {
         val seen = (1L..(DYNAMIC_UPLIST_SEEN_POSTS_MAX + 10)).associateWith { mid ->
             DynamicPostMark(mid.toString(), mid * 10L)

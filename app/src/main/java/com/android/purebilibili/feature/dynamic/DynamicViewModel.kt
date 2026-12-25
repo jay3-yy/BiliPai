@@ -275,6 +275,7 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
     private var uplistUpdatesJob: Job? = null
     private var upListSortMode: com.android.purebilibili.core.store.home.DynamicUpListSortMode =
         com.android.purebilibili.core.store.home.DynamicUpListSortMode.UPDATES_FIRST
+    private var upListRedDotSink = false
     private val upUpdateRedDotVisibleState = MutableStateFlow<Boolean?>(null)
 
     private val backgroundMemoryTrimListener =
@@ -326,6 +327,17 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
                 .collect { mode ->
                     if (upListSortMode != mode) {
                         upListSortMode = mode
+                        rebuildFollowedUsers()
+                    }
+                }
+        }
+        viewModelScope.launch {
+            DynamicSettingsStore
+                .observeUpListRedDotSink(appContext)
+                .collect { enabled ->
+                    if (upListRedDotSink != enabled) {
+                        upListRedDotSink = enabled
+                        // 开关只改变排序，不改变红点显示本身。
                         rebuildFollowedUsers()
                     }
                 }
@@ -952,7 +964,11 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
         val hiddenIdsSnapshot = _hiddenUserIds.value
         val showHiddenSnapshot = _showHiddenUsers.value
         val sortUpdateMidsSnapshot = sortAnchorUpdateMids.toSet()
-        val sortModeSnapshot = upListSortMode
+        val sortModeSnapshot = if (upListRedDotSink) {
+            com.android.purebilibili.core.store.home.DynamicUpListSortMode.RED_DOT_SINK
+        } else {
+            upListSortMode
+        }
 
         followedUsersRebuildJob?.cancel()
         followedUsersRebuildJob = launchAccount(Dispatchers.Default) {
