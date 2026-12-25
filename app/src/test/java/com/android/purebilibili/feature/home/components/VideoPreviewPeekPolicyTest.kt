@@ -29,9 +29,9 @@ class VideoPreviewPeekPolicyTest {
     }
 
     @Test
-    fun releaseOutcome_triggersHoveredItemOnSlideAndKeepsOpenWhenNoItemHoveredOrPlainTap() {
+    fun releaseOutcome_alwaysKeepsPreviewOpenToAvoidAccidentalTrigger() {
         assertEquals(
-            VideoPreviewReleaseOutcome.TRIGGER_HOVERED,
+            VideoPreviewReleaseOutcome.KEEP_OPEN,
             resolveVideoPreviewReleaseOutcome(hoveredItemId = "watch_later", isSlideSelectGesture = true),
         )
         assertEquals(
@@ -45,27 +45,14 @@ class VideoPreviewPeekPolicyTest {
     }
 
     @Test
-    fun peekSession_distinguishesLongPressHoldSlideFromSubsequentPlainTap() {
+    fun peekSession_longPressReleaseDoesNotAutoTriggerMenuItems() {
         val session = VideoPreviewPeekSession()
-        val targets = listOf(
-            VideoPreviewMenuHitTarget("play", Rect(0f, 100f, 300f, 160f)) {},
-            VideoPreviewMenuHitTarget("watch_later", Rect(0f, 160f, 300f, 220f)) {},
-        )
 
-        // 1. Long-press hold slides straight onto watch_later and releases -> triggers slide select.
         session.captureSource(Rect(0f, 0f, 100f, 100f))
         session.onPointerMove(Offset(150f, 180f), touchSlopPx = 12f)
-        assertEquals("watch_later", resolveVideoPreviewHoveredItemId(session.activePointerRootOffset, targets))
-        session.onPointerReleased()
-        assertEquals(1, session.releaseRequestSeq)
-        assertTrue(session.lastReleaseWasSlideSelect)
-
-        // 2. Subsequent stationary tap (below touch slop) must NOT emit a slide-release signal (avoids double-trigger).
-        session.clearPointer()
-        session.onPointerMove(Offset(150f, 120f), touchSlopPx = 12f)
         assertNull(session.activePointerRootOffset)
         session.onPointerReleased()
-        assertEquals(1, session.releaseRequestSeq)
+        assertEquals(0, session.releaseRequestSeq)
         assertFalse(session.lastReleaseWasSlideSelect)
     }
 }
