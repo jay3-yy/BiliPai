@@ -223,6 +223,12 @@ internal fun sortDynamicFollowedUsers(
         .sortedWith(comparator)
 }
 
+internal fun resolveSortAnchorUpdateMidsAfterClear(
+    currentAnchors: Set<Long>,
+    clearedMid: Long,
+    sinkOnClear: Boolean,
+): Set<Long> = if (sinkOnClear) currentAnchors - clearedMid else currentAnchors
+
 internal fun isDynamicUpPanelAllShortcut(uid: Long?): Boolean {
     return uid == DYNAMIC_UP_PANEL_ALL_UID
 }

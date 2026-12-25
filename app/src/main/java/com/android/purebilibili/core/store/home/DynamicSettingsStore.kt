@@ -20,6 +20,9 @@ internal val dynamicUpListSortModePreferencesKey = intPreferencesKey("dynamic_up
 internal val dynamicUpUpdateRedDotVisiblePreferencesKey =
     booleanPreferencesKey("dynamic_up_update_red_dot_visible")
 
+internal val dynamicUpListRedDotSinkPreferencesKey =
+    booleanPreferencesKey("dynamic_up_list_red_dot_sink")
+
 internal val dynamicReturnAutoRefreshMinutesPreferencesKey =
     intPreferencesKey("dynamic_return_auto_refresh_minutes")
 
@@ -94,6 +97,20 @@ object DynamicSettingsStore {
 
     suspend fun setUpListSortMode(context: Context, mode: DynamicUpListSortMode) {
         context.settingsDataStore.edit { it[dynamicUpListSortModePreferencesKey] = mode.value }
+    }
+
+    fun resolveUpListRedDotSink(preferences: Preferences): Boolean =
+        preferences[dynamicUpListRedDotSinkPreferencesKey] ?: false
+
+    fun observeUpListRedDotSink(context: Context): Flow<Boolean> =
+        context.settingsDataStore.data
+            .map(::resolveUpListRedDotSink)
+            .distinctUntilChanged()
+
+    suspend fun setUpListRedDotSink(context: Context, enabled: Boolean) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[dynamicUpListRedDotSinkPreferencesKey] = enabled
+        }
     }
 
     internal fun resolveUpUpdateRedDotVisible(preferences: Preferences): Boolean =

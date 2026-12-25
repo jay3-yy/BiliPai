@@ -138,7 +138,6 @@ internal fun ListenVideoRoute(
     var showSleepTimerDialog by rememberSaveable { mutableStateOf(false) }
     val localSleepTimer by miniPlayerManager.sleepTimer.collectAsStateWithLifecycle()
     val remoteSleepTimer by miniPlayerManager.remoteSleepTimer.collectAsStateWithLifecycle()
-    val sleepTimerFinishedEvent by miniPlayerManager.sleepTimerFinishedEvent.collectAsStateWithLifecycle()
     val audioSessionActive by com.android.purebilibili.feature.audio.player.AudioNowPlayingSession.active
         .collectAsStateWithLifecycle()
     val activeSleepTimer = localSleepTimer?.takeIf { it.player === miniPlayerManager.player }?.timer
@@ -244,18 +243,6 @@ internal fun ListenVideoRoute(
             },
             onLogin = onLogin,
             modifier = Modifier.fillMaxSize()
-        )
-        com.android.purebilibili.feature.video.ui.components.SleepTimerGoodnightOverlay(
-            event = sleepTimerFinishedEvent,
-            onExtend15Minutes = { miniPlayerManager.extendAfterSleepTimer() },
-            onDismiss = {
-                sleepTimerFinishedEvent?.let { miniPlayerManager.consumeSleepTimerFinishedEvent(it.id) }
-            },
-            extendLabel = stringResource(R.string.w13_aud_extend_15m),
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(bottom = 16.dp),
         )
     }
 

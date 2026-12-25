@@ -40,6 +40,8 @@ internal fun DynamicFilterSheet(
     isLoadingGroupMembers: Boolean,
     upListSortMode: DynamicUpListSortMode = DynamicUpListSortMode.UPDATES_FIRST,
     onUpListSortModeChange: (DynamicUpListSortMode) -> Unit = {},
+    upListRedDotSink: Boolean = false,
+    onUpListRedDotSinkChange: (Boolean) -> Unit = {},
     onFilterChange: (DynamicFeedFilterState) -> Unit,
     onSelectFollowGroup: (Long?) -> Unit,
     onDismiss: () -> Unit,
@@ -81,6 +83,12 @@ internal fun DynamicFilterSheet(
                 text = "UP 主头像排序",
                 style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                 color = AppContentColors.secondaryText(),
+            )
+            com.android.purebilibili.core.ui.components.AppSwitchPreference(
+                title = "消除红点后头像沉底",
+                subtitle = "开启后消除未读红点时立刻重排沉底；关闭则保持原位，下次刷新再重排",
+                checked = upListRedDotSink,
+                onCheckedChange = onUpListRedDotSinkChange,
             )
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),

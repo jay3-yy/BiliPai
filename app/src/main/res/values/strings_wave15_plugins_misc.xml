@@ -144,8 +144,10 @@
     <string name="w15_ff_exempt_following">已关注 UP 主豁免</string>
     <string name="w15_ff_exempt_following_sub">推荐流中已关注的 UP 主不受过滤影响</string>
     <string name="w15_ff_sec_keywords">关键词过滤</string>
-    <string name="w15_ff_zone_kw_title">分区关键词</string>
-    <string name="w15_ff_zone_kw_sub">按视频分区名(tname)过滤，如「手机游戏」「单机游戏」；不是标题或标签。每行一个，支持正则</string>
+    <string name="w15_ff_zone_kw_title">视频分区屏蔽</string>
+    <string name="w15_ff_zone_kw_sub">按 B 站官方主/子分区过滤（如「动画」「MMD·3D」「游戏」「单机游戏」），不含视频下方标签；每行一个，支持正则</string>
+    <string name="w15_ff_tag_kw_title">视频标签屏蔽</string>
+    <string name="w15_ff_tag_kw_sub">按视频简介下方的标签过滤（如「使命召唤」「战雷」），支持长按推荐卡片快速添加；每行一个，包含匹配</string>
     <string name="w15_ff_sec_users">屏蔽用户 / 白名单</string>
     <string name="w15_ff_whitelist_title">白名单用户</string>
     <string name="w15_ff_whitelist_sub">每行一个 UID, 白名单用户完全豁免过滤</string>

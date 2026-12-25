@@ -239,7 +239,29 @@ private fun parseGuardMessage(json: JsonObject, cmd: String): LiveRealtimeAction
     val count = data.int("num", 1).coerceAtLeast(1)
     val suffix = if (count > 1) " x$count" else ""
     val verb = if (cmd == "USER_TOAST_MSG") localizedString(R.string.w12_live_guard_renew, "续费") else localizedString(R.string.w12_live_guard_open, "开通")
-    return systemMessage(localizedString(R.string.w12_live_guard_tag, "舰队"), localizedString(R.string.w12_live_guard_event_fmt, "$uname $verb $guardName$suffix", uname, verb, guardName, suffix))
+    val text = localizedString(R.string.w12_live_guard_event_fmt, "$uname $verb $guardName$suffix", uname, verb, guardName, suffix)
+    return LiveRealtimeAction.EmitChat(
+        LiveDanmakuItem(
+            text = text,
+            uid = 0L,
+            uname = localizedString(R.string.w12_live_guard_tag, "舰队"),
+            isSystem = true,
+            color = 0xFFB54A,
+            mode = 1,
+            eventKey = liveGuardEventKey(data),
+        )
+    )
+}
+
+/** 同一笔大航海会同时推送 GUARD_BUY 与 USER_TOAST_MSG；仅在具备订单身份与时间戳时合成去重键。 */
+internal fun liveGuardEventKey(data: JsonObject): String {
+    val uid = data.long("uid").takeIf { it > 0L } ?: data.long("mid")
+    val level = data.int("guard_level").takeIf { it > 0 } ?: data.int("guardLevel")
+    val num = data.int("num", 1).coerceAtLeast(1)
+    val startTime = data.long("start_time")
+    val endTime = data.long("end_time")
+    if (uid <= 0L || (startTime <= 0L && endTime <= 0L)) return ""
+    return "guard:$uid:$level:$num:$startTime:$endTime"
 }
 
 private fun parseInteractMessage(json: JsonObject): LiveRealtimeAction {

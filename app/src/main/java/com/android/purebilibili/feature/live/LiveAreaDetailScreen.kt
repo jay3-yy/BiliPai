@@ -153,7 +153,10 @@ fun LiveAreaDetailScreen(
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         AppThemeAdaptiveTabRow(
                             liquidGlassAdaptIndicatorToLabel = true,
-                            role = AppTabRowRole.SECONDARY,
+                            liquidGlassAnimateLabelWidthChanges = true,
+                            role = AppTabRowRole.FILTER,
+                            minTabWidth = 40.dp,
+                            liquidGlassLabelHorizontalPadding = 4.dp,
                             options = remember(tabs) { tabs.mapIndexed { index, tab -> AppSegmentOption(index, tab.title) } },
                             selectedValue = pager.tabSelectedPage,
                             scrollable = true,
@@ -310,14 +313,20 @@ private fun LiveAreaRoomPage(
     val context = LocalContext.current
     val filterSnapshot by ContentFilterRules.current.collectAsStateWithLifecycle()
     val visibleRooms = remember(state.rooms, filterSnapshot) {
-        val rules = filterSnapshot
-        if (rules == null) state.rooms
-        else state.rooms.filter { rules.liveBlockMatch(it.title, it.uname, it.areaName) == null }
+        val rules = filterSnapshot ?: return@remember state.rooms
+        state.rooms.filter { room ->
+            rules.liveBlockMatch(room.title, room.uname, room.areaName, ignoreAreas = rules.liveAreaBlocksRecommendOnly) == null
+        }
     }
     LaunchedEffect(state.rooms, filterSnapshot) {
         val rules = filterSnapshot ?: return@LaunchedEffect
         state.rooms.forEach { room ->
-            val match = rules.liveBlockMatch(room.title, room.uname, room.areaName) ?: return@forEach
+            val match = rules.liveBlockMatch(
+                room.title,
+                room.uname,
+                room.areaName,
+                ignoreAreas = rules.liveAreaBlocksRecommendOnly,
+            ) ?: return@forEach
             recordFilteredLiveRoom(room, match.first.reason, match.second)
         }
     }

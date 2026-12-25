@@ -1275,6 +1275,45 @@ class DynamicScreenStatePolicyTest {
     }
 
     @Test
+    fun `clearing red dot keeps avatar order unless red dot sink is enabled`() {
+        val users = listOf(
+            buildSidebarUser(11L, name = "a", lastActiveTs = 10L),
+            buildSidebarUser(22L, name = "b", lastActiveTs = 20L),
+            buildSidebarUser(33L, name = "c", lastActiveTs = 30L),
+        )
+        val initialAnchors = setOf(11L, 22L)
+        val anchorsKeep = resolveSortAnchorUpdateMidsAfterClear(
+            currentAnchors = initialAnchors,
+            clearedMid = 11L,
+            sinkOnClear = false,
+        )
+        val orderKeep = sortDynamicFollowedUsers(
+            users = users,
+            pinnedUserIds = emptySet(),
+            hiddenUserIds = emptySet(),
+            showHidden = true,
+            sortUpdateMids = anchorsKeep,
+            sortMode = com.android.purebilibili.core.store.home.DynamicUpListSortMode.UPDATES_FIRST,
+        ).map { it.uid }
+        assertEquals(listOf(22L, 11L, 33L), orderKeep)
+
+        val anchorsSink = resolveSortAnchorUpdateMidsAfterClear(
+            currentAnchors = initialAnchors,
+            clearedMid = 11L,
+            sinkOnClear = true,
+        )
+        val orderSink = sortDynamicFollowedUsers(
+            users = users,
+            pinnedUserIds = emptySet(),
+            hiddenUserIds = emptySet(),
+            showHidden = true,
+            sortUpdateMids = anchorsSink,
+            sortMode = com.android.purebilibili.core.store.home.DynamicUpListSortMode.UPDATES_FIRST,
+        ).map { it.uid }
+        assertEquals(listOf(22L, 33L, 11L), orderSink)
+    }
+
+    @Test
     fun `seen post cap keeps the newest authors only`() {
         val seen = (1L..(DYNAMIC_UPLIST_SEEN_POSTS_MAX + 10)).associateWith { mid ->
             DynamicPostMark(mid.toString(), mid * 10L)

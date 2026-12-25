@@ -269,6 +269,7 @@ fun AudioModeScreen(
     supplementViewModel: com.android.purebilibili.feature.video.viewmodel.VideoSupplementViewModel =
         androidx.lifecycle.viewmodel.compose.viewModel(),
     onBack: () -> Unit,
+    onMinimizeToBar: (() -> Unit)? = null,
     onVideoModeClick: (String, Long) -> Unit,
     onUserClick: (Long) -> Unit = {},
     onOpenBilibiliLink: ((String) -> Unit)? = null,
@@ -517,6 +518,7 @@ fun AudioModeScreen(
         successState = displayState,
         player = player,
         onBack = onBack,
+        onMinimizeToBar = onMinimizeToBar,
         onVideoModeClick = onVideoModeClick,
         isInPipMode = isInPipMode,
         showPipButton = shouldShowAudioModePipButton(Build.VERSION.SDK_INT),

@@ -27,6 +27,7 @@
     <string name="w9u_music_menu_collection">选集 / 合集</string>
     <string name="w9u_music_menu_history">最近播放</string>
     <string name="w9u_music_menu_video_mode">返回视频</string>
+    <string name="w9u_music_menu_mini_player">小窗播放</string>
     <string name="w9u_music_menu_player_ui_style">听视频界面</string>
     <string name="w9u_music_menu_podcast_video_preview">播客卡片画面</string>
     <string name="w9u_music_menu_podcast_card_subtitle_overlay">画面字幕浮层</string>

@@ -86,6 +86,17 @@ internal fun SharedContentFilterPreferences() {
     LiveBlockPreference(LiveBlockField.TITLE)
     LiveBlockPreference(LiveBlockField.UP_NAME)
     LiveBlockPreference(LiveBlockField.AREA)
+    AppSwitchPreference(
+        title = stringResource(R.string.live_block_area_recommend_only),
+        subtitle = stringResource(R.string.live_block_area_recommend_only_desc),
+        checked = rules?.liveAreaBlocksRecommendOnly ?: true,
+        enabled = rules != null,
+        onCheckedChange = { enabled ->
+            scope.launch {
+                ContentFilterRules.saveLiveAreaBlocksRecommendOnly(context, enabled)
+            }
+        },
+    )
     LegacyContentKeywordEditorDialog(
         editor = editor,
         text = text,

@@ -70,6 +70,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.R
 
@@ -80,6 +81,36 @@ private data class AudioPlaybackSnapshot(
     val durationMs: Long = 0L,
     val playbackSpeed: Float = 1f
 )
+
+private fun minimizeAudioModeToBottomBar(
+    context: android.content.Context,
+    scope: kotlinx.coroutines.CoroutineScope,
+    miniPlayerManager: MiniPlayerManager,
+    info: com.android.purebilibili.data.model.response.ViewInfo,
+    displayTitle: String,
+    durationMs: Long,
+    onMinimize: () -> Unit,
+) {
+    if (info.bvid.isNotBlank() && info.cid > 0L) {
+        PlaylistManager.adoptCurrentPlayback(
+            PlaylistItem(
+                bvid = info.bvid,
+                cid = info.cid,
+                title = displayTitle,
+                cover = info.pic,
+                owner = info.owner.name,
+                duration = durationMs.coerceAtLeast(0L) / 1000L,
+                ownerFace = FormatUtils.fixImageUrl(info.owner.face),
+            )
+        )
+    }
+    AudioNowPlayingSession.markListening()
+    miniPlayerManager.exitMiniMode(animate = false)
+    if (!SettingsManager.getAudioNowPlayingBarEnabledSync(context)) {
+        scope.launch { SettingsManager.setAudioNowPlayingBarEnabled(context, true) }
+    }
+    onMinimize()
+}
 
 internal fun resolveAudioModeTrackTitle(
     videoTitle: String,
@@ -296,6 +327,7 @@ internal fun AudioModeMusicPlayer(
     successState: VideoPlaybackUiState.Success?,
     player: Player?,
     onBack: () -> Unit,
+    onMinimizeToBar: (() -> Unit)? = null,
     onVideoModeClick: (String, Long) -> Unit,
     isInPipMode: Boolean,
     showPipButton: Boolean,
@@ -350,7 +382,6 @@ internal fun AudioModeMusicPlayer(
     val showFavoriteFolderDialog by viewModel.favoriteFolderDialogVisible.collectAsStateWithLifecycle()
     val engagementState by engagementViewModel.uiState.collectAsStateWithLifecycle()
     val sleepTimerMiniManager = remember(context) { MiniPlayerManager.getInstance(context) }
-    val sleepTimerFinishedEvent by sleepTimerMiniManager.sleepTimerFinishedEvent.collectAsStateWithLifecycle()
     val nearbyHandoff = com.android.purebilibili.feature.nearby.LocalNearbyHandoff.current
     val nearbyAudioQualityId = successState.selectedAudioQuality.takeIf { it > 0 } ?: 0
     val nearbyAudioQualityLabel = remember(
@@ -707,6 +738,9 @@ internal fun AudioModeMusicPlayer(
         playbackPositionIdentity = "${info.bvid}:${info.cid}",
         customizeMoreMenu = true,
         onBack = onBack,
+        onMinimize = onMinimizeToBar?.let { minimize ->
+            { minimizeAudioModeToBottomBar(context, historyScope, sleepTimerMiniManager, info, displayTitle, playback.durationMs.takeIf { it > 0L } ?: metadataDurationMs, minimize) }
+        },
         onPlayPause = { player?.handleAudioModePlayPause() },
         onSeek = { positionMs ->
             player?.seekTo(positionMs)
@@ -1049,23 +1083,6 @@ internal fun AudioModeMusicPlayer(
                 viewModel.setSleepTimer(minutes)
                 showSleepTimerDialog = false
             }
-        )
-    }
-
-    androidx.compose.foundation.layout.Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = androidx.compose.ui.Alignment.BottomCenter,
-    ) {
-        com.android.purebilibili.feature.video.ui.components.SleepTimerGoodnightOverlay(
-            event = sleepTimerFinishedEvent,
-            onExtend15Minutes = { sleepTimerMiniManager.extendAfterSleepTimer() },
-            onDismiss = {
-                sleepTimerFinishedEvent?.let { sleepTimerMiniManager.consumeSleepTimerFinishedEvent(it.id) }
-            },
-            extendLabel = stringResource(R.string.w10v_extend_15m),
-            modifier = Modifier
-                .navigationBarsPadding()
-                .padding(bottom = 20.dp),
         )
     }
 }

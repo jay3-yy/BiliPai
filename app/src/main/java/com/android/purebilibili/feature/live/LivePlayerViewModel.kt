@@ -104,6 +104,8 @@ data class LiveDanmakuItem(
     val superChatEndTime: Long = 0,
     val isSystem: Boolean = false,
     val originRoomId: Long = 0L,
+    /** 服务端事件身份（如舰长开通/续费同一笔订单）；非空时聊天历史按其去重。 */
+    val eventKey: String = "",
 )
 
 @androidx.compose.runtime.Immutable
@@ -214,6 +216,7 @@ class LivePlayerViewModel : ViewModel() {
     companion object {
         private const val MAX_PLAYBACK_RELOAD_ATTEMPTS = 1
         private const val MAX_ACTIVE_SUPER_CHAT_ITEMS = 100
+        private const val MAX_SEEN_SUPER_CHAT_IDS = 500
         private const val MAX_CHAT_HISTORY_ITEMS = 200
         private const val CHAT_HISTORY_PUBLISH_INTERVAL_MS = 50L
     }
@@ -241,6 +244,7 @@ class LivePlayerViewModel : ViewModel() {
     val chatHistory = _chatHistory.asStateFlow()
     // 实时消息、预加载和设置在主线程更新同一份历史，发布时才复制为 UI 快照。
     private val recentChatMessages = ArrayDeque<LiveChatMessage>(MAX_CHAT_HISTORY_ITEMS)
+    private val seenSuperChatIds = LinkedHashSet<Long>()
     private var nextChatSequence = 0L
     private var applyingChatBatch = false
 
@@ -1276,6 +1280,8 @@ class LivePlayerViewModel : ViewModel() {
                     superChatEndTime = endTime
                 )
                 if (persistSuperChats || remainingLiveSuperChatSeconds(endTime, nowSeconds) > 0) prefetchedSuperChats += item
+                if (isSeenOrDuplicateSuperChat(item)) return@forEach
+                rememberSeenSuperChatId(item.superChatId)
                 recordChatHistory(item)
             }
             publishChatHistory()
@@ -1290,6 +1296,7 @@ class LivePlayerViewModel : ViewModel() {
         superChatEnabled = enabled
         if (!enabled) {
             superChatMenuPauses.clear()
+            seenSuperChatIds.clear()
             _superChatItems.value = emptyList()
             if (recentChatMessages.removeAll { it.item.isSuperChat }) publishChatHistory()
             scheduleSuperChatExpiry()
@@ -1516,7 +1523,7 @@ class LivePlayerViewModel : ViewModel() {
     /**
      * 点赞直播间（点亮）
      */
-    fun clickLike(clickTime: Int = 1) {
+    fun clickLike(clickTime: Int = 1, onLikeCommitted: (() -> Unit)? = null) {
         val currentState = _uiState.value as? LivePlayerState.Success ?: return
         val roomId = currentRoomId
         val account = TokenManager.accountIdentity.value
@@ -1529,11 +1536,9 @@ class LivePlayerViewModel : ViewModel() {
             val result = LiveRepository.clickLike(roomId, account, currentState.anchorInfo.uid, clickTime)
             if (currentRoomId == roomId && TokenManager.accountIdentity.value == account) {
                 result.onSuccess {
-                    val bannerEnabled = NetworkModule.appContext
-                        ?.let(com.android.purebilibili.core.store.SettingsManager::isLikeFeedbackBannerEnabledSync) == true
-                    if (com.android.purebilibili.feature.comment.shouldShowLikeFeedbackMessage(success = true, bannerEnabled = bannerEnabled)) {
-                        _events.tryEmit(LivePlayerEvent.LikeFeedback(localizedString(R.string.w12_like_success, "点赞成功")))
-                    }
+                    onLikeCommitted?.invoke()
+                    // 直播点赞成功始终反馈；中央连击动画之外保留明确 toast。
+                    _events.tryEmit(LivePlayerEvent.LikeFeedback(localizedString(R.string.w12_like_success, "点赞成功")))
                 }.onFailure { error ->
                     _events.tryEmit(
                         LivePlayerEvent.LikeFeedback(
@@ -1908,6 +1913,8 @@ class LivePlayerViewModel : ViewModel() {
                         .take(MAX_ACTIVE_SUPER_CHAT_ITEMS)
                 }
                 scheduleSuperChatExpiry()
+                if (isSeenOrDuplicateSuperChat(roomBoundItem)) return
+                rememberSeenSuperChatId(roomBoundItem.superChatId)
                 emitLiveChatItem(roomBoundItem)
                 _superChatFlashFlow.tryEmit(roomBoundItem)
             }
@@ -1991,6 +1998,9 @@ class LivePlayerViewModel : ViewModel() {
             android.util.Log.d("LivePlayer", "🔄 Skipped duplicate self-sent danmaku: ${resolved.text}")
             return
         }
+        if (resolved.eventKey.isNotBlank() && recentChatMessages.any { it.item.eventKey == resolved.eventKey }) {
+            return
+        }
         appendChatHistory(resolved)
         if (!resolved.isSuperChat) _danmakuFlow.tryEmit(resolved)
     }
@@ -2009,8 +2019,25 @@ class LivePlayerViewModel : ViewModel() {
         _chatHistory.value = recentChatMessages.toList()
     }
 
+    private fun isSeenOrDuplicateSuperChat(item: LiveDanmakuItem): Boolean =
+        (item.isSuperChat && item.superChatId > 0L && item.superChatId in seenSuperChatIds) ||
+            isDuplicateLiveSuperChat(item, recentChatMessages.asSequence().map { it.item }.asIterable())
+
+    private fun rememberSeenSuperChatId(id: Long) {
+        if (id <= 0L) return
+        seenSuperChatIds.add(id)
+        if (seenSuperChatIds.size > MAX_SEEN_SUPER_CHAT_IDS) {
+            val iterator = seenSuperChatIds.iterator()
+            if (iterator.hasNext()) {
+                iterator.next()
+                iterator.remove()
+            }
+        }
+    }
+
     private fun clearChatHistory() {
         recentChatMessages.clear()
+        seenSuperChatIds.clear()
         nextChatSequence = 0L
         _liveRoomStats.value = LiveRoomDynamicStats()
         publishChatHistory()

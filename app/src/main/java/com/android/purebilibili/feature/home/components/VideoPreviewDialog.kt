@@ -139,6 +139,8 @@ fun VideoPreviewDialog(
     backgroundBlurEnabled: Boolean = true,
     modifier: Modifier = Modifier,
     onRecommendationBlock: ((RecommendationBlockField) -> Unit)? = null,
+    onZoneBlock: (() -> Unit)? = null,
+    onTagBlock: (() -> Unit)? = null,
 ) {
     val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val haptic = rememberHapticFeedback(com.android.purebilibili.core.ui.AppHapticScene.VIDEO_ACTIONS)
@@ -475,9 +477,15 @@ fun VideoPreviewDialog(
                                     Unit
                                 }
                             }
-                            if (onRecommendationBlock != null) {
-                                val fields = remember(video.title, video.owner.name) {
-                                    RecommendationBlockField.entries.filter { it.prefill(video).isNotBlank() }
+                            val canBlockZone = onZoneBlock != null && (
+                                com.android.purebilibili.feature.plugin.zoneNamesForVideo(video).isNotEmpty() ||
+                                    video.bvid.isNotBlank() || video.aid > 0L
+                            )
+                            val canBlockTag = onTagBlock != null && video.bvid.isNotBlank()
+                            if (onRecommendationBlock != null || canBlockZone || canBlockTag) {
+                                val fields = remember(video.title, video.owner.name, onRecommendationBlock) {
+                                    if (onRecommendationBlock == null) emptyList()
+                                    else RecommendationBlockField.entries.filter { it.prefill(video).isNotBlank() }
                                 }
                                 if (fields.isNotEmpty()) {
                                     Row(Modifier.fillMaxWidth()) {
@@ -493,11 +501,50 @@ fun VideoPreviewDialog(
                                                 onClick = {
                                                     haptic(HapticType.LIGHT)
                                                     onDismiss()
-                                                    onRecommendationBlock(field)
+                                                    onRecommendationBlock?.invoke(field)
                                                 },
                                             )
                                         }
                                     }
+                                }
+                                if (canBlockZone || canBlockTag) {
+                                    if (fields.isNotEmpty()) MenuDivider()
+                                    Row(Modifier.fillMaxWidth()) {
+                                        if (canBlockZone) {
+                                            val zoneId = "recommend_block_zone"
+                                            PreviewMenuItem(
+                                                itemId = zoneId,
+                                                text = stringResource(R.string.rec_block_zone),
+                                                modifier = Modifier.weight(1f),
+                                                icon = null,
+                                                isHovered = hoveredMenuId == zoneId,
+                                                onRegisterAnchor = registerMenuAnchor,
+                                                onClick = {
+                                                    haptic(HapticType.LIGHT)
+                                                    onDismiss()
+                                                    onZoneBlock?.invoke()
+                                                },
+                                            )
+                                        }
+                                        if (canBlockTag) {
+                                            val tagId = "recommend_block_tag"
+                                            PreviewMenuItem(
+                                                itemId = tagId,
+                                                text = stringResource(R.string.rec_block_tag),
+                                                modifier = Modifier.weight(1f),
+                                                icon = null,
+                                                isHovered = hoveredMenuId == tagId,
+                                                onRegisterAnchor = registerMenuAnchor,
+                                                onClick = {
+                                                    haptic(HapticType.LIGHT)
+                                                    onDismiss()
+                                                    onTagBlock?.invoke()
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                                if (fields.isNotEmpty() || canBlockZone || canBlockTag) {
                                     MenuDivider()
                                 }
                             }

@@ -45,6 +45,16 @@ internal fun shouldExpireLiveSuperChat(
 internal fun resolveLiveSuperChatFlashEndTime(endTime: Long, receivedAt: Long): Long =
     minOf(endTime, receivedAt + 10L)
 
+/**
+ * SC 聊天卡按消息身份去重：同一 superChatId 只保留首次入列记录。
+ * 覆盖 SUPER_CHAT_MESSAGE 与 JPN 重复推送、历史预取与实时事件竞态、重连重放。
+ */
+internal fun isDuplicateLiveSuperChat(
+    incoming: LiveDanmakuItem,
+    existing: Iterable<LiveDanmakuItem>,
+): Boolean = incoming.isSuperChat && incoming.superChatId > 0L &&
+    existing.any { it.isSuperChat && it.superChatId == incoming.superChatId }
+
 internal fun formatLiveSuperChatCountdown(remainingSec: Int): String {
     if (remainingSec <= 0) return "0s"
     val minutes = remainingSec / 60

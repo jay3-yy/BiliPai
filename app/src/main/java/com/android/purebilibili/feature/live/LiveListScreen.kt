@@ -169,9 +169,24 @@ class LiveListViewModel(application: Application) : AndroidViewModel(application
     private var pageLoadJob: kotlinx.coroutines.Job? = null
     private var topRefreshJob: kotlinx.coroutines.Job? = null
     private var accountIdentity = com.android.purebilibili.core.store.TokenManager.accountIdentity.value
+    private var recommendBackfillTarget = LIVE_RECOMMEND_MIN_VISIBLE_ITEMS
+    private var recommendAutoBackfillPages = 0
+    private var pendingLoadMoreAfterRefresh = false
 
     init {
         refresh()
+        viewModelScope.launch {
+            com.android.purebilibili.core.store.ContentFilterRules.current
+                .collect { snapshot ->
+                    if (snapshot == null) return@collect
+                    val state = _uiState.value
+                    if (state.selectedAreaIndex == LIVE_HOME_RECOMMEND_INDEX && state.contentLoadComplete) {
+                        recommendBackfillTarget = LIVE_RECOMMEND_MIN_VISIBLE_ITEMS
+                        recommendAutoBackfillPages = 0
+                        maybeAutoBackfillRecommendRooms(lastAppendAddedRawRooms = true)
+                    }
+                }
+        }
     }
 
     fun onAccountChanged() {
@@ -202,6 +217,9 @@ class LiveListViewModel(application: Application) : AndroidViewModel(application
         topRefreshJob?.cancel()
         refreshJob?.cancel()
         pageLoadJob?.cancel()
+        recommendBackfillTarget = LIVE_RECOMMEND_MIN_VISIBLE_ITEMS
+        recommendAutoBackfillPages = 0
+        pendingLoadMoreAfterRefresh = false
         val state = _uiState.value
         val epoch = ++refreshEpoch
         val identity = com.android.purebilibili.core.store.TokenManager.accountIdentity.value
@@ -300,11 +318,60 @@ class LiveListViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun loadMore() {
+        loadMoreInternal(isAutoBackfill = false)
+    }
+
+    private fun loadMoreInternal(isAutoBackfill: Boolean) {
         val state = _uiState.value
         if (state.isLoading || state.isLoadingMore) return
-        val request = requests.loadMore(state.hasMore) ?: return
+        val request = requests.loadMore(state.hasMore)
+        if (request == null) {
+            if (!isAutoBackfill && state.hasMore) {
+                pendingLoadMoreAfterRefresh = true
+            }
+            return
+        }
+        pendingLoadMoreAfterRefresh = false
+        if (!isAutoBackfill && state.selectedAreaIndex == LIVE_HOME_RECOMMEND_INDEX) {
+            val currentVisible = countVisibleLiveRecommendRooms(
+                rooms = state.contentItems,
+                rules = com.android.purebilibili.core.store.ContentFilterRules.current.value,
+            )
+            recommendBackfillTarget = maxOf(LIVE_RECOMMEND_MIN_VISIBLE_ITEMS, currentVisible + 1)
+            recommendAutoBackfillPages = 0
+        }
         _uiState.update { it.copy(isLoadingMore = true, loadMoreError = null) }
         pageLoadJob = viewModelScope.launch { loadPage(request, state) }
+    }
+
+    private fun maybeAutoBackfillRecommendRooms(lastAppendAddedRawRooms: Boolean) {
+        val state = _uiState.value
+        if (pendingLoadMoreAfterRefresh && state.hasMore && !state.isLoading && !state.isLoadingMore &&
+            state.error == null && state.loadMoreError == null
+        ) {
+            pendingLoadMoreAfterRefresh = false
+            loadMoreInternal(isAutoBackfill = false)
+            return
+        }
+        val visibleCount = countVisibleLiveRecommendRooms(
+            rooms = state.contentItems,
+            rules = com.android.purebilibili.core.store.ContentFilterRules.current.value,
+        )
+        if (shouldAutoBackfillLiveRecommend(
+                isRecommendTab = state.selectedAreaIndex == LIVE_HOME_RECOMMEND_INDEX,
+                visibleCount = visibleCount,
+                targetVisibleCount = recommendBackfillTarget,
+                hasMore = state.hasMore,
+                isLoading = state.isLoading,
+                isLoadingMore = state.isLoadingMore,
+                hasError = state.error != null || state.loadMoreError != null,
+                autoBackfillPagesLoaded = recommendAutoBackfillPages,
+                lastAppendAddedRawRooms = lastAppendAddedRawRooms,
+            )
+        ) {
+            recommendAutoBackfillPages += 1
+            loadMoreInternal(isAutoBackfill = true)
+        }
     }
 
     private fun reloadSelection() {
@@ -410,6 +477,8 @@ class LiveListViewModel(application: Application) : AndroidViewModel(application
         val append = request.append
         val startedAtMs = android.os.SystemClock.elapsedRealtime()
         var roomsPublished = false
+        val previousRawCount = _uiState.value.contentItems.size
+        var addedRawRooms = !append
         fun publishRooms(snapshot: com.android.purebilibili.data.model.response.LiveFeedHomeSnapshot, complete: Boolean) {
             if (!requests.owns(request)) return
             if (!roomsPublished || complete) {
@@ -425,6 +494,9 @@ class LiveListViewModel(application: Application) : AndroidViewModel(application
                     (current.contentItems + mapped).distinctBy { it.roomId }
                 } else {
                     mapped.distinctBy { it.roomId }
+                }
+                if (complete) {
+                    addedRawRooms = !append || mergedRooms.size > previousRawCount
                 }
                 val areaEntries = when {
                     snapshot.areaEntries.isNotEmpty() -> snapshot.areaEntries
@@ -467,7 +539,9 @@ class LiveListViewModel(application: Application) : AndroidViewModel(application
             onSuccess = { snapshot ->
                 if (!append && snapshot.followError == null && requests.owns(request)) markTopRefreshed()
                 publishRooms(snapshot, complete = true)
-                requests.succeed(request)
+                if (requests.succeed(request)) {
+                    maybeAutoBackfillRecommendRooms(lastAppendAddedRawRooms = addedRawRooms)
+                }
             },
             onFailure = { error ->
                 if (error is kotlinx.coroutines.CancellationException) throw error

@@ -51,8 +51,11 @@ import com.android.purebilibili.data.repository.LiveMedalVisibilityOption
 import com.android.purebilibili.data.repository.LiveRepository
 import com.android.purebilibili.data.repository.LiveRoomMedalEntry
 import com.android.purebilibili.data.repository.LiveRoomMedalStatus
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.intOrNull
 import com.android.purebilibili.R
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.core.ui.AppStatusPillBus
@@ -63,6 +66,7 @@ internal fun rememberLiveRoomMedalControl(
     anchorId: Long,
     panelVisibleState: androidx.compose.runtime.MutableState<Boolean>,
     onUserClick: (Long) -> Unit,
+    refreshTrigger: Int = 0,
 ): @Composable () -> Unit {
     val context = LocalContext.current
     var status by remember { mutableStateOf<LiveRoomMedalStatus?>(null) }
@@ -82,6 +86,24 @@ internal fun rememberLiveRoomMedalControl(
             } else {
                 current
             }
+        }
+    }
+    LaunchedEffect(userId, anchorId, refreshTrigger) {
+        if (refreshTrigger <= 0) return@LaunchedEffect
+        val currentStatus = status
+        val alreadyLit = (currentStatus?.displayed?.rawInfo?.get("is_light") as? JsonPrimitive)?.intOrNull == 1
+        // 本房间勋章已佩戴且已点亮时，点赞不会改变勋章显示状态，无需重复请求。
+        if (currentStatus != null && alreadyLit &&
+            currentStatus.roomMedalId != null &&
+            currentStatus.roomMedalId == currentStatus.wearingMedalId
+        ) {
+            return@LaunchedEffect
+        }
+        // 点赞满 50 次点亮勋章在服务端偶有短暂同步延迟，延后只读回读且不重复触发自动佩戴。
+        delay(400L)
+        LiveRepository.getLiveRoomMedal(userId, anchorId).onSuccess { updated ->
+            if (identity.value != account || account.mid != userId) return@onSuccess
+            status = updated
         }
     }
     LiveRoomMedalDialog(panelVisibleState, userId, anchorId, onUserClick, onStatus = { status = it })

@@ -716,6 +716,7 @@ object LiveRepository {
     }
 
     private fun buildLiveAppFeedParams(page: Int, moduleSelect: Boolean): Map<String, String> {
+        val deviceModel = android.os.Build.MODEL.takeIf { !it.isNullOrBlank() } ?: "android"
         val params = linkedMapOf(
             "appkey" to AppSignUtils.ANDROID_APP_KEY,
             "actionKey" to "appkey",
@@ -725,15 +726,21 @@ object LiveRepository {
             "s_locale" to "zh_CN",
             "channel" to "master",
             "device" to "android",
-            "device_name" to "android",
+            "device_name" to deviceModel,
             "device_type" to "0",
             "fnval" to "912",
             "disable_rcmd" to "0",
             "https_url_req" to "1",
+            "is_refresh" to if (page == 1) "1" else "0",
+            "login_event" to "0",
             "mobi_app" to "android",
+            "module_select" to if (moduleSelect) "1" else "0",
             "network" to "wifi",
+            "ad_extra" to "",
+            "out_ad_name" to "",
             "page" to page.toString(),
             "platform" to "android",
+            "qn" to "0",
             "scale" to "2",
             "ts" to AppSignUtils.getTimestamp().toString(),
         )
@@ -741,7 +748,6 @@ object LiveRepository {
             params["access_key"] = it
             params["relation_page"] = "1"
         }
-        if (moduleSelect) params["module_select"] = "1"
         return AppSignUtils.signForAndroidApi(params)
     }
 

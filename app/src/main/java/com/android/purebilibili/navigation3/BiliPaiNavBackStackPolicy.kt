@@ -1,5 +1,7 @@
 package com.android.purebilibili.navigation3
 
+import com.android.purebilibili.feature.audio.screen.hasAudioNowPlayingConflictingBottomBarDestination
+import com.android.purebilibili.feature.audio.screen.isAudioNowPlayingPlayerDestination
 import com.android.purebilibili.feature.settings.isSettingsSubtreeRoute
 
 internal fun resolveInitialBiliPaiBackStack(
@@ -155,4 +157,28 @@ internal fun popBiliPaiNavKeyToRoot(
     val root = currentStack.first()
     if (root != BiliPaiNavKey.MainHost) return currentStack
     return listOf(root)
+}
+
+/**
+ * 听视频页「一键收起到底部播放条」时的退栈策略：
+ * 弹出栈顶的 [BiliPaiNavKey.AudioMode]，并一并跳过其下方紧邻的视频详情页、播放页
+ * 或自带底部栏的冲突页，直接回到可展示底部听视频播放条的浏览页（至少保留根页面）。
+ */
+internal fun popAudioModeToNowPlayingBackStack(
+    currentStack: List<BiliPaiNavKey>
+): List<BiliPaiNavKey> {
+    if (currentStack.size <= 1) return currentStack
+    var endExclusive = currentStack.size
+    while (endExclusive > 1) {
+        val top = currentStack[endExclusive - 1]
+        val routeBase = top.routeBase
+        val probeRoute = if (routeBase == "story") routeBase else "$routeBase/"
+        val shouldSkip = top is BiliPaiNavKey.AudioMode ||
+            top is BiliPaiNavKey.VideoDetail ||
+            isAudioNowPlayingPlayerDestination(probeRoute) ||
+            hasAudioNowPlayingConflictingBottomBarDestination(probeRoute)
+        if (!shouldSkip) break
+        endExclusive--
+    }
+    return currentStack.take(endExclusive)
 }

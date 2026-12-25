@@ -997,17 +997,6 @@ internal fun BoxScope.VideoPlayerSuccessPostOverlayHost(
         onSavePostcardToNote = onSavePostcardToNote,
         showPlayerFeedback = showPlayerFeedback,
     )
-    SleepTimerGoodnightOverlay(
-        event = sleepTimerFinishedEvent,
-        onExtend15Minutes = { miniPlayerManagerForOverlay.extendAfterSleepTimer() },
-        onDismiss = {
-            sleepTimerFinishedEvent?.let { miniPlayerManagerForOverlay.consumeSleepTimerFinishedEvent(it.id) }
-        },
-        extendLabel = stringResource(R.string.w10v_extend_watch_15m),
-        modifier = Modifier
-            .align(Alignment.BottomCenter)
-            .padding(bottom = 14.dp),
-    )
     if (showDanmakuPoolSheet) {
         VideoPlayerDanmakuPoolHost(
             bvid = uiState.info.bvid,

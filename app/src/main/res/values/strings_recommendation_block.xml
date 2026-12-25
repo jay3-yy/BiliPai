@@ -20,4 +20,15 @@
     <string name="rec_block_local_only">屏蔽账号 (仅本地)</string>
     <string name="rec_block_local_and_remote">屏蔽账号 (本地+拉黑)</string>
     <string name="rec_block_local_only_done">已仅本地屏蔽该 UP 主</string>
+    <string name="rec_block_zone">屏蔽分区</string>
+    <string name="rec_block_zone_hint">选择要加入“内容过滤 → 分区关键词”的分区，支持多选。</string>
+    <string name="rec_block_zone_already_blocked">%1$s（已屏蔽）</string>
+    <string name="rec_block_zone_added">已添加分区屏蔽</string>
+    <string name="rec_block_zone_added_plugin_off">已添加分区屏蔽，开启内容过滤插件后生效</string>
+    <string name="rec_block_zone_empty">未识别到该视频的分区信息</string>
+    <string name="rec_block_tag">屏蔽标签</string>
+    <string name="rec_block_tag_hint">选择要加入“内容过滤 → 视频标签屏蔽”的标签，支持多选。</string>
+    <string name="rec_block_tag_added">已添加标签屏蔽</string>
+    <string name="rec_block_tag_added_plugin_off">已添加标签屏蔽，开启内容过滤插件后生效</string>
+    <string name="rec_block_tag_empty">未获取到该视频的标签</string>
 </resources>

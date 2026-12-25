@@ -436,6 +436,9 @@ private fun ChatMessageItem(
             onCopyInfo = {
                 copyLiveDanmakuInfo(context, item)
             },
+            onCopyText = {
+                copyLiveDanmakuText(context, item)
+            },
             onUserClick = onUserClick,
             onAtUser = onAtUser,
             onBlockUser = onBlockUser,
@@ -452,6 +455,7 @@ private fun LiveDanmakuUserMenu(
     onMenuWindowChanged: ((WindowInfo, Boolean) -> Unit)?,
     onDismiss: () -> Unit,
     onCopyInfo: () -> Unit,
+    onCopyText: () -> Unit,
     onUserClick: (Long) -> Unit,
     onAtUser: (LiveDanmakuItem) -> Unit,
     onBlockUser: (LiveDanmakuItem) -> Unit,
@@ -475,10 +479,11 @@ private fun LiveDanmakuUserMenu(
         )
         AppHorizontalDivider()
         AppDropdownMenuItem(
-            text = { AppText(stringResource(R.string.w12_live_copy_danmaku_info)) },
+            text = { AppText(stringResource(R.string.w9v_danmaku_copy)) },
+            enabled = item.text.isNotBlank(),
             onClick = {
                 onDismiss()
-                onCopyInfo()
+                onCopyText()
             }
         )
         AppDropdownMenuItem(
@@ -514,6 +519,14 @@ private fun LiveDanmakuUserMenu(
                 onReportDanmaku(item)
             }
         )
+        AppHorizontalDivider()
+        AppDropdownMenuItem(
+            text = { AppText(stringResource(R.string.w12_live_copy_danmaku_info)) },
+            onClick = {
+                onDismiss()
+                onCopyInfo()
+            }
+        )
     }
 }
 
@@ -525,6 +538,22 @@ internal fun LiveChatMenuWindowEffect(onWindowChanged: ((WindowInfo, Boolean) ->
         onWindowChanged(windowInfo, true)
         onDispose { onWindowChanged(windowInfo, false) }
     }
+}
+
+private fun copyLiveDanmakuText(
+    context: Context,
+    item: LiveDanmakuItem
+) {
+    val text = item.text.trim()
+    if (text.isEmpty()) return
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    clipboard.setPrimaryClip(
+        ClipData.newPlainText(
+            context.getString(R.string.w9v_danmaku_copy),
+            text
+        )
+    )
+    AppStatusPillBus.showOrToast(context, context.getString(R.string.w9v_danmaku_copied_toast))
 }
 
 private fun copyLiveDanmakuInfo(
@@ -579,6 +608,7 @@ internal fun LiveChatInputBar(
     onLikeUnavailable: () -> Unit = {},
     modifier: Modifier = Modifier,
     medalContent: (@Composable () -> Unit)? = null,
+    onLikeCountChange: (Int) -> Unit = {},
 ) {
     val palette = rememberLiveChromePalette()
     val foreground = if (isOverlay) LiveStatusPalette.MediaContent else palette.primaryText
@@ -634,7 +664,7 @@ internal fun LiveChatInputBar(
             }
             if (!compact) medalContent?.invoke()
             AppText(stringResource(R.string.w12_live_send_danmaku_hint), modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, color = foreground.copy(alpha = 0.8f), style = MaterialTheme.typography.bodyMedium)
-            LiveLikeButton(tint = foreground, onLike = onLike, modifier = Modifier.size(48.dp), canLike = canLike, onUnavailable = onLikeUnavailable)
+            LiveLikeButton(tint = foreground, onLike = onLike, modifier = Modifier.size(48.dp), canLike = canLike, onUnavailable = onLikeUnavailable, onCountChange = onLikeCountChange)
             AppIconButton(onClick = onOpenEmote, modifier = Modifier.size(48.dp)) {
                 AppIcon(Icons.Outlined.EmojiEmotions, stringResource(R.string.w12_emote), tint = foreground)
             }
@@ -669,12 +699,14 @@ internal fun LiveLikeButton(
     modifier: Modifier = Modifier,
     canLike: Boolean = true,
     onUnavailable: () -> Unit = {},
+    onCountChange: (Int) -> Unit = {},
 ) {
     var likeCount by remember { mutableIntStateOf(0) }
     var flushJob by remember { mutableStateOf<Job?>(null) }
     val scope = rememberCoroutineScope()
     val latestOnLike by rememberUpdatedState(onLike)
     val latestCanLike by rememberUpdatedState(canLike)
+    val latestOnCountChange by rememberUpdatedState(onCountChange)
     val pressSource = remember { MutableInteractionSource() }
     var handledPress by remember { mutableStateOf(false) }
     val palette = rememberLiveChromePalette()
@@ -690,8 +722,14 @@ internal fun LiveLikeButton(
         onDispose {
             autoRepeatJob.value?.cancel()
             flushJob?.cancel()
+            val pending = likeCount
+            likeCount = 0
+            latestOnCountChange(0)
+            if (latestCanLike && pending > 0) latestOnLike(pending)
         }
     }
+
+    LaunchedEffect(likeCount) { latestOnCountChange(likeCount) }
 
     LaunchedEffect(pressSource) {
         pressSource.interactions.collect { interaction ->
@@ -703,10 +741,10 @@ internal fun LiveLikeButton(
                     likeCount += 1
                     stopAutoRepeat()
                     autoRepeatJob.value = scope.launch {
-                        delay(650)
+                        delay(500)
                         while (currentCoroutineContext().isActive) {
                             likeCount += 1
-                            delay(80)
+                            delay(56)
                         }
                     }
                 }

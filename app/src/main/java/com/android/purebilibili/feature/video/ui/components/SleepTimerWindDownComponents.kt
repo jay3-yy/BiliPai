@@ -53,6 +53,8 @@ import com.android.purebilibili.feature.audio.player.SLEEP_TIMER_FADE_DURATION_P
 import com.android.purebilibili.feature.audio.player.SLEEP_TIMER_QUICK_EXTEND_MINUTES
 import com.android.purebilibili.feature.audio.player.SleepTimerFinishedEvent
 import com.android.purebilibili.feature.audio.player.parseSleepTimerFadeDurationInput
+import com.android.purebilibili.feature.audio.player.resolveSleepTimerRepeatMinutes
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.R
@@ -228,7 +230,25 @@ internal fun SleepTimerFadePreferenceRow(
 }
 
 /**
- * 前台定时结束后的温和晚安收尾轻浮条，支持一键续时 15 分钟并自动消退。
+ * 全局定时关闭到期弹窗宿主，确保听视频页、视频详情页、收起到底部播放条的推荐流
+ * 以及锁屏/切后台回来后都能弹出「是否重复一次」确认框。
+ */
+@Composable
+internal fun SleepTimerFinishedDialogHost(
+    miniPlayerManager: com.android.purebilibili.feature.video.player.MiniPlayerManager?,
+) {
+    val manager = miniPlayerManager ?: return
+    val event by manager.sleepTimerFinishedEvent.collectAsStateWithLifecycle()
+    val activeEvent = event ?: return
+    SleepTimerGoodnightOverlay(
+        event = activeEvent,
+        onExtend15Minutes = { manager.repeatAfterSleepTimer(activeEvent) },
+        onDismiss = { manager.consumeSleepTimerFinishedEvent(activeEvent.id) },
+    )
+}
+
+/**
+ * 定时关闭到期后的确认对话框，支持按上次定时一键重复或保持暂停。
  */
 @Composable
 internal fun SleepTimerGoodnightOverlay(
@@ -238,69 +258,53 @@ internal fun SleepTimerGoodnightOverlay(
     modifier: Modifier = Modifier,
     extendLabel: String = stringResource(R.string.w10v_extend_min_fmt, SLEEP_TIMER_QUICK_EXTEND_MINUTES),
 ) {
-    val reduceMotion = rememberSystemReduceMotion()
+    val activeEvent = event ?: return
     val haptics = rememberAppHapticFeedback(AppHapticScene.CONTROLS)
-
-    LaunchedEffect(event?.id) {
-        if (event != null) {
-            delay(8_000L)
-            onDismiss()
-        }
+    val repeatMinutes = resolveSleepTimerRepeatMinutes(activeEvent)
+    val promptText = if (activeEvent.wasAfterCurrent) {
+        stringResource(R.string.w10v_sleep_timer_repeat_after_current_prompt)
+    } else {
+        stringResource(R.string.w10v_sleep_timer_repeat_minutes_prompt, repeatMinutes)
+    }
+    val confirmLabel = if (activeEvent.wasAfterCurrent) {
+        stringResource(R.string.w10v_sleep_timer_repeat_once)
+    } else if (activeEvent.durationMinutes != null) {
+        stringResource(R.string.w10v_sleep_timer_repeat_minutes_btn, repeatMinutes)
+    } else {
+        extendLabel
     }
 
-    AnimatedVisibility(
-        visible = event != null,
-        enter = if (reduceMotion) fadeIn() else fadeIn() + slideInVertically { it / 2 },
-        exit = if (reduceMotion) fadeOut() else fadeOut() + slideOutVertically { it / 2 },
-        modifier = modifier,
-    ) {
-        val activeEvent = event ?: return@AnimatedVisibility
-        AppSurface(
-            shape = AppShapes.container(ContainerLevel.Card),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
-            tonalElevation = 6.dp,
-            shadowElevation = 6.dp,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-        ) {
-            Row(
-                modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                AppIcon(
-                    imageVector = Icons.Outlined.DarkMode,
-                    contentDescription = null,
-                    tint = AppContentColors.accent(),
-                    modifier = Modifier.size(18.dp),
-                )
+    AppAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { AppText(stringResource(R.string.w10v_sleep_timer_finished_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 AppText(
                     text = activeEvent.message,
                     style = MaterialTheme.typography.bodyMedium,
                     color = AppContentColors.primaryText(),
-                    modifier = Modifier.weight(1f),
                 )
-                AppTextButton(
-                    onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onExtend15Minutes()
-                    },
-                ) {
-                    AppText(extendLabel)
-                }
-                AppIconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.size(32.dp),
-                ) {
-                    AppIcon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = stringResource(R.string.w10v_dismiss_wind_down),
-                        tint = AppContentColors.secondaryText(),
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
+                AppText(
+                    text = promptText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AppContentColors.secondaryText(),
+                )
             }
-        }
-    }
+        },
+        confirmButton = {
+            AppTextButton(
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onExtend15Minutes()
+                },
+            ) {
+                AppText(confirmLabel)
+            }
+        },
+        dismissButton = {
+            AppTextButton(onClick = onDismiss) {
+                AppText(stringResource(R.string.w10v_sleep_timer_keep_paused))
+            }
+        },
+    )
 }

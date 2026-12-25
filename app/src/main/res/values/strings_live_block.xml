@@ -20,4 +20,6 @@
     <string name="live_block_added">已添加直播屏蔽词</string>
     <string name="live_block_saved">已更新直播屏蔽词</string>
     <string name="live_block_undone">已撤销本次屏蔽</string>
+    <string name="live_block_area_recommend_only">分区屏蔽只作用于推荐直播</string>
+    <string name="live_block_area_recommend_only_desc">开启后进入具体分区页不再按分区规则过滤；关闭则所有直播列表都生效</string>
 </resources>

@@ -20,4 +20,15 @@
     <string name="rec_block_local_only">封鎖帳號 (僅本地)</string>
     <string name="rec_block_local_and_remote">封鎖帳號 (本地+拉黑)</string>
     <string name="rec_block_local_only_done">已僅本地封鎖該 UP 主</string>
+    <string name="rec_block_zone">封鎖分區</string>
+    <string name="rec_block_zone_hint">選擇要加入「內容過濾 → 分區關鍵字」的分區，支援多選。</string>
+    <string name="rec_block_zone_already_blocked">%1$s（已封鎖）</string>
+    <string name="rec_block_zone_added">已新增分區封鎖</string>
+    <string name="rec_block_zone_added_plugin_off">已新增分區封鎖，開啟內容過濾插件後生效</string>
+    <string name="rec_block_zone_empty">未辨識到此影片的分區資訊</string>
+    <string name="rec_block_tag">封鎖標籤</string>
+    <string name="rec_block_tag_hint">選擇要加入「內容過濾 → 影片標籤封鎖」的標籤，支援多選。</string>
+    <string name="rec_block_tag_added">已新增標籤封鎖</string>
+    <string name="rec_block_tag_added_plugin_off">已新增標籤封鎖，開啟內容過濾插件後生效</string>
+    <string name="rec_block_tag_empty">未取得此影片的標籤</string>
 </resources>

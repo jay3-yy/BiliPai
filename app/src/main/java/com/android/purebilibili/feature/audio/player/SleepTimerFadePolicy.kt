@@ -87,11 +87,15 @@ internal fun resolveSleepTimerWindDownMessage(
 }
 
 /**
- * 前台定时结束时的一次性温柔提示事件，携带单调递增 ID 以便幂等消费。
+ * 定时关闭到期事件，携带单调递增 ID 与上次定时时长，供到期弹窗支持按原时长一键重复。
  */
 data class SleepTimerFinishedEvent(
     val id: Long,
     val message: String,
     val wasAfterCurrent: Boolean,
     val isLateNight: Boolean,
+    val durationMinutes: Int? = null,
 )
+
+internal fun resolveSleepTimerRepeatMinutes(event: SleepTimerFinishedEvent): Int =
+    event.durationMinutes?.takeIf { it > 0 } ?: SLEEP_TIMER_QUICK_EXTEND_MINUTES
