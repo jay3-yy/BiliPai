@@ -85,8 +85,8 @@ internal fun DynamicFilterSheet(
                 color = AppContentColors.secondaryText(),
             )
             com.android.purebilibili.core.ui.components.AppSwitchPreference(
-                title = "红点头像沉底",
-                subtitle = "开启后带未读红点的 UP 主排到最后；默认关闭",
+                title = "消除红点后头像沉底",
+                subtitle = "开启后消除未读红点时立刻重排沉底；关闭则保持原位，下次刷新再重排",
                 checked = upListRedDotSink,
                 onCheckedChange = onUpListRedDotSinkChange,
             )

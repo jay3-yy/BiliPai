@@ -269,6 +269,7 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
     private val _selectedTab = MutableStateFlow(0)
     val selectedTab: StateFlow<Int> = _selectedTab.asStateFlow()
 
+    private var visibleUplistUpdateMids: Set<Long> = emptySet()
     private var sortAnchorUpdateMids: Set<Long> = emptySet()
     private var dismissedUplistUpdateMids: Set<Long> = emptySet()
     private val seenUplistPosts = mutableMapOf<Long, DynamicPostMark>()
@@ -337,8 +338,10 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
                 .collect { enabled ->
                     if (upListRedDotSink != enabled) {
                         upListRedDotSink = enabled
-                        // 开关只改变排序，不改变红点显示本身。
-                        rebuildFollowedUsers()
+                        if (enabled && sortAnchorUpdateMids != visibleUplistUpdateMids) {
+                            sortAnchorUpdateMids = visibleUplistUpdateMids
+                            rebuildFollowedUsers()
+                        }
                     }
                 }
         }
@@ -350,7 +353,7 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
                     upUpdateRedDotVisibleState.value = visible
                     if (changed) {
                         val displayedMids = resolveDisplayedDynamicUplistUpdateMids(
-                            updateMids = sortAnchorUpdateMids,
+                            updateMids = visibleUplistUpdateMids,
                             redDotVisible = visible,
                         ).toImmutableSet()
                         _uiState.update { state ->
@@ -395,6 +398,7 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
                 )
                 cachedLiveRooms = emptyList()
                 cachedFollowings = emptyList()
+                visibleUplistUpdateMids = emptySet()
                 sortAnchorUpdateMids = emptySet()
                 dismissedUplistUpdateMids = emptySet()
                 seenUplistPosts.clear()
@@ -964,11 +968,7 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
         val hiddenIdsSnapshot = _hiddenUserIds.value
         val showHiddenSnapshot = _showHiddenUsers.value
         val sortUpdateMidsSnapshot = sortAnchorUpdateMids.toSet()
-        val sortModeSnapshot = if (upListRedDotSink) {
-            com.android.purebilibili.core.store.home.DynamicUpListSortMode.RED_DOT_SINK
-        } else {
-            upListSortMode
-        }
+        val sortModeSnapshot = upListSortMode
 
         followedUsersRebuildJob?.cancel()
         followedUsersRebuildJob = launchAccount(Dispatchers.Default) {
@@ -1466,6 +1466,7 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
                     ?: upUpdateRedDotVisibleState.first { it != null }
                     ?: true
                 dismissedUplistUpdateMids = retainedDismissed
+                visibleUplistUpdateMids = visibleMids
                 sortAnchorUpdateMids = visibleMids
                 _uiState.update {
                     it.copy(
@@ -1528,15 +1529,20 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
             seenUplistPosts[mid] = latest
             persistUplistSeenPosts()
         }
-        val wasVisible = mid in sortAnchorUpdateMids
-        sortAnchorUpdateMids = sortAnchorUpdateMids - mid
+        visibleUplistUpdateMids = visibleUplistUpdateMids - mid
+        val nextSortAnchors = resolveSortAnchorUpdateMidsAfterClear(
+            currentAnchors = sortAnchorUpdateMids,
+            clearedMid = mid,
+            sinkOnClear = upListRedDotSink,
+        )
+        val shouldRebuild = nextSortAnchors != sortAnchorUpdateMids
+        sortAnchorUpdateMids = nextSortAnchors
         _uiState.update { state ->
             if (mid !in state.uplistUpdateMids) state
             else state.copy(uplistUpdateMids = (state.uplistUpdateMids - mid).toImmutableSet())
         }
-        // 红点消失后该 UP 不再属于“有更新”分组，必须立刻重排侧栏，
-        // 否则它会停留在原位置，表现为“没红点的排在有红点前面”。
-        if (wasVisible) rebuildFollowedUsers()
+        // 仅开启“消除红点后头像沉底”时立即重排；默认保留当前头像位置，待下次刷新自然回落。
+        if (shouldRebuild) rebuildFollowedUsers()
     }
     
     private fun persistUplistSeenPosts() {

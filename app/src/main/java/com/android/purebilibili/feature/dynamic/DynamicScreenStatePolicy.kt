@@ -208,11 +208,6 @@ internal fun sortDynamicFollowedUsers(
                 .thenByDescending { it.uid in sortUpdateMids }
                 .thenByDescending { it.lastActiveTs }
                 .thenBy { it.name }
-        com.android.purebilibili.core.store.home.DynamicUpListSortMode.RED_DOT_SINK ->
-            compareByDescending<SidebarUser> { it.isPinned }
-                .thenByDescending { it.lastActiveTs }
-                .thenBy { it.name }
-                .thenBy { it.uid in sortUpdateMids }
         com.android.purebilibili.core.store.home.DynamicUpListSortMode.NAME_ASC ->
             compareByDescending<SidebarUser> { it.isPinned }
                 .thenBy { it.name }
@@ -227,6 +222,12 @@ internal fun sortDynamicFollowedUsers(
         .filter { showHidden || !it.isHidden }
         .sortedWith(comparator)
 }
+
+internal fun resolveSortAnchorUpdateMidsAfterClear(
+    currentAnchors: Set<Long>,
+    clearedMid: Long,
+    sinkOnClear: Boolean,
+): Set<Long> = if (sinkOnClear) currentAnchors - clearedMid else currentAnchors
 
 internal fun isDynamicUpPanelAllShortcut(uid: Long?): Boolean {
     return uid == DYNAMIC_UP_PANEL_ALL_UID
