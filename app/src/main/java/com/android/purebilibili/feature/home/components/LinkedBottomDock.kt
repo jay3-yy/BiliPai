@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -350,7 +350,7 @@ internal fun LinkedBottomDock(
         val navigationColor = com.android.purebilibili.core.ui.AppInteractionColors.nativeNavigation(
             com.android.purebilibili.core.ui.AppNavigationColorRole.BAR,
         )?.selectedContent ?: accentColor
-        val navBarBottomPadding = WindowInsets.navigationBarsIgnoringVisibility
+        val navBarBottomPadding = WindowInsets.navigationBars
             .asPaddingValues()
             .calculateBottomPadding()
         // 未开启系统底部导航条时保证最小 20dp 底部抬高间距，避免悬浮底栏贴边过低。

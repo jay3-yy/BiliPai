@@ -143,4 +143,34 @@ class BottomBarContentPaddingPolicyTest {
             ),
         )
     }
+
+    @Test
+    fun `docked phone without navigation bar sinks flush without extra nav bar gap`() {
+        assertEquals(
+            84.dp,
+            resolveBottomBarContentPadding(
+                navigationBarsBottom = 0.dp,
+                reserveBottomBar = true,
+                isBottomBarFloating = false,
+                bottomBarLabelMode = 0,
+                isTablet = false,
+                uiStyle = AppUiStyle.MIUIX,
+                hasUiSkinDecoration = false,
+                extraContentPadding = 8.dp,
+            ),
+        )
+        assertEquals(
+            100.dp,
+            resolveBottomBarContentPadding(
+                navigationBarsBottom = 0.dp,
+                reserveBottomBar = true,
+                isBottomBarFloating = false,
+                bottomBarLabelMode = 0,
+                isTablet = false,
+                uiStyle = AppUiStyle.MATERIAL3,
+                hasUiSkinDecoration = false,
+                extraContentPadding = 8.dp,
+            ),
+        )
+    }
 }

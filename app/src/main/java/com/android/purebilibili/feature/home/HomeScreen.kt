@@ -1687,7 +1687,7 @@ internal fun HomeScreen(
                                         ),
                                         sideRailTopPaddingProvider = { embeddedPageTopPadding.value },
                                         rightGlassRailBottomPadding = if (isBottomBarFloating) {
-                                            WindowInsets.navigationBarsIgnoringVisibility
+                                            WindowInsets.navigationBars
                                                 .asPaddingValues().calculateBottomPadding() + AppSpacingTokens.Small
                                         } else homeListBottomPadding,
                                         onVideoClick = { video ->

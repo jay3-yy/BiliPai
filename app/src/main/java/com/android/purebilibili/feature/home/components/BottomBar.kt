@@ -2870,13 +2870,11 @@ private fun MaterialBottomBar(
             AppNavigationBar(
                 containerColor = Color.Transparent,
                 tonalElevation = AppSpacingTokens.None,
-                // 贴底原生栏只由组件消费系统导航区；常规字阶收紧内容行，大字体保留原生行高。
-                // 悬浮玻璃、Miuix 与皮肤导航在各自入口处理，不借此改变它们的几何。
-                // 来源页底栏保持系统导航区占位，玻璃与原生路径均不随沉浸状态移动。
-                windowInsets = WindowInsets.navigationBarsIgnoringVisibility,
+                // 贴底原生栏只由组件消费当前可见的系统导航区；关闭系统小横条时自然下沉贴底。
+                windowInsets = WindowInsets.navigationBars,
                 modifier = if (uiSkinDecoration == null) {
                     val rowHeight = (64f + 16f * (LocalDensity.current.fontScale - 1f).coerceIn(0f, 1f)).dp
-                    Modifier.height(rowHeight + WindowInsets.navigationBarsIgnoringVisibility.asPaddingValues().calculateBottomPadding())
+                    Modifier.height(rowHeight + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())
                 } else Modifier,
             ) {
                 bottomBarVisibleItems.forEach { item ->
@@ -3333,7 +3331,7 @@ private fun OfficialMd3FloatingBottomBar(
                 start = AppSpacingTokens.Large,
                 end = AppSpacingTokens.Large,
                 bottom = AppSpacingTokens.Large +
-                    WindowInsets.navigationBarsIgnoringVisibility.asPaddingValues().calculateBottomPadding(),
+                    WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
             ),
         contentAlignment = Alignment.BottomCenter,
     ) {
@@ -3570,11 +3568,8 @@ private fun MiuixBottomBar(
         AppPlatformNavigationBar(
             modifier = Modifier
                 .fillMaxWidth()
-                // 原生组件继续处理可见导航区与桌面标题栏，仅补齐沉浸时隐藏的导航区。
-                .padding(
-                    bottom = WindowInsets.navigationBarsIgnoringVisibility.asPaddingValues().calculateBottomPadding() -
-                        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
-                )
+                // 原生组件按可见导航区（defaultWindowInsetsPadding = true）自动避让，
+                // 关闭系统小横条时自然下沉贴底，不再补齐隐藏导航栏高度。
                 .then(
                     if (uiSkinDecoration != null) {
                         Modifier.heightIn(min = resolveBottomBarSkinDockHeight())
@@ -3820,7 +3815,7 @@ internal fun IllustratedSkinBottomBar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .then(if (includeNavigationInset) Modifier.windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility) else Modifier)
+                    .then(if (includeNavigationInset) Modifier.windowInsetsPadding(WindowInsets.navigationBars) else Modifier)
                     .height(resolveBottomBarSkinDockHeight())
                     .selectableGroup(),
             ) {
@@ -5015,7 +5010,7 @@ private fun BiliPaiFloatingBottomBarChrome(
             BoxWithConstraints(
                 Modifier.fillMaxWidth().padding(
                     bottom = AppSpacingTokens.ExtraLarge +
-                        WindowInsets.navigationBarsIgnoringVisibility.asPaddingValues().calculateBottomPadding(),
+                        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
                 ),
             ) {
                 chromeContent(maxWidth)

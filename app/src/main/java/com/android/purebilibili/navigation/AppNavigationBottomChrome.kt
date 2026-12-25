@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -619,7 +619,7 @@ internal fun AppNavigationIndependentAudioNowPlayingHost(
                     Modifier
                         .windowInsetsPadding(
                             verticalPhoneDockProtectedEdges().only(WindowInsetsSides.Horizontal)
-                                .union(WindowInsets.navigationBarsIgnoringVisibility.only(WindowInsetsSides.Bottom)),
+                                .union(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)),
                         )
                         .fillMaxWidth()
                         .onPlaced { playbackHostRootX = it.positionInRoot().x }
