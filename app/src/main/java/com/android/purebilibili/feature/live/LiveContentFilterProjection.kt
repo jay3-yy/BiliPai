@@ -49,8 +49,12 @@ internal fun ContentFilterSnapshot.liveBlockMatch(
     title: String,
     upName: String,
     areaName: String = "",
-): Pair<com.android.purebilibili.core.store.LiveBlockField, String>? =
-    if (keywordFilteringEnabled) liveBlocks.firstMatch(title, upName, areaName) else null
+    ignoreAreas: Boolean = false,
+): Pair<com.android.purebilibili.core.store.LiveBlockField, String>? {
+    if (!keywordFilteringEnabled) return null
+    val rules = if (ignoreAreas) liveBlocks.copy(areas = emptySet()) else liveBlocks
+    return rules.firstMatch(title, upName, areaName)
+}
 
 internal fun recordFilteredLiveRoom(
     room: LiveRoomItem,

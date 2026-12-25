@@ -101,4 +101,21 @@ class LiveContentFilterProjectionTest {
         }
     }
 
+    @Test
+    fun liveAreaRuleCanBeIgnoredForAreaDetailPages() {
+        val rules = ContentFilterSnapshot(
+            keywordFilteringEnabled = true,
+            liveBlocks = LiveBlockRules(areas = setOf("游戏")),
+        )
+
+        assertEquals(
+            com.android.purebilibili.core.store.LiveBlockField.AREA to "游戏",
+            rules.liveBlockMatch(target.title, target.uname, target.areaName),
+        )
+        assertEquals(
+            null,
+            rules.liveBlockMatch(target.title, target.uname, target.areaName, ignoreAreas = true),
+        )
+    }
+
 }

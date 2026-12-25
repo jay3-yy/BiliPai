@@ -20,4 +20,6 @@
     <string name="live_block_added">已新增直播封鎖詞</string>
     <string name="live_block_saved">已更新直播封鎖詞</string>
     <string name="live_block_undone">已復原本次封鎖</string>
+    <string name="live_block_area_recommend_only">分區封鎖僅作用於推薦直播</string>
+    <string name="live_block_area_recommend_only_desc">開啟後進入具體分區頁不再按分區規則篩選；關閉則所有直播清單都生效</string>
 </resources>

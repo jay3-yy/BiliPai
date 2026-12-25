@@ -60,6 +60,7 @@ data class ContentVideoKeywordPolicy(
 }
 
 data class ContentFilterSnapshot(
+    val liveAreaBlocksRecommendOnly: Boolean = true,
     val keywords: List<String> = emptyList(),
     val scopes: Set<ContentFilterScope> = setOf(ContentFilterScope.COMMENT),
     val blockedMids: Set<Long> = emptySet(),
@@ -161,6 +162,7 @@ object ContentFilterRules {
     private val aiReplyConfirmedMids = stringSetPreferencesKey("content.ai_reply_confirmed_mids")
     private val goods = booleanPreferencesKey(ContentDisplaySettings.BLOCK_GOODS_REPLY)
     private val videoPattern = stringPreferencesKey("content.video_title_pattern")
+    private val liveAreaRecommendOnly = booleanPreferencesKey("content.live_area_blocks_recommend_only")
     private val adWords = stringPreferencesKey("content.ad_video_keywords")
     private val danmakuWords = stringPreferencesKey("content.legacy_danmaku_keywords")
     private fun store(context: Context) = MultiProcessPreferences.get(context, "content_display_prefs")
@@ -195,6 +197,7 @@ object ContentFilterRules {
             commentBlockRules = prefs.readCommentBlockRules(),
             recommendationBlocks = RecommendationBlockRules.read(prefs),
             liveBlocks = LiveBlockRules.read(prefs),
+            liveAreaBlocksRecommendOnly = prefs[liveAreaRecommendOnly] ?: true,
             hideAiReplies = prefs[hideAiReplies] ?: DEFAULT_HIDE_AI_REPLIES,
             aiReplyDisplayMode = AiReplyDisplayMode.fromPref(prefs[aiReplyDisplayMode]),
             aiReplyEngineMode = AiReplyEngineMode.fromPref(prefs[aiReplyEngineMode]),
@@ -289,6 +292,13 @@ object ContentFilterRules {
         added: Set<String> = emptySet(),
         removed: Set<String> = emptySet(),
     ): Boolean = store(context).editLiveBlocks(field, added, removed)
+
+    fun observeLiveAreaBlocksRecommendOnly(context: Context): Flow<Boolean> =
+        store(context).data.map { prefs -> prefs[liveAreaRecommendOnly] ?: true }.distinctUntilChanged()
+
+    suspend fun saveLiveAreaBlocksRecommendOnly(context: Context, enabled: Boolean) {
+        store(context).edit { prefs -> prefs[liveAreaRecommendOnly] = enabled }
+    }
 
     suspend fun setCommentBlockEnabled(context: Context, enabled: Boolean) {
         store(context).edit { it[commentBlockEnabled] = enabled }

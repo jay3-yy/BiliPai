@@ -20,4 +20,6 @@
     <string name="live_block_added">Keyword blocked in live lists</string>
     <string name="live_block_saved">Live filters updated</string>
     <string name="live_block_undone">Keyword unblocked</string>
+    <string name="live_block_area_recommend_only">Area rules only for recommended live</string>
+    <string name="live_block_area_recommend_only_desc">When enabled, area detail pages ignore area rules; when disabled, all live lists filter by them</string>
 </resources>
