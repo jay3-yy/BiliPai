@@ -33,13 +33,8 @@ internal fun StateFlow<LiveListUiState>.filteredLiveContent(
                 }
             }.toImmutableList(),
             followItems = followedRooms.filter(state.followItems, rules) { room ->
-                val match = rules.liveBlockMatch(room.title, room.uname, room.areaName)
-                if (match != null) {
-                    recordFilteredLiveRoom(room, match.first.reason, match.second)
-                    false
-                } else {
-                    true
-                }
+                // 直播屏蔽只作用于推荐列表；“我关注的直播”天然是关注关系，必须整体豁免。
+                true
             }.toImmutableList(),
         )
     }

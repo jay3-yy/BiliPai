@@ -446,6 +446,22 @@ internal fun shouldShowFeedItem(
     zoneRegExp: Regex?
 ): Boolean = feedItemFilterReason(config, item, feedKind, rcmdRegExp, zoneRegExp) == null
 
+internal object VideoZoneCatalog {
+    private val namesByTid = mapOf(
+        1 to "动画", 13 to "番剧", 167 to "国创", 3 to "音乐", 129 to "舞蹈", 4 to "游戏",
+        36 to "知识", 188 to "科技", 234 to "运动", 223 to "汽车", 160 to "生活",
+        211 to "美食", 217 to "动物圈", 119 to "鬼畜", 155 to "时尚", 202 to "资讯",
+        5 to "娱乐", 181 to "影视",
+    )
+
+    fun zoneName(tid: Int): String? = namesByTid[tid]
+}
+
+internal fun zoneNamesForVideo(item: VideoItem): List<String> = listOfNotNull(
+    item.tname.takeIf { it.isNotBlank() },
+    item.tid.takeIf { it > 0 }?.let(VideoZoneCatalog::zoneName),
+)
+
 private fun feedItemFilterReason(
     config: BiliPaiFeedFilterConfig,
     item: VideoItem,
@@ -493,8 +509,9 @@ private fun feedItemFilterReason(
         return ContentFilterReason.BLOCKED_USER
     }
 
-    // 分区关键词(tname)
-    if (item.tname.isNotEmpty() && zoneRegExp != null && zoneRegExp.containsMatchIn(item.tname)) {
+    // 分区关键词(tname)。PC feed_version=V1 常缺 tname，需用 tid 映射兜底。
+    val zoneNames = zoneNamesForVideo(item)
+    if (zoneNames.isNotEmpty() && zoneRegExp != null && zoneNames.any { zoneRegExp.containsMatchIn(it) }) {
         return ContentFilterReason.CATEGORY
     }
 

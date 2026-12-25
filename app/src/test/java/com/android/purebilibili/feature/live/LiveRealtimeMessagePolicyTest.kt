@@ -186,6 +186,64 @@ class LiveRealtimeMessagePolicyTest {
     }
 
     @Test
+    fun `guard buy and user toast for same purchase share an event key`() {
+        val buy = resolveLiveRealtimeAction(
+            json(
+                """
+                {
+                  "cmd": "GUARD_BUY",
+                  "data": {
+                    "uid": 42,
+                    "username": "Bob",
+                    "guard_level": 3,
+                    "num": 1,
+                    "start_time": 1900,
+                    "end_time": 2000
+                  }
+                }
+                """
+            )
+        )
+        val toast = resolveLiveRealtimeAction(
+            json(
+                """
+                {
+                  "cmd": "USER_TOAST_MSG",
+                  "data": {
+                    "uid": 42,
+                    "username": "Bob",
+                    "guard_level": 3,
+                    "num": 1,
+                    "start_time": 1900,
+                    "end_time": 2000
+                  }
+                }
+                """
+            )
+        )
+
+        val buyItem = assertIs<LiveRealtimeAction.EmitChat>(buy).item
+        val toastItem = assertIs<LiveRealtimeAction.EmitChat>(toast).item
+        assertTrue(buyItem.eventKey.isNotBlank())
+        assertEquals(buyItem.eventKey, toastItem.eventKey)
+
+        val different = liveGuardEventKey(
+            Json.parseToJsonElement(
+                """
+                {
+                  "uid": 43,
+                  "guard_level": 3,
+                  "num": 1,
+                  "start_time": 1900,
+                  "end_time": 2000
+                }
+                """
+            ).jsonObject,
+        )
+        assertTrue(different != buyItem.eventKey)
+    }
+
+    @Test
     fun `super chat retains server deadline over conflicting duration`() {
         val action = resolveLiveRealtimeAction(
             json(

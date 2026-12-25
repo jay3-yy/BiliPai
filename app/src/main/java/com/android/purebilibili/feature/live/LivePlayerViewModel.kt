@@ -104,6 +104,8 @@ data class LiveDanmakuItem(
     val superChatEndTime: Long = 0,
     val isSystem: Boolean = false,
     val originRoomId: Long = 0L,
+    /** 服务端事件身份（如舰长开通/续费同一笔订单）；非空时聊天历史按其去重。 */
+    val eventKey: String = "",
 )
 
 @androidx.compose.runtime.Immutable
@@ -1991,6 +1993,9 @@ class LivePlayerViewModel : ViewModel() {
         if (isRecentlyMySent) {
             recentSentDanmaku = null
             android.util.Log.d("LivePlayer", "🔄 Skipped duplicate self-sent danmaku: ${resolved.text}")
+            return
+        }
+        if (resolved.eventKey.isNotBlank() && recentChatMessages.any { it.item.eventKey == resolved.eventKey }) {
             return
         }
         appendChatHistory(resolved)

@@ -31,6 +31,7 @@ class BiliPaiFeedFilterPluginTest {
         view: Int = 100_000,
         like: Int = 5_000,
         tname: String = "",
+        tid: Int = 0,
         isFollowed: Boolean = false
     ) = VideoItem(
         bvid = "BV1",
@@ -39,6 +40,7 @@ class BiliPaiFeedFilterPluginTest {
         stat = Stat(view = view, like = like),
         duration = duration,
         tname = tname,
+        tid = tid,
         isFollowed = isFollowed
     )
 
@@ -146,6 +148,14 @@ class BiliPaiFeedFilterPluginTest {
         val cfg = rules(zoneWords = "游戏")
         assertFalse(show(cfg, video(tname = "游戏区")))
         assertTrue(show(cfg, video(tname = "音乐区")))
+    }
+
+    @Test
+    fun `zone keywords fall back to known tid when tname is missing`() {
+        val cfg = rules(zoneWords = "游戏")
+        assertFalse(show(cfg, video(tname = "", tid = 4)))
+        assertTrue(show(cfg, video(tname = "", tid = 3)))
+        assertTrue(show(cfg, video(tname = "", tid = 0)))
     }
 
     // ==================== 已关注豁免 ====================

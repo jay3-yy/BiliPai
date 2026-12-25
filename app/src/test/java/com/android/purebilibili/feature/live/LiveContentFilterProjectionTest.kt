@@ -36,25 +36,24 @@ class LiveContentFilterProjectionTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
             val ui = raw.filteredLiveContent(scope, snapshots)
-            suspend fun waitFor(vararg ids: Long): LiveListUiState = withTimeout(5000L) {
-                ui.first { state ->
-                    state.contentItems.map { it.roomId } == ids.toList() &&
-                        state.followItems.map { it.roomId } == ids.toList()
-                }
+            suspend fun waitForContent(ids: List<Long>): LiveListUiState = withTimeout(5000L) {
+                ui.first { state -> state.contentItems.map { it.roomId } == ids }
             }
 
-            waitFor(1L, 2L)
+            waitForContent(listOf(1L, 2L))
             snapshots.value = ContentFilterSnapshot(
                 liveBlocks = LiveBlockRules(upNames = setOf("宝贝")),
             )
             // 插件未启用时，直播标题/主播名名单不生效。
-            assertEquals(original, waitFor(1L, 2L).contentItems)
+            assertEquals(original, waitForContent(listOf(1L, 2L)).contentItems)
 
             snapshots.value = ContentFilterSnapshot(
                 keywordFilteringEnabled = true,
                 liveBlocks = LiveBlockRules(upNames = setOf("宝贝")),
             )
-            waitFor(2L)
+            val filteredState = waitForContent(listOf(2L))
+            // 关注列表整体豁免，不因主播名规则被清空。
+            assertEquals(original, filteredState.followItems)
             val hit = ContentFilterHistory.snapshot(FilteredContentKind.LIVE).first { it.id == target.roomId.toString() }
             assertEquals(ContentFilterReason.LIVE_UP_NAME, hit.reason)
             assertEquals("宝贝", hit.matchedRule)
@@ -74,27 +73,59 @@ class LiveContentFilterProjectionTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
             val ui = raw.filteredLiveContent(scope, snapshots)
-            suspend fun waitFor(vararg ids: Long): LiveListUiState = withTimeout(5000L) {
-                ui.first { state ->
-                    state.contentItems.map { it.roomId } == ids.toList() &&
-                        state.followItems.map { it.roomId } == ids.toList()
-                }
+            suspend fun waitForContent(ids: List<Long>): LiveListUiState = withTimeout(5000L) {
+                ui.first { state -> state.contentItems.map { it.roomId } == ids }
             }
 
-            waitFor(1L, 2L)
+            waitForContent(listOf(1L, 2L))
             snapshots.value = ContentFilterSnapshot(
                 liveBlocks = LiveBlockRules(areas = setOf("游戏")),
             )
-            assertEquals(original, waitFor(1L, 2L).contentItems)
+            assertEquals(original, waitForContent(listOf(1L, 2L)).contentItems)
 
             snapshots.value = ContentFilterSnapshot(
                 keywordFilteringEnabled = true,
                 liveBlocks = LiveBlockRules(areas = setOf("游戏")),
             )
-            waitFor(2L)
+            val areaFilteredState = waitForContent(listOf(2L))
+            // 分区规则同样不作用于关注列表。
+            assertEquals(original, areaFilteredState.followItems)
             val hit = ContentFilterHistory.snapshot(FilteredContentKind.LIVE).first { it.id == target.roomId.toString() }
             assertEquals(ContentFilterReason.LIVE_AREA, hit.reason)
             assertEquals("游戏", hit.matchedRule)
+        } finally {
+            scope.cancel()
+            ContentFilterHistory.clear(FilteredContentKind.LIVE)
+        }
+    }
+
+    @Test
+    fun followedLiveRoomsAreExemptFromLiveBlockRules() = runBlocking {
+        val original = listOf(target, control)
+        val raw = MutableStateFlow(
+            LiveListUiState(contentItems = original, followItems = original),
+        )
+        val snapshots = MutableStateFlow(ContentFilterSnapshot())
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val ui = raw.filteredLiveContent(scope, snapshots)
+            val initial = withTimeout(5000L) {
+                ui.first { state ->
+                    state.contentItems.map { it.roomId } == listOf(1L, 2L) &&
+                        state.followItems.map { it.roomId } == listOf(1L, 2L)
+                }
+            }
+            snapshots.value = ContentFilterSnapshot(
+                keywordFilteringEnabled = true,
+                liveBlocks = LiveBlockRules(areas = setOf("游戏"), upNames = setOf("宝贝")),
+            )
+            val state = withTimeout(5000L) {
+                ui.first { current ->
+                    current.contentItems.map { it.roomId } == listOf(2L) &&
+                        current.followItems.map { it.roomId } == listOf(1L, 2L)
+                }
+            }
+            assertEquals(original, state.followItems)
         } finally {
             scope.cancel()
             ContentFilterHistory.clear(FilteredContentKind.LIVE)
