@@ -7,11 +7,20 @@ import android.graphics.Color
 import android.os.Build
 import android.view.WindowManager
 import android.view.Window
+import androidx.activity.SystemBarStyle
 import androidx.compose.runtime.compositionLocalOf
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+
+internal fun resolveEdgeToEdgeSystemBarStyle(useDarkTheme: Boolean): SystemBarStyle {
+    return if (useDarkTheme) {
+        SystemBarStyle.dark(Color.TRANSPARENT)
+    } else {
+        SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+    }
+}
 
 internal val LocalHideGlobalStatusBar = compositionLocalOf { false }
 

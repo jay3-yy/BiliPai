@@ -1016,7 +1016,13 @@ class MainActivity : AppCompatActivity() {
             }
         }
         //  初始调用，后续会根据主题动态更新
-        enableEdgeToEdge()
+        val initialDarkTheme = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        val initialSystemBarStyle = com.android.purebilibili.core.ui.resolveEdgeToEdgeSystemBarStyle(initialDarkTheme)
+        enableEdgeToEdge(
+            statusBarStyle = initialSystemBarStyle,
+            navigationBarStyle = initialSystemBarStyle,
+        )
         AppWindowSystemUiController.configureEdgeToEdgeHost(this)
         com.android.purebilibili.core.ui.adaptive.installExternalDropTarget(this) { droppedLink ->
             handleIntent(
@@ -1224,14 +1230,7 @@ class MainActivity : AppCompatActivity() {
 
             //  [新增] 根据主题动态更新状态栏/导航栏样式（两条系统栏均保持透明，
             //  只翻转图标明暗；补传 navigationBarStyle 避免回落到 enableEdgeToEdge 的默认 scrim）
-            val edgeToEdgeSystemBarStyle = if (useDarkTheme) {
-                SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
-            } else {
-                SystemBarStyle.light(
-                    android.graphics.Color.TRANSPARENT,
-                    android.graphics.Color.TRANSPARENT
-                )
-            }
+            val edgeToEdgeSystemBarStyle = com.android.purebilibili.core.ui.resolveEdgeToEdgeSystemBarStyle(useDarkTheme)
             val hideGlobalStatusBar by SettingsManager.getHideGlobalStatusBar(this@MainActivity)
                 .collectAsState(initial = remember { SettingsManager.getHideGlobalStatusBarSync(this@MainActivity) })
             val appOrientationPolicy by SettingsManager.getAppOrientationPolicy(this@MainActivity)

@@ -4305,6 +4305,10 @@ private fun VideoPageItem(
             if (isCurrentPage) {
                 portraitFullscreenMotion?.surfaceTransformSupported =
                     preferTexture && !enhancement.pipelineActive
+                val videoSize = exoPlayer.videoSize
+                if (videoSize.width > 0 && videoSize.height > 0) {
+                    portraitFullscreenMotion?.videoAspect = videoSize.width.toFloat() / videoSize.height.toFloat()
+                }
             }
         }
         val portraitDanmakuVisible = danmakuEnabled && pipDanmakuVisible && !portraitCleanScreen

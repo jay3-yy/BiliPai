@@ -135,6 +135,10 @@ internal fun VideoPlayerOutputStage(
         val transformSupported = params.useTextureSurface && !params.shouldUseAnime4kPipeline
         fullscreenMotion?.surfaceTransformSupported = transformSupported
         portraitFullscreenMotion?.surfaceTransformSupported = transformSupported
+        val videoSize = playerState.player.videoSize
+        if (videoSize.width > 0 && videoSize.height > 0) {
+            portraitFullscreenMotion?.videoAspect = videoSize.width.toFloat() / videoSize.height.toFloat()
+        }
     }
 
     // 诊断日志开关变化频率极低；在此局部收集，只影响本区域的重组。

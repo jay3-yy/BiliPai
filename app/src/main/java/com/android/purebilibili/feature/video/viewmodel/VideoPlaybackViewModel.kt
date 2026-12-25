@@ -7941,11 +7941,10 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         val resolvedAudio = if (reusedAudio != null) {
             reusedAudio to current.cachedDashAudios.downloadAudioBackupUrls(reusedAudio)
         } else {
-            val dash = VideoRepository.getPlayUrlData(
+            val dash = VideoRepository.getPlayUrlDataForDownload(
                 targetBvid,
                 targetCid,
                 80,
-                retainOriginalUrls = true,
             )?.dash ?: return null
             dash.downloadAudioForBatch(
                 com.android.purebilibili.core.util.MediaUtils.isDolbyAtmosAudioSupported(),
@@ -8518,6 +8517,9 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
     internal fun setPageIdentityCommitListener(listener: ((String, Long) -> Unit)?) {
         onPageIdentityCommitted = listener
     }
+
+    internal fun hasPendingPageSwitch(): Boolean =
+        pendingPageSwitchCid != null && pageSwitchJob?.isActive == true
 
     /** uiState 的筛选投影异步发布；旧分 P 快照不能再驱动加载或覆盖媒体缓存。 */
     internal fun isCurrentPlaybackSnapshot(snapshot: VideoPlaybackUiState.Success): Boolean {

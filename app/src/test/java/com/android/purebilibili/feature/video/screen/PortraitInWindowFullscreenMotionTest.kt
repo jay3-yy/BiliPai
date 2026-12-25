@@ -11,7 +11,7 @@ import org.junit.Test
 class PortraitInWindowFullscreenMotionTest {
 
     @Test
-    fun `enter frame starts aligned with inline player bounds and finishes at identity`() {
+    fun `enter frame uses uniform scale with viewport clip rect and finishes at identity`() {
         val inlineBounds = Rect(left = 0f, top = 120f, right = 1080f, bottom = 1080f)
         val windowSize = Size(width = 1080f, height = 2400f)
 
@@ -20,47 +20,123 @@ class PortraitInWindowFullscreenMotionTest {
             windowSize = windowSize,
             progress = 0f,
             reducedMotion = false,
+            videoAspect = 16f / 9f,
         )
         assertEquals(1f, start.scaleX, 0.001f)
-        assertEquals(960f / 2400f, start.scaleY, 0.001f)
+        assertEquals(start.scaleX, start.scaleY, 0.001f)
         assertEquals(0f, start.translationXPx, 0.001f)
         assertEquals(600f - 1200f, start.translationYPx, 0.001f)
         assertTrue(start.clip)
         assertTrue(start.cornerRadiusDp > 0f)
+        val clipRect = requireNotNull(start.clipRect)
+        assertEquals(960f, clipRect.height, 0.5f)
+        assertEquals(1080f, clipRect.width, 0.5f)
+
+        val verticalStart = resolvePortraitFullscreenEnterFrame(
+            inlineBounds = inlineBounds,
+            windowSize = windowSize,
+            progress = 0f,
+            reducedMotion = false,
+            videoAspect = 9f / 16f,
+        )
+        assertEquals(verticalStart.scaleX, verticalStart.scaleY, 0.001f)
+        assertEquals((960f * 9f / 16f) / 1080f, verticalStart.scaleX, 0.001f)
 
         val end = resolvePortraitFullscreenEnterFrame(
             inlineBounds = inlineBounds,
             windowSize = windowSize,
             progress = 1f,
             reducedMotion = false,
+            videoAspect = 16f / 9f,
         )
         assertEquals(PortraitFullscreenLayerFrame.Identity, end)
     }
 
     @Test
-    fun `exit frame starts covering full window and settles back into inline slot`() {
+    fun `exit frame uses uniform scale without stretching and settles back into inline slot`() {
         val inlineBounds = Rect(left = 0f, top = 120f, right = 1080f, bottom = 1080f)
         val windowSize = Size(width = 1080f, height = 2400f)
 
-        val start = resolvePortraitFullscreenExitFrame(
+        val landscapeStart = resolvePortraitFullscreenExitFrame(
             inlineBounds = inlineBounds,
             windowSize = windowSize,
             progress = 0f,
             reducedMotion = false,
+            videoAspect = 16f / 9f,
         )
-        assertEquals(1f, start.scaleX, 0.001f)
-        assertEquals(2400f / 960f, start.scaleY, 0.001f)
-        assertEquals(0f, start.translationXPx, 0.001f)
-        assertEquals(1200f - 600f, start.translationYPx, 0.001f)
-        assertFalse(start.clip)
+        assertEquals(1f, landscapeStart.scaleX, 0.001f)
+        assertEquals(landscapeStart.scaleX, landscapeStart.scaleY, 0.001f)
+        assertEquals(0f, landscapeStart.translationXPx, 0.001f)
+        assertEquals(1200f - 600f, landscapeStart.translationYPx, 0.001f)
+        assertFalse(landscapeStart.clip)
+
+        val verticalStart = resolvePortraitFullscreenExitFrame(
+            inlineBounds = inlineBounds,
+            windowSize = windowSize,
+            progress = 0f,
+            reducedMotion = false,
+            videoAspect = 9f / 16f,
+        )
+        assertEquals(verticalStart.scaleX, verticalStart.scaleY, 0.001f)
+        assertEquals(1080f / (960f * 9f / 16f), verticalStart.scaleX, 0.001f)
 
         val end = resolvePortraitFullscreenExitFrame(
             inlineBounds = inlineBounds,
             windowSize = windowSize,
             progress = 1f,
             reducedMotion = false,
+            videoAspect = 16f / 9f,
         )
         assertEquals(PortraitFullscreenLayerFrame.Identity, end)
+    }
+
+    @Test
+    fun `exit backdrop alpha fades out symmetrically and stays zero when reduced motion or idle`() {
+        assertEquals(
+            1f,
+            resolvePortraitFullscreenExitBackdropAlpha(
+                direction = PortraitFullscreenMorphDirection.Exiting,
+                progress = 0f,
+                reducedMotion = false,
+            ),
+            0.001f,
+        )
+        assertEquals(
+            0.5f,
+            resolvePortraitFullscreenExitBackdropAlpha(
+                direction = PortraitFullscreenMorphDirection.Exiting,
+                progress = 0.5f,
+                reducedMotion = false,
+            ),
+            0.001f,
+        )
+        assertEquals(
+            0f,
+            resolvePortraitFullscreenExitBackdropAlpha(
+                direction = PortraitFullscreenMorphDirection.Exiting,
+                progress = 1f,
+                reducedMotion = false,
+            ),
+            0.001f,
+        )
+        assertEquals(
+            0f,
+            resolvePortraitFullscreenExitBackdropAlpha(
+                direction = PortraitFullscreenMorphDirection.Exiting,
+                progress = 0f,
+                reducedMotion = true,
+            ),
+            0.001f,
+        )
+        assertEquals(
+            0f,
+            resolvePortraitFullscreenExitBackdropAlpha(
+                direction = PortraitFullscreenMorphDirection.Entering,
+                progress = 0f,
+                reducedMotion = false,
+            ),
+            0.001f,
+        )
     }
 
     @Test

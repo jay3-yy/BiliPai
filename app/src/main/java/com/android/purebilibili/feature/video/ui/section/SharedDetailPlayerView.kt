@@ -40,9 +40,10 @@ internal class PortraitTransitionHandoffState {
     fun captureFromActiveTexture(player: Player): Boolean {
         val view = activePlayerView ?: return false
         if (view.player !== player) return false
+        if (player.videoSize.width <= 0 || player.videoSize.height <= 0) return false
         val texture = view.videoSurfaceView as? TextureView ?: return false
         if (!texture.isAvailable || texture.width <= 0 || texture.height <= 0) return false
-        val ratio = minOf(1f, 640f / maxOf(texture.width, texture.height))
+        val ratio = minOf(1f, 1080f / maxOf(texture.width, texture.height))
         val width = (texture.width * ratio).roundToInt().coerceAtLeast(1)
         val height = (texture.height * ratio).roundToInt().coerceAtLeast(1)
         val bitmap = try {

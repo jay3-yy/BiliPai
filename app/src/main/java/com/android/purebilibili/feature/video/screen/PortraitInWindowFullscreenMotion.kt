@@ -12,11 +12,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 
 private const val PORTRAIT_FULLSCREEN_CORNER_DP = 12f
@@ -43,6 +49,7 @@ internal data class PortraitFullscreenLayerFrame(
     val scaleY: Float,
     val cornerRadiusDp: Float,
     val clip: Boolean,
+    val clipRect: Rect? = null,
 ) {
     companion object {
         val Identity = PortraitFullscreenLayerFrame(
@@ -52,6 +59,7 @@ internal data class PortraitFullscreenLayerFrame(
             scaleY = 1f,
             cornerRadiusDp = 0f,
             clip = false,
+            clipRect = null,
         )
     }
 }
@@ -89,15 +97,52 @@ internal class PortraitInWindowFullscreenGeometry {
     }
 }
 
+private fun resolvePortraitUniformEnterScale(
+    inlineBounds: Rect,
+    windowSize: Size,
+    videoAspect: Float,
+): Float {
+    if (videoAspect > 0.05f) {
+        val inlineVideoW = minOf(inlineBounds.width, inlineBounds.height * videoAspect)
+        val windowVideoW = minOf(windowSize.width, windowSize.height * videoAspect)
+        if (windowVideoW > 1f) {
+            return (inlineVideoW / windowVideoW).coerceIn(0.2f, 1f)
+        }
+    }
+    return maxOf(
+        inlineBounds.width / windowSize.width,
+        inlineBounds.height / windowSize.height,
+    ).coerceIn(0.2f, 1f)
+}
+
+private fun resolvePortraitUniformExitScale(
+    inlineBounds: Rect,
+    windowSize: Size,
+    videoAspect: Float,
+): Float {
+    if (videoAspect > 0.05f) {
+        val inlineVideoW = minOf(inlineBounds.width, inlineBounds.height * videoAspect)
+        val windowVideoW = minOf(windowSize.width, windowSize.height * videoAspect)
+        if (inlineVideoW > 1f) {
+            return (windowVideoW / inlineVideoW).coerceIn(1f, 3f)
+        }
+    }
+    return minOf(
+        windowSize.width / inlineBounds.width,
+        windowSize.height / inlineBounds.height,
+    ).coerceIn(1f, 3f)
+}
+
 /**
  * 计算竖屏同窗全屏进场（内联槽位 → 全窗）的纯图层几何帧。
- * 两轴按实际矩形宽高缩放，与横屏同窗全屏保持一致的视觉连续性且不逐帧重测播放器。
+ * 使用等比缩放 + 动态视口裁切矩形，避免横竖屏比例差异引起画面压扁或拉长。
  */
 internal fun resolvePortraitFullscreenEnterFrame(
     inlineBounds: Rect?,
     windowSize: Size,
     progress: Float,
     reducedMotion: Boolean,
+    videoAspect: Float = 0f,
 ): PortraitFullscreenLayerFrame {
     val p = progress.coerceIn(0f, 1f)
     if (reducedMotion || p >= 0.999f || inlineBounds == null ||
@@ -106,32 +151,49 @@ internal fun resolvePortraitFullscreenEnterFrame(
     ) {
         return PortraitFullscreenLayerFrame.Identity
     }
-    val startScaleX = inlineBounds.width / windowSize.width
-    val startScaleY = inlineBounds.height / windowSize.height
+    val startScale = resolvePortraitUniformEnterScale(inlineBounds, windowSize, videoAspect)
+    val scale = startScale + (1f - startScale) * p
+    val visLeft = inlineBounds.left * (1f - p)
+    val visTop = inlineBounds.top * (1f - p)
+    val visRight = inlineBounds.right + (windowSize.width - inlineBounds.right) * p
+    val visBottom = inlineBounds.bottom + (windowSize.height - inlineBounds.bottom) * p
+    val visCenterX = (visLeft + visRight) / 2f
+    val visCenterY = (visTop + visBottom) / 2f
     val targetCenterX = windowSize.width / 2f
     val targetCenterY = windowSize.height / 2f
-    val currentCenterX = inlineBounds.center.x + (targetCenterX - inlineBounds.center.x) * p
-    val currentCenterY = inlineBounds.center.y + (targetCenterY - inlineBounds.center.y) * p
+    val localHalfW = ((visRight - visLeft) / scale) / 2f
+    val localHalfH = ((visBottom - visTop) / scale) / 2f
+    val clipRect = Rect(
+        left = (targetCenterX - localHalfW).coerceIn(0f, windowSize.width),
+        top = (targetCenterY - localHalfH).coerceIn(0f, windowSize.height),
+        right = (targetCenterX + localHalfW).coerceIn(0f, windowSize.width),
+        bottom = (targetCenterY + localHalfH).coerceIn(0f, windowSize.height),
+    )
     val cornerDp = PORTRAIT_FULLSCREEN_CORNER_DP * (1f - p)
+    val needsClip = cornerDp > 0.1f ||
+        clipRect.width < windowSize.width - 0.5f ||
+        clipRect.height < windowSize.height - 0.5f
     return PortraitFullscreenLayerFrame(
-        translationXPx = currentCenterX - targetCenterX,
-        translationYPx = currentCenterY - targetCenterY,
-        scaleX = startScaleX + (1f - startScaleX) * p,
-        scaleY = startScaleY + (1f - startScaleY) * p,
+        translationXPx = visCenterX - targetCenterX,
+        translationYPx = visCenterY - targetCenterY,
+        scaleX = scale,
+        scaleY = scale,
         cornerRadiusDp = cornerDp,
-        clip = cornerDp > 0.1f,
+        clip = needsClip,
+        clipRect = if (needsClip) clipRect else null,
     )
 }
 
 /**
  * 计算竖屏同窗全屏退场（全窗 → 内联槽位）的纯图层几何帧。
- * 内联播放器以其自身中心为原点，从全窗矩形缩回目标槽位。
+ * 内联播放器以自身中心等比缩放并平移回目标槽位，不产生非等比拉伸。
  */
 internal fun resolvePortraitFullscreenExitFrame(
     inlineBounds: Rect?,
     windowSize: Size,
     progress: Float,
     reducedMotion: Boolean,
+    videoAspect: Float = 0f,
 ): PortraitFullscreenLayerFrame {
     val p = progress.coerceIn(0f, 1f)
     if (reducedMotion || p >= 0.999f || inlineBounds == null ||
@@ -140,8 +202,8 @@ internal fun resolvePortraitFullscreenExitFrame(
     ) {
         return PortraitFullscreenLayerFrame.Identity
     }
-    val startScaleX = windowSize.width / inlineBounds.width
-    val startScaleY = windowSize.height / inlineBounds.height
+    val startScale = resolvePortraitUniformExitScale(inlineBounds, windowSize, videoAspect)
+    val scale = startScale + (1f - startScale) * p
     val startCenterX = windowSize.width / 2f
     val startCenterY = windowSize.height / 2f
     val currentCenterX = startCenterX + (inlineBounds.center.x - startCenterX) * p
@@ -149,11 +211,21 @@ internal fun resolvePortraitFullscreenExitFrame(
     return PortraitFullscreenLayerFrame(
         translationXPx = currentCenterX - inlineBounds.center.x,
         translationYPx = currentCenterY - inlineBounds.center.y,
-        scaleX = startScaleX + (1f - startScaleX) * p,
-        scaleY = startScaleY + (1f - startScaleY) * p,
+        scaleX = scale,
+        scaleY = scale,
         cornerRadiusDp = 0f,
         clip = false,
     )
+}
+
+/** 退出竖屏全屏时，全窗黑色遮罩随缩回进度平滑淡出，与进场黑底保持视觉对称。 */
+internal fun resolvePortraitFullscreenExitBackdropAlpha(
+    direction: PortraitFullscreenMorphDirection,
+    progress: Float,
+    reducedMotion: Boolean,
+): Float {
+    if (reducedMotion || direction != PortraitFullscreenMorphDirection.Exiting) return 0f
+    return (1f - progress.coerceIn(0f, 1f)).coerceIn(0f, 1f)
 }
 
 /** 进入竖屏全屏时，装饰控件在展开后半段柔和淡入，避免放大中途遮挡画面。 */
@@ -251,6 +323,7 @@ internal class PortraitInWindowFullscreenMotionState(
     // SurfaceView 运行在独立 BLAST 图层，graphicsLayer 缩放/裁切会导致 SurfaceControl 滞后或黑闪；
     // 仅 TextureView 且未启用 Anime4K 时允许几何缩放变形。
     var surfaceTransformSupported by mutableStateOf(false)
+    var videoAspect by mutableStateOf(0f)
 
     val isMorphing: Boolean
         get() = direction != PortraitFullscreenMorphDirection.None
@@ -260,6 +333,25 @@ internal class PortraitInWindowFullscreenMotionState(
     fun finishTransition(generation: Long) {
         if (transitionGeneration == generation) {
             direction = PortraitFullscreenMorphDirection.None
+        }
+    }
+
+    fun exitBackdropAlpha(): Float {
+        return when (resolvePortraitFullscreenLayerPhase(
+            transitionEnabled = transitionEnabled,
+            surfaceTransformSupported = surfaceTransformSupported,
+            reducedMotion = reducedMotion,
+            previousPortraitFullscreen = previousPortraitFullscreen,
+            direction = direction,
+            targetPortraitFullscreen = false,
+        )) {
+            PortraitFullscreenLayerPhase.Start -> 1f
+            PortraitFullscreenLayerPhase.Animated -> resolvePortraitFullscreenExitBackdropAlpha(
+                direction = direction,
+                progress = progress.value,
+                reducedMotion = reducedMotion,
+            )
+            PortraitFullscreenLayerPhase.Identity -> 0f
         }
     }
 
@@ -365,6 +457,21 @@ internal fun rememberPortraitInWindowFullscreenMotionState(
     return state
 }
 
+private class PortraitFullscreenClipRectShape(
+    private val rect: Rect,
+    private val cornerRadiusDp: Float,
+) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val radiusPx = with(density) { cornerRadiusDp.dp.toPx() }.coerceAtLeast(0f)
+        return Outline.Rounded(
+            RoundRect(
+                rect = rect,
+                cornerRadius = CornerRadius(radiusPx, radiusPx),
+            )
+        )
+    }
+}
+
 internal fun Modifier.portraitFullscreenEnterLayer(
     state: PortraitInWindowFullscreenMotionState,
     inlineBoundsProvider: () -> Rect?,
@@ -383,6 +490,7 @@ internal fun Modifier.portraitFullscreenEnterLayer(
                 windowSize = size,
                 progress = 0f,
                 reducedMotion = false,
+                videoAspect = state.videoAspect,
             )
         PortraitFullscreenLayerPhase.Animated ->
             resolvePortraitFullscreenEnterFrame(
@@ -390,6 +498,7 @@ internal fun Modifier.portraitFullscreenEnterLayer(
                 windowSize = size,
                 progress = state.progress.value,
                 reducedMotion = false,
+                videoAspect = state.videoAspect,
             )
         PortraitFullscreenLayerPhase.Identity -> PortraitFullscreenLayerFrame.Identity
     }
@@ -400,7 +509,9 @@ internal fun Modifier.portraitFullscreenEnterLayer(
     scaleY = frame.scaleY
     clip = frame.clip
     if (frame.clip) {
-        shape = RoundedCornerShape(frame.cornerRadiusDp.dp)
+        shape = frame.clipRect?.let { rect ->
+            PortraitFullscreenClipRectShape(rect, frame.cornerRadiusDp)
+        } ?: RoundedCornerShape(frame.cornerRadiusDp.dp)
     }
 }
 
@@ -423,6 +534,7 @@ internal fun Modifier.portraitFullscreenExitLayer(
                 windowSize = windowSizeProvider(),
                 progress = 0f,
                 reducedMotion = false,
+                videoAspect = state.videoAspect,
             )
         PortraitFullscreenLayerPhase.Animated ->
             resolvePortraitFullscreenExitFrame(
@@ -430,6 +542,7 @@ internal fun Modifier.portraitFullscreenExitLayer(
                 windowSize = state.frozenWindowSize,
                 progress = state.progress.value,
                 reducedMotion = false,
+                videoAspect = state.videoAspect,
             )
         PortraitFullscreenLayerPhase.Identity -> PortraitFullscreenLayerFrame.Identity
     }

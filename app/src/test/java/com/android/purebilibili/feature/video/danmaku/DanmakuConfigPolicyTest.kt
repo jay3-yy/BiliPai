@@ -79,10 +79,28 @@ class DanmakuConfigPolicyTest {
             )
         )
         assertEquals(
-            10500L,
+            14000L,
             resolveDanmakuScrollDurationMillis(
                 scrollDurationSeconds = 7.0f,
-                speedFactor = 1.5f,
+                speedFactor = 0.5f,
+                scrollFixedVelocity = false,
+                viewportWidthPx = 1080
+            )
+        )
+        assertEquals(
+            3500L,
+            resolveDanmakuScrollDurationMillis(
+                scrollDurationSeconds = 7.0f,
+                speedFactor = 2.0f,
+                scrollFixedVelocity = false,
+                viewportWidthPx = 1080
+            )
+        )
+        assertEquals(
+            2333L,
+            resolveDanmakuScrollDurationMillis(
+                scrollDurationSeconds = 7.0f,
+                speedFactor = 3.0f,
                 scrollFixedVelocity = false,
                 viewportWidthPx = 1080
             )

@@ -596,6 +596,7 @@ class HistoryViewModel(application: Application) : BaseListViewModel(application
 
     fun refreshHistory(userInitiated: Boolean = true) {
         if (historyClearInProgress) return
+        finalizeActiveDeleteSessionImmediately()
         pendingRefreshOnReturn = false
         returnRefreshJob?.cancel()
         returnRefreshJob = null

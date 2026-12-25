@@ -204,7 +204,7 @@ internal fun resolveDanmakuScrollDurationMillis(
     viewportWidthPx: Int
 ): Long {
     val baseDurationMillis = (scrollDurationSeconds.coerceIn(1f, 50f) * 1000f).toLong()
-    val scaledBySpeed = baseDurationMillis * speedFactor.coerceIn(0.5f, 2.0f)
+    val scaledBySpeed = baseDurationMillis / speedFactor.coerceIn(0.5f, 3.0f)
     val viewportFactor = if (scrollFixedVelocity && viewportWidthPx > 0) {
         (viewportWidthPx / 1080f).coerceIn(0.75f, 2.5f)
     } else {

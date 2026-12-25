@@ -697,11 +697,11 @@ fun DanmakuSettingsPanel(
                             DanmakuSliderItem(
                                 label = stringResource(R.string.vp_dm_speed_label),
                                 value = speed,
-                                valueRange = 0.5f..2f,
+                                valueRange = 0.5f..3f,
                                 displayValue = { v ->
                                     when {
-                                        v >= 1.5f -> settingsContext.getString(R.string.vp_dm_speed_slow)
-                                        v <= 0.7f -> settingsContext.getString(R.string.vp_dm_speed_fast)
+                                        v <= 0.7f -> settingsContext.getString(R.string.vp_dm_speed_slow)
+                                        v >= 1.5f -> settingsContext.getString(R.string.vp_dm_speed_fast)
                                         else -> settingsContext.getString(R.string.vp_dm_speed_medium)
                                     }
                                 },

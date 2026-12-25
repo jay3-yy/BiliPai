@@ -4250,6 +4250,7 @@ private fun VideoDetailInitialPageSwitchEffect(
     var hasAppliedInitialPageSwitch by remember(currentBvid, playbackTargetCid) { mutableStateOf(false) }
     LaunchedEffect(uiState, currentBvid, playbackTargetCid, hasAppliedInitialPageSwitch) {
         if (hasAppliedInitialPageSwitch) return@LaunchedEffect
+        if (viewModel.hasPendingPageSwitch()) return@LaunchedEffect
         val success = uiState as? VideoPlaybackUiState.Success ?: return@LaunchedEffect
         if (!viewModel.isCurrentPlaybackSnapshot(success)) return@LaunchedEffect
         if (success.info.bvid != currentBvid) return@LaunchedEffect
@@ -4281,6 +4282,7 @@ private fun VideoDetailInternalBvidSyncEffect(
     var lastSyncedTarget by remember { mutableStateOf<Pair<String, Long>?>(null) }
     LaunchedEffect(uiState, currentBvid, currentBvidCid, isPortraitFullscreen, bvid, isVisible) {
         if (!isVisible) return@LaunchedEffect
+        if (viewModel.hasPendingPageSwitch()) return@LaunchedEffect
         val success = uiState as? VideoPlaybackUiState.Success ?: return@LaunchedEffect
         if (!viewModel.isCurrentPlaybackSnapshot(success)) return@LaunchedEffect
         val managerBvid = miniPlayerManager?.currentBvid.orEmpty()
@@ -5443,14 +5445,7 @@ private fun createVideoDetailPlaybackActions(
     probeCdnCandidates = viewModel::probeCurrentCdnCandidates,
     setAudioMode = viewModel::setAudioMode,
     setSleepTimer = viewModel::setSleepTimer,
-    switchPage = { pageIndex ->
-        val successInfo = (viewModel.uiState.value as? VideoPlaybackUiState.Success)?.info
-        val targetPageCid = successInfo?.pages?.getOrNull(pageIndex)?.cid ?: 0L
-        if (successInfo != null && targetPageCid > 0L) {
-            presentationState.switchVideo(successInfo.bvid, targetPageCid)
-        }
-        viewModel.switchPage(pageIndex)
-    },
+    switchPage = viewModel::switchPage,
     jumpToLastPlayedPart = viewModel::jumpToLastPlayedPart,
     dismissPartResumeNotice = viewModel::dismissPartResumeNotice,
     openDownloadDialog = viewModel::openDownloadDialog,

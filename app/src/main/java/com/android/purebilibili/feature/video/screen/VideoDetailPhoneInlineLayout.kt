@@ -6,6 +6,7 @@ import android.os.Bundle
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -690,6 +691,18 @@ private fun VideoDetailPhonePlayerAmbientHost(
     val elevatePlayerForPortraitExit = params.portraitFullscreenMotion?.let { motion ->
         motion.isMorphing || (motion.previousPortraitFullscreen == true && !params.isPortraitFullscreen)
     } == true
+
+    if (elevatePlayerForPortraitExit && params.portraitFullscreenMotion != null) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .zIndex(1f)
+                .graphicsLayer {
+                    alpha = params.portraitFullscreenMotion.exitBackdropAlpha()
+                }
+                .background(Color.Black),
+        )
+    }
 
     PlayerAmbientLayout(
         modifier = Modifier
