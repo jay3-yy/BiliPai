@@ -57,6 +57,12 @@
     <string name="w10v_sleep_cancel_stop_after_track">取消播完目前曲目後停止</string>
     <string name="w10v_extend_15m">再聽 15 分鐘</string>
     <string name="w10v_extend_min_fmt">再聽 %1$d 分鐘</string>
+    <string name="w10v_sleep_timer_finished_title">定時關閉時間已到</string>
+    <string name="w10v_sleep_timer_repeat_minutes_prompt">是否按上次定時（%1$d 分鐘）再重複一次？</string>
+    <string name="w10v_sleep_timer_repeat_after_current_prompt">是否再重複一次（播完目前內容後停止）？</string>
+    <string name="w10v_sleep_timer_repeat_minutes_btn">重複 %1$d 分鐘</string>
+    <string name="w10v_sleep_timer_repeat_once">再重複一次</string>
+    <string name="w10v_sleep_timer_keep_paused">暫不</string>
     <string name="w10v_play_mode_seq">順序播放</string>
     <string name="w10v_play_mode_shuffle">隨機播放</string>
     <string name="w10v_play_mode_repeat_one">單曲循環</string>

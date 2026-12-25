@@ -382,7 +382,6 @@ internal fun AudioModeMusicPlayer(
     val showFavoriteFolderDialog by viewModel.favoriteFolderDialogVisible.collectAsStateWithLifecycle()
     val engagementState by engagementViewModel.uiState.collectAsStateWithLifecycle()
     val sleepTimerMiniManager = remember(context) { MiniPlayerManager.getInstance(context) }
-    val sleepTimerFinishedEvent by sleepTimerMiniManager.sleepTimerFinishedEvent.collectAsStateWithLifecycle()
     val nearbyHandoff = com.android.purebilibili.feature.nearby.LocalNearbyHandoff.current
     val nearbyAudioQualityId = successState.selectedAudioQuality.takeIf { it > 0 } ?: 0
     val nearbyAudioQualityLabel = remember(
@@ -1084,23 +1083,6 @@ internal fun AudioModeMusicPlayer(
                 viewModel.setSleepTimer(minutes)
                 showSleepTimerDialog = false
             }
-        )
-    }
-
-    androidx.compose.foundation.layout.Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = androidx.compose.ui.Alignment.BottomCenter,
-    ) {
-        com.android.purebilibili.feature.video.ui.components.SleepTimerGoodnightOverlay(
-            event = sleepTimerFinishedEvent,
-            onExtend15Minutes = { sleepTimerMiniManager.extendAfterSleepTimer() },
-            onDismiss = {
-                sleepTimerFinishedEvent?.let { sleepTimerMiniManager.consumeSleepTimerFinishedEvent(it.id) }
-            },
-            extendLabel = stringResource(R.string.w10v_extend_15m),
-            modifier = Modifier
-                .navigationBarsPadding()
-                .padding(bottom = 20.dp),
         )
     }
 }

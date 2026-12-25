@@ -75,4 +75,44 @@ class SleepTimerFadePolicyTest {
         assertEquals("当前内容已播完，已暂停播放", resolveSleepTimerWindDownMessage(wasAfterCurrent = true, isLateNight = false))
         assertEquals("定时结束，已轻柔暂停播放", resolveSleepTimerWindDownMessage(wasAfterCurrent = false, isLateNight = false))
     }
+
+    @Test
+    fun `resolveSleepTimerRepeatMinutes preserves previous timer duration and falls back to quick extend`() {
+        assertEquals(
+            45,
+            resolveSleepTimerRepeatMinutes(
+                SleepTimerFinishedEvent(
+                    id = 1L,
+                    message = "定时结束",
+                    wasAfterCurrent = false,
+                    isLateNight = false,
+                    durationMinutes = 45,
+                )
+            )
+        )
+        assertEquals(
+            SLEEP_TIMER_QUICK_EXTEND_MINUTES,
+            resolveSleepTimerRepeatMinutes(
+                SleepTimerFinishedEvent(
+                    id = 2L,
+                    message = "定时结束",
+                    wasAfterCurrent = false,
+                    isLateNight = false,
+                    durationMinutes = null,
+                )
+            )
+        )
+        assertEquals(
+            SLEEP_TIMER_QUICK_EXTEND_MINUTES,
+            resolveSleepTimerRepeatMinutes(
+                SleepTimerFinishedEvent(
+                    id = 3L,
+                    message = "定时结束",
+                    wasAfterCurrent = false,
+                    isLateNight = false,
+                    durationMinutes = 0,
+                )
+            )
+        )
+    }
 }

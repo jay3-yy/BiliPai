@@ -6446,6 +6446,7 @@ fun AppNavigation(
                     !entryDialogsBlocked && currentNavigation3Key != BiliPaiNavKey.ProcessMemory,
                 onOpenProcessMemoryDetails = { pushNavigation3Key(BiliPaiNavKey.ProcessMemory) },
             )
+            com.android.purebilibili.feature.video.ui.components.SleepTimerFinishedDialogHost(miniPlayerManager = miniPlayerManager)
         } // End of Main Box
         }
             } // Same-window glass menus

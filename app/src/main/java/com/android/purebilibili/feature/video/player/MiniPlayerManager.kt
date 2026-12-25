@@ -1010,7 +1010,32 @@ class MiniPlayerManager private constructor(private val context: Context) :
         }
     }
 
+    fun repeatAfterSleepTimer(event: com.android.purebilibili.feature.audio.player.SleepTimerFinishedEvent) {
+        val activePlayer = player ?: return
+        _sleepTimerFinishedEvent.value = null
+        if (event.wasAfterCurrent) {
+            val bvid = currentBvid.orEmpty()
+            val cid = currentCid
+            if (bvid.isNotBlank()) {
+                setSleepTimer(activePlayer, PlaybackSleepTimer.AfterCurrent(bvid, cid))
+            }
+            if (!activePlayer.isPlaying) {
+                if (activePlayer.playbackState == Player.STATE_ENDED) {
+                    activePlayer.seekTo(0L)
+                }
+                activePlayer.play()
+            }
+        } else {
+            extendAfterSleepTimer(
+                com.android.purebilibili.feature.audio.player.resolveSleepTimerRepeatMinutes(event)
+            )
+        }
+    }
+
     internal fun setSleepTimer(target: ExoPlayer, timer: PlaybackSleepTimer?) {
+        if (timer != null) {
+            _sleepTimerFinishedEvent.value = null
+        }
         if (timer == null && sleepTimerFor(target) == null) {
             sleepVolumeFadeController.cancelAndRestore(target)
             return
@@ -1067,11 +1092,16 @@ class MiniPlayerManager private constructor(private val context: Context) :
     private fun expireSleepCountdown(target: ExoPlayer) {
         val timer = sleepTimerFor(target) as? PlaybackSleepTimer.Countdown ?: return
         if (timer.deadlineMs - SystemClock.elapsedRealtime() > 500L) return
+        val completedMinutes = timer.minutes
         setSleepTimer(target, null)
-        pauseForSleepTimer(target, wasAfterCurrent = false)
+        pauseForSleepTimer(target, wasAfterCurrent = false, durationMinutes = completedMinutes)
     }
 
-    private fun pauseForSleepTimer(target: ExoPlayer, wasAfterCurrent: Boolean) {
+    private fun pauseForSleepTimer(
+        target: ExoPlayer,
+        wasAfterCurrent: Boolean,
+        durationMinutes: Int? = null,
+    ) {
         if (backgroundOptimizationPlayer === target) foregroundResumeIntent = false
         PlayerBackgroundPlaybackSessions.pauseForSleepTimer(target)
         if (sleepTimerExitApp) {
@@ -1083,17 +1113,14 @@ class MiniPlayerManager private constructor(private val context: Context) :
             wasAfterCurrent = wasAfterCurrent,
             isLateNight = isLateNight,
         )
-        if (!BackgroundManager.isInBackground) {
-            val nextId = ++sleepTimerFinishedSeq
-            _sleepTimerFinishedEvent.value = com.android.purebilibili.feature.audio.player.SleepTimerFinishedEvent(
-                id = nextId,
-                message = message,
-                wasAfterCurrent = wasAfterCurrent,
-                isLateNight = isLateNight,
-            )
-        } else {
-            android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
-        }
+        val nextId = ++sleepTimerFinishedSeq
+        _sleepTimerFinishedEvent.value = com.android.purebilibili.feature.audio.player.SleepTimerFinishedEvent(
+            id = nextId,
+            message = message,
+            wasAfterCurrent = wasAfterCurrent,
+            isLateNight = isLateNight,
+            durationMinutes = durationMinutes,
+        )
     }
 
     internal fun cancelSleepAfterCurrentForSwitch(target: ExoPlayer, bvid: String, cid: Long) {
