@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release697_edition_label">圣诞节特别更新</string>
+    <string name="release697_hl_christmas_t">圣诞节特别更新 · 祝所有用户圣诞节快乐</string>
+    <string name="release697_hl_christmas_d">感谢每一位陪伴 BiliPai 成长的用户，愿这份圣诞节特别更新在冬日里为你带来更顺手、更顺滑的追番与观影体验。祝所有用户圣诞节快乐！</string>
+    <string name="release697_hl_christmas_badge">圣诞特别版</string>
+    <string name="release697_hl_layout_nav_t">大屏自适应布局、收藏夹双栏与底栏下沉修复</string>
+    <string name="release697_hl_layout_nav_d">统一全站内容宽度令牌与大屏分栏准入，宽屏收藏夹升级双栏浏览，并修复关闭系统小横条后底栏不下沉的问题。</string>
+    <string name="release697_hl_blur_perf_t">全局高斯模糊与液态玻璃流畅度优化</string>
+    <string name="release697_hl_blur_perf_d">歌词与手势模糊改用图形层复用缓存，动态背景降采样与液态指示器预缓存提速，在保持视觉一致的同时显著降低渲染开销。</string>
+    <string name="release697_hl_filter_live_t">直播/推荐过滤、动态消红点与睡眠定时重复</string>
+    <string name="release697_hl_filter_live_d">完善分区、标签与直播内容过滤及直播互动体验，新增动态消红点防跳位与睡眠定时到期按原时长一键重复。</string>
+    <string name="release697_hl_player_fixes_t">选线加速、硬解生效与竖屏全屏等比缩放</string>
+    <string name="release697_hl_player_fixes_d">记住缺文件镜像避免冷门视频反复切线，硬解开关下次加载即生效，并修复竖屏全屏等比缩放、弹幕流速、系统栏初始样式与分 P 切换。</string>
+</resources>

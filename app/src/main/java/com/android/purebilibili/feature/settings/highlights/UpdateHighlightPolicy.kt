@@ -1502,7 +1502,7 @@ internal val updateHighlightCatalog: List<UpdateHighlight>
     release0141Highlights(679) + release0142Highlights(682) + release0143Highlights(683) +
     release0145Highlights(686) + release0146Highlights(687) + release0147Highlights(688) +
         release0149Highlights(690) + release0150Highlights(692) + release0151Highlights(693) +
-        release0152Highlights(694) + release0153Highlights(696)
+        release0152Highlights(694) + release0153Highlights(696) + release0154Highlights(697)
 
 private fun supportAuthorHighlight(versionCode: Int): UpdateHighlight = UpdateHighlight(
     id = "support_author_polish_$versionCode",
@@ -1871,6 +1871,73 @@ private fun release0153Highlights(versionCode: Int): List<UpdateHighlight> = lis
         badge = localizedString(R.string.w16a_hl_home_settings_btn, "首页设置"),
         actionLabel = localizedString(R.string.w16a_hl_home_settings_btn, "首页设置"),
         icon = UpdateHighlightIcon.HOME,
+    ),
+)
+
+private fun release0154Highlights(versionCode: Int): List<UpdateHighlight> = listOf(
+    supportAuthorHighlight(versionCode),
+    UpdateHighlight(
+        id = "christmas_special_greeting_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release697_hl_christmas_t, "圣诞节特别更新 · 祝所有用户圣诞节快乐"),
+        description = localizedString(
+            R.string.release697_hl_christmas_d,
+            "感谢每一位陪伴 BiliPai 成长的用户，愿这份圣诞节特别更新在冬日里为你带来更顺手、更顺滑的追番与观影体验。祝所有用户圣诞节快乐！",
+        ),
+        badge = localizedString(R.string.release697_hl_christmas_badge, "圣诞特别版"),
+        icon = UpdateHighlightIcon.AUTO_FIX_HIGH,
+    ),
+    UpdateHighlight(
+        id = "adaptive_layout_and_nav_sink_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release697_hl_layout_nav_t, "大屏自适应布局、收藏夹双栏与底栏下沉修复"),
+        description = localizedString(
+            R.string.release697_hl_layout_nav_d,
+            "统一全站内容宽度令牌与大屏分栏准入，宽屏收藏夹升级双栏浏览，并修复关闭系统小横条后底栏不下沉的问题。",
+        ),
+        action = UpdateHighlightAction.OPEN_APPEARANCE_SETTINGS,
+        badge = localizedString(R.string.settings_category_appearance_title, "界面外观"),
+        actionLabel = localizedString(R.string.settings_category_appearance_title, "界面外观"),
+        icon = UpdateHighlightIcon.VIDEO_COMPANION,
+    ),
+    UpdateHighlight(
+        id = "global_blur_glass_perf_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release697_hl_blur_perf_t, "全局高斯模糊与液态玻璃流畅度优化"),
+        description = localizedString(
+            R.string.release697_hl_blur_perf_d,
+            "歌词与手势模糊改用图形层复用缓存，动态背景降采样与液态指示器预缓存提速，在保持视觉一致的同时显著降低渲染开销。",
+        ),
+        action = UpdateHighlightAction.OPEN_APPEARANCE_SETTINGS,
+        badge = localizedString(R.string.w15_ob_step_glass, "液态玻璃"),
+        actionLabel = localizedString(R.string.settings_category_appearance_title, "界面外观"),
+        icon = UpdateHighlightIcon.SPEED,
+    ),
+    UpdateHighlight(
+        id = "live_filter_dynamic_sleep_repeat_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release697_hl_filter_live_t, "直播/推荐过滤、动态消红点与睡眠定时重复"),
+        description = localizedString(
+            R.string.release697_hl_filter_live_d,
+            "完善分区、标签与直播内容过滤及直播互动体验，新增动态消红点防跳位与睡眠定时到期按原时长一键重复。",
+        ),
+        action = UpdateHighlightAction.OPEN_HOME_SETTINGS,
+        badge = localizedString(R.string.w16a_hl_home_settings_btn, "首页设置"),
+        actionLabel = localizedString(R.string.w16a_hl_home_settings_btn, "首页设置"),
+        icon = UpdateHighlightIcon.HOME,
+    ),
+    UpdateHighlight(
+        id = "player_cdn_decode_portrait_fixes_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release697_hl_player_fixes_t, "选线加速、硬解生效与竖屏全屏等比缩放"),
+        description = localizedString(
+            R.string.release697_hl_player_fixes_d,
+            "记住缺文件镜像避免冷门视频反复切线，硬解开关下次加载即生效，并修复竖屏全屏等比缩放、弹幕流速、系统栏初始样式与分 P 切换。",
+        ),
+        action = UpdateHighlightAction.OPEN_PLAYBACK_SETTINGS,
+        badge = localizedString(R.string.release653_hl_player_action, "播放设置"),
+        actionLabel = localizedString(R.string.release653_hl_player_action, "播放设置"),
+        icon = UpdateHighlightIcon.PLAY_CIRCLE,
     ),
 )
 
@@ -3010,6 +3077,7 @@ internal fun formatDisplayVersionName(versionName: String): String {
 
 internal fun resolveReleaseEditionLabel(displayVersionName: String): String? = when (displayVersionName) {
     "0.10.7" -> localizedString(R.string.w16a_hl_1st_anniv, "一周年特别纪念版")
+    "0.15.4" -> localizedString(R.string.release697_edition_label, "圣诞节特别更新")
     else -> null
 }
 

@@ -334,6 +334,7 @@ internal fun UpdateHighlightsHost(
     }
 
     val displayVersionName = remember { formatDisplayVersionName(BuildConfig.VERSION_NAME) }
+    val editionLabel = remember(displayVersionName) { resolveReleaseEditionLabel(displayVersionName) }
     val maxScrollHeight = (LocalConfiguration.current.screenHeightDp * 0.56f).dp
     val entranceEnabled = LocalAppThemeConfig.current.uiEntranceAnimationEnabled
     val listScrollState = rememberScrollState()
@@ -384,13 +385,24 @@ internal fun UpdateHighlightsHost(
                 verticalAlignment = Alignment.Bottom,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                AppText(
-                    text = localizedString(R.string.w16a_hl_sheet_title, "更新内容"),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = primaryTextColor,
+                Column(
                     modifier = Modifier.weight(1f),
-                )
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    AppText(
+                        text = localizedString(R.string.w16a_hl_sheet_title, "更新内容"),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = primaryTextColor,
+                    )
+                    editionLabel?.let { label ->
+                        AppText(
+                            text = label,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = AppContentColors.accent(),
+                        )
+                    }
+                }
                 AppText(
                     text = "v$displayVersionName · ${BuildConfig.VERSION_CODE}",
                     style = com.android.purebilibili.core.ui.appCompactChipBaseTextStyle(),

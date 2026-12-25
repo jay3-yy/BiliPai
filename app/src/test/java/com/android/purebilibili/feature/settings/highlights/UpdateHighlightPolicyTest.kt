@@ -12,6 +12,31 @@ import kotlin.test.assertTrue
 
 class UpdateHighlightPolicyTest {
     @Test
+    fun upgradeFrom696ShowsSupportFirstAndChristmasSpecialHighlightsFor0154() {
+        val upgraded = prepareUpdateHighlights(
+            history = UpdateHighlightHistory(
+                lastVersionCode = 696,
+                pendingIds = emptySet(),
+            ),
+            currentVersionCode = 697,
+            isExistingInstall = true,
+        )
+        val entries = latestReleaseHighlights(697)
+        assertEquals(6, entries.size)
+        assertEquals(entries.size, entries.map { it.id }.distinct().size)
+        assertTrue(entries.all { it.introducedVersionCode == 697 })
+        assertEquals(UpdateHighlightAction.OPEN_DONATE, entries.first().action)
+        assertTrue(entries.drop(1).none { it.action == UpdateHighlightAction.OPEN_DONATE })
+        assertTrue(entries.any { it.id.startsWith("christmas_special_greeting_") })
+        assertTrue(entries.any { it.id.startsWith("adaptive_layout_and_nav_sink_") })
+        assertTrue(entries.any { it.id.startsWith("global_blur_glass_perf_") })
+        assertTrue(entries.any { it.id.startsWith("live_filter_dynamic_sleep_repeat_") })
+        assertTrue(entries.any { it.id.startsWith("player_cdn_decode_portrait_fixes_") })
+        assertEquals("圣诞节特别更新", resolveReleaseEditionLabel("0.15.4"))
+        assertEquals(entries, resolveAutomaticReleaseHighlights(697, upgraded.pendingIds, AppThemeSettings()))
+    }
+
+    @Test
     fun upgradeFrom695ShowsSupportFirstAndFeatureHighlightsFor0153() {
         val upgraded = prepareUpdateHighlights(
             history = UpdateHighlightHistory(

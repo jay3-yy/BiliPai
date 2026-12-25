@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release697_edition_label">Christmas Special Update</string>
+    <string name="release697_hl_christmas_t">Christmas Special · Merry Christmas to All Users</string>
+    <string name="release697_hl_christmas_d">Thank you for being part of BiliPai. May this Christmas special update bring you a smoother and warmer viewing experience this winter. Merry Christmas to all users!</string>
+    <string name="release697_hl_christmas_badge">Christmas Special</string>
+    <string name="release697_hl_layout_nav_t">Adaptive Large-Screen Layout, Favorites Split &amp; Dock Inset Fix</string>
+    <string name="release697_hl_layout_nav_d">Unified content width tokens and split-pane gating, upgraded wide-screen Favorites to a list-detail layout, and fixed the bottom bar inset when the system gesture pill is hidden.</string>
+    <string name="release697_hl_blur_perf_t">Global Blur &amp; Liquid Glass Performance Boost</string>
+    <string name="release697_hl_blur_perf_d">Moved animated lyric and gesture blurs onto cached graphics layers, downsampled dynamic backgrounds, and pre-cached liquid indicators to cut GPU cost without visual loss.</string>
+    <string name="release697_hl_filter_live_t">Live/Feed Filters, Dynamic Red-Dot Stability &amp; Sleep Timer Repeat</string>
+    <string name="release697_hl_filter_live_d">Expanded zone, tag, and live filtering alongside live interaction upgrades, added anti-jump red-dot clearing in Dynamics, and one-tap repeat for finished sleep timers.</string>
+    <string name="release697_hl_player_fixes_t">CDN Mirror Memory, Hardware Decode &amp; Portrait Fullscreen Polish</string>
+    <string name="release697_hl_player_fixes_d">Remember missing CDN mirrors to stop retry loops, apply hardware decode toggle on next load, and refine portrait fullscreen scaling, danmaku speed, system bars, and part switching.</string>
+</resources>
