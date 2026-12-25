@@ -1533,11 +1533,8 @@ class LivePlayerViewModel : ViewModel() {
             if (currentRoomId == roomId && TokenManager.accountIdentity.value == account) {
                 result.onSuccess {
                     onLikeCommitted?.invoke()
-                    val bannerEnabled = NetworkModule.appContext
-                        ?.let(com.android.purebilibili.core.store.SettingsManager::isLikeFeedbackBannerEnabledSync) == true
-                    if (com.android.purebilibili.feature.comment.shouldShowLikeFeedbackMessage(success = true, bannerEnabled = bannerEnabled)) {
-                        _events.tryEmit(LivePlayerEvent.LikeFeedback(localizedString(R.string.w12_like_success, "点赞成功")))
-                    }
+                    // 直播点赞成功始终反馈；中央连击动画之外保留明确 toast。
+                    _events.tryEmit(LivePlayerEvent.LikeFeedback(localizedString(R.string.w12_like_success, "点赞成功")))
                 }.onFailure { error ->
                     _events.tryEmit(
                         LivePlayerEvent.LikeFeedback(

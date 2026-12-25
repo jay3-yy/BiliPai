@@ -479,13 +479,6 @@ private fun LiveDanmakuUserMenu(
         )
         AppHorizontalDivider()
         AppDropdownMenuItem(
-            text = { AppText(stringResource(R.string.w12_live_copy_danmaku_info)) },
-            onClick = {
-                onDismiss()
-                onCopyInfo()
-            }
-        )
-        AppDropdownMenuItem(
             text = { AppText(stringResource(R.string.w9v_danmaku_copy)) },
             enabled = item.text.isNotBlank(),
             onClick = {
@@ -524,6 +517,14 @@ private fun LiveDanmakuUserMenu(
             onClick = {
                 onDismiss()
                 onReportDanmaku(item)
+            }
+        )
+        AppHorizontalDivider()
+        AppDropdownMenuItem(
+            text = { AppText(stringResource(R.string.w12_live_copy_danmaku_info)) },
+            onClick = {
+                onDismiss()
+                onCopyInfo()
             }
         )
     }
@@ -736,10 +737,10 @@ internal fun LiveLikeButton(
                     likeCount += 1
                     stopAutoRepeat()
                     autoRepeatJob.value = scope.launch {
-                        delay(650)
+                        delay(500)
                         while (currentCoroutineContext().isActive) {
                             likeCount += 1
-                            delay(80)
+                            delay(56)
                         }
                     }
                 }
