@@ -149,4 +149,81 @@ class LiveContentFilterProjectionTest {
         )
     }
 
+    @Test
+    fun recommendAutoBackfillRequestsMorePagesUntilTenVisibleRoomsOrCapReached() {
+        val rules = ContentFilterSnapshot(
+            keywordFilteringEnabled = true,
+            liveBlocks = LiveBlockRules(areas = setOf("游戏")),
+        )
+        assertEquals(1, countVisibleLiveRecommendRooms(listOf(target, control), rules))
+        assertEquals(2, countVisibleLiveRecommendRooms(listOf(target, control), null))
+
+        assertEquals(
+            true,
+            shouldAutoBackfillLiveRecommend(
+                isRecommendTab = true,
+                visibleCount = 3,
+                targetVisibleCount = LIVE_RECOMMEND_MIN_VISIBLE_ITEMS,
+                hasMore = true,
+                isLoading = false,
+                isLoadingMore = false,
+                hasError = false,
+                autoBackfillPagesLoaded = 0,
+            )
+        )
+        assertEquals(
+            false,
+            shouldAutoBackfillLiveRecommend(
+                isRecommendTab = true,
+                visibleCount = LIVE_RECOMMEND_MIN_VISIBLE_ITEMS,
+                targetVisibleCount = LIVE_RECOMMEND_MIN_VISIBLE_ITEMS,
+                hasMore = true,
+                isLoading = false,
+                isLoadingMore = false,
+                hasError = false,
+                autoBackfillPagesLoaded = 0,
+            )
+        )
+        assertEquals(
+            false,
+            shouldAutoBackfillLiveRecommend(
+                isRecommendTab = true,
+                visibleCount = 3,
+                targetVisibleCount = LIVE_RECOMMEND_MIN_VISIBLE_ITEMS,
+                hasMore = true,
+                isLoading = false,
+                isLoadingMore = false,
+                hasError = false,
+                autoBackfillPagesLoaded = LIVE_RECOMMEND_MAX_AUTO_BACKFILL_PAGES,
+            )
+        )
+        assertEquals(
+            false,
+            shouldAutoBackfillLiveRecommend(
+                isRecommendTab = true,
+                visibleCount = 3,
+                targetVisibleCount = LIVE_RECOMMEND_MIN_VISIBLE_ITEMS,
+                hasMore = true,
+                isLoading = false,
+                isLoadingMore = false,
+                hasError = false,
+                autoBackfillPagesLoaded = 1,
+                lastAppendAddedRawRooms = false,
+            )
+        )
+        assertEquals(
+            false,
+            shouldAutoBackfillLiveRecommend(
+                isRecommendTab = false,
+                visibleCount = 3,
+                targetVisibleCount = LIVE_RECOMMEND_MIN_VISIBLE_ITEMS,
+                hasMore = true,
+                isLoading = false,
+                isLoadingMore = false,
+                hasError = false,
+                autoBackfillPagesLoaded = 0,
+            )
+        )
+    }
+
 }
