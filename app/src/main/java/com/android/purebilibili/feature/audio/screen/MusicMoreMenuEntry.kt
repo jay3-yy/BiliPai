@@ -65,6 +65,7 @@ internal enum class MusicMoreMenuEntry(
     COLLECTION("collection", "选集 / 合集", MusicMoreMenuGroup.PLAYBACK),
     HISTORY("history", "最近播放", MusicMoreMenuGroup.PLAYBACK),
     VIDEO_MODE("video_mode", "返回视频", MusicMoreMenuGroup.PLAYBACK),
+    MINI_PLAYER("mini_player", "小窗播放", MusicMoreMenuGroup.PLAYBACK),
 
     // 外观样式
     PLAYER_UI_STYLE("player_ui_style", "听视频界面", MusicMoreMenuGroup.APPEARANCE),
@@ -116,6 +117,7 @@ internal fun MusicMoreMenuEntry.localizedTitle(): String = when (this) {
     MusicMoreMenuEntry.COLLECTION -> stringResource(R.string.w9u_music_menu_collection)
     MusicMoreMenuEntry.HISTORY -> stringResource(R.string.w9u_music_menu_history)
     MusicMoreMenuEntry.VIDEO_MODE -> stringResource(R.string.w9u_music_menu_video_mode)
+    MusicMoreMenuEntry.MINI_PLAYER -> stringResource(R.string.w9u_music_menu_mini_player)
     MusicMoreMenuEntry.PLAYER_UI_STYLE -> stringResource(R.string.w9u_music_menu_player_ui_style)
     MusicMoreMenuEntry.PODCAST_VIDEO_PREVIEW -> stringResource(R.string.w9u_music_menu_podcast_video_preview)
     MusicMoreMenuEntry.PODCAST_CARD_SUBTITLE_OVERLAY -> stringResource(R.string.w9u_music_menu_podcast_card_subtitle_overlay)

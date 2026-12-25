@@ -70,6 +70,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.R
 
@@ -296,6 +297,7 @@ internal fun AudioModeMusicPlayer(
     successState: VideoPlaybackUiState.Success?,
     player: Player?,
     onBack: () -> Unit,
+    onMinimizeToBar: (() -> Unit)? = null,
     onVideoModeClick: (String, Long) -> Unit,
     isInPipMode: Boolean,
     showPipButton: Boolean,
@@ -707,6 +709,31 @@ internal fun AudioModeMusicPlayer(
         playbackPositionIdentity = "${info.bvid}:${info.cid}",
         customizeMoreMenu = true,
         onBack = onBack,
+        onMinimize = onMinimizeToBar?.let { minimize ->
+            {
+                if (info.bvid.isNotBlank() && info.cid > 0L) {
+                    PlaylistManager.adoptCurrentPlayback(
+                        PlaylistItem(
+                            bvid = info.bvid,
+                            cid = info.cid,
+                            title = displayTitle,
+                            cover = info.pic,
+                            owner = info.owner.name,
+                            duration = (playback.durationMs.takeIf { it > 0L } ?: metadataDurationMs) / 1000L,
+                            ownerFace = FormatUtils.fixImageUrl(info.owner.face),
+                        )
+                    )
+                }
+                AudioNowPlayingSession.markListening()
+                sleepTimerMiniManager.exitMiniMode(animate = false)
+                if (!SettingsManager.getAudioNowPlayingBarEnabledSync(context)) {
+                    historyScope.launch {
+                        SettingsManager.setAudioNowPlayingBarEnabled(context, true)
+                    }
+                }
+                minimize()
+            }
+        },
         onPlayPause = { player?.handleAudioModePlayPause() },
         onSeek = { positionMs ->
             player?.seekTo(positionMs)

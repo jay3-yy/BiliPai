@@ -306,6 +306,7 @@ import com.android.purebilibili.navigation3.hasReturningDetailDestination
 import com.android.purebilibili.navigation3.resolveReturnSessionReconciliationAction
 import com.android.purebilibili.navigation3.legacyRouteToBiliPaiNavKey
 import com.android.purebilibili.navigation3.popBiliPaiNavKey
+import com.android.purebilibili.navigation3.popAudioModeToNowPlayingBackStack
 import com.android.purebilibili.navigation3.popBiliPaiNavKeyToRoot
 import com.android.purebilibili.navigation3.pushBiliPaiNavKey
 import com.android.purebilibili.navigation3.continueArticleReading
@@ -5373,6 +5374,13 @@ fun AppNavigation(
                         com.android.purebilibili.feature.video.screen.AudioModeScreen(
                             viewModel = viewModel,
                             onBack = { performSystemBackAction() },
+                            onMinimizeToBar = {
+                                miniPlayerManager?.exitMiniMode(animate = false)
+                                isBottomBarVisible = true
+                                replaceNavigation3BackStack(
+                                    popAudioModeToNowPlayingBackStack(navigation3BackStack)
+                                )
+                            },
                             onVideoModeClick = { currentBvid, currentCid ->
                                 val shouldOpenDifferentVideo = shouldNavigateAudioModeBackToCurrentVideo(
                                     previousVideoBvid = previousVideoKey?.bvid,
