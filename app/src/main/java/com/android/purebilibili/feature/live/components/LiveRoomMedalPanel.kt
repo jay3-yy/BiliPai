@@ -63,6 +63,7 @@ internal fun rememberLiveRoomMedalControl(
     anchorId: Long,
     panelVisibleState: androidx.compose.runtime.MutableState<Boolean>,
     onUserClick: (Long) -> Unit,
+    refreshTrigger: Int = 0,
 ): @Composable () -> Unit {
     val context = LocalContext.current
     var status by remember { mutableStateOf<LiveRoomMedalStatus?>(null) }
@@ -70,7 +71,7 @@ internal fun rememberLiveRoomMedalControl(
     val identity = com.android.purebilibili.core.store.TokenManager.accountIdentity
     val account = remember { identity.value }
     androidx.compose.runtime.DisposableEffect(panelVisibleState) { onDispose { panelVisible = false } }
-    LaunchedEffect(userId, anchorId) {
+    LaunchedEffect(userId, anchorId, refreshTrigger) {
         val autoWear = SettingsManager.getLiveAutoWearMedal(context).first()
         LiveRepository.getLiveRoomMedal(userId, anchorId).onSuccess { current ->
             if (identity.value != account || account.mid != userId) return@onSuccess

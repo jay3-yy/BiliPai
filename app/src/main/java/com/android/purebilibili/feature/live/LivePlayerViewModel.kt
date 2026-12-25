@@ -1519,7 +1519,7 @@ class LivePlayerViewModel : ViewModel() {
     /**
      * 点赞直播间（点亮）
      */
-    fun clickLike(clickTime: Int = 1) {
+    fun clickLike(clickTime: Int = 1, onLikeCommitted: (() -> Unit)? = null) {
         val currentState = _uiState.value as? LivePlayerState.Success ?: return
         val roomId = currentRoomId
         val account = TokenManager.accountIdentity.value
@@ -1532,6 +1532,7 @@ class LivePlayerViewModel : ViewModel() {
             val result = LiveRepository.clickLike(roomId, account, currentState.anchorInfo.uid, clickTime)
             if (currentRoomId == roomId && TokenManager.accountIdentity.value == account) {
                 result.onSuccess {
+                    onLikeCommitted?.invoke()
                     val bannerEnabled = NetworkModule.appContext
                         ?.let(com.android.purebilibili.core.store.SettingsManager::isLikeFeedbackBannerEnabledSync) == true
                     if (com.android.purebilibili.feature.comment.shouldShowLikeFeedbackMessage(success = true, bannerEnabled = bannerEnabled)) {

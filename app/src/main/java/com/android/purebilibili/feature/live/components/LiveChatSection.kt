@@ -579,6 +579,7 @@ internal fun LiveChatInputBar(
     onLikeUnavailable: () -> Unit = {},
     modifier: Modifier = Modifier,
     medalContent: (@Composable () -> Unit)? = null,
+    onLikeCountChange: (Int) -> Unit = {},
 ) {
     val palette = rememberLiveChromePalette()
     val foreground = if (isOverlay) LiveStatusPalette.MediaContent else palette.primaryText
@@ -634,7 +635,7 @@ internal fun LiveChatInputBar(
             }
             if (!compact) medalContent?.invoke()
             AppText(stringResource(R.string.w12_live_send_danmaku_hint), modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, color = foreground.copy(alpha = 0.8f), style = MaterialTheme.typography.bodyMedium)
-            LiveLikeButton(tint = foreground, onLike = onLike, modifier = Modifier.size(48.dp), canLike = canLike, onUnavailable = onLikeUnavailable)
+            LiveLikeButton(tint = foreground, onLike = onLike, modifier = Modifier.size(48.dp), canLike = canLike, onUnavailable = onLikeUnavailable, onCountChange = onLikeCountChange)
             AppIconButton(onClick = onOpenEmote, modifier = Modifier.size(48.dp)) {
                 AppIcon(Icons.Outlined.EmojiEmotions, stringResource(R.string.w12_emote), tint = foreground)
             }
@@ -669,12 +670,14 @@ internal fun LiveLikeButton(
     modifier: Modifier = Modifier,
     canLike: Boolean = true,
     onUnavailable: () -> Unit = {},
+    onCountChange: (Int) -> Unit = {},
 ) {
     var likeCount by remember { mutableIntStateOf(0) }
     var flushJob by remember { mutableStateOf<Job?>(null) }
     val scope = rememberCoroutineScope()
     val latestOnLike by rememberUpdatedState(onLike)
     val latestCanLike by rememberUpdatedState(canLike)
+    val latestOnCountChange by rememberUpdatedState(onCountChange)
     val pressSource = remember { MutableInteractionSource() }
     var handledPress by remember { mutableStateOf(false) }
     val palette = rememberLiveChromePalette()
@@ -692,6 +695,8 @@ internal fun LiveLikeButton(
             flushJob?.cancel()
         }
     }
+
+    SideEffect { latestOnCountChange(likeCount) }
 
     LaunchedEffect(pressSource) {
         pressSource.interactions.collect { interaction ->

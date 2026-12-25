@@ -84,6 +84,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -154,6 +155,8 @@ import com.android.purebilibili.feature.video.ui.section.PlayerPageBackdropCaptu
 import com.android.purebilibili.feature.video.ui.section.PlayerSurfaceGlassLayer
 import com.android.purebilibili.feature.video.ui.section.playerOutputViewport
 import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import com.android.purebilibili.core.ui.LocalSharedTransitionScope
 import com.android.purebilibili.core.ui.LocalAnimatedVisibilityScope
 import com.android.purebilibili.core.ui.rememberAppBackIcon
@@ -336,6 +339,8 @@ private fun LiveRoomScreen(
     val canEnterLivePip = successState != null && !isLiveAudioOnly && !switchingAudioOnly
     val roomInfo = successState?.roomInfo ?: RoomInfo()
     val anchorInfo = successState?.anchorInfo ?: AnchorInfo()
+    var medalRefreshTrigger by remember { mutableStateOf(0) }
+    var liveLikeBurstCount by remember { mutableStateOf(0) }
     val medalContent = key(roomId, siteId, roomAccount, anchorInfo.uid) {
         if (siteId == "bilibili" && canInteractWithRoom && anchorInfo.uid > 0L) {
             rememberLiveRoomMedalControl(
@@ -343,6 +348,7 @@ private fun LiveRoomScreen(
                 anchorId = anchorInfo.uid,
                 panelVisibleState = panels.medalVisible,
                 onUserClick = onUserClick,
+                refreshTrigger = medalRefreshTrigger,
             )
         } else {
             null
@@ -926,7 +932,12 @@ private fun LiveRoomScreen(
             isOverlay = true,
             isDanmakuEnabled = successState?.isDanmakuEnabled ?: true,
             onToggleDanmaku = { toggleLiveDanmaku() },
-            onLike = { count -> viewModel.clickLike(count) },
+            onLike = { count ->
+                viewModel.clickLike(count) {
+                    // 点赞是点亮灰勋章的直接途径；提交成功后立刻回读房间勋章状态。
+                    medalRefreshTrigger++
+                }
+            },
             onOpenEmote = { openDanmakuInput(showEmoticons = true) },
             onOpenSend = { openDanmakuInput() },
             selectedPage = chatState.selectedTab,
@@ -936,6 +947,9 @@ private fun LiveRoomScreen(
                 likeBulletinController.showOrToast(context, context.getString(R.string.sm_live_not_logged_in))
             },
             medalContent = medalContent,
+            onLikeCountChange = { count ->
+                if (liveLikeBurstCount != count) liveLikeBurstCount = count
+            },
         )
     }
 
@@ -1085,6 +1099,46 @@ private fun LiveRoomScreen(
             }
         } else null,
     )
+
+    if (!pipPresentation && liveLikeBurstCount > 0) {
+        val burstScale by animateFloatAsState(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = 240),
+            label = "live-like-burst-center-scale",
+        )
+        androidx.compose.runtime.CompositionLocalProvider(
+            com.android.purebilibili.core.ui.components.LocalAppGlassMenuBackdrop provides
+                livePlayerBackdrop.readyBackdrop,
+        ) {
+            androidx.compose.foundation.layout.Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .zIndex(120f),
+                contentAlignment = Alignment.Center,
+            ) {
+                androidx.compose.foundation.layout.Box(
+                    modifier = Modifier
+                        .graphicsLayer(
+                            scaleX = 0.86f + 0.14f * burstScale,
+                            scaleY = 0.86f + 0.14f * burstScale,
+                            alpha = 0.72f + 0.28f * burstScale,
+                        )
+                        .background(
+                            roomColorTokens.baseBackgroundColor.copy(alpha = 0.42f),
+                            androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+                        )
+                        .padding(horizontal = 28.dp, vertical = 18.dp),
+                ) {
+                    AppText(
+                        text = "❤ x$liveLikeBurstCount",
+                        style = MaterialTheme.typography.displaySmall,
+                        color = androidx.compose.ui.graphics.Color.White,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+        }
+    }
 
     if (landscapeInteractionVisible) {
         com.android.purebilibili.feature.live.components.LiveLandscapeInteractionWindow(
