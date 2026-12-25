@@ -310,9 +310,7 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
                 }
         }
         viewModelScope.launch {
-            PluginManager.awaitPluginReady(BuiltinPluginIds.AD_FILTER)
-            val plugin = PluginManager.getPlugin(AdFilterPlugin::class) ?: return@launch
-            plugin.tagLookupUpdates.collectLatest {
+            com.android.purebilibili.feature.plugin.videoTagLookupUpdates.collectLatest {
                 reFilterResolvedSearchTagContent()
             }
         }
@@ -841,8 +839,7 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private suspend fun reFilterResolvedSearchTagContent() {
-        val plugin = PluginManager.getEnabledPlugin(AdFilterPlugin::class) ?: return
-        if (!plugin.hasVideoTagRules()) return
+        if (!com.android.purebilibili.feature.plugin.hasAnyEnabledVideoTagRules()) return
         val snapshot = _uiState.value
         if (!snapshot.showResults || snapshot.submittedQuery.isBlank()) return
         val sessionId = snapshot.searchSessionId

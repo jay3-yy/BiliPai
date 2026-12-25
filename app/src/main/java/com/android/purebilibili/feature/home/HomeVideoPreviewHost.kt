@@ -41,6 +41,8 @@ internal fun HomeVideoPreviewHost(
     val overlayMotionSpec = remember { resolveHomeOverlayMotionSpec() }
     var editingField by rememberSaveable { mutableStateOf<RecommendationBlockField?>(null) }
     var editingValue by rememberSaveable { mutableStateOf("") }
+    var pendingZoneVideo by remember { mutableStateOf<VideoItem?>(null) }
+    var pendingTagVideo by remember { mutableStateOf<VideoItem?>(null) }
     var pendingBlockVideo by remember { mutableStateOf<VideoItem?>(null) }
     var pendingBlockCreatorMode by remember { mutableStateOf(BlockCreatorMode.LOCAL_AND_REMOTE) }
     com.android.purebilibili.feature.video.share.VideoShareSheetHost(
@@ -124,6 +126,12 @@ internal fun HomeVideoPreviewHost(
                         editingField = field
                     }
                 } else null,
+                onZoneBlock = if (currentCategory == HomeCategory.RECOMMEND) {
+                    { pendingZoneVideo = item }
+                } else null,
+                onTagBlock = if (currentCategory == HomeCategory.RECOMMEND) {
+                    { pendingTagVideo = item }
+                } else null,
                 onBlockCreator = { mode ->
                     pendingBlockVideo = item
                     pendingBlockCreatorMode = mode
@@ -142,6 +150,18 @@ internal fun HomeVideoPreviewHost(
         RecommendationBlockEditor(field, editingValue, quick = true) {
             editingField = null
             editingValue = ""
+        }
+    }
+
+    pendingZoneVideo?.let { video ->
+        RecommendationZoneBlockDialog(video = video) {
+            pendingZoneVideo = null
+        }
+    }
+
+    pendingTagVideo?.let { video ->
+        RecommendationTagBlockDialog(video = video) {
+            pendingTagVideo = null
         }
     }
 

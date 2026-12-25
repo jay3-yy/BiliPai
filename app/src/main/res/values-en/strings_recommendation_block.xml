@@ -20,4 +20,15 @@
     <string name="rec_block_local_only">Block account (local only)</string>
     <string name="rec_block_local_and_remote">Block account (local + Bilibili)</string>
     <string name="rec_block_local_only_done">Creator blocked locally</string>
+    <string name="rec_block_zone">Block by zone</string>
+    <string name="rec_block_zone_hint">Select one or more zones to add to Content Filter zone keywords.</string>
+    <string name="rec_block_zone_already_blocked">%1$s (blocked)</string>
+    <string name="rec_block_zone_added">Zone blocked</string>
+    <string name="rec_block_zone_added_plugin_off">Zone saved; enable the Content Filter plugin to apply</string>
+    <string name="rec_block_zone_empty">No zone info found for this video</string>
+    <string name="rec_block_tag">Block by tag</string>
+    <string name="rec_block_tag_hint">Select one or more video tags to add to Content Filter blocked tags.</string>
+    <string name="rec_block_tag_added">Tag blocked</string>
+    <string name="rec_block_tag_added_plugin_off">Tag saved; enable the Content Filter plugin to apply</string>
+    <string name="rec_block_tag_empty">No tags found for this video</string>
 </resources>

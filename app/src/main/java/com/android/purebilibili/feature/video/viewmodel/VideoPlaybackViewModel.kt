@@ -10969,21 +10969,14 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
             }
         }
         viewModelScope.launch {
-            PluginManager.awaitPluginReady(com.android.purebilibili.core.plugin.BuiltinPluginIds.AD_FILTER)
-            val plugin = PluginManager.getPlugin(
-                com.android.purebilibili.feature.plugin.AdFilterPlugin::class
-            ) ?: return@launch
-            plugin.tagLookupUpdates.collectLatest {
+            com.android.purebilibili.feature.plugin.videoTagLookupUpdates.collectLatest {
                 reFilterResolvedRelatedVideos()
             }
         }
     }
 
     private suspend fun reFilterResolvedRelatedVideos() {
-        val plugin = PluginManager.getEnabledPlugin(
-            com.android.purebilibili.feature.plugin.AdFilterPlugin::class
-        ) ?: return
-        if (!plugin.hasVideoTagRules()) return
+        if (!com.android.purebilibili.feature.plugin.hasAnyEnabledVideoTagRules()) return
         val current = _detailState.value.related
         if (current.isEmpty()) return
         val candidates = current.distinctBy { it.bvid }

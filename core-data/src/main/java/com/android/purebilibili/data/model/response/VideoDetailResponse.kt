@@ -47,6 +47,7 @@ data class ViewInfo(
     val desc: String = "",
     val pic: String = "",
     val pubdate: Long = 0,  //  发布时间戳 (秒)
+    val tid: Int = 0,       //  分区 ID
     val tname: String = "", //  分区名称
     val owner: Owner = Owner(),
     val stat: Stat = Stat(),

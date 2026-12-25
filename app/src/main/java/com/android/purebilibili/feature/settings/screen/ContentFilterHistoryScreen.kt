@@ -97,6 +97,14 @@ internal fun ContentFilterHistoryScreen(
                             ContentFilterRules.updateRecommendationBlocks(
                                 context, RecommendationBlockField.UP_NAME, removed = setOf(rule)
                             )
+                        hit.reason == ContentFilterReason.CATEGORY ->
+                            com.android.purebilibili.feature.plugin.BiliPaiFeedFilterPlugin
+                                .removeZoneBlockKeywords(context, listOf(rule))
+                                .isNotEmpty()
+                        hit.reason == ContentFilterReason.TAG ->
+                            com.android.purebilibili.feature.plugin.BiliPaiFeedFilterPlugin
+                                .removeTagBlockKeywords(context, listOf(rule))
+                                .isNotEmpty()
                         liveField != null -> ContentFilterRules.updateLiveBlocks(
                             context, liveField, removed = setOf(rule)
                         )
@@ -249,11 +257,11 @@ private fun FilteredContentRow(
     // 直播弹幕命中原因本身已含规则语义，只展示“原因 · 规则”，不给放行按钮。
     val canAllowRule = hit.matchedRule.isNotBlank() &&
         (hit.reason == ContentFilterReason.KEYWORD ||
+            hit.reason == ContentFilterReason.CATEGORY ||
+            hit.reason == ContentFilterReason.TAG ||
             RecommendationBlockField.entries.any { it.reason == hit.reason } ||
             LiveBlockField.entries.any { it.reason == hit.reason })
-    val showMatchedRule = hit.matchedRule.isNotBlank() &&
-        (canAllowRule || hit.reason == ContentFilterReason.LIVE_DANMAKU_KEYWORD ||
-            hit.reason == ContentFilterReason.LIVE_DANMAKU_USER)
+    val showMatchedRule = hit.matchedRule.isNotBlank()
     val reason = if (showMatchedRule) {
         "$baseReason · ${hit.matchedRule}"
     } else {

@@ -50,6 +50,8 @@ data class ContentVideoKeywordPolicy(
     val applyToPopular: Boolean = false,
     val applyToRank: Boolean = false,
     val applyToSearch: Boolean = false,
+    val zonePattern: String = "",
+    val zoneKeywords: List<String> = emptyList(),
 ) {
     fun applies(surface: ContentVideoSurface): Boolean = when (surface) {
         ContentVideoSurface.POPULAR -> applyToPopular
@@ -86,11 +88,48 @@ data class ContentFilterSnapshot(
     val liveBlocks: LiveBlockRules = LiveBlockRules(),
 ) {
     private val titleRegex by lazy { compileContentTitlePattern(videoTitlePattern) }
+    private val zoneRegex by lazy {
+        videoPolicy.zonePattern.takeIf { it.isNotBlank() }?.let {
+            runCatching { Regex(it, RegexOption.IGNORE_CASE) }.getOrNull()
+        }
+    }
     private val sharedKeywordMatcher by lazy { ContentKeywordMatcher.compile(keywords) }
 
     fun matchesSharedKeywords(text: String): Boolean = sharedKeywordMatcher.matches(text)
 
     fun firstMatchingSharedKeyword(text: String): String? = sharedKeywordMatcher.firstMatch(text)
+
+    fun firstMatchingTitlePattern(title: String): String? {
+        videoTitlePattern.lineSequence()
+            .map(String::trim)
+            .filter(String::isNotEmpty)
+            .forEach { line ->
+                val pattern = if (line.contains('|') && !line.startsWith("(")) "($line)" else line
+                val matched = runCatching { Regex(pattern, RegexOption.IGNORE_CASE).containsMatchIn(title) }.getOrDefault(false)
+                if (matched) return line
+            }
+        return titleRegex?.find(title)?.value
+    }
+
+    fun firstMatchingZoneKeyword(zoneNames: Collection<String>): String? {
+        if (zoneNames.isEmpty()) return null
+        videoPolicy.zoneKeywords
+            .asSequence()
+            .map(String::trim)
+            .filter(String::isNotEmpty)
+            .forEach { line ->
+                val pattern = if (line.contains('|') && !line.startsWith("(")) "($line)" else line
+                val regex = runCatching { Regex(pattern, RegexOption.IGNORE_CASE) }.getOrNull() ?: return@forEach
+                if (zoneNames.any { it.isNotBlank() && regex.containsMatchIn(it) }) return line
+            }
+        val regex = zoneRegex ?: return null
+        return zoneNames.firstNotNullOfOrNull { zone ->
+            zone.takeIf { it.isNotBlank() }?.let { regex.find(it)?.value }
+        }
+    }
+
+    fun firstMatchingAdKeyword(title: String): String? =
+        adVideoKeywords.firstOrNull { it.isNotBlank() && title.contains(it, ignoreCase = true) }
 
     fun blocksText(text: String, scope: ContentFilterScope): Boolean =
         (keywordFilteringEnabled && scope in scopes && matchesSharedKeywords(text)) ||
@@ -110,11 +149,13 @@ data class ContentFilterSnapshot(
     fun blocksVideo(
         title: String, mid: Long, followed: Boolean = false,
         surface: ContentVideoSurface = ContentVideoSurface.OTHER,
-    ): Boolean = videoFilterReason(title, mid, followed, surface) != null
+        zoneNames: Collection<String> = emptyList(),
+    ): Boolean = videoFilterReason(title, mid, followed, surface, zoneNames) != null
 
     fun videoFilterReason(
         title: String, mid: Long, followed: Boolean = false,
         surface: ContentVideoSurface = ContentVideoSurface.OTHER,
+        zoneNames: Collection<String> = emptyList(),
     ): ContentFilterReason? {
         val contentAllowed = keywordFilteringEnabled && mid !in videoPolicy.whitelist &&
             !(surface == ContentVideoSurface.RECOMMEND && followed && videoPolicy.exemptFollowed)
@@ -124,6 +165,9 @@ data class ContentFilterSnapshot(
                 ContentFilterReason.KEYWORD
             contentAllowed && videoPolicy.applies(surface) && titleRegex?.containsMatchIn(title) == true ->
                 ContentFilterReason.TITLE_PATTERN
+            contentAllowed && videoPolicy.applies(surface) && zoneRegex != null &&
+                zoneNames.any { it.isNotBlank() && zoneRegex!!.containsMatchIn(it) } ->
+                ContentFilterReason.CATEGORY
             adFilteringEnabled && adVideoKeywords.any { title.contains(it, true) } -> ContentFilterReason.AD_TITLE
             else -> null
         }

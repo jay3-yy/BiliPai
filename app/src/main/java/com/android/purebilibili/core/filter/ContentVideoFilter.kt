@@ -16,6 +16,7 @@ internal fun ContentFilterSnapshot.keepsVideo(item: VideoItem, kind: FeedKind): 
     mid = item.owner.mid,
     author = item.owner.name,
     followed = item.isFollowed,
+    zoneNames = com.android.purebilibili.feature.plugin.zoneNamesForVideo(item),
     surface = when (kind) {
         FeedKind.HOME_RECOMMEND -> ContentVideoSurface.RECOMMEND
         FeedKind.HOME_POPULAR -> ContentVideoSurface.POPULAR
@@ -28,9 +29,16 @@ internal fun ContentFilterSnapshot.keepsVideo(item: VideoItem, kind: FeedKind): 
 internal fun ContentFilterSnapshot.keepsVideo(
     bvid: String, aid: Long, title: String, mid: Long, author: String,
     surface: ContentVideoSurface, followed: Boolean = false,
+    zoneNames: Collection<String> = emptyList(),
 ): Boolean {
-    val reason = videoFilterReason(title, mid, followed, surface) ?: return true
-    val matchedRule = if (reason == ContentFilterReason.KEYWORD) firstMatchingSharedKeyword(title).orEmpty() else ""
+    val reason = videoFilterReason(title, mid, followed, surface, zoneNames) ?: return true
+    val matchedRule = when (reason) {
+        ContentFilterReason.KEYWORD -> firstMatchingSharedKeyword(title).orEmpty()
+        ContentFilterReason.CATEGORY -> firstMatchingZoneKeyword(zoneNames).orEmpty()
+        ContentFilterReason.TITLE_PATTERN -> firstMatchingTitlePattern(title).orEmpty()
+        ContentFilterReason.AD_TITLE -> firstMatchingAdKeyword(title).orEmpty()
+        else -> ""
+    }
     recordFilteredVideo(bvid, aid, title, author, reason, authorMid = mid, matchedRule = matchedRule)
     return false
 }

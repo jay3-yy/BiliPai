@@ -463,9 +463,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             reFilterAllContent()
         }
         viewModelScope.launch {
-            PluginManager.awaitPluginReady(BuiltinPluginIds.AD_FILTER)
-            val plugin = PluginManager.getPlugin(AdFilterPlugin::class) ?: return@launch
-            plugin.tagLookupUpdates.collectLatest {
+            com.android.purebilibili.feature.plugin.videoTagLookupUpdates.collectLatest {
                 reFilterResolvedTagContent()
             }
         }
@@ -567,7 +565,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private suspend fun reFilterResolvedTagContent() {
-        if (PluginManager.getEnabledPlugin(AdFilterPlugin::class)?.hasVideoTagRules() != true) return
+        if (!com.android.purebilibili.feature.plugin.hasAnyEnabledVideoTagRules()) return
         val identity = accountRequests.awaitCurrentIdentity()
         val snapshot = _uiState.value
         val videos: List<VideoItem> = buildList {
