@@ -436,6 +436,9 @@ private fun ChatMessageItem(
             onCopyInfo = {
                 copyLiveDanmakuInfo(context, item)
             },
+            onCopyText = {
+                copyLiveDanmakuText(context, item)
+            },
             onUserClick = onUserClick,
             onAtUser = onAtUser,
             onBlockUser = onBlockUser,
@@ -452,6 +455,7 @@ private fun LiveDanmakuUserMenu(
     onMenuWindowChanged: ((WindowInfo, Boolean) -> Unit)?,
     onDismiss: () -> Unit,
     onCopyInfo: () -> Unit,
+    onCopyText: () -> Unit,
     onUserClick: (Long) -> Unit,
     onAtUser: (LiveDanmakuItem) -> Unit,
     onBlockUser: (LiveDanmakuItem) -> Unit,
@@ -479,6 +483,14 @@ private fun LiveDanmakuUserMenu(
             onClick = {
                 onDismiss()
                 onCopyInfo()
+            }
+        )
+        AppDropdownMenuItem(
+            text = { AppText(stringResource(R.string.w9v_danmaku_copy)) },
+            enabled = item.text.isNotBlank(),
+            onClick = {
+                onDismiss()
+                onCopyText()
             }
         )
         AppDropdownMenuItem(
@@ -525,6 +537,22 @@ internal fun LiveChatMenuWindowEffect(onWindowChanged: ((WindowInfo, Boolean) ->
         onWindowChanged(windowInfo, true)
         onDispose { onWindowChanged(windowInfo, false) }
     }
+}
+
+private fun copyLiveDanmakuText(
+    context: Context,
+    item: LiveDanmakuItem
+) {
+    val text = item.text.trim()
+    if (text.isEmpty()) return
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    clipboard.setPrimaryClip(
+        ClipData.newPlainText(
+            context.getString(R.string.w9v_danmaku_copy),
+            text
+        )
+    )
+    AppStatusPillBus.showOrToast(context, context.getString(R.string.w9v_danmaku_copied_toast))
 }
 
 private fun copyLiveDanmakuInfo(
