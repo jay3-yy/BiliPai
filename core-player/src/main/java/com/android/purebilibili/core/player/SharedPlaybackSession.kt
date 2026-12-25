@@ -120,7 +120,7 @@ class SharedPlaybackSession(
             }
         }
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
-            .withVideoDecoderPreference(preferHardware = preferHardware),
+            .withVideoDecoderPreference { preferHardware },
     )
         .setLoadControl(
             androidx.media3.exoplayer.DefaultLoadControl.Builder()
@@ -131,7 +131,7 @@ class SharedPlaybackSession(
         )
         .withDynamicScheduling()
         .build()
-        .let { VideoDecoderDiagnostics.attach(it, preferHardware, appContext) }
+        .let { VideoDecoderDiagnostics.attach(it, { preferHardware }, appContext) }
         .apply {
         setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
         setHandleAudioBecomingNoisy(true)

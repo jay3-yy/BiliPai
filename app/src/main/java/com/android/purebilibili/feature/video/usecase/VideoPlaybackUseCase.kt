@@ -16,6 +16,7 @@ import androidx.media3.exoplayer.dash.DashMediaSource
 import com.android.purebilibili.core.cooldown.CooldownStatus
 import com.android.purebilibili.core.cooldown.PlaybackCooldownManager
 import com.android.purebilibili.core.network.NetworkModule
+import com.android.purebilibili.core.player.VideoDecoderDiagnostics
 import com.android.purebilibili.core.store.PlayerSettingsCache
 import com.android.purebilibili.core.player.PlaybackMediaCache
 import com.android.purebilibili.core.util.Logger
@@ -768,6 +769,7 @@ class VideoPlaybackUseCase(
             createLegacyDashMediaSource(videoUrl, audioUrl, cdnCacheKeysByUrl)
         }
 
+        releaseVideoDecoderIfPreferenceChanged(player)
         player.setMediaSource(finalSource)
         player.playWhenReady = playWhenReady
         if (seekTo > 0) {
@@ -782,6 +784,15 @@ class VideoPlaybackUseCase(
         )
     }
     
+    /** 复用的播放器在硬解开关变更后先释放旧解码器，随后 prepare 时按新偏好重新选择。 */
+    private fun releaseVideoDecoderIfPreferenceChanged(player: ExoPlayer) {
+        val context = appContext ?: NetworkModule.appContext ?: return
+        val preferHardware = PlayerSettingsCache.isHwDecodeEnabled(context)
+        if (VideoDecoderDiagnostics.observe(player).value.decoderPreferenceDiffersFrom(preferHardware)) {
+            player.stop()
+        }
+    }
+
     /**
      * Play simple video URL
      */
@@ -790,6 +801,7 @@ class VideoPlaybackUseCase(
         com.android.purebilibili.core.player.PlayerVolumeController.applyPreferredVolume(player)
         
         val mediaItem = MediaItem.fromUri(url)
+        releaseVideoDecoderIfPreferenceChanged(player)
         player.setMediaItem(mediaItem)
         player.playWhenReady = playWhenReady
         if (seekTo > 0) {
