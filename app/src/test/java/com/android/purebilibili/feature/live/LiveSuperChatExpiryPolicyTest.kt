@@ -153,6 +153,31 @@ class LiveSuperChatExpiryPolicyTest {
     }
 
     @Test
+    fun duplicateSuperChatIdentityIsRejectedWhileValidMessagesRemainVisible() {
+        val existing = listOf(
+            LiveDanmakuItem(
+                text = "杠杠大人圣诞节会来吗",
+                uname = "-鱼骨笨蛋-",
+                isSuperChat = true,
+                superChatId = 10L,
+                superChatPrice = "¥30",
+            ),
+            LiveDanmakuItem(text = "普通弹幕"),
+        )
+        val duplicate = existing.first().copy(superChatId = 10L)
+
+        assertTrue(isDuplicateLiveSuperChat(duplicate, existing))
+        assertFalse(
+            isDuplicateLiveSuperChat(
+                existing.first().copy(superChatId = 11L, text = "新的SC"),
+                existing,
+            ),
+        )
+        assertFalse(isDuplicateLiveSuperChat(existing[1], existing))
+        assertFalse(isDuplicateLiveSuperChat(existing.first().copy(superChatId = 0L), existing))
+    }
+
+    @Test
     fun flashRespectsIndependentSettingAndHiddenOverlays() {
         for (isLandscape in listOf(false, true)) {
             assertFalse(

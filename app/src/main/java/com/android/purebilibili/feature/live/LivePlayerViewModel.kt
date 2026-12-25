@@ -1276,6 +1276,7 @@ class LivePlayerViewModel : ViewModel() {
                     superChatEndTime = endTime
                 )
                 if (persistSuperChats || remainingLiveSuperChatSeconds(endTime, nowSeconds) > 0) prefetchedSuperChats += item
+                if (isDuplicateLiveSuperChat(item, recentChatMessages.map { it.item })) return@onSuccess
                 recordChatHistory(item)
             }
             publishChatHistory()
@@ -1908,6 +1909,7 @@ class LivePlayerViewModel : ViewModel() {
                         .take(MAX_ACTIVE_SUPER_CHAT_ITEMS)
                 }
                 scheduleSuperChatExpiry()
+                if (isDuplicateLiveSuperChat(roomBoundItem, recentChatMessages.map { it.item })) return
                 emitLiveChatItem(roomBoundItem)
                 _superChatFlashFlow.tryEmit(roomBoundItem)
             }
