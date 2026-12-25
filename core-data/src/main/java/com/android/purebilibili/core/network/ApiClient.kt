@@ -3985,15 +3985,6 @@ object NetworkModule {
                         .header("x-bili-aurora-zone", "sh001")
                     if (mid != null) builder.header("x-bili-mid", mid)
                     if (explicitReferer.isNullOrBlank()) builder.header("Referer", "https://www.bilibili.com")
-                } else if (isLiveAppRequest) {
-                    val appBuvid = TokenManager.buvid3Cache.orEmpty()
-                    if (appBuvid.isNotBlank()) {
-                        builder.header("Buvid", appBuvid)
-                    }
-                    builder
-                        .header("env", "prod")
-                        .header("app-key", "android64")
-                        .header("bili-http-engine", "cronet")
                 }
                 if (androidHdLoginAppKeyHeader != null) {
                     // Match PiliPlus LoginHttp.headers exactly for Passport App requests.

@@ -194,7 +194,7 @@ internal fun RecommendationZoneBlockDialog(
             initialCandidates
         } else {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                runCatching {
+                try {
                     val resp = when {
                         video.bvid.isNotBlank() -> com.android.purebilibili.core.network.NetworkModule.api.getVideoInfo(video.bvid)
                         video.aid > 0L -> com.android.purebilibili.core.network.NetworkModule.api.getVideoInfoByAid(video.aid)
@@ -206,7 +206,11 @@ internal fun RecommendationZoneBlockDialog(
                             video.copy(tname = info.tname, tid = info.tid)
                         )
                     } else emptyList()
-                }.getOrDefault(emptyList())
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    emptyList()
+                }
             }
         }
         candidates = resolved
@@ -341,13 +345,17 @@ internal fun RecommendationTagBlockDialog(
         val blocked = BiliPaiFeedFilterPlugin.readTagBlockKeywords(context)
         existing = blocked
         val resolved = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            runCatching {
+            try {
                 val resp = com.android.purebilibili.core.network.NetworkModule.api.getVideoTags(video.bvid)
                 resp.data.orEmpty()
                     .map { it.tag_name.trim() }
                     .filter(String::isNotEmpty)
                     .distinct()
-            }.getOrDefault(emptyList())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                emptyList()
+            }
         }
         candidates = resolved
         loading = false
