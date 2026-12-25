@@ -7442,10 +7442,13 @@ private fun rememberAppNavigationAudioAndDockState(
             } == true
         )
     val sharedNowPlayingOwnerOnBottomBar = activeSharedNowPlayingOrigin?.owner == BiliPaiNavKey.MainHost
+    // 侧栏模式没有底栏：听视频/卡片转场不得临时挂载或揭示底栏。
+    val dockTransitionRevealAllowed = !useSideNavigation
     val finalBottomBarVisible = feedPaneVisible &&
         (
             (showBottomBar && (driveBottomBarByProgress || videoCardSourceChromeVisible)) ||
-                (sharedNowPlayingTransitionVisible && (sourceIsBottomBarDestination || sharedNowPlayingOwnerOnBottomBar))
+                (dockTransitionRevealAllowed && sharedNowPlayingTransitionVisible &&
+                    (sourceIsBottomBarDestination || sharedNowPlayingOwnerOnBottomBar))
             ) &&
         resolveBottomBarVisibleForMode(
             mode = bottomBarVisibilityMode,
@@ -7470,8 +7473,7 @@ private fun rememberAppNavigationAudioAndDockState(
             bottomBarVisibilityMode != SettingsManager.BottomBarVisibilityMode.ALWAYS_HIDDEN &&
             (
                 bottomBarMountGate ||
-                    driveBottomBarByProgress ||
-                    sharedNowPlayingTransitionVisible ||
+                    (dockTransitionRevealAllowed && (driveBottomBarByProgress || sharedNowPlayingTransitionVisible)) ||
                     bottomBarVisibilityState.currentState ||
                     bottomBarVisibilityState.targetState
             )
