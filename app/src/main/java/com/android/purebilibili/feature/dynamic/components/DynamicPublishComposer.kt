@@ -195,12 +195,13 @@ fun DynamicPublishComposer(
     val focusManager = LocalFocusManager.current
     val bodyFocus = remember { FocusRequester() }
     val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    val composerWindowSizeClass = com.android.purebilibili.core.util.LocalWindowSizeClass.current
     val customPanelVisible = showEmotePanel || showMorePanel
     val imeHandoff = remember(configuration.orientation) { AppImePanelHandoffState() }
-    val fallbackPanelHeightDp = if (configuration.screenWidthDp >= 600) 300 else 170
+    val fallbackPanelHeightDp = if (composerWindowSizeClass.isTablet) 300 else 170
     val panelHeightDp = imeHandoff.resolvePanelHeightDp(
         fallbackHeightDp = fallbackPanelHeightDp,
-        availableHeightDp = configuration.screenHeightDp,
+        availableHeightDp = composerWindowSizeClass.heightDp.value.toInt(),
     )
     val bottomSlotHeightDp = imeHandoff.resolveSlotHeightDp(
         showPanel = customPanelVisible,

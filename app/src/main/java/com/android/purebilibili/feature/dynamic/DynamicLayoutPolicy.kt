@@ -3,6 +3,7 @@ package com.android.purebilibili.feature.dynamic
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.android.purebilibili.core.store.SettingsManager
+import com.android.purebilibili.core.ui.AppContentWidthTokens
 import com.android.purebilibili.core.util.FormatUtils
 import kotlin.math.roundToInt
 
@@ -11,7 +12,7 @@ internal enum class DynamicVideoCardLayoutMode {
     HORIZONTAL
 }
 
-internal fun resolveDynamicFeedMaxWidth(): Dp = 480.dp
+internal fun resolveDynamicFeedMaxWidth(): Dp = AppContentWidthTokens.DynamicDetailMaxWidth
 
 internal fun resolveDynamicTimelineMaxWidth(): Dp = 1840.dp
 

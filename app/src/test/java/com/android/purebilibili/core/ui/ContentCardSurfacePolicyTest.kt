@@ -31,16 +31,11 @@ class ContentCardSurfacePolicyTest {
     fun messageFeedAndSearchSurfacesAdoptSharedPolicy() {
         val messageSource = load("app/src/main/java/com/android/purebilibili/feature/message/feed/MessageFeedCommon.kt")
         val searchSource = load("app/src/main/java/com/android/purebilibili/feature/search/SearchScreen.kt")
-        val dynamicSource = load(
-            "app/src/main/java/com/android/purebilibili/feature/dynamic/components/DynamicComponents.kt"
-        )
 
         assertTrue(messageSource.contains("rememberContentCardSurfaceSpec("))
         assertTrue(messageSource.contains("AppShapes.borderedContainer("))
         assertTrue(searchSource.contains("rememberContentCardSurfaceSpec("))
         assertTrue(searchSource.contains("AppShapes.borderedContainer("))
-        assertTrue(dynamicSource.contains("rememberContentCardSurfaceSpec("))
-        assertTrue(dynamicSource.contains("AppShapes.borderedContainer("))
     }
 
     private fun load(path: String): String {

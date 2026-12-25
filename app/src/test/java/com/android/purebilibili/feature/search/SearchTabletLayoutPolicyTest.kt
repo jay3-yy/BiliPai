@@ -81,6 +81,21 @@ class SearchTabletLayoutPolicyTest {
     fun splitLayout_threshold_isExpanded_only() {
         assertEquals(false, shouldUseSearchSplitLayout(widthDp = 720))
         assertEquals(true, shouldUseSearchSplitLayout(widthDp = 1024))
+        assertEquals(
+            false,
+            shouldUseSearchSplitLayout(
+                widthDp = 1024,
+                heightSizeClass = com.android.purebilibili.core.util.WindowHeightSizeClass.Compact,
+            ),
+        )
+        assertEquals(
+            false,
+            shouldUseSearchSplitLayout(
+                widthDp = 1024,
+                heightSizeClass = com.android.purebilibili.core.util.WindowHeightSizeClass.Medium,
+                isTabletop = true,
+            ),
+        )
     }
 
     @Test

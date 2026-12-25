@@ -89,6 +89,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import com.android.purebilibili.core.util.CardPositionManager
 import com.android.purebilibili.core.ui.transition.LocalVideoCardSharedElementSourceRoute
@@ -178,7 +179,7 @@ private fun resolveChatMiniPlayerBottomAvoidance(): Dp {
         ?: return AppSpacingTokens.None
     if (!miniPlayerManager.isMiniMode) return AppSpacingTokens.None
     val policy = com.android.purebilibili.feature.video.ui.overlay.resolveMiniPlayerOverlayLayoutPolicy(
-        widthDp = LocalConfiguration.current.screenWidthDp
+        widthDp = com.android.purebilibili.core.util.LocalWindowSizeClass.current.widthDp.value.toInt()
     )
     return (policy.miniPlayerHeightDp + policy.outerPaddingDp).dp + AppSpacingTokens.Small
 }
@@ -339,14 +340,19 @@ fun ChatScreen(
     }
     val miniPlayerBottomAvoidance = resolveChatMiniPlayerBottomAvoidance()
     val configuration = LocalConfiguration.current
+    val chatWindowSizeClass = com.android.purebilibili.core.util.LocalWindowSizeClass.current
+    var measuredPaneWidthDp by remember { mutableIntStateOf(0) }
+    val chatPaneWidthDp = measuredPaneWidthDp.takeIf { it > 0 }
+        ?: chatWindowSizeClass.widthDp.value.toInt()
     val imeHandoff = com.android.purebilibili.core.ui.components.rememberImePanelHandoffState(
         active = !showSettings,
         showPanel = showEmotes,
         orientationKey = configuration.orientation,
         sessionKey = "${talkerId}_$sessionType",
     )
-    val fallbackEmoteHeightDp = (configuration.screenHeightDp * 0.36f).toInt().coerceIn(140, 260)
-    val maxEmoteHeightDp = (configuration.screenHeightDp * 0.48f).toInt().coerceAtLeast(180)
+    val chatWindowHeightDp = chatWindowSizeClass.heightDp.value
+    val fallbackEmoteHeightDp = (chatWindowHeightDp * 0.36f).toInt().coerceIn(140, 260)
+    val maxEmoteHeightDp = (chatWindowHeightDp * 0.48f).toInt().coerceAtLeast(180)
     val resolvedEmoteHeightDp = imeHandoff.resolvePanelHeightDp(
         fallbackHeightDp = fallbackEmoteHeightDp,
         availableHeightDp = maxEmoteHeightDp,
@@ -373,7 +379,7 @@ fun ChatScreen(
     val chatBackLabel = resolveChatBackUnreadLabel(
         unreadTotal = accountUnreadTotal,
         showCloseButton = showCloseButton,
-        screenWidthDp = LocalConfiguration.current.screenWidthDp,
+        screenWidthDp = chatPaneWidthDp,
     ) ?: if (!showCloseButton) LocalNavBackButtonAutoLabel.current else null
     val chatBackBoundsRef = remember(accountIdentity, talkerId) { ChatSpaceBackBoundsRef() }
     val lastBoundFace = remember(chatBackBoundsRef) { arrayOf(face) }
@@ -409,6 +415,12 @@ fun ChatScreen(
     }
     val openPeerProfileLabel = stringResource(R.string.pm_msg_peer_profile)
     AppScaffold(
+        modifier = Modifier.onSizeChanged { size ->
+            if (size.width > 0) {
+                val widthDp = (size.width / chatDensity.density).toInt()
+                if (widthDp != measuredPaneWidthDp) measuredPaneWidthDp = widthDp
+            }
+        },
         containerColor = Color.Transparent,
         topBarSurfaceColor = AppSurfaceTokens.chromeBackground(),
         preferProgressiveTopBlur = chatThemeConfig.progressiveTopBlurEnabled,

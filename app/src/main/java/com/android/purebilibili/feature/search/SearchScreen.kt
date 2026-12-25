@@ -1836,8 +1836,11 @@ fun SearchScreen(
                     }
                 }
             } else {
+                val searchAdaptiveInfo = com.android.purebilibili.core.util.LocalAppWindowAdaptiveInfo.current
                 val useSplitLayout = shouldUseSearchSplitLayout(
-                    widthDp = windowSizeClass.widthDp.value.toInt()
+                    widthDp = windowSizeClass.widthDp.value.toInt(),
+                    heightSizeClass = windowSizeClass.heightSizeClass,
+                    isTabletop = searchAdaptiveInfo.posture == com.android.purebilibili.core.util.AppFoldPosture.Tabletop,
                 )
                 val openHistoryTransfer = rememberSearchHistoryTransfer(viewModel)
                 SearchLandingStateHost(

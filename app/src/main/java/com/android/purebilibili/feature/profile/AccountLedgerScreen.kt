@@ -96,7 +96,9 @@ internal fun AccountLedgerContent(
                 StatusBarScrollableContent(listState)
                 AppLazyColumn(
                     state = listState,
-                    modifier = Modifier.widthIn(max = 760.dp).fillMaxSize(),
+                    modifier = Modifier
+                        .widthIn(max = com.android.purebilibili.core.ui.AppContentWidthTokens.ReadableArticleMaxWidth)
+                        .fillMaxSize(),
                     contentPadding = PaddingValues(bottom = 24.dp),
                 ) {
                     item(key = "account") {

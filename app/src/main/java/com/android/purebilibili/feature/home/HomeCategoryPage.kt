@@ -1373,7 +1373,7 @@ private fun HomeCategoryHeroCarouselSlot(
         onBackwardSwipe = onOpenDrawerFromHeroSwipe,
     )
     CompositionLocalProvider(LocalPageImageLoadingAllowed provides heroWorkAllowed) {
-        if (LocalConfiguration.current.screenWidthDp >= HOME_HERO_CAROUSEL_WIDE_BREAKPOINT_DP.toInt()) {
+        if (com.android.purebilibili.core.util.LocalWindowSizeClass.current.widthDp.value >= HOME_HERO_CAROUSEL_WIDE_BREAKPOINT_DP) {
             // 折叠屏/平板展开态:全幅沉浸式 hero(与 TV 首页同一视觉语言)
             val heroLayoutDirection = LocalLayoutDirection.current
             HomeHeroCarouselImmersive(

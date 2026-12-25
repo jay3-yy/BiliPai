@@ -29,7 +29,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -93,16 +92,16 @@ fun MineSideDrawer(
     skinBackgroundTint: Color? = null,
 ) {
     val scope = rememberCoroutineScope()
-    val configuration = LocalConfiguration.current
-    val layoutPolicy = remember(configuration.screenWidthDp) {
+    val windowWidthDp = com.android.purebilibili.core.util.LocalWindowSizeClass.current.widthDp.value.toInt()
+    val layoutPolicy = remember(windowWidthDp) {
         resolveMineSideDrawerLayoutPolicy(
-            widthDp = configuration.screenWidthDp
+            widthDp = windowWidthDp
         )
     }
     // 侧边栏宽度自适应：中屏/大屏不再沿用手机上限 360dp
-    val drawerWidth = remember(configuration.screenWidthDp, layoutPolicy) {
+    val drawerWidth = remember(windowWidthDp, layoutPolicy) {
         resolveMineSideDrawerWidthDp(
-            screenWidthDp = configuration.screenWidthDp,
+            screenWidthDp = windowWidthDp,
             policy = layoutPolicy
         ).dp
     }

@@ -77,12 +77,18 @@ import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import com.android.purebilibili.R
+import com.android.purebilibili.core.ui.AppContentWidthTokens
 import com.android.purebilibili.core.ui.ImmersiveAppScaffold as AppScaffold
 import com.android.purebilibili.core.ui.AppSurfaceTokens
 import com.android.purebilibili.core.ui.AppTopBar
 import com.android.purebilibili.core.ui.LocalAnimatedVisibilityScope
 import com.android.purebilibili.core.ui.LocalSharedTransitionScope
+import com.android.purebilibili.core.ui.components.AppAdaptiveSplitLayout
 import com.android.purebilibili.core.ui.rememberAppBackIcon
+import com.android.purebilibili.core.util.AppFoldPosture
+import com.android.purebilibili.core.util.LocalAppWindowAdaptiveInfo
+import com.android.purebilibili.core.util.LocalWindowSizeClass
+import com.android.purebilibili.core.util.WindowHeightSizeClass
 import com.android.purebilibili.core.util.responsiveContentWidth
 import com.android.purebilibili.data.repository.ArticleDetailUiModel
 import com.android.purebilibili.data.repository.ArticleRepository
@@ -669,8 +675,14 @@ private fun ArticleDetailContent(
         isBottomBarVisible = bottomBarVisible,
     )
     val commentState by comments.commentUiState.collectAsStateWithLifecycle()
+    val articleWindowSizeClass = LocalWindowSizeClass.current
+    val articleAdaptiveInfo = LocalAppWindowAdaptiveInfo.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val splitComments = maxWidth >= 840.dp
+        val splitComments = resolveArticleDetailSplitComments(
+            availableWidthDp = maxWidth.value.toInt(),
+            heightSizeClass = articleWindowSizeClass.heightSizeClass,
+            isTabletop = articleAdaptiveInfo.posture == AppFoldPosture.Tabletop,
+        )
         val articleOverlayActive = showOutline || imagePreviewRequest != null || pendingVoteId != null
         com.android.purebilibili.navigation3.SuppressPageFreeDragReturn(articleOverlayActive)
         StatusBarScrollableContent(
@@ -710,12 +722,16 @@ private fun ArticleDetailContent(
                 ) current.nextPage else null
             }.distinctUntilChanged().filterNotNull().collect { comments.loadMoreComments() }
         }
-        Row(Modifier.fillMaxSize()) {
+        AppAdaptiveSplitLayout(
+            useSplitLayout = splitComments,
+            primaryRatio = 0.6f,
+            modifier = Modifier.fillMaxSize(),
+            primaryContent = {
             LazyColumn(
                 modifier = Modifier
-                    .weight(if (splitComments) 0.6f else 1f)
-                    .fillMaxHeight()
-                    .responsiveContentWidth().nestedScroll(bodyScrollConnection),
+                    .fillMaxSize()
+                    .responsiveContentWidth(maxWidth = AppContentWidthTokens.ReadableArticleMaxWidth)
+                    .nestedScroll(bodyScrollConnection),
                 state = listState,
                 contentPadding = PaddingValues(
                     start = 20.dp,
@@ -995,19 +1011,20 @@ private fun ArticleDetailContent(
                 }
                 if (!splitComments) commentContent()
             }
-            if (splitComments) {
+            },
+            secondaryContent = {
                 LazyColumn(
                     state = commentListState,
-                    modifier = Modifier.weight(0.4f).fillMaxHeight().nestedScroll(commentScrollConnection),
+                    modifier = Modifier.fillMaxSize().nestedScroll(commentScrollConnection),
                     contentPadding = PaddingValues(
-                        start = 12.dp, end = 20.dp,
+                        start = 16.dp, end = 20.dp,
                         top = paddingValues.calculateTopPadding() + 12.dp,
-                        bottom = stableBottomBarPadding + 24.dp,
+                        bottom = maxOf(bottomSafeAreaPadding, stableBottomBarPadding + 24.dp),
                     ),
                     content = commentContent,
                 )
-            }
-        }
+            },
+        )
     }
 
     pendingVoteId?.let { voteId ->
@@ -1070,6 +1087,14 @@ private fun ArticleSelectableText(
         }
     }
 }
+
+internal fun resolveArticleDetailSplitComments(
+    availableWidthDp: Int,
+    heightSizeClass: WindowHeightSizeClass = WindowHeightSizeClass.Medium,
+    isTabletop: Boolean = false,
+): Boolean = availableWidthDp >= 840 &&
+    heightSizeClass != WindowHeightSizeClass.Compact &&
+    !isTabletop
 
 /**
  * 专栏正文阅读进度解算：

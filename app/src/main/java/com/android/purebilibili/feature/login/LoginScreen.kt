@@ -297,7 +297,7 @@ internal fun LoginPage(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .widthIn(max = 560.dp)
+                        .widthIn(max = com.android.purebilibili.core.ui.AppContentWidthTokens.FormDialogMaxWidth)
                         .testTag("login_scroll_content"),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)

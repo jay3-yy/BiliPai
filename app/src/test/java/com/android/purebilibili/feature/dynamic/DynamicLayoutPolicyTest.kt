@@ -21,8 +21,8 @@ class DynamicLayoutPolicyTest {
     }
 
     @Test
-    fun `dynamic feed uses the compact single-column content width`() {
-        assertEquals(480.dp, resolveDynamicFeedMaxWidth())
+    fun `dynamic feed uses the unified dynamic detail max width`() {
+        assertEquals(640.dp, resolveDynamicFeedMaxWidth())
     }
 
     @Test

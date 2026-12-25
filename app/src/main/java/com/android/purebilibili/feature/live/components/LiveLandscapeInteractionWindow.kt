@@ -14,7 +14,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.platform.LocalConfiguration
 import com.android.purebilibili.core.ui.components.AppGlassMenu
 import com.android.purebilibili.core.ui.components.AppGlassMenuSource
 import com.android.purebilibili.core.ui.components.LocalAppGlassPanelDismissAction
@@ -57,11 +56,13 @@ internal fun LiveLandscapeInteractionWindow(
     LaunchedEffect(collapsed) { latestCollapsedChange(collapsed) }
     DisposableEffect(roomKey) { onDispose { latestCollapsedChange(false) } }
     val density = LocalDensity.current
-    val configuration = LocalConfiguration.current
+    val windowSizeClass = com.android.purebilibili.core.util.LocalWindowSizeClass.current
+    val windowWidthDp = windowSizeClass.widthDp.value
+    val windowHeightDp = windowSizeClass.heightDp.value
     val glassPanel = glass && appGlassMenuAvailable() && source?.isAvailable == true
     if (glassPanel) {
-        val panelHeight = if (collapsed) 48.dp else minOf(280.dp, (configuration.screenHeightDp * 0.6f).dp)
-        val panelWidth = minOf(260.dp, (configuration.screenWidthDp * 0.32f).dp)
+        val panelHeight = if (collapsed) 48.dp else minOf(280.dp, (windowHeightDp * 0.6f).dp)
+        val panelWidth = minOf(260.dp, (windowWidthDp * 0.32f).dp)
         var glassDragX by rememberSaveable(roomKey) { mutableFloatStateOf(0f) }
         var glassDragY by rememberSaveable(roomKey) { mutableFloatStateOf(0f) }
         CompositionLocalProvider(
@@ -73,7 +74,7 @@ internal fun LiveLandscapeInteractionWindow(
                     source = source,
                     // 布局锚点放在右上安全边距；形变仍捕获真实按钮来源。
                     anchorBounds = with(density) {
-                        val right = configuration.screenWidthDp.dp.toPx() - 16.dp.toPx()
+                        val right = windowWidthDp.dp.toPx() - 16.dp.toPx()
                         val top = 56.dp.toPx()
                         Rect(right, top, right, top)
                     },
@@ -81,7 +82,7 @@ internal fun LiveLandscapeInteractionWindow(
                     dragOffsetPx = { with(density) { androidx.compose.ui.geometry.Offset(glassDragX.dp.toPx(), glassDragY.dp.toPx()) } },
                     minWidth = panelWidth,
                     maxWidth = panelWidth,
-                    maxHeight = (configuration.screenHeightDp * 0.85f).dp,
+                    maxHeight = (windowHeightDp * 0.85f).dp,
                     interactiveContent = true,
                     useAvailableHeight = true,
                     content = {
@@ -94,9 +95,9 @@ internal fun LiveLandscapeInteractionWindow(
                                 onDrag = { amount ->
                                     // 宿主夹紧面板边界；限制累计位移，避免拖到边缘后积累空行程。
                                     glassDragX = (glassDragX + with(density) { amount.x.toDp().value })
-                                        .coerceIn(-configuration.screenWidthDp * 0.5f, 0f)
+                                        .coerceIn(-windowWidthDp * 0.5f, 0f)
                                     glassDragY = (glassDragY + with(density) { amount.y.toDp().value })
-                                        .coerceIn(-configuration.screenHeightDp * 0.5f, configuration.screenHeightDp * 0.5f)
+                                        .coerceIn(-windowHeightDp * 0.5f, windowHeightDp * 0.5f)
                                 },
                                 headerAction = headerAction,
                                 content = content,

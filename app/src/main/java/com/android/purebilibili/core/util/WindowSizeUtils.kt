@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
+import com.android.purebilibili.core.ui.AppContentWidthTokens
 import androidx.window.layout.WindowMetrics
 import kotlin.math.abs
 import kotlin.math.min
@@ -498,7 +499,7 @@ fun calculateWindowSizeClass(
  * 📐 单列信息流（列表/会话/搜索结果）在大屏上的内容上限。
  * 各列表页通过 [responsiveContentWidth] 套用，避免平板横屏整行拉伸。
  */
-fun resolveSingleColumnFeedMaxWidth(): Dp = 840.dp
+fun resolveSingleColumnFeedMaxWidth(): Dp = AppContentWidthTokens.SingleColumnFeedMaxWidth
 
 /**
  * 📐 响应式值选择器
@@ -682,7 +683,7 @@ internal fun TextUnit.scaledIfSpecified(scale: Float): TextUnit {
  * @param centerContent 是否居中显示
  */
 fun Modifier.responsiveContentWidth(
-    maxWidth: Dp = 800.dp,
+    maxWidth: Dp = AppContentWidthTokens.SingleColumnFeedMaxWidth,
     centerContent: Boolean = true
 ): Modifier {
     val alignment = if (centerContent) {

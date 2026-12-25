@@ -952,10 +952,12 @@ fun ActionButton(
         modifier = Modifier
             .padding(vertical = 2.dp)
             .width(56.dp)
+            .heightIn(min = com.android.purebilibili.core.ui.AppChromeSizeTokens.MinimumTouchTarget)
             .appElasticPress()
             .clickable(
                 interactionSource = interactionSource,
-                indication = null
+                indication = null,
+                role = androidx.compose.ui.semantics.Role.Button,
             ) { feedbackClick() }
     ) {
         // Icon container - uses colored background, higher alpha in dark mode

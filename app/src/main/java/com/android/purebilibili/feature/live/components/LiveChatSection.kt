@@ -570,29 +570,6 @@ private fun copyLiveDanmakuInfo(
     AppStatusPillBus.showOrToast(context, context.getString(R.string.w12_live_dm_copied))
 }
 
-// [新增] 用户等级组件
-@Composable
-private fun UserLevelBadge(level: Int) {
-    // 简单的胶囊样式
-    // 颜色根据等级变化 (简化处理：低等级灰/蓝，高等级橙/红)
-    val color = MaterialTheme.colorScheme.secondary
-
-    AppSurface(
-                border = androidx.compose.foundation.BorderStroke(AppSpacingTokens.Micro / 2, color),
-        shape = AppShapes.borderedContainer(ContainerLevel.Tag),
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        modifier = Modifier.padding(top = AppSpacingTokens.Micro)
-    ) {
-         AppText(
-            text = "UL$level",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSecondaryContainer,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = AppSpacingTokens.Micro)
-        )
-    }
-}
-
 @Composable
 internal fun LiveChatInputBar(
     isOverlay: Boolean,

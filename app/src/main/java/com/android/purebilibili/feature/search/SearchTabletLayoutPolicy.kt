@@ -3,10 +3,12 @@ package com.android.purebilibili.feature.search
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.android.purebilibili.core.store.HomeFeedCardWidthPreset
+import com.android.purebilibili.core.ui.AppContentWidthTokens
+import com.android.purebilibili.core.util.WindowHeightSizeClass
 import com.android.purebilibili.core.util.WindowWidthSizeClass
 import com.android.purebilibili.feature.home.resolveHomeFeedGridColumns
 
-fun resolveSearchMaxContentWidth(): Dp = 1280.dp
+fun resolveSearchMaxContentWidth(): Dp = AppContentWidthTokens.WideContentMaxWidth
 
 fun resolveSearchSingleColumnResultMaxWidth(): Dp =
     com.android.purebilibili.core.util.resolveSingleColumnFeedMaxWidth()
@@ -64,8 +66,12 @@ data class SearchLayoutPolicy(
 )
 
 fun shouldUseSearchSplitLayout(
-    widthDp: Int
-): Boolean = widthDp >= 840
+    widthDp: Int,
+    heightSizeClass: WindowHeightSizeClass = WindowHeightSizeClass.Medium,
+    isTabletop: Boolean = false,
+): Boolean = widthDp >= 840 &&
+    heightSizeClass != WindowHeightSizeClass.Compact &&
+    !isTabletop
 
 fun resolveSearchLayoutPolicy(
     widthDp: Int

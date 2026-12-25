@@ -654,7 +654,7 @@ fun BangumiPlayerScreen(
     var landscapeCommentOnLeft by rememberSaveable(seasonId) { mutableStateOf(false) }
     val landscapeCommentCloseProgress = remember(seasonId) { mutableFloatStateOf(1f) }
     var measuredCommentWidthPx by remember { mutableIntStateOf(0) }
-    val commentWidthDp = resolveLandscapeEndDrawerLayoutPolicy(configuration.screenWidthDp).drawerWidthDp
+    val commentWidthDp = resolveLandscapeEndDrawerLayoutPolicy(windowSizeClass.widthDp.value.toInt()).drawerWidthDp
     val commentPanelAvailable = isFullscreen && !isInPipMode && successState != null
     val commentPanelVisible = landscapeCommentVisible && commentPanelAvailable
     LaunchedEffect(isFullscreen, isInPipMode) {

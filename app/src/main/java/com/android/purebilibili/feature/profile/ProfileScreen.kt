@@ -5910,7 +5910,7 @@ fun UserInfoText(user: UserState, centered: Boolean = false, forceWhite: Boolean
     )
     Spacer(modifier = Modifier.height(8.dp)) // Increased spacing
     Row(verticalAlignment = Alignment.CenterVertically) {
-        LevelTag(level = user.level, isSeniorMember = user.isSeniorMember)
+        UserLevelBadge(level = user.level, isSeniorMember = user.isSeniorMember)
         Spacer(modifier = Modifier.width(AppSpacingTokens.Small))
         if (user.isVip) {
             // Theme soft pill (same as space header / side drawer), not brand primary pink.
@@ -5933,11 +5933,6 @@ private data class ProfileWallpaperActionItem(
     val enabled: Boolean = true,
     val onClick: () -> Unit
 )
-
-@Composable
-fun LevelTag(level: Int, isSeniorMember: Boolean = false) {
-    UserLevelBadge(level = level, isSeniorMember = isSeniorMember)
-}
 
 @Composable
 fun UserStatsSection(user: UserState, onFollowingClick: () -> Unit = {}, transparent: Boolean = false) {
