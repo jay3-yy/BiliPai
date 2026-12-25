@@ -337,4 +337,22 @@ class PlaybackCdnFallbackPolicyTest {
         assertEquals(0, ready.playbackErrorCount)
         assertEquals(1_000L, ready.lastUpdatedAtMs)
     }
+
+    @Test
+    fun `mirror missing a cold file is excluded even after the playurl is re-signed`() {
+        val path = "/upgcxcode/77/57/44484985777/44484985777-1-30032.m4s"
+        val akamaiAudio = "https://upos-hz-mirrorakam.akamaized.net/upgcxcode/77/57/44484985777/44484985777-1-30232.m4s?e=new"
+        val akamai = PlaybackCdnCandidate(
+            "https://upos-hz-mirrorakam.akamaized.net$path?e=new", akamaiAudio, PlaybackCdnCandidateSource.ORIGINAL
+        )
+        val cosov = PlaybackCdnCandidate(
+            "https://upos-sz-mirrorcosov.bilivideo.com$path?e=new", null, PlaybackCdnCandidateSource.ORIGINAL
+        )
+        val missing = setOfNotNull(mediaFileKey("https://upos-hz-mirrorakam.akamaized.net$path?e=old"))
+
+        assertTrue(isMissingMediaFileStatus(567))
+        assertFalse(isMissingMediaFileStatus(503))
+        assertEquals(listOf(cosov), excludeMissingMediaFileCandidates(listOf(akamai, cosov), missing))
+        assertEquals(listOf(akamai), excludeMissingMediaFileCandidates(listOf(akamai), missing))
+    }
 }
