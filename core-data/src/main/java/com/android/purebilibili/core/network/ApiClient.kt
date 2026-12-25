@@ -3902,7 +3902,9 @@ object NetworkModule {
                     (isFeedDislikeRequest && url.queryParameter("appkey") == AppSignUtils.ANDROID_HD_APP_KEY)
                 val isSpaceAppRequest = url.host == "app.bilibili.com" &&
                     (url.encodedPath == "/x/v2/space" || url.encodedPath == "/x/v2/space/likearc")
-                val isAppBiliEndpoint = url.host == "app.bilibili.com" || androidHdLoginAppKeyHeader != null
+                val isLiveAppRequest = url.host == "api.live.bilibili.com" &&
+                    url.encodedPath.startsWith("/xlive/app-interface/")
+                val isAppBiliEndpoint = url.host == "app.bilibili.com" || isLiveAppRequest || androidHdLoginAppKeyHeader != null
                 val explicitReferer = original.header("Referer")
                 val explicitUserAgent = original.header("User-Agent")
                 val useBilibiliHeaders = usesDefaultBilibiliHeaders(url.host)
@@ -3913,6 +3915,11 @@ object NetworkModule {
                             !explicitUserAgent.isNullOrBlank() -> explicitUserAgent
                             usesHdUserAgent -> "Mozilla/5.0 BiliDroid/2.0.1 (bbcallen@gmail.com) os/android model/android_hd mobi_app/android_hd build/2001100 channel/master innerVer/2001100 osVer/15 network/2"
                             url.host == "app.bilibili.com" -> "Mozilla/5.0 BiliDroid/8.43.0 (bbcallen@gmail.com) os/android model/android mobi_app/android build/8430300 channel/master innerVer/8430300 osVer/15 network/2"
+                            isLiveAppRequest -> {
+                                val model = android.os.Build.MODEL.takeIf { !it.isNullOrBlank() } ?: "android"
+                                val osVer = android.os.Build.VERSION.RELEASE.takeIf { !it.isNullOrBlank() } ?: "15"
+                                "Mozilla/5.0 BiliDroid/8.43.0 (bbcallen@gmail.com) os/android model/$model mobi_app/android build/8430300 channel/master innerVer/8430300 osVer/$osVer network/2"
+                            }
                             else -> "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
                         }
                     )
@@ -3952,6 +3959,15 @@ object NetworkModule {
                         .header("x-bili-aurora-eid", mid?.let(::encodeBiliAuroraEid).orEmpty())
                     if (mid != null) builder.header("x-bili-mid", mid)
                     if (explicitReferer.isNullOrBlank()) builder.header("Referer", "https://www.bilibili.com")
+                } else if (isLiveAppRequest) {
+                    val appBuvid = TokenManager.buvid3Cache.orEmpty()
+                    if (appBuvid.isNotBlank()) {
+                        builder.header("Buvid", appBuvid)
+                    }
+                    builder
+                        .header("env", "prod")
+                        .header("app-key", "android64")
+                        .header("bili-http-engine", "cronet")
                 }
                 if (isHdFeedRequest) {
                     val account = original.tag(AccountCookieSession::class.java)?.seed
@@ -3969,6 +3985,15 @@ object NetworkModule {
                         .header("x-bili-aurora-zone", "sh001")
                     if (mid != null) builder.header("x-bili-mid", mid)
                     if (explicitReferer.isNullOrBlank()) builder.header("Referer", "https://www.bilibili.com")
+                } else if (isLiveAppRequest) {
+                    val appBuvid = TokenManager.buvid3Cache.orEmpty()
+                    if (appBuvid.isNotBlank()) {
+                        builder.header("Buvid", appBuvid)
+                    }
+                    builder
+                        .header("env", "prod")
+                        .header("app-key", "android64")
+                        .header("bili-http-engine", "cronet")
                 }
                 if (androidHdLoginAppKeyHeader != null) {
                     // Match PiliPlus LoginHttp.headers exactly for Passport App requests.
