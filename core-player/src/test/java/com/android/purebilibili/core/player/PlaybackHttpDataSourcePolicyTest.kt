@@ -2,12 +2,14 @@
 
 package com.android.purebilibili.core.player
 
+import androidx.media3.common.C
 import androidx.media3.datasource.DataSpec
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.net.ConnectException
@@ -64,5 +66,12 @@ class PlaybackHttpDataSourcePolicyTest {
                 name,
             )
         }
+    }
+
+    @Test
+    fun `end of input before the declared length is a failure, not the end of the resource`() {
+        assertThrows<IOException> { playbackEndOfInput(bytesRemaining = 6) }
+        assertEquals(C.RESULT_END_OF_INPUT, playbackEndOfInput(bytesRemaining = 0))
+        assertEquals(C.RESULT_END_OF_INPUT, playbackEndOfInput(bytesRemaining = C.LENGTH_UNSET.toLong()))
     }
 }
