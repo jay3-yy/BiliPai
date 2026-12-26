@@ -364,6 +364,7 @@
     <string name="w10b_group_load_failed_fmt">Failed to load groups: %1$s</string>
     <string name="w10b_recovery_checking_backup">Playback request failed; checking backup lines</string>
     <string name="w10b_recovery_refetching">Backup lines failed; re-fetching stream URL</string>
+    <string name="w10b_recovery_url_expired">Stream URL expired; re-fetching</string>
     <string name="w10b_recovery_trying_fmt">Trying %1$s</string>
     <string name="w10b_recovery_backups_exhausted">All backup lines tried</string>
     <string name="w10b_track_audio">Audio</string>
