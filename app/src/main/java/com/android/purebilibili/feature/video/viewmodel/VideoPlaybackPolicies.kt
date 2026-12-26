@@ -2,6 +2,7 @@
 
 package com.android.purebilibili.feature.video.viewmodel
 
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import com.android.purebilibili.plugin.sdk.SkipAction
 import com.android.purebilibili.core.plugin.PlayerPluginSessionEntry
@@ -350,6 +351,12 @@ internal fun appendRemainingSpaceItemsAfterAudioCollection(
     }
     return if (remaining.isEmpty()) collectionItems else collectionItems + remaining
 }
+
+/** Media ended earlier than its index says: the cache recorded a short total length, which no CDN switch can fix. */
+internal fun isTruncatedMediaCacheFailure(error: PlaybackException): Boolean =
+    error.errorCode == PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE ||
+        // Only the extractor's own EOF: OkHttp wraps a dropped connection's EOFException in HttpDataSourceException.
+        error.cause is java.io.EOFException
 
 internal data class PlaybackCdnFallbackState(
     val selectedVideoUrl: String = "",

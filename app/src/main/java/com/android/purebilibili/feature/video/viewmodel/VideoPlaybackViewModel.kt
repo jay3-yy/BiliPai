@@ -265,6 +265,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
     private val failedRecoveryTrackUrls = mutableSetOf<String>()
     private val missingMediaFiles = mutableSetOf<String>()
     private var recoveryQualityAttempted = false
+    private var mediaCacheRepairAttempted = false
     private val _playbackRecoveryUpdate = MutableStateFlow<PlaybackRecoveryUpdate?>(null)
     internal val playbackRecoveryUpdate = _playbackRecoveryUpdate.asStateFlow()
     private var playbackStallRecoveryJob: Job? = null
@@ -1941,7 +1942,10 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 )
                 return
             }
-            if (com.android.purebilibili.core.player.isNetworkPlaybackError(error.errorCode)) {
+            if (
+                com.android.purebilibili.core.player.isNetworkPlaybackError(error.errorCode) ||
+                isTruncatedMediaCacheFailure(error)
+            ) {
                 recoverPlaybackSource(error)
             } else {
                 fallbackFromCdnRewrite(reason = "player_error")
@@ -1973,6 +1977,14 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 recoveryMedia = recoveryKey
             }
             playbackCdnFallbackJob?.cancel()
+            if (!mediaCacheRepairAttempted && isTruncatedMediaCacheFailure(error)) {
+                mediaCacheRepairAttempted = true
+                Logger.w("PlayerVM", "Playback cache is shorter than the media, clearing cached tracks: ${error.errorCodeName}")
+                removeCachedTracks(current)
+                // A plain reload resets mediaCacheRepairAttempted, which would let a still-failing repair loop.
+                if (isCurrentFailure()) retryPlayback(refreshingMediaSource = true)
+                return@launch
+            }
             val media = current.info.bvid to current.info.cid
             val responseFailure = generateSequence(error.cause) { it.cause }
                 .filterIsInstance<HttpDataSource.InvalidResponseCodeException>()
@@ -2036,6 +2048,18 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         recoveryMedia = null
         failedRecoveryTrackUrls.clear()
         recoveryQualityAttempted = false
+        mediaCacheRepairAttempted = false
+    }
+
+    private suspend fun removeCachedTracks(current: VideoPlaybackUiState.Success) {
+        val context = appContext ?: return
+        val keysByUrl = buildPlaybackCdnCacheKeys(
+            listOf(PlaybackCdnCandidate(current.playUrl, current.audioUrl, com.android.purebilibili.plugin.sdk.PlaybackCdnCandidateSource.ORIGINAL)),
+            current.adaptiveDashSource,
+        )
+        // Explicit track keys come from the CDN path, URL-derived keys from the other players and prefetch.
+        val keys = keysByUrl.values + keysByUrl.keys.map { com.android.purebilibili.core.player.buildPlaybackCacheKey(rawUri = it, explicitKey = null) }
+        withContext(Dispatchers.IO) { com.android.purebilibili.core.player.PlaybackMediaCache.removeResources(context, keys) }
     }
 
     private fun publishPlaybackRecovery(

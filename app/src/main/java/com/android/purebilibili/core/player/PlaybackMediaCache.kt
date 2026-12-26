@@ -10,6 +10,8 @@ import androidx.media3.datasource.TransferListener
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.CacheKeyFactory
 import androidx.media3.datasource.cache.CacheWriter
+import androidx.media3.datasource.cache.ContentMetadata
+import androidx.media3.datasource.cache.ContentMetadataMutations
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.datasource.okhttp.OkHttpDataSource
@@ -392,6 +394,19 @@ internal object PlaybackMediaCache {
         }.onFailure { error ->
             Logger.w(TAG, "播放器媒体缓存清理失败: ${error.message}")
         }
+
+    /** Drops the cached bytes and the recorded total length, so the next read re-learns both from the network. */
+    fun removeResources(context: Context, cacheKeys: Collection<String>) {
+        val cache = getOrCreateCache(context) ?: return
+        cacheKeys.forEach { key ->
+            cache.removeResource(key)
+            // removeResource keeps the length while a reader still holds the key.
+            if (ContentMetadata.getContentLength(cache.getContentMetadata(key)) >= 0) {
+                cache.applyContentMetadataMutations(key, ContentMetadataMutations().remove(ContentMetadata.KEY_CONTENT_LENGTH))
+            }
+        }
+        Logger.w(TAG, "已清除 ${cacheKeys.size} 个媒体轨缓存")
+    }
 
     fun snapshotStats(): PlaybackMediaCacheStats {
         return PlaybackMediaCacheStats(
