@@ -10,6 +10,7 @@ import com.android.purebilibili.feature.video.VideoActivity
 import com.android.purebilibili.feature.video.viewmodel.VideoPlaybackViewModel
 import com.android.purebilibili.feature.video.viewmodel.VideoPlaybackUiState
 import com.android.purebilibili.feature.video.viewmodel.PlaybackRecoveryUpdate
+import com.android.purebilibili.feature.video.viewmodel.isTruncatedMediaCacheFailure
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -1703,7 +1704,12 @@ fun rememberVideoPlayerState(
 
                 val currentState = viewModel.uiState.value
                 // A new load may still have the old media item's error attached.
-                if (currentState !is VideoPlaybackUiState.Success || isNetworkPlaybackError(error.errorCode)) return
+                // Network and truncated-cache failures are recovered by the ViewModel; a parallel retry() here would race it.
+                if (
+                    currentState !is VideoPlaybackUiState.Success ||
+                    isNetworkPlaybackError(error.errorCode) ||
+                    isTruncatedMediaCacheFailure(error)
+                ) return
                 val exoPlaybackError = error as? ExoPlaybackException
                 val isPremiumAudioFailure =
                     isPremiumAudioPlaybackFailure(
