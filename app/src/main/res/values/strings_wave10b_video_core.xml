@@ -364,6 +364,7 @@
     <string name="w10b_group_load_failed_fmt">加载分组失败: %1$s</string>
     <string name="w10b_recovery_checking_backup">播放请求失败，正在检查备用线路</string>
     <string name="w10b_recovery_refetching">备用线路未能恢复，正在重新获取播放地址</string>
+    <string name="w10b_recovery_url_expired">播放地址已过期，正在重新获取</string>
     <string name="w10b_recovery_trying_fmt">正在尝试 %1$s</string>
     <string name="w10b_recovery_backups_exhausted">可用的备用线路已试完</string>
     <string name="w10b_track_audio">音频</string>

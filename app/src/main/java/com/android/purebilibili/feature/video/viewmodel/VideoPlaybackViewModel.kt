@@ -1973,16 +1973,33 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 recoveryMedia = recoveryKey
             }
             playbackCdnFallbackJob?.cancel()
+            val media = current.info.bvid to current.info.cid
+            val responseFailure = generateSequence(error.cause) { it.cause }
+                .filterIsInstance<HttpDataSource.InvalidResponseCodeException>()
+                .firstOrNull()
+            // 长时间后台后签名地址过期：403 时直接重取 playurl，不先试同样过期的备用线路。
+            val expiredPlaybackUrl = responseFailure?.responseCode == 403 &&
+                com.android.purebilibili.core.cache.isPlayUrlDeadlineExpired(
+                    listOfNotNull(current.playUrl, current.audioUrl)
+                )
+            if (expiredPlaybackUrl && refreshedPlaybackSource != media) {
+                refreshedPlaybackSource = media
+                publishPlaybackRecovery(current, w10bStr(R.string.w10b_recovery_url_expired, "播放地址已过期，正在重新获取"))
+                Logger.w("PlayerVM", "Playback URL expired (HTTP 403), refreshing playurl")
+                retryPlayback(refreshingMediaSource = true)
+                return@launch
+            }
             val failedRequest = generateSequence(error.cause) { it.cause }
                 .filterIsInstance<HttpDataSource.HttpDataSourceException>()
                 .firstOrNull()
                 ?.dataSpec
                 ?.takeIf { it.httpMethod == DataSpec.HTTP_METHOD_GET }
-            generateSequence(error.cause) { it.cause }
-                .filterIsInstance<HttpDataSource.InvalidResponseCodeException>()
-                .firstOrNull { isMissingMediaFileStatus(it.responseCode) }
-                ?.let { mediaFileKey(it.dataSpec.uri.toString()) }
-                ?.let(missingMediaFiles::add)
+            if (!expiredPlaybackUrl) {
+                responseFailure
+                    ?.takeIf { isMissingMediaFileStatus(it.responseCode) }
+                    ?.let { mediaFileKey(it.dataSpec.uri.toString()) }
+                    ?.let(missingMediaFiles::add)
+            }
             if (failedRequest != null && recoverFailedTrack(current, failedRequest.uri.toString())) return@launch
             if (failedRequest != null && playbackCdnFallbackState.usesCdnRewrite) {
                 publishPlaybackRecovery(current, w10bStr(R.string.w10b_recovery_checking_backup, "播放请求失败，正在检查备用线路"))
@@ -1993,7 +2010,6 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
             if (!isCurrentFailure()) return@launch
             if (fallbackFromCdnRewrite(reason = "player_error", measured = measured)) return@launch
 
-            val media = current.info.bvid to current.info.cid
             if (refreshedPlaybackSource != media) {
                 refreshedPlaybackSource = media
                 publishPlaybackRecovery(current, w10bStr(R.string.w10b_recovery_refetching, "备用线路未能恢复，正在重新获取播放地址"))
