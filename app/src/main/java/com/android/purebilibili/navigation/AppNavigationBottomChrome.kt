@@ -8,14 +8,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -44,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
@@ -52,12 +51,10 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.zIndex
 import coil3.compose.AsyncImage
-import kotlin.math.roundToInt
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.purebilibili.core.store.AccountSessionSnapshot
 import com.android.purebilibili.core.store.AccountSessionStore
@@ -665,7 +662,7 @@ internal fun AppNavigationIndependentAudioNowPlayingHost(
             ),
     ) {
         var edgeDockedSide by rememberSaveable { mutableIntStateOf(0) } // 0=展开, -1=吸左, 1=吸右
-        var edgeDockedOffsetYDp by rememberSaveable { mutableFloatStateOf(0f) }
+        var edgeDockedLiftDp by rememberSaveable { mutableFloatStateOf(0f) }
         val localDensity = LocalDensity.current
         val screenWidthPxForDock = with(localDensity) { LocalConfiguration.current.screenWidthDp.dp.toPx() }
         val maxLiftDp = (LocalConfiguration.current.screenHeightDp * 0.55f).coerceAtLeast(160f)
@@ -693,6 +690,7 @@ internal fun AppNavigationIndependentAudioNowPlayingHost(
         } else if (edgeDockedSide != 0) {
             // 靠边缩小收纳球：零实时模糊与常驻动画；点击展开回完整播放条，拖动可上下移动并左右吸边。
             var draggingOffsetX by remember { mutableFloatStateOf(0f) }
+            var draggingOffsetY by remember { mutableFloatStateOf(0f) }
             val coverUrl = audioNowPlayingItem.cover
             Box(
                 modifier = Modifier
@@ -703,11 +701,10 @@ internal fun AppNavigationIndependentAudioNowPlayingHost(
             ) {
                 Box(
                     modifier = Modifier
-                        .offset {
-                            IntOffset(
-                                x = draggingOffsetX.roundToInt(),
-                                y = with(localDensity) { edgeDockedOffsetYDp.dp.roundToPx() },
-                            )
+                        .padding(bottom = edgeDockedLiftDp.dp)
+                        .graphicsLayer {
+                            translationX = draggingOffsetX
+                            translationY = draggingOffsetY
                         }
                         .size(48.dp)
                         .shadow(6.dp, CircleShape)
@@ -727,14 +724,21 @@ internal fun AppNavigationIndependentAudioNowPlayingHost(
                                     } else if (edgeDockedSide < 0 && draggingOffsetX > threshold) {
                                         edgeDockedSide = 1
                                     }
+                                    edgeDockedLiftDp = (edgeDockedLiftDp - draggingOffsetY / localDensity.density)
+                                        .coerceIn(0f, maxLiftDp)
                                     draggingOffsetX = 0f
+                                    draggingOffsetY = 0f
                                 },
-                                onDragCancel = { draggingOffsetX = 0f },
+                                onDragCancel = {
+                                    draggingOffsetX = 0f
+                                    draggingOffsetY = 0f
+                                },
                             ) { change, dragAmount ->
                                 change.consume()
                                 draggingOffsetX += dragAmount.x
-                                val nextY = edgeDockedOffsetYDp + dragAmount.y / localDensity.density
-                                edgeDockedOffsetYDp = nextY.coerceIn(-maxLiftDp, 0f)
+                                val minDragY = -(maxLiftDp - edgeDockedLiftDp) * localDensity.density
+                                val maxDragY = edgeDockedLiftDp * localDensity.density
+                                draggingOffsetY = (draggingOffsetY + dragAmount.y).coerceIn(minDragY, maxDragY)
                             }
                         }
                         .clickable { edgeDockedSide = 0 },
@@ -756,25 +760,6 @@ internal fun AppNavigationIndependentAudioNowPlayingHost(
                     floatingBackdropDemand.acquire(token)
                     onDispose { floatingBackdropDemand.release(token) }
                 }
-            }
-            val collapseOnSwipeDownModifier = if (!centerBelowSideDock) {
-                Modifier.pointerInput(Unit) {
-                    var totalVerticalDrag = 0f
-                    detectVerticalDragGestures(
-                        onDragStart = { totalVerticalDrag = 0f },
-                        onDragEnd = {
-                            if (totalVerticalDrag > 48.dp.toPx()) {
-                                edgeDockedSide = 1
-                            }
-                            totalVerticalDrag = 0f
-                        },
-                        onDragCancel = { totalVerticalDrag = 0f },
-                    ) { _, dragAmount ->
-                        if (dragAmount > 0f) totalVerticalDrag += dragAmount
-                    }
-                }
-            } else {
-                Modifier
             }
             AudioNowPlayingBar(
                 state = AudioNowPlayingBarState(
@@ -831,6 +816,11 @@ internal fun AppNavigationIndependentAudioNowPlayingHost(
                     playbackManager.pausePlayback()
                     AudioNowPlayingSession.dismiss()
                 },
+                onVerticalCollapse = if (!centerBelowSideDock) {
+                    { edgeDockedSide = 1 }
+                } else {
+                    null
+                },
                 expandDestinationLabel = if (audioNowPlayingBarOpensAudioMode) {
                     stringResource(R.string.w15_listen_video)
                 } else {
@@ -877,7 +867,7 @@ internal fun AppNavigationIndependentAudioNowPlayingHost(
                             bar.place(left, 0)
                         }
                     }
-                } else collapseOnSwipeDownModifier,
+                } else Modifier,
             )
         }
     }
