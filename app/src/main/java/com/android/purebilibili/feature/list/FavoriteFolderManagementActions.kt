@@ -17,6 +17,7 @@ internal fun FavoriteFolderOverviewMenu(
     canRandomBrowse: Boolean = false,
     onRandomBrowse: (() -> Unit)? = null,
     onChooseWatchLater: (() -> Unit)? = null,
+    onOpenAiAnalysis: (() -> Unit)? = null,
     onCreate: () -> Unit,
     onSelect: () -> Unit,
     content: @Composable () -> Unit,
@@ -24,6 +25,9 @@ internal fun FavoriteFolderOverviewMenu(
     AppWindowActionMenu(
         enabled = !busy,
         groups = listOf(buildList {
+            if (onOpenAiAnalysis != null) {
+                add(AppWindowAction(label = "AI 解读公开收藏夹", onClick = onOpenAiAnalysis))
+            }
             if (onRandomBrowse != null) {
                 add(AppWindowAction(label = stringResource(R.string.w13_random_browse_all), enabled = canRandomBrowse, onClick = onRandomBrowse))
             }

@@ -10,6 +10,8 @@ import com.android.purebilibili.core.store.SettingsManager
 import com.android.purebilibili.plugin.sdk.PluginCapability
 import java.util.Locale
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 internal enum class AssistantToggleActionId(
     val canonicalSettingId: String,
@@ -66,6 +68,7 @@ internal data class AssistantSettingPlan(
     val expectedValue: Boolean,
     val targetValue: Boolean,
     val coupledStopExitValue: Boolean? = null,
+    val expectedCoupledStopExitValue: Boolean? = null,
     val isUndo: Boolean = false,
 )
 
@@ -155,11 +158,13 @@ internal fun formatBpxPermissionTags(permissions: BpxPermissions): List<String> 
 internal fun buildPluginPermissionSummary(
     builtinPlugins: List<PluginInfo>,
     bpxRecords: List<InstalledBpxRecord>,
-    maxItems: Int = 14,
+    maxItems: Int = 24,
 ): String {
     if (builtinPlugins.isEmpty() && bpxRecords.isEmpty()) return ""
     val lines = mutableListOf<String>()
-    for (info in builtinPlugins.take(maxItems)) {
+    val limit = maxItems.coerceAtLeast(0)
+    val reservedExtensions = minOf(bpxRecords.size, limit / 3)
+    for (info in builtinPlugins.take(limit - reservedExtensions)) {
         val status = if (info.enabled) "已启用" else "已停用"
         val caps = info.plugin.capabilityManifest.capabilities
             .map(::formatCapabilityLabel)
@@ -167,7 +172,7 @@ internal fun buildPluginPermissionSummary(
             .ifBlank { "无特殊能力" }
         lines += "- 内置 ${info.plugin.name} | $status | $caps"
     }
-    val remaining = (maxItems - lines.size).coerceAtLeast(0)
+    val remaining = limit - lines.size
     for ((index, record) in bpxRecords.take(remaining).withIndex()) {
         val status = if (record.enabled) "已启用" else "已停用"
         val tags = formatBpxPermissionTags(record.manifest.permissions)
@@ -176,8 +181,8 @@ internal fun buildPluginPermissionSummary(
         lines += "- 扩展 #${index + 1} | $status | $tags"
     }
     val total = builtinPlugins.size + bpxRecords.size
-    if (total > maxItems) {
-        lines += "- 其余 ${total - maxItems} 项已省略"
+    if (total > limit) {
+        lines += "- 其余 ${total - limit} 项已省略"
     }
     return lines.joinToString("\n")
 }
@@ -211,6 +216,8 @@ private suspend fun writeAssistantToggleValue(
     }
 }
 
+private val assistantSettingMutationMutex = Mutex()
+
 internal suspend fun createAssistantSettingPlan(
     context: Context,
     actionId: AssistantToggleActionId,
@@ -218,8 +225,13 @@ internal suspend fun createAssistantSettingPlan(
 ): AssistantSettingPlan {
     val current = readAssistantToggleValue(context, actionId)
     val target = requestedTarget ?: !current
-    val previousStopExit = if (actionId == AssistantToggleActionId.BACKGROUND_PLAYBACK && target) {
+    val currentStopExit = if (actionId == AssistantToggleActionId.BACKGROUND_PLAYBACK) {
         SettingsManager.getStopPlaybackOnExit(context).first()
+    } else {
+        null
+    }
+    val previousStopExit = if (actionId == AssistantToggleActionId.BACKGROUND_PLAYBACK && target) {
+        currentStopExit
     } else {
         null
     }
@@ -228,36 +240,77 @@ internal suspend fun createAssistantSettingPlan(
         expectedValue = current,
         targetValue = target,
         coupledStopExitValue = previousStopExit,
+        expectedCoupledStopExitValue = currentStopExit,
     )
 }
 
-internal fun AssistantSettingPlan.toUndoPlan(): AssistantSettingPlan = AssistantSettingPlan(
-    actionId = actionId,
-    expectedValue = targetValue,
-    targetValue = expectedValue,
-    coupledStopExitValue = coupledStopExitValue,
-    isUndo = true,
-)
+internal fun AssistantSettingPlan.toUndoPlan(): AssistantSettingPlan {
+    val postApplyCoupledStopExit = when {
+        actionId != AssistantToggleActionId.BACKGROUND_PLAYBACK -> null
+        targetValue -> false
+        else -> expectedCoupledStopExitValue
+    }
+    return AssistantSettingPlan(
+        actionId = actionId,
+        expectedValue = targetValue,
+        targetValue = expectedValue,
+        coupledStopExitValue = coupledStopExitValue,
+        expectedCoupledStopExitValue = postApplyCoupledStopExit,
+        isUndo = true,
+    )
+}
 
 internal suspend fun applyAssistantSettingPlan(
     context: Context,
     plan: AssistantSettingPlan,
     isCurrent: () -> Boolean,
-): AssistantApplyResult {
-    if (!isCurrent()) return AssistantApplyResult.Cancelled
-    val latest = readAssistantToggleValue(context, plan.actionId)
+): AssistantApplyResult = applyAssistantSettingPlanWithAccessors(
+    plan = plan,
+    isCurrent = isCurrent,
+    readValue = { readAssistantToggleValue(context, it) },
+    writeValue = { action, value -> writeAssistantToggleValue(context, action, value) },
+)
+
+/**
+ * 写入层互斥比较与更新：确认和撤销都同时核对主值与联动关联值，防止手动修改后被旧快照覆盖。
+ */
+internal suspend fun applyAssistantSettingPlanWithAccessors(
+    plan: AssistantSettingPlan,
+    isCurrent: () -> Boolean,
+    readValue: suspend (AssistantToggleActionId) -> Boolean,
+    writeValue: suspend (AssistantToggleActionId, Boolean) -> Unit,
+): AssistantApplyResult = assistantSettingMutationMutex.withLock {
+    if (!isCurrent()) return@withLock AssistantApplyResult.Cancelled
+    val latest = readValue(plan.actionId)
     if (latest != plan.expectedValue) {
-        return AssistantApplyResult.Stale(latest)
+        return@withLock AssistantApplyResult.Stale(latest)
     }
-    if (!isCurrent()) return AssistantApplyResult.Cancelled
-    writeAssistantToggleValue(context, plan.actionId, plan.targetValue)
+    if (plan.actionId == AssistantToggleActionId.BACKGROUND_PLAYBACK && plan.expectedCoupledStopExitValue != null) {
+        val latestCoupled = readValue(AssistantToggleActionId.STOP_PLAYBACK_ON_EXIT)
+        if (latestCoupled != plan.expectedCoupledStopExitValue) {
+            return@withLock AssistantApplyResult.Stale(latest)
+        }
+    }
+    if (!isCurrent()) return@withLock AssistantApplyResult.Cancelled
+    writeValue(plan.actionId, plan.targetValue)
     if (plan.isUndo && plan.actionId == AssistantToggleActionId.BACKGROUND_PLAYBACK && plan.coupledStopExitValue == true) {
-        SettingsManager.setStopPlaybackOnExit(context, true)
+        if (!isCurrent()) return@withLock AssistantApplyResult.Cancelled
+        writeValue(AssistantToggleActionId.STOP_PLAYBACK_ON_EXIT, true)
     }
-    val actual = readAssistantToggleValue(context, plan.actionId)
-    return if (actual == plan.targetValue) {
-        AssistantApplyResult.Applied(plan, actual)
-    } else {
-        AssistantApplyResult.ReadbackMismatch(actual)
+    if (!isCurrent()) return@withLock AssistantApplyResult.Cancelled
+    val actual = readValue(plan.actionId)
+    if (actual != plan.targetValue) {
+        return@withLock AssistantApplyResult.ReadbackMismatch(actual)
     }
+    if (plan.actionId == AssistantToggleActionId.BACKGROUND_PLAYBACK) {
+        val expectedStop = when {
+            plan.isUndo && plan.coupledStopExitValue != null -> plan.coupledStopExitValue
+            plan.targetValue -> false
+            else -> plan.expectedCoupledStopExitValue
+        }
+        if (expectedStop != null && readValue(AssistantToggleActionId.STOP_PLAYBACK_ON_EXIT) != expectedStop) {
+            return@withLock AssistantApplyResult.ReadbackMismatch(actual)
+        }
+    }
+    AssistantApplyResult.Applied(plan, actual)
 }

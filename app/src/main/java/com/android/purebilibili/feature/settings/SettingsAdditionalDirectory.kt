@@ -44,13 +44,13 @@ internal val additionalSettingsDirectory: List<PlaybackSettingItem>
     get() = listOf(
     PlaybackSettingItem(
         settingId = SETTINGS_ASSISTANT_SETTING_ID,
-        title = localizedString(R.string.settings_ai_assistant_title, "AI 设置助手"),
+        title = "BiliPai AI",
         page = SettingsRootCategory.PLUGINS_EXTENSIONS,
         sectionKey = "plugins",
         observeValue = null,
         aliases = listOf(
-            "AI", "AI助手", "AI 助手", "AI 设置助手", "问设置", "智能助手",
-            "模型配置", "AI 配置", "API Key", "MCP", "DeepSeek", "OpenAI", "Claude", "Gemini", "OpenRouter", "Kimi", "Grok", "GLM", "通义千问", "硅基流动",
+            "AI", "BiliPai AI", "AI助手", "AI 助手", "AI 设置助手", "问设置", "智能助手", "自由对话", "自定义提示词", "视频 AI",
+            "模型配置", "AI 配置", "API Key", "DeepSeek", "OpenAI", "Claude", "Gemini", "OpenRouter", "Kimi", "Grok", "GLM", "通义千问", "硅基流动",
         ),
         target = SettingsSearchTarget.PLUGINS,
         openCategory = true,

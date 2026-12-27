@@ -1,8 +1,8 @@
 # BiliPai BPX v2
 
-- [离线上下文](./llms-full.txt) 包含八个插槽、权限、迁移说明、最小示例和完整 TypeScript 声明。
+- [离线上下文](./llms-full.txt) 包含十一个插槽、权限、迁移说明、最小示例和完整 TypeScript 声明。
 - [协议与版本](./reference/spec) 说明 v1 兼容、版本码和弃用规则。
 - [开发指南](./guides/slots) 说明每个入口如何选用。
-- [示例](./cookbook/) 覆盖八类扩展。
+- [示例](./cookbook/) 覆盖各类扩展。
 - [校验台](./playground) 在浏览器内检查源码。
 - [社区投稿](https://github.com/jay3-yy/BiliPai-Plugins/blob/main/CONTRIBUTING.md) 说明发布流程。

@@ -41,16 +41,19 @@ globalThis.BPX = {
 - 兼容版本仅新增可选字段。弃用时先在校验器和类型说明中给出替代方案，保留旧协议读取能力。破坏性变更须升级协议并提供迁移说明。当前没有 v1 停用日期。
 - 旧皮肤的 `PLAYER_CHROME` 映射到 `PLAYER_PROGRESS`。弹幕时间优先写 `timeSec`，旧 `timeMs` 仍可读取。请勿同时提供两种时间单位。
 
-## 八个插槽
+## 十一个插槽
 
-脚本处理函数接收按权限裁剪的 `ctx` 和类型化 `settings`。下表前五项可以省略 `mount.entry`，也可指定自定义函数名。所有函数都放在 `handlers` 中。
+脚本处理函数接收按权限裁剪的 `ctx` 和类型化 `settings`。下表前八项可以省略 `mount.entry`，也可指定自定义函数名。所有函数都放在 `handlers` 中。
 
 | 插槽 | 默认入口与时限 | 输入与返回 |
 | --- | --- | --- |
-| `detail.companion` | `onOpenSheet`，25 秒 | 视频元数据、字幕。返回 `{ blocks }`，可用第三个参数 `emit` 推送完整文档。支持 markdown、timestamps、kv、callout、table、actions。交互按钮可用 `callbackAction` 和 `callbackPayload` 回传到 `ctx.callback`。 |
+| `detail.companion` | `onOpenSheet`，25 秒 | 视频元数据、字幕。返回 `{ blocks, title?, pageId?, navigation? }`，可用第三个参数 `emit` 推送完整文档。支持 `markdown`、`timestamps`、`kv`、`callout`、`table`、`form`、`list`、`imageCard`、`managedAi`、`actions`。交互按钮/列表/卡片可用 `callbackAction` 和 `callbackPayload` 回传到 `ctx.callback`；`navigation: "push" | "pop" | "replace"` 支持多级页面返回栈。 |
 | `action.menu` | `onAction`，10 秒 | 根据 `target` 提供上下文。返回至少一个有效的 `toast`、`copyText`、`openUri`、`sheet`。 |
 | `player.track` | `loadTracks`，12 秒 | 视频元数据。返回章节 `markers[{startSec,endSec,label}]`、字幕 `subtitles[{fromSec,toSec,content}]` 或弹幕 `danmaku[{timeSec,text}]`。 |
+| `player.control` | `onPlayerEvent`，2 秒（离线） | 仅 BPX v2 脚本。订阅 `player.started`、`player.position`（每 5 秒节流）、`player.paused`、`player.ended`、`player.rateChanged`。返回 `{ action: "none" | "seek" | "setRate" | "pause" | "toast", seekSec?, playbackRate?, toast?, reason? }`。`seek`/`setRate`/`pause` 需声明 `permissions.playerControl: true`，倍速限制 `0.25..3.0` 并执行 1.5 秒冷却与 3 秒去重。 |
 | `home.lens` | `rerankCandidates`，2.5 秒 | 最多 60 条 `candidates` 和可选 `consumedBvids`。返回 `[{bvid,score,reasonBadge}]`。仅重排已有候选，不创建频道。 |
+| `channel.feed` | `loadChannelFeed`，15 秒 | 仅 BPX v2 脚本。接收 `{ channelId, page, pageSize, cursor?, filter? }`，返回 `{ items: BpxFeedItem[], hasMore?, nextCursor?, emptyHint? }`（最多 100 条；`coverUrl` 须匹配 `networkDomains`，`openUri` 须 `openExternalLink: true`，`bvid` 须为合法 BV 号）。 |
+| `search.source` | `search`，10 秒 | 仅 BPX v2 脚本。接收 `{ query, page, pageSize }`，返回 `{ items: BpxFeedItem[], hasMore?, total? }`（校验规则同 `channel.feed`）。 |
 | `community.craft` | `enhanceComments`，2.5 秒 | 根据 `comments` 返回 `pinnedCard` 和 `foldRpids`。保留字符串形式的长评论 ID。 |
 | `comment.composer` | `composer.tabs`，脚本按键 10 秒 | JSON 支持键盘、颜文字和表情。JS 的 `action: "script"` 按键先用按键 `entry`，否则用挂载 `entry`，至少指定一处。返回 `insertText`、`replaceText`、`choices` 或 `toast`。只编辑草稿，发送由用户决定。 |
 | `feed.pipe` | 声明式 `rules` | 使用 hide、fold、badge、rewriteTitle。`fold` 与 `hide` 都会从主列表过滤命中项，`badge` 写入推荐理由。最多 256 条规则，条件深度最多 16，正则最多 512 字符。不调用 JS 批处理函数。 |
@@ -60,11 +63,11 @@ globalThis.BPX = {
 
 - `permissions.videoContext` 允许 `metadata`、`subtitles`、`comments`、`candidates`、`historySummary`、`playbackPosition`。只传当前入口可用的内容。`historySummary` 仅提供已消费的视频 ID 摘要。
 - 菜单 `target` 可选 `video_detail`（默认）、`video_card`、`related_video`、`comment`、`player_more`。评论入口需要 `comments` 才能读 `ctx.comment`，播放器入口需要 `playbackPosition` 才能读 `positionMs`。
-- `draftRead` 仅在用户点击评论脚本按键时提供 `draft` 与 `selection`。复制和打开 HTTPS 外链分别需要 `clipboardWrite`、`openExternalLink`。`externalPlayback` 为预留权限。
-- `BiliPai.http.get/post` 异步返回 `{status,ok,body,headers}`。`streamSse(url, init, onEvent)` 通过回调传递 `{data}`，完成时不返回响应对象。`networkDomains` 最多 64 个精确公网域名。仅允许 HTTPS，禁止通配符、IP、内网和重定向。宿主不提供登录 Cookie。
-- `BiliPai.html.parse(html, baseUri?)` 支持 `select`、`selectOne`。`BiliPai.crypto` 提供 md5、sha256、hmacSha256、base64Encode、base64Decode。`storage: true` 开放异步 `BiliPai.storage.get/set/remove`，按账号与扩展隔离，单值最多 64 KiB，最多 128 个键。
+- `draftRead` 仅在用户点击评论脚本按键时提供 `draft` 与 `selection`。复制和打开 HTTPS 外链分别需要 `clipboardWrite`、`openExternalLink`。`managedAi`（目前支持 `["summarize_authorized_window"]`，要求应用版本码 ≥ 701 开放宿主推理）允许 `detail.companion` 返回 `type: "managedAi"` 区块，由宿主复用 BiliPai AI 配置并在用户确认后完成区间字幕摘要，脚本不接触模型密钥或任意提示词。`externalPlayback` 为预留权限。
+- `BiliPai.http.get/post/request` 异步返回 `{status,ok,body,headers}`，`request(url, { method?, body?, headers? })` 支持 `GET`/`POST`/`PUT`/`PATCH`/`DELETE`/`HEAD`。`streamSse(url, init, onEvent)` 通过回调传递 `{data}`，完成时不返回响应对象。`networkDomains` 最多 64 个精确公网域名；若需接入用户自建服务，可声明 `permissions.userDomains: true` 并搭配 `type: "url"` 设置项（无默认值），宿主仅对用户手动填写并校验通过的公网 HTTPS 域名放行。仅允许 HTTPS，禁止通配符、IP、内网和重定向。宿主不提供登录 Cookie。
+- `BiliPai.html.parse(html, baseUri?)` 支持 `select`、`selectOne`。`BiliPai.crypto` 提供 md5、sha256、hmacSha256、base64Encode、base64Decode。`storage: true` 开放异步 `BiliPai.storage.get/set/remove/clear`，按账号与扩展隔离，单值最多 64 KiB，最多 128 个键。
 - 使用 `BiliPai.log` 或 `console` 记录非敏感信息。独立 QuickJS 进程限制为 24 MiB 内存、1 MiB 栈。没有浏览器 DOM、fetch、WebSocket 或 `BiliPai.ws`。
-- `settings` 控件支持 header、divider、switch、segment、select、slider、text、secret、stringList。用 `visibleWhen: {key, equals}` 控制显示。可编辑项的 key 唯一。secret 禁止默认值。密钥不写进源码或日志。
+- `settings` 控件支持 header、divider、switch、segment、select、slider、text、secret、url、stringList。用 `visibleWhen: {key, equals}` 控制显示。可编辑项的 key 唯一。`secret` 与 `url` 禁止默认值。密钥不写进源码或日志。
 - `permissions.events` 可订阅 installed、updated、enabled、settingsChanged、restored、accountChanged、resumed。实现 `handlers.onEvent({type, version, sequence})`。回调离线运行，限时 2 秒，不提供设置或身份信息，不保证重放。
 
 ## 自检与发布
@@ -105,6 +108,12 @@ interface BpxHttpResponse {
   body: string;
   /** Lowercased/normalized response headers. */
   headers: Record<string, string>;
+}
+
+interface BpxHttpRequestInit {
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD';
+  body?: string;
+  headers?: Record<string, string>;
 }
 
 interface BpxSseInit {
@@ -155,11 +164,13 @@ interface BiliPaiBridge {
 
   /**
    * Cookie-free HTTP client restricted to `manifest.permissions.networkDomains`
+   * (plus user-configured `type: "url"` settings when `permissions.userDomains` is true)
    * with SSRF protection (blocks loopback, private IPs, link-local, `.local`).
    */
   readonly http: {
     get(url: string, headers?: Record<string, string>): Promise<BpxHttpResponse>;
     post(url: string, body?: string, headers?: Record<string, string>): Promise<BpxHttpResponse>;
+    request(url: string, init?: BpxHttpRequestInit): Promise<BpxHttpResponse>;
     streamSse(
       url: string,
       init: BpxSseInit,
@@ -190,6 +201,7 @@ interface BiliPaiBridge {
     get(key: string): Promise<string | null>;
     set(key: string, value: string): Promise<void>;
     remove(key: string): Promise<void>;
+    clear(): Promise<void>;
   };
 
   /** Append an entry to the extension's diagnostics log ring buffer. */
@@ -203,7 +215,10 @@ type BpxSlotName =
   | 'detail.companion'
   | 'action.menu'
   | 'player.track'
+  | 'player.control'
   | 'home.lens'
+  | 'channel.feed'
+  | 'search.source'
   | 'community.craft'
   | 'comment.composer'
   | 'feed.pipe'
@@ -231,7 +246,12 @@ type BpxLifecycleEventName =
   | 'settingsChanged'
   | 'restored'
   | 'accountChanged'
-  | 'resumed';
+  | 'resumed'
+  | 'player.started'
+  | 'player.position'
+  | 'player.paused'
+  | 'player.ended'
+  | 'player.rateChanged';
 
 interface BpxAuthor {
   name: string;
@@ -266,11 +286,23 @@ interface BpxMount {
   priority?: number;
 }
 
+type BpxManagedAiTaskName = 'summarize_authorized_window';
+
 interface BpxPermissions {
   /** Explicit context fields the host is allowed to pass into handlers. */
   videoContext?: BpxVideoContextScope[];
   /** Exact HTTPS domain allowlist for `BiliPai.http.*` (e.g. `["api.bgm.tv"]`). */
   networkDomains?: string[];
+  /**
+   * When true (BPX v2 `.bpx.js` only), public HTTPS hostnames explicitly entered by the user
+   * in `type: "url"` settings are dynamically authorized alongside `networkDomains`.
+   */
+  userDomains?: boolean;
+  /**
+   * Host-managed fixed AI tasks (BPX v2 `.bpx.js` only).
+   * The host owns consent, model config, API keys, prompt construction and streaming rendering.
+   */
+  managedAi?: BpxManagedAiTaskName[];
   /** Grants access to `BiliPai.storage.*`. */
   storage?: boolean;
   /** Reserved. Does not grant external playback. */
@@ -281,7 +313,9 @@ interface BpxPermissions {
   openExternalLink?: boolean;
   /** Allows reading the active comment draft only when user explicitly clicks a `script` composer key. */
   draftRead?: boolean;
-  /** Lifecycle events delivered to `handlers.onEvent`. */
+  /** Allows returning mutating actions (`seek`, `setRate`, `pause`) from `player.control`. */
+  playerControl?: boolean;
+  /** Lifecycle or player events delivered to `handlers.onEvent` / `handlers.onPlayerEvent`. */
   events?: BpxLifecycleEventName[];
 }
 
@@ -329,6 +363,12 @@ type BpxSettingField =
       default?: never;
       placeholder?: string;
       multiline?: boolean;
+    })
+  | (BpxSettingFieldBase & {
+      /** User-configured public HTTPS endpoint URL (BPX v2, no default allowed). */
+      type: 'url';
+      default?: never;
+      placeholder?: string;
     })
   | (BpxSettingFieldBase & {
       type: 'text';
@@ -570,6 +610,48 @@ interface BpxActionButton {
   callbackAction?: string;
   /** Optional UTF-8 payload (<= 4 KiB) passed back as `ctx.callback.payload`. */
   callbackPayload?: string;
+  /** Optional in-sheet page navigation action (`"pop"` returns to the previous page). */
+  navigate?: 'replace' | 'push' | 'pop';
+}
+
+interface BpxFormField {
+  key: string;
+  type: 'text' | 'textarea' | 'switch' | 'select';
+  label?: string;
+  placeholder?: string;
+  default?: string;
+  required?: boolean;
+  options?: BpxSettingOption[];
+}
+
+interface BpxListItem {
+  id?: string;
+  title: string;
+  subtitle?: string;
+  badge?: string;
+  meta?: string;
+  seekSec?: number;
+  copyText?: string;
+  openUri?: string;
+  callbackAction?: string;
+  callbackPayload?: string;
+  navigate?: 'replace' | 'push' | 'pop';
+}
+
+interface BpxImageCardItem {
+  id?: string;
+  title: string;
+  subtitle?: string;
+  /** HTTPS URL whose domain must be declared in `permissions.networkDomains`. */
+  imageUrl?: string;
+  badge?: string;
+  meta?: string;
+  seekSec?: number;
+  copyText?: string;
+  openUri?: string;
+  callbackAction?: string;
+  callbackPayload?: string;
+  navigate?: 'replace' | 'push' | 'pop';
 }
 
 type BpxSheetBlock =
@@ -578,10 +660,90 @@ type BpxSheetBlock =
   | { type: 'kv'; rows: BpxKvRow[] }
   | { type: 'callout'; title?: string; content: string }
   | { type: 'table'; title?: string; headers?: string[]; tableRows: string[][] }
+  | { type: 'form'; title?: string; formFields: BpxFormField[]; submitLabel?: string; callbackAction?: string }
+  | { type: 'list'; title?: string; listItems: BpxListItem[] }
+  | { type: 'imageCard'; title?: string; cards: BpxImageCardItem[] }
+  | {
+      type: 'managedAi';
+      title?: string;
+      managedAiTask: BpxManagedAiTaskName;
+      windowStartSec: number;
+      windowEndSec: number;
+      submitLabel?: string;
+    }
   | { type: 'actions'; buttons: BpxActionButton[] };
 
 interface BpxSheetDocument {
   blocks: BpxSheetBlock[];
+  /** Optional page title shown in the sheet header. */
+  title?: string;
+  /** Optional logical page id for multi-page navigation. */
+  pageId?: string;
+  /** `"push"` adds the previous page to the back stack; `"pop"` returns to it. */
+  navigation?: 'replace' | 'push' | 'pop';
+}
+
+// ---- `channel.feed` & `search.source` ----
+
+interface BpxFeedItem {
+  id?: string;
+  title: string;
+  subtitle?: string;
+  authorName?: string;
+  /** HTTPS URL whose domain must be declared in `permissions.networkDomains`. */
+  coverUrl?: string;
+  /** HTTPS URL requiring `permissions.openExternalLink = true`. */
+  openUri?: string;
+  /** Bilibili video ID (`BV...`). */
+  bvid?: string;
+  durationSec?: number;
+  badge?: string;
+  publishedAt?: string;
+}
+
+interface BpxChannelFeedContext {
+  channelId?: string;
+  page: number;
+  pageSize: number;
+  cursor?: string;
+  filter?: string;
+}
+
+interface BpxChannelFeedResult {
+  items: BpxFeedItem[];
+  hasMore?: boolean;
+  nextCursor?: string;
+  emptyHint?: string;
+}
+
+interface BpxSearchSourceContext {
+  query: string;
+  page: number;
+  pageSize: number;
+}
+
+interface BpxSearchSourceResult {
+  items: BpxFeedItem[];
+  hasMore?: boolean;
+  total?: number;
+}
+
+// ---- `player.control` ----
+
+interface BpxPlayerControlContext extends BpxVideoContext {
+  event: 'player.started' | 'player.position' | 'player.paused' | 'player.ended' | 'player.rateChanged';
+  positionMs?: number;
+  rate?: number;
+  isPlaying?: boolean;
+}
+
+interface BpxPlayerControlResult {
+  /** `seek`, `setRate`, and `pause` require `permissions.playerControl = true`. */
+  action: 'none' | 'seek' | 'setRate' | 'pause' | 'toast';
+  seekSec?: number;
+  playbackRate?: number;
+  toast?: string;
+  reason?: string;
 }
 
 // ---- `action.menu` ----
@@ -673,6 +835,21 @@ interface BpxHandlers {
     settings: BpxSettingsValues,
     emit: BpxEmitFn
   ) => BpxPlayerTrackResult | Promise<BpxPlayerTrackResult>;
+
+  onPlayerEvent?: (
+    ctx: BpxPlayerControlContext,
+    settings: BpxSettingsValues
+  ) => BpxPlayerControlResult | Promise<BpxPlayerControlResult>;
+
+  loadChannelFeed?: (
+    ctx: BpxChannelFeedContext,
+    settings: BpxSettingsValues
+  ) => BpxChannelFeedResult | Promise<BpxChannelFeedResult>;
+
+  search?: (
+    ctx: BpxSearchSourceContext,
+    settings: BpxSettingsValues
+  ) => BpxSearchSourceResult | Promise<BpxSearchSourceResult>;
 
   rerankCandidates?: (
     ctx: BpxHomeLensContext,

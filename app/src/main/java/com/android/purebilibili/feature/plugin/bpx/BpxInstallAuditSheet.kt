@@ -488,11 +488,14 @@ private fun BpxPermissionAuditCard(preview: BpxPreviewPackage) {
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 BpxAuditPill("不携带 B 站登录凭证", emphasized = false)
-                if (perms.networkDomains.isEmpty()) {
+                if (perms.networkDomains.isEmpty() && !perms.userDomains) {
                     BpxAuditPill("不联网", emphasized = false)
                 } else {
                     perms.networkDomains.forEach { domain ->
                         BpxAuditPill("允许联网: $domain", emphasized = true)
+                    }
+                    if (perms.userDomains) {
+                        BpxAuditPill("允许访问你在设置中填写的自定义 HTTPS 端点", emphasized = true)
                     }
                 }
                 if (perms.events.isNotEmpty()) {
@@ -504,6 +507,12 @@ private fun BpxPermissionAuditCard(preview: BpxPreviewPackage) {
                     }
                 }
                 if (perms.playerControl) BpxAuditPill(stringResource(R.string.bpx_player_control_permission), emphasized = true)
+                if (perms.managedAi.isNotEmpty()) {
+                    BpxAuditPill("请求宿主托管 AI 摘要（不接触你的 API Key）", emphasized = true)
+                    if (com.android.purebilibili.core.plugin.bpx.inspectBpxManagedAiPermissionAudit(preview.manifest).hasDualSubtitleAndNetworkFlow) {
+                        BpxAuditPill("注意：同时含字幕与联网权限", emphasized = true)
+                    }
+                }
                 if (perms.draftRead) BpxAuditPill("读取评论草稿（仅主动点按时）", emphasized = true)
                 if (perms.clipboardWrite) BpxAuditPill("写入剪贴板", emphasized = true)
                 if (perms.openExternalLink) BpxAuditPill("打开外部 HTTPS 链接", emphasized = true)

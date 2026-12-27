@@ -4,6 +4,7 @@ package com.android.purebilibili.feature.plugin.bpx
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,11 +13,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -35,10 +39,12 @@ import androidx.compose.ui.unit.dp
 import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.core.plugin.bpx.BpxActionMenuResult
 import com.android.purebilibili.core.plugin.bpx.BpxFeedItem
+import com.android.purebilibili.core.plugin.bpx.BpxInstaller
 import com.android.purebilibili.core.plugin.bpx.BpxMount
 import com.android.purebilibili.core.plugin.bpx.BpxSandboxRuntime
 import com.android.purebilibili.core.plugin.bpx.InstalledBpxRecord
 import com.android.purebilibili.core.plugin.bpx.checkAction
+import com.android.purebilibili.core.plugin.web.PluginSafety
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.AppModalBottomSheet
 import com.android.purebilibili.core.ui.AppShapes
@@ -51,6 +57,80 @@ import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
 import kotlinx.coroutines.launch
+
+/**
+ * 返回当前已启用且可展示的 BPX v2 `channel.feed` 扩展挂载列表；无启用扩展或已暂停时为空列表。
+ */
+@Composable
+internal fun rememberEnabledBpxChannelFeeds(): List<Pair<InstalledBpxRecord, BpxMount>> {
+    val context = LocalContext.current
+    LaunchedEffect(context) { BpxInstaller.ensureLoaded(context) }
+    val paused by PluginSafety.paused.collectAsState()
+    val extensions by BpxInstaller.extensionsFlow.collectAsState()
+    return remember(extensions, paused) {
+        if (paused) emptyList()
+        else extensions.flatMap { rec ->
+            if (!rec.enabled || rec.format != "js" || rec.manifest.bpxVersion != 2) emptyList()
+            else rec.manifest.mounts
+                .filter { it.slot == "channel.feed" }
+                .sortedByDescending { it.priority }
+                .map { mount -> rec to mount }
+        }
+    }
+}
+
+/**
+ * 首页独立频道扩展入口条：仅在存在启用中的 `channel.feed` 扩展时渲染。
+ */
+@Composable
+internal fun BpxChannelFeedsEntryBar(
+    channels: List<Pair<InstalledBpxRecord, BpxMount>>,
+    onOpenVideo: (bvid: String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (channels.isEmpty()) return
+    var activeChannel by remember { mutableStateOf<Pair<InstalledBpxRecord, BpxMount>?>(null) }
+
+    LazyRow(
+        modifier = modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        items(
+            items = channels,
+            key = { (rec, mount) -> "${rec.manifest.id}:${mount.id}" },
+            contentType = { "bpx_channel_feed_chip" },
+        ) { entry ->
+            val (rec, mount) = entry
+            val label = mount.title.ifBlank { rec.manifest.name }
+            AppSurface(
+                onClick = { activeChannel = entry },
+                shape = AppShapes.container(ContainerLevel.Chip),
+                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
+            ) {
+                AppText(
+                    text = "频道 · $label",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                )
+            }
+        }
+    }
+
+    activeChannel?.let { (rec, mount) ->
+        BpxChannelFeedSheet(
+            record = rec,
+            mount = mount,
+            onDismiss = { activeChannel = null },
+            onOpenVideo = onOpenVideo,
+        )
+    }
+}
 
 @Composable
 internal fun BpxChannelFeedSheet(
@@ -148,26 +228,99 @@ internal fun BpxChannelFeedSheet(
     }
 }
 
+/**
+ * 主搜索页聚合扩展源入口条：
+ * - 无启用中的 `search.source` 扩展或搜索词为空时零占用直接返回；
+ * - 点击任一扩展源立即带上当前搜索词执行分页检索。
+ */
+@Composable
+internal fun BpxSearchSourcesEntryBar(
+    query: String,
+    onOpenVideo: (bvid: String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    LaunchedEffect(context) { BpxInstaller.ensureLoaded(context) }
+    val paused by PluginSafety.paused.collectAsState()
+    val extensions by BpxInstaller.extensionsFlow.collectAsState()
+    val sources = remember(extensions, paused) {
+        if (paused) emptyList()
+        else extensions.flatMap { rec ->
+            if (!rec.enabled || rec.format != "js" || rec.manifest.bpxVersion != 2) emptyList()
+            else rec.manifest.mounts
+                .filter { it.slot == "search.source" }
+                .sortedByDescending { it.priority }
+                .map { mount -> rec to mount }
+        }
+    }
+    val trimmedQuery = query.trim()
+    if (sources.isEmpty() || trimmedQuery.isEmpty()) return
+
+    var activeSource by remember { mutableStateOf<Pair<InstalledBpxRecord, BpxMount>?>(null) }
+
+    LazyRow(
+        modifier = modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        items(
+            items = sources,
+            key = { (rec, mount) -> "${rec.manifest.id}:${mount.id}" },
+            contentType = { "bpx_search_source_chip" },
+        ) { source ->
+            val (rec, mount) = source
+            val label = mount.title.ifBlank { rec.manifest.name }
+            AppSurface(
+                onClick = { activeSource = source },
+                shape = AppShapes.container(ContainerLevel.Chip),
+                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
+            ) {
+                AppText(
+                    text = "扩展搜 · $label",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                )
+            }
+        }
+    }
+
+    activeSource?.let { (rec, mount) ->
+        BpxSearchSourceSheet(
+            record = rec,
+            mount = mount,
+            initialQuery = trimmedQuery,
+            onDismiss = { activeSource = null },
+            onOpenVideo = onOpenVideo,
+        )
+    }
+}
+
 @Composable
 internal fun BpxSearchSourceSheet(
     record: InstalledBpxRecord,
     mount: BpxMount,
+    initialQuery: String = "",
     onDismiss: () -> Unit,
     onOpenVideo: (bvid: String) -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val maxSheetHeight = LocalConfiguration.current.screenHeightDp.dp * 0.84f
-    var query by remember(record.manifest.id, mount.id) { mutableStateOf("") }
-    var items by remember(record.manifest.id, mount.id) { mutableStateOf<List<BpxFeedItem>>(emptyList()) }
-    var page by remember(record.manifest.id, mount.id) { mutableIntStateOf(1) }
-    var hasMore by remember(record.manifest.id, mount.id) { mutableStateOf(false) }
-    var loading by remember(record.manifest.id, mount.id) { mutableStateOf(false) }
-    var error by remember(record.manifest.id, mount.id) { mutableStateOf<String?>(null) }
-    var searched by remember(record.manifest.id, mount.id) { mutableStateOf(false) }
+    var query by remember(record.manifest.id, mount.id, initialQuery) { mutableStateOf(initialQuery) }
+    var items by remember(record.manifest.id, mount.id, initialQuery) { mutableStateOf<List<BpxFeedItem>>(emptyList()) }
+    var page by remember(record.manifest.id, mount.id, initialQuery) { mutableIntStateOf(1) }
+    var hasMore by remember(record.manifest.id, mount.id, initialQuery) { mutableStateOf(false) }
+    var loading by remember(record.manifest.id, mount.id, initialQuery) { mutableStateOf(false) }
+    var error by remember(record.manifest.id, mount.id, initialQuery) { mutableStateOf<String?>(null) }
+    var searched by remember(record.manifest.id, mount.id, initialQuery) { mutableStateOf(false) }
 
-    fun executeSearch(targetPage: Int, append: Boolean) {
-        val trimmed = query.trim()
+    fun executeSearch(targetPage: Int, append: Boolean, explicitQuery: String = query) {
+        val trimmed = explicitQuery.trim()
         if (trimmed.isEmpty() || loading) return
         loading = true
         error = null
@@ -187,6 +340,12 @@ internal fun BpxSearchSourceSheet(
                 error = err.message ?: "搜索失败"
             }
             loading = false
+        }
+    }
+
+    LaunchedEffect(record.manifest.id, mount.id, initialQuery) {
+        if (initialQuery.isNotBlank()) {
+            executeSearch(1, append = false, explicitQuery = initialQuery)
         }
     }
 

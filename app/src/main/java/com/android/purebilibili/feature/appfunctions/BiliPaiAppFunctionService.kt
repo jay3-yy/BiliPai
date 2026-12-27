@@ -18,7 +18,9 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.android.purebilibili.EXTRA_PENDING_NAVIGATION_ROUTE
 import com.android.purebilibili.MainActivity
+import com.android.purebilibili.R
 import com.android.purebilibili.core.store.TokenManager
+import com.android.purebilibili.core.util.localizedString
 import com.android.purebilibili.data.repository.BangumiRepository
 import com.android.purebilibili.data.repository.WatchLaterRepository
 import com.android.purebilibili.feature.audio.player.AudioMediaLibrary
@@ -26,21 +28,24 @@ import com.android.purebilibili.feature.audio.player.BackgroundAudioService
 import com.android.purebilibili.feature.audio.player.SystemMediaPreferences
 import com.android.purebilibili.feature.audio.player.awaitBackgroundAudio
 import com.android.purebilibili.navigation.ScreenRoutes
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
-import java.util.concurrent.atomic.AtomicBoolean
-import com.android.purebilibili.R
-import com.android.purebilibili.core.util.localizedString
 
 /**
- * Android 16/17 原生 AppFunctions 系统级 AI 能力服务。
- * 允许系统 AI 助手按结构化契约调度搜索、稍后再看、听视频续播与今日追番查询，
- * 并严格遵循 BiliPai 的隐私锁边界与取消信号。
+ * Android 16/17 原生 AppFunctions 系统级入口服务。
+ * 保留 4 个既有 ID 的原意且完全独立于模型配置与 AI 插件开关：
+ * 负责调用方核验、账号恢复等待、隐私锁执行前/回传前双重复核、超时与用户取消分流及单次回调保证。
  */
 @RequiresApi(Build.VERSION_CODES.BAKLAVA)
 class BiliPaiAppFunctionService : AppFunctionService() {
@@ -54,16 +59,19 @@ class BiliPaiAppFunctionService : AppFunctionService() {
         cancellationSignal: CancellationSignal,
         callback: OutcomeReceiver<ExecuteAppFunctionResponse, AppFunctionException>,
     ) {
-        val completed = AtomicBoolean(false)
-        fun completeResult(doc: GenericDocument) {
-            if (completed.compareAndSet(false, true)) {
-                callback.onResult(ExecuteAppFunctionResponse(doc))
-            }
-        }
-        fun completeError(code: Int, message: String) {
-            if (completed.compareAndSet(false, true)) {
-                callback.onError(AppFunctionException(code, message))
-            }
+        val dispatcher = SingleShotAppFunctionDispatcher<GenericDocument, AppFunctionException>(
+            onResult = { doc -> callback.onResult(ExecuteAppFunctionResponse(doc)) },
+            onError = { err -> callback.onError(err) },
+        )
+
+        if (!validateAppFunctionCallerPackage(callingPackage)) {
+            dispatcher.deliverError(
+                AppFunctionException(
+                    AppFunctionException.ERROR_DENIED,
+                    localizedString(R.string.w15_af_privacy_denied, "拒绝来源不明的系统调用"),
+                )
+            )
+            return
         }
 
         val queryParam = request.parameters.getPropertyString("query")
@@ -74,37 +82,119 @@ class BiliPaiAppFunctionService : AppFunctionService() {
         val action = when (parsed) {
             is AppFunctionParseResult.Valid -> parsed.action
             is AppFunctionParseResult.UnknownFunction -> {
-                completeError(AppFunctionException.ERROR_FUNCTION_NOT_FOUND, localizedString(R.string.w15_af_unsupported_fmt, "不支持的功能：${parsed.functionId}", parsed.functionId))
+                dispatcher.deliverError(
+                    AppFunctionException(
+                        AppFunctionException.ERROR_FUNCTION_NOT_FOUND,
+                        localizedString(R.string.w15_af_unsupported_fmt, "不支持的功能：${parsed.functionId}", parsed.functionId),
+                    )
+                )
                 return
             }
             is AppFunctionParseResult.InvalidArgument -> {
-                completeError(AppFunctionException.ERROR_INVALID_ARGUMENT, parsed.reason)
+                dispatcher.deliverError(
+                    AppFunctionException(AppFunctionException.ERROR_INVALID_ARGUMENT, parsed.reason)
+                )
                 return
             }
         }
 
-        val job = serviceScope.launch {
-            try {
-                val doc = withTimeout(10_000L) {
-                    executeAction(request.functionIdentifier, action)
-                }
-                completeResult(doc)
-            } catch (cancelled: CancellationException) {
-                completeError(AppFunctionException.ERROR_CANCELLED, localizedString(R.string.w15_af_cancelled, "操作已取消"))
-                throw cancelled
-            } catch (denied: SecurityException) {
-                completeError(AppFunctionException.ERROR_DENIED, denied.message ?: localizedString(R.string.w15_af_privacy_denied, "隐私保护已开启"))
-            } catch (error: Exception) {
-                completeError(
-                    AppFunctionException.ERROR_APP_UNKNOWN_ERROR,
-                    error.message ?: localizedString(R.string.w15_af_exec_err, "执行 BiliPai 能力失败"),
+        val callerCanceled = AtomicBoolean(cancellationSignal.isCanceled)
+        if (callerCanceled.get()) {
+            dispatcher.deliverError(
+                AppFunctionException(
+                    AppFunctionException.ERROR_CANCELLED,
+                    localizedString(R.string.w15_af_cancelled, "操作已取消"),
                 )
+            )
+            return
+        }
+
+        val job = serviceScope.launch(start = CoroutineStart.LAZY) {
+            try {
+                val (doc, deliveryGate) = withTimeout(10_000L) {
+                    if (action.requiresPrivacyCheck) TokenManager.sessionRestored.first { it }
+                    val owner = TokenManager.accountIdentity.value
+                    val executionContext = currentCoroutineContext()
+                    fun checkOwner() {
+                        executionContext.ensureActive()
+                        if (cancellationSignal.isCanceled) throw CancellationException()
+                        if (action.requiresPrivacyCheck && TokenManager.accountIdentity.value != owner) {
+                            throw SecurityException("账号已变更，请重新发起请求")
+                        }
+                    }
+                    checkOwner()
+                    val result = executeAction(request.functionIdentifier, action, ::checkOwner)
+                    val isProtected = action.requiresPrivacyCheck &&
+                        SystemMediaPreferences.libraryProtected(applicationContext)
+                    result to evaluateAppFunctionDeliveryGate(
+                        callerCanceled = callerCanceled.get() || cancellationSignal.isCanceled,
+                        requiresPrivacyCheck = action.requiresPrivacyCheck,
+                        privacyProtectedNow = isProtected,
+                        sameAccountSession = TokenManager.accountIdentity.value == owner,
+                    )
+                }
+                when (deliveryGate) {
+                    AppFunctionDeliveryGate.DELIVER -> dispatcher.deliverResult(doc)
+                    AppFunctionDeliveryGate.CANCELLED -> dispatcher.deliverError(
+                        AppFunctionException(
+                            AppFunctionException.ERROR_CANCELLED,
+                            localizedString(R.string.w15_af_cancelled, "操作已取消"),
+                        )
+                    )
+                    AppFunctionDeliveryGate.PRIVACY_DENIED -> dispatcher.deliverError(
+                        AppFunctionException(
+                            AppFunctionException.ERROR_DENIED,
+                            localizedString(R.string.w15_af_privacy_denied, "隐私保护已开启"),
+                        )
+                    )
+                }
+            } catch (timeout: TimeoutCancellationException) {
+                dispatcher.deliverError(
+                    AppFunctionException(
+                        AppFunctionException.ERROR_APP_UNKNOWN_ERROR,
+                        "执行 BiliPai 能力超时，请稍后重试",
+                    )
+                )
+            } catch (cancelled: CancellationException) {
+                dispatcher.deliverError(
+                    AppFunctionException(
+                        AppFunctionException.ERROR_CANCELLED,
+                        localizedString(R.string.w15_af_cancelled, "操作已取消"),
+                    )
+                )
+                throw cancelled
+            } catch (error: Exception) {
+                val kind = classifyAppFunctionFailure(
+                    error = error,
+                    callerCanceled = callerCanceled.get() || cancellationSignal.isCanceled,
+                )
+                val (code, message) = when (kind) {
+                    AppFunctionFailureKind.CANCELLED_BY_CALLER ->
+                        AppFunctionException.ERROR_CANCELLED to localizedString(R.string.w15_af_cancelled, "操作已取消")
+                    AppFunctionFailureKind.TIMED_OUT ->
+                        AppFunctionException.ERROR_APP_UNKNOWN_ERROR to "执行 BiliPai 能力超时，请稍后重试"
+                    AppFunctionFailureKind.PRIVACY_DENIED ->
+                        AppFunctionException.ERROR_DENIED to (error.message ?: localizedString(R.string.w15_af_privacy_denied, "隐私保护已开启"))
+                    AppFunctionFailureKind.UNKNOWN_ERROR ->
+                        AppFunctionException.ERROR_APP_UNKNOWN_ERROR to (error.message ?: localizedString(R.string.w15_af_exec_err, "执行 BiliPai 能力失败"))
+                }
+                dispatcher.deliverError(AppFunctionException(code, message))
             }
         }
 
+        job.invokeOnCompletion { cause ->
+            if (cause is CancellationException) {
+                dispatcher.deliverError(AppFunctionException(
+                    AppFunctionException.ERROR_CANCELLED,
+                    localizedString(R.string.w15_af_cancelled, "操作已取消"),
+                ))
+            }
+        }
         cancellationSignal.setOnCancelListener {
+            callerCanceled.set(true)
             job.cancel()
         }
+        job.start()
     }
 
     override fun onDestroy() {
@@ -115,6 +205,7 @@ class BiliPaiAppFunctionService : AppFunctionService() {
     private suspend fun executeAction(
         functionId: String,
         action: BiliPaiAppFunctionAction,
+        checkOwner: () -> Unit,
     ): GenericDocument {
         val appContext = applicationContext
         return when (action) {
@@ -123,31 +214,35 @@ class BiliPaiAppFunctionService : AppFunctionService() {
                 buildResultDocument(
                     functionId = functionId,
                     summary = localizedString(R.string.w15_af_opened_search_fmt, "已在 BiliPai 打开搜索：${action.query}", action.query),
+                    extraProperties = mapOf("pageOpened" to "true"),
                 )
             }
             BiliPaiAppFunctionAction.OpenWatchLater -> {
                 if (SystemMediaPreferences.libraryProtected(appContext)) {
                     throw SecurityException(localizedString(R.string.w15_af_wl_privacy, "已开启隐私验证，请在应用内查看稍后再看"))
                 }
+                checkOwner()
                 launchRoute(ScreenRoutes.WatchLater.route)
-                val previewItems = if (!TokenManager.sessDataCache.isNullOrEmpty()) {
-                    WatchLaterRepository.getPage(1, 0, "", false)
-                        .getOrNull()
-                        ?.items
-                        ?.take(5)
-                        ?.map { it.title }
-                        .orEmpty()
+                val isLoggedIn = !TokenManager.sessDataCache.isNullOrEmpty()
+                val previewResult = if (isLoggedIn) {
+                    WatchLaterRepository.getPage(1, 0, "", false).map { page ->
+                        page.items.take(5).map { it.title }
+                    }
                 } else {
-                    emptyList()
+                    null
                 }
+                val outcome = buildWatchLaterFunctionOutcome(
+                    isLoggedIn = isLoggedIn,
+                    previewResult = previewResult,
+                )
                 buildResultDocument(
                     functionId = functionId,
-                    summary = if (previewItems.isNotEmpty()) {
-                        localizedString(R.string.w15_af_wl_opened_fmt, "已打开稍后再看，包含 ${previewItems.size} 条最新待看内容", previewItems.size)
-                    } else {
-                        localizedString(R.string.w15_af_wl_opened, "已打开稍后再看")
-                    },
-                    items = previewItems,
+                    summary = outcome.summary,
+                    items = outcome.items,
+                    extraProperties = mapOf(
+                        "pageOpened" to outcome.pageOpened.toString(),
+                        "previewStatus" to outcome.previewStatus,
+                    ),
                 )
             }
             BiliPaiAppFunctionAction.ResumeBackgroundAudio -> {
@@ -161,17 +256,28 @@ class BiliPaiAppFunctionService : AppFunctionService() {
                     SessionToken(appContext, ComponentName(appContext, BackgroundAudioService::class.java)),
                 ).buildAsync()
                 var controller: MediaController? = null
+                var isPlayingNow = false
                 try {
                     controller = controllerFuture.awaitBackgroundAudio()
+                    if (SystemMediaPreferences.libraryProtected(appContext)) {
+                        throw SecurityException(localizedString(R.string.w15_af_audio_privacy, "已开启隐私验证，暂停外部唤起听视频续播"))
+                    }
+                    checkOwner()
                     controller.play()
+                    isPlayingNow = controller.isPlaying
                 } finally {
                     controller?.release()
                     MediaController.releaseFuture(controllerFuture)
                 }
+                val outcome = buildResumeAudioFunctionOutcome(
+                    title = saved.title,
+                    isPlayingNow = isPlayingNow,
+                )
                 buildResultDocument(
                     functionId = functionId,
-                    summary = localizedString(R.string.w15_af_audio_resumed_fmt, "已开始后台听视频续播：${saved.title}", saved.title),
-                    items = listOf(saved.title),
+                    summary = outcome.summary,
+                    items = listOf(outcome.title),
+                    extraProperties = mapOf("playbackState" to outcome.playbackState),
                 )
             }
             BiliPaiAppFunctionAction.QueryTodayBangumi -> {
@@ -181,6 +287,7 @@ class BiliPaiAppFunctionService : AppFunctionService() {
                     functionId = functionId,
                     summary = if (items.isEmpty()) localizedString(R.string.w15_wgt_no_anime_today, "今日暂无番剧更新") else localizedString(R.string.w15_af_bangumi_updates_fmt, "今日共有 ${items.size} 部番剧更新", items.size),
                     items = items,
+                    extraProperties = mapOf("dataScope" to "public"),
                 )
             }
         }
@@ -203,6 +310,7 @@ class BiliPaiAppFunctionService : AppFunctionService() {
         functionId: String,
         summary: String,
         items: List<String> = emptyList(),
+        extraProperties: Map<String, String> = emptyMap(),
     ): GenericDocument {
         return ResultDocumentBuilder("bilipai", functionId, "BiliPaiFunctionResult")
             .setPropertyString("status", "ok")
@@ -210,6 +318,9 @@ class BiliPaiAppFunctionService : AppFunctionService() {
             .apply {
                 if (items.isNotEmpty()) {
                     setPropertyString("items", *items.toTypedArray())
+                }
+                for ((key, value) in extraProperties) {
+                    setPropertyString(key, value)
                 }
             }
             .build()

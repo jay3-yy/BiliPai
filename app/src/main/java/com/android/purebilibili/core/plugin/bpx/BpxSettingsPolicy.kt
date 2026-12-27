@@ -26,6 +26,7 @@ object BpxSettingsPolicy {
         "slider",
         "text",
         "secret",
+        "url",
         "stringList",
     )
 
@@ -33,7 +34,7 @@ object BpxSettingsPolicy {
         field.type != "header" && field.type != "divider"
 
     fun defaultStringValue(field: BpxSettingField): String {
-        if (field.type == "secret") return ""
+        if (field.type == "secret" || field.type == "url") return ""
         val rawDefault = field.default
         if (rawDefault != null) {
             return when (rawDefault) {
@@ -119,9 +120,36 @@ object BpxSettingsPolicy {
                         errors[field.key] = "所选项不在允许范围内"
                     }
                 }
+                "url" -> {
+                    runCatching { BpxNetworkGuard.extractValidatedPublicHttpsHost(raw) }
+                        .onFailure { err ->
+                            errors[field.key] = err.message ?: "请填写有效的公网 HTTPS 地址"
+                        }
+                }
             }
         }
         return errors
+    }
+
+    /**
+     * 提取用户在可见 `url` 设置项中主动填写并校验通过的公网 HTTPS 域名。
+     * 仅在扩展声明 `permissions.userDomains = true` 时由宿主纳入有效联网白名单。
+     */
+    fun extractAuthorizedUserDomains(
+        fields: List<BpxSettingField>,
+        savedValues: Map<String, String>,
+    ): Set<String> {
+        val effective = resolveEffectiveValues(fields, savedValues)
+        val hosts = LinkedHashSet<String>()
+        for (field in fields) {
+            if (field.type != "url" || !isFieldVisible(field, effective)) continue
+            val raw = effective[field.key]?.trim().orEmpty()
+            if (raw.isEmpty()) continue
+            runCatching { BpxNetworkGuard.extractValidatedPublicHttpsHost(raw) }
+                .getOrNull()
+                ?.let { hosts.add(it) }
+        }
+        return hosts
     }
 
     /**

@@ -467,6 +467,7 @@ fun BpxDetailCompanionStrip(
             sheetLoading = sheetLoading,
             sheetError = sheetError,
             sheetDoc = sheetDoc,
+            videoInfo = info,
             onTimestampClick = onTimestampClick,
             onCallbackClick = { action, payload -> triggerCallback(record, mount, action, payload) },
         ) {
@@ -485,6 +486,7 @@ internal fun BpxResultSheet(
     sheetLoading: Boolean,
     sheetError: String?,
     sheetDoc: BpxSheetDocument?,
+    videoInfo: ViewInfo? = null,
     onTimestampClick: ((Long) -> Unit)?,
     onCallbackClick: ((action: String, payload: String?) -> Unit)? = null,
     onDismiss: () -> Unit,
@@ -711,6 +713,13 @@ internal fun BpxResultSheet(
                     )
                     "list" -> BpxListBlock(block = block, onAction = handleButtonAction)
                     "imageCard" -> BpxImageCardsBlock(block = block, onAction = handleButtonAction)
+                    "managedAi" -> BpxManagedAiBlock(
+                        record = record,
+                        block = block,
+                        videoInfo = videoInfo,
+                        onTimestampClick = onTimestampClick,
+                        onDismissSheet = onDismiss,
+                    )
                     "actions" -> if (block.buttons.isNotEmpty()) {
                         FlowRow(
                             modifier = Modifier.fillMaxWidth(),

@@ -1,6 +1,6 @@
 // Shared by the web playground, CLI, registry builder and offline runner. No Node imports.
 import { actionTargets, currentBpxVersion, declarativeSlots, eventNames, isVersionCode,
-  referenceAppVersionCode, requiredAppVersionCode, slots, videoScopes } from './bpx-capabilities.mjs'
+  managedAiTasks, referenceAppVersionCode, requiredAppVersionCode, slots, videoScopes } from './bpx-capabilities.mjs'
 
 const ALLOWED_SLOTS = new Set(slots)
 const ALLOWED_SETTING_TYPES = new Set([
@@ -12,6 +12,7 @@ const ALLOWED_SETTING_TYPES = new Set([
   'slider',
   'text',
   'secret',
+  'url',
   'stringList'
 ])
 
@@ -278,9 +279,25 @@ function inspect(rawSource, fileLabel, rawBytes) {
   }
   const permissions = manifest.permissions ?? {}
   if (permissions === null || typeof permissions !== 'object' || Array.isArray(permissions) ||
-      ['storage', 'clipboardWrite', 'openExternalLink', 'draftRead', 'externalPlayback', 'playerControl'].some(k =>
+      ['storage', 'clipboardWrite', 'openExternalLink', 'draftRead', 'externalPlayback', 'playerControl', 'userDomains'].some(k =>
         permissions[k] !== undefined && typeof permissions[k] !== 'boolean')) {
     error('INVALID_PERMISSIONS', 'permissions 必须为对象，开关值必须为布尔值')
+  }
+  if (permissions.userDomains) {
+    if (format !== 'js' || manifest.bpxVersion !== 2) {
+      error('BPX_V2_REQUIRED', 'permissions.userDomains 仅支持 BPX v2 脚本扩展')
+    }
+    if (!Array.isArray(manifest.settings) || !manifest.settings.some(s => s?.type === 'url')) {
+      error('MISSING_URL_SETTING', '声明 permissions.userDomains 时至少需要一个 type 为 "url" 的设置项', '在 manifest.settings 中添加 type: "url" 的端点输入框')
+    }
+  }
+  const managedAi = permissions.managedAi === undefined ? [] : permissions.managedAi
+  if (!Array.isArray(managedAi) || (managedAi.length && (format !== 'js' || manifest.bpxVersion !== 2 ||
+      new Set(managedAi).size !== managedAi.length || managedAi.some(t => !managedAiTasks.includes(t))))) {
+    error('INVALID_MANAGED_AI', 'permissions.managedAi 仅支持 BPX v2 脚本且不能重复', managedAiTasks.join(', '))
+  } else if (managedAi.length && Array.isArray(permissions.videoContext) && permissions.videoContext.includes('subtitles') &&
+      Array.isArray(permissions.networkDomains) && permissions.networkDomains.length > 0) {
+    warn('MANAGED_AI_DUAL_FLOW', '同时声明托管 AI、字幕读取与外部联网，宿主将在安装与执行时提示双通道风险')
   }
   if (permissions.externalPlayback) warn('RESERVED_PERMISSION', 'externalPlayback 是预留字段，当前不授予播放能力')
   if (permissions.videoContext !== undefined && (!Array.isArray(permissions.videoContext) ||
@@ -378,7 +395,7 @@ function inspect(rawSource, fileLabel, rawBytes) {
   }
   if (format === 'js') {
     // Links returned for display/copy do not request network access.
-    for (const m of trimmed.matchAll(/\bBiliPai\.http\.(?:get|post|streamSse)\s*\(\s*["'\x60]https?:\/\/([a-zA-Z0-9.-]+)(?:[:/]|["'`])/g)) {
+    for (const m of trimmed.matchAll(/\bBiliPai\.http\.(?:get|post|request|streamSse)\s*\(\s*["'\x60]https?:\/\/([a-zA-Z0-9.-]+)(?:[:/]|["'`])/g)) {
       const host = m[1].toLowerCase().replace(/\.+$/, '')
       if (host && !declaredDomains.has(host)) {
         issues.push({ severity: 'error', code: 'UNDECLARED_DOMAIN', message: `请求了未声明域名 "${host}"`, hint: `将 "${host}" 加入 permissions.networkDomains` })
@@ -494,6 +511,14 @@ function inspect(rawSource, fileLabel, rawBytes) {
       }
       if (s?.type === 'secret' && s.default !== undefined) {
         issues.push({ severity: 'error', code: 'SECRET_DEFAULT', message: '密钥不能包含默认值', hint: '通过用户设置填写' })
+      }
+      if (s?.type === 'url') {
+        if (s.default !== undefined) {
+          issues.push({ severity: 'error', code: 'URL_DEFAULT', message: '自定义端点（url）不能包含默认值', hint: '由用户在扩展设置中手动填写公网 HTTPS 地址' })
+        }
+        if (manifest.bpxVersion !== 2) {
+          issues.push({ severity: 'error', code: 'BPX_V2_REQUIRED', message: '自定义端点设置项（url）需要 BPX v2' })
+        }
       }
       if (!ALLOWED_SETTING_TYPES.has(s?.type) || typeof s?.key !== 'string' || !s.key.trim()) {
         issues.push({ severity: 'error', code: 'INVALID_SETTING', message: `设置项 "${s?.key}" 类型 "${s?.type}" 无效`, hint: '使用标准 Schema 控件类型' })

@@ -200,6 +200,20 @@ object BpxOfflineCodec {
                 require(format == "js" && manifest.bpxVersion == 2) { "${mount.slot} 仅支持 BPX v2 脚本扩展" }
             }
         }
+        if (manifest.permissions.userDomains) {
+            require(format == "js" && manifest.bpxVersion == 2) { "permissions.userDomains 仅支持 BPX v2 脚本扩展" }
+            require(manifest.settings.any { it.type == "url" }) {
+                "声明 permissions.userDomains 时至少需要配置一个 type 为 \"url\" 的设置项"
+            }
+        }
+        val managedAiTasks = manifest.permissions.managedAi
+        if (managedAiTasks.isNotEmpty()) {
+            require(format == "js" && manifest.bpxVersion == 2) { "permissions.managedAi 仅支持 BPX v2 脚本扩展" }
+            val supportedTasks = BpxManagedAiTaskKind.entries.map { it.wireName }.toSet()
+            require(managedAiTasks.distinct().size == managedAiTasks.size && managedAiTasks.all { it in supportedTasks }) {
+                "permissions.managedAi 包含重复或不支持的托管任务（当前支持: ${supportedTasks.joinToString()}）"
+            }
+        }
         require(manifest.permissions.networkDomains.size <= 64)
         require(manifest.mounts.all { it.entry.orEmpty().length <= 128 && it.slot.length <= 64 })
         manifest.permissions.networkDomains.forEach { domain ->
@@ -216,6 +230,8 @@ object BpxOfflineCodec {
         val seenKeys = HashSet<String>()
         manifest.settings.forEach { field ->
             require(field.type != "secret" || field.default == null) { "密钥不能设置默认值" }
+            require(field.type != "url" || field.default == null) { "自定义端点（url）不能设置默认值" }
+            require(field.type != "url" || manifest.bpxVersion == 2) { "自定义端点设置项（url）需要 BPX v2" }
             require(field.type in BpxSettingsPolicy.supportedFieldTypes) {
                 "不支持的设置控件类型: ${field.type}"
             }

@@ -1,0 +1,236 @@
+package com.android.purebilibili.feature.settings
+
+import android.app.Application
+import com.android.purebilibili.core.ai.containsSensitiveAiSecret
+import com.android.purebilibili.core.store.AccountSessionIdentity
+import java.io.File
+import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
+private const val MAX_PERSISTED_SESSIONS = 30
+private const val MAX_PERSISTED_TURNS_PER_SESSION = 24
+private const val MAX_PERSISTED_ANSWER_CHARS = 12_000
+private const val MAX_PERSISTED_REASONING_CHARS = 6_000
+
+@Serializable
+internal data class AssistantPersistedTurn(
+    val id: Long,
+    val question: String,
+    val answer: String = "",
+    val reasoning: String = "",
+    val modelLabel: String = "",
+    val statusName: String = AssistantStatus.COMPLETE.name,
+    val truncated: Boolean = false,
+    val attachedImageCount: Int = 0,
+    val attachedPersonalContextLabel: String? = null,
+    val loadedSkills: List<String> = emptyList(),
+    val toolActivities: List<String> = emptyList(),
+    val usedNativeTools: Boolean = false,
+)
+
+@Serializable
+internal data class AssistantSessionRecord(
+    val id: String,
+    val title: String,
+    val updatedAtMs: Long,
+    val pinned: Boolean = false,
+    val turns: List<AssistantPersistedTurn> = emptyList(),
+)
+
+@Serializable
+private data class AssistantSessionArchive(
+    val version: Int = 1,
+    val sessions: List<AssistantSessionRecord> = emptyList(),
+)
+
+internal fun deriveAssistantSessionTitle(firstQuestion: String): String {
+    val clean = firstQuestion.trim().replace(Regex("\\s+"), " ")
+    if (clean.isEmpty()) return "新对话"
+    return if (clean.length <= 28) clean else clean.take(28) + "…"
+}
+
+internal fun AssistantTurn.toPersistedTurn(): AssistantPersistedTurn = AssistantPersistedTurn(
+    id = id,
+    question = question.take(2_000),
+    answer = answer.take(MAX_PERSISTED_ANSWER_CHARS),
+    reasoning = reasoning.take(MAX_PERSISTED_REASONING_CHARS),
+    modelLabel = modelLabel.take(80),
+    statusName = when (status) {
+        AssistantStatus.GENERATING -> AssistantStatus.STOPPED.name
+        else -> status.name
+    },
+    truncated = truncated,
+    attachedImageCount = attachedImageCount,
+    attachedPersonalContextLabel = attachedPersonalContextLabel?.take(80),
+    loadedSkills = loadedSkills.take(4),
+    toolActivities = toolActivities.take(12),
+    usedNativeTools = usedNativeTools,
+)
+
+internal fun AssistantPersistedTurn.toLiveTurn(): AssistantTurn {
+    val parsedStatus = AssistantStatus.entries.firstOrNull { it.name == statusName }
+        ?.takeUnless { it == AssistantStatus.GENERATING }
+        ?: AssistantStatus.COMPLETE
+    return AssistantTurn(
+        id = id,
+        question = question,
+        answer = answer,
+        status = parsedStatus,
+        truncated = truncated,
+        reasoning = reasoning,
+        modelLabel = modelLabel,
+        attachedImageCount = attachedImageCount,
+        attachedPersonalContextLabel = attachedPersonalContextLabel,
+        toolActivities = toolActivities,
+        loadedSkills = loadedSkills,
+        usedNativeTools = usedNativeTools,
+    )
+}
+
+internal fun sortAssistantSessions(sessions: List<AssistantSessionRecord>): List<AssistantSessionRecord> =
+    sessions.sortedWith(
+        compareByDescending<AssistantSessionRecord> { it.pinned }
+            .thenByDescending { it.updatedAtMs }
+    )
+
+internal fun sanitizeSessionForPersistence(session: AssistantSessionRecord): AssistantSessionRecord? {
+    val safeTurns = session.turns
+        .filter { turn ->
+            turn.question.isNotBlank() &&
+                !containsSensitiveAiSecret(turn.question, turn.answer, turn.reasoning)
+        }
+        .takeLast(MAX_PERSISTED_TURNS_PER_SESSION)
+    if (safeTurns.isEmpty()) return null
+    val title = session.title.trim().take(48).ifEmpty { deriveAssistantSessionTitle(safeTurns.first().question) }
+    return session.copy(title = title, turns = safeTurns)
+}
+
+/**
+ * 按账号身份严格隔离的 BiliPai AI 本地多会话持久化仓库（IO 线程原子写入，不存密钥与原始图片）。
+ */
+internal class SettingsAssistantHistoryStore(private val identity: AccountSessionIdentity) {
+
+    private companion object {
+        val ioMutex = Mutex()
+        val json = Json {
+            ignoreUnknownKeys = true
+            encodeDefaults = true
+        }
+    }
+
+    private fun storageFile(context: Application): File {
+        val dir = File(context.filesDir, "ai_history")
+        if (!dir.exists()) dir.mkdirs()
+        val scope = identity.mid?.toString() ?: "guest"
+        val safeScope = scope.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+        return File(dir, "sessions_$safeScope.json")
+    }
+
+    private fun readArchiveLocked(file: File): List<AssistantSessionRecord> {
+        if (!file.isFile) return emptyList()
+        val raw = runCatching { file.readText(Charsets.UTF_8) }.getOrNull().orEmpty()
+        if (raw.isBlank()) return emptyList()
+        val parsed = runCatching { json.decodeFromString<AssistantSessionArchive>(raw) }.getOrNull()
+            ?: return emptyList()
+        return sortAssistantSessions(parsed.sessions).take(MAX_PERSISTED_SESSIONS)
+    }
+
+    private fun writeArchiveLocked(file: File, sessions: List<AssistantSessionRecord>) {
+        val sorted = sortAssistantSessions(sessions).take(MAX_PERSISTED_SESSIONS)
+        val payload = json.encodeToString(AssistantSessionArchive(version = 1, sessions = sorted))
+        val tmp = File(file.parentFile, "${file.name}.tmp")
+        tmp.writeText(payload, Charsets.UTF_8)
+        if (!tmp.renameTo(file)) {
+            file.writeText(payload, Charsets.UTF_8)
+            tmp.delete()
+        }
+    }
+
+    suspend fun loadSessions(context: Application): List<AssistantSessionRecord> = withContext(Dispatchers.IO) {
+        ioMutex.withLock {
+            readArchiveLocked(storageFile(context))
+        }
+    }
+
+    suspend fun upsertSession(
+        context: Application,
+        sessionId: String?,
+        turns: List<AssistantTurn>,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Pair<String, List<AssistantSessionRecord>>? = withContext(Dispatchers.IO) {
+        val persistedTurns = turns
+            .filter { it.status != AssistantStatus.GENERATING }
+            .map { it.toPersistedTurn() }
+        if (persistedTurns.isEmpty()) return@withContext null
+
+        ioMutex.withLock {
+            val file = storageFile(context)
+            val existing = readArchiveLocked(file).toMutableList()
+            val resolvedId = sessionId?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString()
+            val prev = existing.firstOrNull { it.id == resolvedId }
+            val candidate = AssistantSessionRecord(
+                id = resolvedId,
+                title = prev?.title?.takeIf { it.isNotBlank() }
+                    ?: deriveAssistantSessionTitle(persistedTurns.first().question),
+                updatedAtMs = nowMs,
+                pinned = prev?.pinned == true,
+                turns = persistedTurns,
+            )
+            val sanitized = sanitizeSessionForPersistence(candidate) ?: return@withLock null
+            existing.removeAll { it.id == resolvedId }
+            existing.add(0, sanitized)
+            val sorted = sortAssistantSessions(existing).take(MAX_PERSISTED_SESSIONS)
+            writeArchiveLocked(file, sorted)
+            resolvedId to sorted
+        }
+    }
+
+    suspend fun renameSession(
+        context: Application,
+        sessionId: String,
+        newTitle: String,
+    ): List<AssistantSessionRecord> = withContext(Dispatchers.IO) {
+        val trimmed = newTitle.trim().take(48)
+        ioMutex.withLock {
+            val file = storageFile(context)
+            val current = readArchiveLocked(file)
+            if (trimmed.isEmpty()) return@withLock current
+            val updated = current.map { s -> if (s.id == sessionId) s.copy(title = trimmed) else s }
+            writeArchiveLocked(file, updated)
+            sortAssistantSessions(updated)
+        }
+    }
+
+    suspend fun togglePinSession(
+        context: Application,
+        sessionId: String,
+    ): List<AssistantSessionRecord> = withContext(Dispatchers.IO) {
+        ioMutex.withLock {
+            val file = storageFile(context)
+            val updated = readArchiveLocked(file).map { s ->
+                if (s.id == sessionId) s.copy(pinned = !s.pinned) else s
+            }
+            val sorted = sortAssistantSessions(updated)
+            writeArchiveLocked(file, sorted)
+            sorted
+        }
+    }
+
+    suspend fun deleteSession(
+        context: Application,
+        sessionId: String,
+    ): List<AssistantSessionRecord> = withContext(Dispatchers.IO) {
+        ioMutex.withLock {
+            val file = storageFile(context)
+            val updated = readArchiveLocked(file).filterNot { it.id == sessionId }
+            writeArchiveLocked(file, updated)
+            sortAssistantSessions(updated)
+        }
+    }
+}

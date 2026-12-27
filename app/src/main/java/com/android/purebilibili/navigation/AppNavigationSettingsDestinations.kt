@@ -41,6 +41,8 @@ internal fun RenderAppSettingsNavigationDestination(
     onPushKey: (BiliPaiNavKey) -> Unit,
     onPushTarget: (BiliPaiNavKey) -> Unit,
     onNavigateToVideo: (String, Long, String) -> Unit,
+    privacyLocked: Boolean = false,
+    onRequestPrivacyUnlock: ((onUnlocked: () -> Unit) -> Unit)? = null,
 ) {
     CompositionLocalProvider(
         LocalSettingsRootCategorySelect provides { category ->
@@ -179,6 +181,9 @@ internal fun RenderAppSettingsNavigationDestination(
                     settings = settingsViewModelProvider(),
                     onBack = onSystemBack,
                     onNavigate = onPushKey,
+                    onNavigateToVideo = onNavigateToVideo,
+                    privacyLocked = privacyLocked,
+                    onRequestPrivacyUnlock = onRequestPrivacyUnlock,
                 )
             }
         }
@@ -366,6 +371,12 @@ internal fun RenderAppSettingsNavigationDestination(
                     key = key,
                     onBack = onSystemBack,
                     onOpenFilterHistory = { onPushKey(BiliPaiNavKey.ContentFilterHistory) },
+                    onOpenBuiltinPluginSettings = { pluginId ->
+                        onPushKey(BiliPaiNavKey.BuiltinPluginSettings(pluginId))
+                    },
+                    onOpenSettingsAssistant = {
+                        onPushKey(BiliPaiNavKey.SettingsAssistant)
+                    },
                 )
             }
         }

@@ -47,7 +47,7 @@ globalThis.BPX = {
 
 | 插槽 | 默认入口与时限 | 输入与返回 |
 | --- | --- | --- |
-| `detail.companion` | `onOpenSheet`，25 秒 | 视频元数据、字幕。返回 `{ blocks, title?, pageId?, navigation? }`，可用第三个参数 `emit` 推送完整文档。支持 `markdown`、`timestamps`、`kv`、`callout`、`table`、`form`、`list`、`imageCard`、`actions`。交互按钮/列表/卡片可用 `callbackAction` 和 `callbackPayload` 回传到 `ctx.callback`；`navigation: "push" | "pop" | "replace"` 支持多级页面返回栈。 |
+| `detail.companion` | `onOpenSheet`，25 秒 | 视频元数据、字幕。返回 `{ blocks, title?, pageId?, navigation? }`，可用第三个参数 `emit` 推送完整文档。支持 `markdown`、`timestamps`、`kv`、`callout`、`table`、`form`、`list`、`imageCard`、`managedAi`、`actions`。交互按钮/列表/卡片可用 `callbackAction` 和 `callbackPayload` 回传到 `ctx.callback`；`navigation: "push" | "pop" | "replace"` 支持多级页面返回栈。 |
 | `action.menu` | `onAction`，10 秒 | 根据 `target` 提供上下文。返回至少一个有效的 `toast`、`copyText`、`openUri`、`sheet`。 |
 | `player.track` | `loadTracks`，12 秒 | 视频元数据。返回章节 `markers[{startSec,endSec,label}]`、字幕 `subtitles[{fromSec,toSec,content}]` 或弹幕 `danmaku[{timeSec,text}]`。 |
 | `player.control` | `onPlayerEvent`，2 秒（离线） | 仅 BPX v2 脚本。订阅 `player.started`、`player.position`（每 5 秒节流）、`player.paused`、`player.ended`、`player.rateChanged`。返回 `{ action: "none" | "seek" | "setRate" | "pause" | "toast", seekSec?, playbackRate?, toast?, reason? }`。`seek`/`setRate`/`pause` 需声明 `permissions.playerControl: true`，倍速限制 `0.25..3.0` 并执行 1.5 秒冷却与 3 秒去重。 |
@@ -63,11 +63,11 @@ globalThis.BPX = {
 
 - `permissions.videoContext` 允许 `metadata`、`subtitles`、`comments`、`candidates`、`historySummary`、`playbackPosition`。只传当前入口可用的内容。`historySummary` 仅提供已消费的视频 ID 摘要。
 - 菜单 `target` 可选 `video_detail`（默认）、`video_card`、`related_video`、`comment`、`player_more`。评论入口需要 `comments` 才能读 `ctx.comment`，播放器入口需要 `playbackPosition` 才能读 `positionMs`。
-- `draftRead` 仅在用户点击评论脚本按键时提供 `draft` 与 `selection`。复制和打开 HTTPS 外链分别需要 `clipboardWrite`、`openExternalLink`。`externalPlayback` 为预留权限。
-- `BiliPai.http.get/post` 异步返回 `{status,ok,body,headers}`。`streamSse(url, init, onEvent)` 通过回调传递 `{data}`，完成时不返回响应对象。`networkDomains` 最多 64 个精确公网域名。仅允许 HTTPS，禁止通配符、IP、内网和重定向。宿主不提供登录 Cookie。
-- `BiliPai.html.parse(html, baseUri?)` 支持 `select`、`selectOne`。`BiliPai.crypto` 提供 md5、sha256、hmacSha256、base64Encode、base64Decode。`storage: true` 开放异步 `BiliPai.storage.get/set/remove`，按账号与扩展隔离，单值最多 64 KiB，最多 128 个键。
+- `draftRead` 仅在用户点击评论脚本按键时提供 `draft` 与 `selection`。复制和打开 HTTPS 外链分别需要 `clipboardWrite`、`openExternalLink`。`managedAi`（目前支持 `["summarize_authorized_window"]`，要求应用版本码 ≥ 701 开放宿主推理）允许 `detail.companion` 返回 `type: "managedAi"` 区块，由宿主复用 BiliPai AI 配置并在用户确认后完成区间字幕摘要，脚本不接触模型密钥或任意提示词。`externalPlayback` 为预留权限。
+- `BiliPai.http.get/post/request` 异步返回 `{status,ok,body,headers}`，`request(url, { method?, body?, headers? })` 支持 `GET`/`POST`/`PUT`/`PATCH`/`DELETE`/`HEAD`。`streamSse(url, init, onEvent)` 通过回调传递 `{data}`，完成时不返回响应对象。`networkDomains` 最多 64 个精确公网域名；若需接入用户自建服务，可声明 `permissions.userDomains: true` 并搭配 `type: "url"` 设置项（无默认值），宿主仅对用户手动填写并校验通过的公网 HTTPS 域名放行。仅允许 HTTPS，禁止通配符、IP、内网和重定向。宿主不提供登录 Cookie。
+- `BiliPai.html.parse(html, baseUri?)` 支持 `select`、`selectOne`。`BiliPai.crypto` 提供 md5、sha256、hmacSha256、base64Encode、base64Decode。`storage: true` 开放异步 `BiliPai.storage.get/set/remove/clear`，按账号与扩展隔离，单值最多 64 KiB，最多 128 个键。
 - 使用 `BiliPai.log` 或 `console` 记录非敏感信息。独立 QuickJS 进程限制为 24 MiB 内存、1 MiB 栈。没有浏览器 DOM、fetch、WebSocket 或 `BiliPai.ws`。
-- `settings` 控件支持 header、divider、switch、segment、select、slider、text、secret、stringList。用 `visibleWhen: {key, equals}` 控制显示。可编辑项的 key 唯一。secret 禁止默认值。密钥不写进源码或日志。
+- `settings` 控件支持 header、divider、switch、segment、select、slider、text、secret、url、stringList。用 `visibleWhen: {key, equals}` 控制显示。可编辑项的 key 唯一。`secret` 与 `url` 禁止默认值。密钥不写进源码或日志。
 - `permissions.events` 可订阅 installed、updated、enabled、settingsChanged、restored、accountChanged、resumed。实现 `handlers.onEvent({type, version, sequence})`。回调离线运行，限时 2 秒，不提供设置或身份信息，不保证重放。
 
 ## 自检与发布

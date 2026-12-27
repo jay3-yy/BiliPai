@@ -4029,6 +4029,15 @@ fun AppNavigation(
                         onOpenPersonalRecap = {
                             pushNavigation3Key(BiliPaiNavKey.PersonalRecap)
                         },
+                        onOpenAiAnalysis = {
+                            com.android.purebilibili.feature.settings.AssistantPersonalContextEntryBus.stage(
+                                com.android.purebilibili.feature.settings.AssistantPersonalContextEntryRequest(
+                                    source = com.android.purebilibili.feature.settings.PersonalContextSource.WATCH_HISTORY,
+                                    accountGeneration = com.android.purebilibili.core.store.TokenManager.accountIdentity.value.generation,
+                                )
+                            )
+                            pushNavigation3Key(BiliPaiNavKey.SettingsAssistant)
+                        },
                         onUpClick = { mid -> pushNavigation3Target(BiliPaiNavKey.Space(mid)) },
                         onVideoClick = { lookupKey, cid, cover, isVertical ->
                             val historyItem = historyViewModel.getHistoryItem(lookupKey)
@@ -5198,7 +5207,17 @@ fun AppNavigation(
                                     sourceCid = cid
                                 )
                             )
-                        }
+                        },
+                        onOpenAiAnalysis = { folderId ->
+                            com.android.purebilibili.feature.settings.AssistantPersonalContextEntryBus.stage(
+                                com.android.purebilibili.feature.settings.AssistantPersonalContextEntryRequest(
+                                    source = com.android.purebilibili.feature.settings.PersonalContextSource.FAVORITE_FOLDERS,
+                                    selectedFolderId = folderId,
+                                    accountGeneration = com.android.purebilibili.core.store.TokenManager.accountIdentity.value.generation,
+                                )
+                            )
+                            pushNavigation3Key(BiliPaiNavKey.SettingsAssistant)
+                        },
                     )
                 }
 
@@ -5224,6 +5243,15 @@ fun AppNavigation(
                         viewModel = likedVideosViewModel,
                         onBack = { performSystemBackAction() },
                         globalHazeState = mainHazeState,
+                        onOpenAiAnalysis = {
+                            com.android.purebilibili.feature.settings.AssistantPersonalContextEntryBus.stage(
+                                com.android.purebilibili.feature.settings.AssistantPersonalContextEntryRequest(
+                                    source = com.android.purebilibili.feature.settings.PersonalContextSource.LIKED_VIDEOS,
+                                    accountGeneration = com.android.purebilibili.core.store.TokenManager.accountIdentity.value.generation,
+                                )
+                            )
+                            pushNavigation3Key(BiliPaiNavKey.SettingsAssistant)
+                        },
                         onVideoClick = { bvid, cid, cover, isVertical ->
                             navigateToVideoInNavigation3(
                                 bvid = bvid,
@@ -5423,6 +5451,16 @@ fun AppNavigation(
                                 ownerName = seasonSeriesKey.ownerName,
                                 sharedElementTransition = seasonSeriesKey.sharedElementTransition
                             ),
+                            onOpenAiAnalysis = { folderId ->
+                                com.android.purebilibili.feature.settings.AssistantPersonalContextEntryBus.stage(
+                                    com.android.purebilibili.feature.settings.AssistantPersonalContextEntryRequest(
+                                        source = com.android.purebilibili.feature.settings.PersonalContextSource.FAVORITE_FOLDERS,
+                                        selectedFolderId = folderId ?: seasonSeriesKey.id,
+                                        accountGeneration = com.android.purebilibili.core.store.TokenManager.accountIdentity.value.generation,
+                                    )
+                                )
+                                pushNavigation3Key(BiliPaiNavKey.SettingsAssistant)
+                            },
                             onVideoClick = { bvid, cid, cover, isVertical ->
                                 navigateToVideoInNavigation3(
                                     bvid = bvid,
@@ -5904,6 +5942,26 @@ fun AppNavigation(
                                 onPushTarget = { pushNavigation3Target(it) },
                                 onNavigateToVideo = { bvid, cid, coverUrl ->
                                     navigateToVideoInNavigation3(bvid, cid, coverUrl)
+                                },
+                                privacyLocked = privacyAuthenticationEnabled && !privacySessionUnlocked,
+                                onRequestPrivacyUnlock = { onUnlocked ->
+                                    if (!privacyAuthenticationEnabled || privacySessionUnlocked) {
+                                        onUnlocked()
+                                    } else {
+                                        onPrivacyAuthenticationRequired(
+                                            PrivacyAuthenticationRequest(PrivacyAuthenticationReason.OPEN_PRIVACY_CONTENT),
+                                        ) { result ->
+                                            when (result) {
+                                                PrivacyAuthenticationResult.Success -> {
+                                                    privacySessionUnlocked = true
+                                                    onUnlocked()
+                                                }
+                                                is PrivacyAuthenticationResult.Failure -> {
+                                                    AppStatusPillBus.showOrToast(context, result.message)
+                                                }
+                                            }
+                                        }
+                                    }
                                 },
                             )
                         BiliPaiNavEntryContentRole.WATCH_LATER ->
@@ -7287,17 +7345,21 @@ private fun rememberAppNavigationAudioAndDockState(
                 (target in navigation3BackStack || origin.sharedBounds != null)
         }?.value
     } else null
-    val sharedNowPlayingTransitionVisible = activeSharedNowPlayingOrigin != null && (
-        videoCardChromeExposure in setOf(
-            VideoCardTransitionExposure.Opening,
-            VideoCardTransitionExposure.BackPreview,
-            VideoCardTransitionExposure.Returning,
-            VideoCardTransitionExposure.Restoring,
-        ) ||
-            activeSharedNowPlayingOrigin.sharedBounds?.navigationScope?.value?.let {
-                it.isRunning || it.isRemoving || it.gesture != null
-            } == true
-        )
+    val sharedNowPlayingTransitionVisible by remember(activeSharedNowPlayingOrigin, videoCardChromeExposure) {
+        derivedStateOf {
+            activeSharedNowPlayingOrigin != null && (
+                videoCardChromeExposure in setOf(
+                    VideoCardTransitionExposure.Opening,
+                    VideoCardTransitionExposure.BackPreview,
+                    VideoCardTransitionExposure.Returning,
+                    VideoCardTransitionExposure.Restoring,
+                ) ||
+                    activeSharedNowPlayingOrigin.sharedBounds?.navigationScope?.value?.let {
+                        it.isRunning || it.isRemoving || it.isGestureActive
+                    } == true
+                )
+        }
+    }
     val sharedNowPlayingOwnerOnBottomBar = activeSharedNowPlayingOrigin?.owner == BiliPaiNavKey.MainHost
     // 侧栏模式没有底栏：听视频/卡片转场不得临时挂载或揭示底栏。
     val dockTransitionRevealAllowed = !useSideNavigation

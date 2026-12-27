@@ -64,20 +64,28 @@ object BpxSandboxRuntime {
     private fun current(record: InstalledBpxRecord, slot: String, expected: String) =
         !PluginSafety.paused.value && session(slot) == expected && BpxInstaller.isCurrent(record)
 
-    private fun decodeSheet(record: InstalledBpxRecord, raw: String): BpxSheetDocument =
-        json.decodeFromString(BpxSheetDocument.serializer(), raw).also { record.manifest.permissions.checkSheet(it) }
+    private fun effectiveDomains(record: InstalledBpxRecord, includeUserSettings: Boolean = true): Set<String> =
+        resolveEffectiveAllowedDomains(
+            manifest = record.manifest,
+            settingValues = if (includeUserSettings) record.settingValues else emptyMap(),
+        )
 
-    private fun decodeAction(record: InstalledBpxRecord, raw: String): BpxActionMenuResult =
-        json.decodeFromString(BpxActionMenuResult.serializer(), raw).also {
-            record.manifest.permissions.checkAction(it)
-            it.sheet?.let { sheet -> record.manifest.permissions.checkSheet(sheet) }
+    private fun decodeSheet(record: InstalledBpxRecord, raw: String, allowedDomains: Set<String> = effectiveDomains(record)): BpxSheetDocument =
+        json.decodeFromString(BpxSheetDocument.serializer(), raw).also {
+            record.manifest.permissions.checkSheet(it, allowedDomains)
         }
 
-    private fun validateOutput(record: InstalledBpxRecord, slot: String, raw: String) {
+    private fun decodeAction(record: InstalledBpxRecord, raw: String, allowedDomains: Set<String> = effectiveDomains(record)): BpxActionMenuResult =
+        json.decodeFromString(BpxActionMenuResult.serializer(), raw).also {
+            record.manifest.permissions.checkAction(it)
+            it.sheet?.let { sheet -> record.manifest.permissions.checkSheet(sheet, allowedDomains) }
+        }
+
+    private fun validateOutput(record: InstalledBpxRecord, slot: String, raw: String, allowedDomains: Set<String>) {
         when (slot) {
-            "detail.companion" -> decodeSheet(record, raw)
+            "detail.companion" -> decodeSheet(record, raw, allowedDomains)
             "action.menu" -> {
-                val action = decodeAction(record, raw)
+                val action = decodeAction(record, raw, allowedDomains)
                 require(!action.copyText.isNullOrBlank() || !action.toast.isNullOrBlank() ||
                     !action.openUri.isNullOrBlank() || !action.sheet?.blocks.isNullOrEmpty()) { "扩展未返回有效操作" }
             }
@@ -92,9 +100,6 @@ object BpxSandboxRuntime {
                 ) {
                     "扩展未返回有效文本操作、候选结果或提示"
                 }
-                val allowedDomains = record.manifest.permissions.networkDomains
-                    .map { it.lowercase().trim().trimEnd('.') }
-                    .toSet()
                 res.choices.forEach { choice ->
                     require(choice.label.isNotBlank()) { "候选结果缺少 label" }
                     choice.imageUrl?.takeIf { it.isNotBlank() }?.let { img ->
@@ -104,10 +109,10 @@ object BpxSandboxRuntime {
             }
             "player.track" -> json.decodeFromString(BpxPlayerTrackResult.serializer(), raw)
             "channel.feed" -> json.decodeFromString(BpxChannelFeedResult.serializer(), raw).also {
-                record.manifest.permissions.checkFeedItems(it.items)
+                record.manifest.permissions.checkFeedItems(it.items, allowedDomains)
             }
             "search.source" -> json.decodeFromString(BpxSearchSourceResult.serializer(), raw).also {
-                record.manifest.permissions.checkFeedItems(it.items)
+                record.manifest.permissions.checkFeedItems(it.items, allowedDomains)
             }
             "player.control" -> json.decodeFromString(BpxPlayerControlResult.serializer(), raw).also {
                 BpxPlayerControlPolicy.sanitizeAndValidate(record.manifest.permissions, it, durationSec = 0L)
@@ -169,6 +174,12 @@ object BpxSandboxRuntime {
         val settings = BpxSettingsPolicy.buildTypedSettingsJson(record.manifest.settings,
             if (dry) emptyMap() else record.settingValues)
         val hasSecrets = !dry && record.manifest.settings.any { it.type == "secret" && !record.settingValues[it.key].isNullOrEmpty() }
+        val redactionReason = resolveBpxTraceRedactionReason(
+            hasSecrets = hasSecrets,
+            permissions = permissions,
+            isManagedAiTask = false,
+        )
+        val suppressRawLogs = redactionReason != BpxTraceRedactionReason.NONE
         val started = System.nanoTime()
         val diagnosticSlot = if (dry) "$slot:dry_run" else slot
         try {
@@ -176,10 +187,12 @@ object BpxSandboxRuntime {
                 ?: error(localizedString(R.string.w17_bpx_src_not_found, "找不到扩展源码文件或校验不一致"))
             check(current(record, slot, expected))
             val entryName = entryOverride?.trim()?.takeIf { it.isNotBlank() } ?: mount.handler()
+            val runtimeAllowedDomains = if (dry || slot == "player.control") emptySet() else effectiveDomains(record)
+            val outputAllowedDomains = if (slot == "player.control") emptySet() else effectiveDomains(record, includeUserSettings = !dry)
             val raw = WebSandboxClient.runBpx(
                 context = context, extensionId = id, storageDirPath = storage.absolutePath,
                 valid = { current(record, slot, expected) },
-                allowedDomains = if (dry || slot == "player.control") emptySet() else permissions.networkDomains.toSet(),
+                allowedDomains = runtimeAllowedDomains,
                 allowStorage = !dry && permissions.storage, slot = diagnosticSlot, script = script,
                 entryFunction = entryName, arg1Json = args, arg2Json = settings.toString(),
                 timeoutMs = if (dry) 6_000L else when (slot) {
@@ -190,14 +203,14 @@ object BpxSandboxRuntime {
                     "player.control" -> 2_000L
                     else -> 2_500L
                 },
-                onLog = if (hasSecrets) null else { line ->
+                onLog = if (suppressRawLogs) null else { line ->
                     if (current(record, slot, expected)) BpxRuntimeLogStore.append(id, diagnosticSlot, BpxLogLevel.INFO, line)
                 },
                 onEmit = emit?.let { callback -> { text -> if (current(record, slot, expected)) callback(text) } },
             )
             currentCoroutineContext().ensureActive()
             check(current(record, slot, expected)) { "扩展会话已变化" }
-            validateOutput(record, slot, raw)
+            validateOutput(record, slot, raw, outputAllowedDomains)
             if (!dry) BpxInstaller.recordExecutionSuccess(context, record)
             val durationMs = (System.nanoTime() - started) / 1_000_000
             BpxRuntimeLogStore.append(id, diagnosticSlot, BpxLogLevel.INFO, "执行完成", durationMs)
@@ -209,7 +222,8 @@ object BpxSandboxRuntime {
                 ok = true,
                 inputSummary = args,
                 outputPreview = raw,
-                redacted = hasSecrets,
+                redacted = redactionReason != BpxTraceRedactionReason.NONE,
+                redactionReason = redactionReason,
             )
             return raw
         } catch (cancel: CancellationException) {
@@ -217,7 +231,16 @@ object BpxSandboxRuntime {
         } catch (failure: Exception) {
             val rawMessage = failure.message?.take(400) ?: "扩展执行失败"
             val isTransientNetwork = rawMessage.contains(BPX_NETWORK_ERROR_PREFIX)
-            val message = if (hasSecrets) "扩展执行失败，已隐藏敏感配置相关信息" else rawMessage
+            val message = when (redactionReason) {
+                BpxTraceRedactionReason.HAS_SECRETS -> "扩展执行失败，已隐藏敏感配置相关信息"
+                BpxTraceRedactionReason.MANAGED_AI_TASK -> "托管 AI 扩展任务失败，已隐藏敏感内容"
+                BpxTraceRedactionReason.SENSITIVE_CONTENT -> if (isTransientNetwork) {
+                    "扩展网络请求失败，请检查网络后重试"
+                } else {
+                    "扩展执行失败，已隐藏涉及敏感内容的错误详情"
+                }
+                BpxTraceRedactionReason.NONE -> sanitizeBpxLogText(rawMessage, 400)
+            }
             val durationMs = (System.nanoTime() - started) / 1_000_000
             if (current(record, slot, expected) && failure !is PluginsPaused) {
                 BpxRuntimeLogStore.append(id, diagnosticSlot, BpxLogLevel.ERROR, message, durationMs)
@@ -229,7 +252,8 @@ object BpxSandboxRuntime {
                     ok = false,
                     inputSummary = args,
                     errorMessage = message,
-                    redacted = hasSecrets,
+                    redacted = redactionReason != BpxTraceRedactionReason.NONE,
+                    redactionReason = redactionReason,
                 )
                 if (!dry) BpxInstaller.recordCircuitBreakerFailure(context, record, message, countTowardTrip = !isTransientNetwork)
             }
@@ -470,7 +494,7 @@ object BpxSandboxRuntime {
         }
         return invoke(context, record, mount, req).mapCatching { raw ->
             json.decodeFromString(BpxChannelFeedResult.serializer(), raw).also {
-                record.manifest.permissions.checkFeedItems(it.items)
+                record.manifest.permissions.checkFeedItems(it.items, effectiveDomains(record))
             }
         }
     }
@@ -490,7 +514,7 @@ object BpxSandboxRuntime {
         }
         return invoke(context, record, mount, req).mapCatching { raw ->
             json.decodeFromString(BpxSearchSourceResult.serializer(), raw).also {
-                record.manifest.permissions.checkFeedItems(it.items)
+                record.manifest.permissions.checkFeedItems(it.items, effectiveDomains(record))
             }
         }
     }

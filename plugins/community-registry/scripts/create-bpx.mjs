@@ -64,10 +64,14 @@ const contextGrant = {
   'action.menu': target === 'comment' ? 'comments' : target === 'player_more' ? 'playbackPosition' : 'metadata',
   'community.craft': 'comments',
   'home.lens': 'candidates',
+  'player.control': 'playbackPosition',
 }[slot] || 'metadata'
 const handlerExample = {
   'home.lens': 'return ctx.candidates.map((item, index) => ({ bvid: item.bvid, score: -index }));',
   'player.track': 'return { markers: [{ startSec: 0, label: "开场" }], subtitles: [], danmaku: [] };',
+  'player.control': 'return { action: "none" };',
+  'channel.feed': 'return { items: [{ id: "1", title: "频道示例条目", bvid: "BV1xx411c7mD" }], hasMore: false };',
+  'search.source': 'return { items: [{ id: "1", title: "搜索结果：" + (ctx.query || ""), bvid: "BV1xx411c7mD" }], hasMore: false, total: 1 };',
   'community.craft': 'return { pinnedCard: { title: "评论速览", summary: "共 " + ctx.comments.length + " 条评论" }, foldRpids: [] };',
   'action.menu': target === 'comment'
     ? 'return { toast: "评论字数 " + Array.from(ctx.comment.content).length };'
@@ -190,7 +194,7 @@ globalThis.BPX = {
       { slot: "${slot}", ${slot === 'action.menu' ? 'target: "' + target + '", ' : ''}id: "main", title: "${shortName}", entry: "handleSlot" }
     ],
     permissions: {
-      videoContext: ["${contextGrant}"]${events.length ? ',\n      events: ' + JSON.stringify(events) : ''}
+      videoContext: ["${contextGrant}"]${slot === 'player.control' ? ',\n      playerControl: true' : ''}${events.length ? ',\n      events: ' + JSON.stringify(events) : ''}
     }
   },
   handlers: {

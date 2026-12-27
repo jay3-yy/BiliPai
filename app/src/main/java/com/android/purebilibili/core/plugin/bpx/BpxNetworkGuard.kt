@@ -54,6 +54,41 @@ internal object BpxNetworkGuard {
             })
     }
 
+    /**
+     * 校验用户手动填写的自定义公网 HTTPS 端点，返回规范化后的主机名（用于动态域名授权）：
+     * - 必须为合法 HTTPS URL 且不含账号密码；
+     * - 必须是公网域名（禁止 IP 字面量、回环、内网、链路本地及本地域名后缀）。
+     */
+    fun extractValidatedPublicHttpsHost(rawUrl: String): String {
+        val trimmed = rawUrl.trim()
+        require(trimmed.isNotEmpty()) { "自定义端点地址不能为空" }
+        val uri = runCatching { URI(trimmed) }.getOrElse {
+            throw IllegalArgumentException("无效的 HTTPS 地址: $trimmed")
+        }
+        require(uri.scheme?.lowercase() == "https") {
+            "仅允许使用 HTTPS 协议的自定义端点"
+        }
+        val httpUrl = trimmed.toHttpUrlOrNull()
+            ?: throw IllegalArgumentException("无效的 HTTPS 地址: $trimmed")
+        require(httpUrl.isHttps && httpUrl.username.isEmpty() && httpUrl.password.isEmpty()) {
+            "自定义端点必须为不含账号凭据的 HTTPS 地址"
+        }
+        val host = uri.host?.lowercase()?.trim()?.trimEnd('.')
+            ?: throw IllegalArgumentException("自定义端点缺少有效域名")
+        require(httpUrl.host.lowercase().trimEnd('.') == host) {
+            "自定义端点域名格式不一致"
+        }
+        val rawHost = host.removePrefix("[").removeSuffix("]")
+        val isIpLiteral = rawHost.all { it.isDigit() || it == '.' } || rawHost.contains(':')
+        require(!isIpLiteral && host.length <= 253 && host.matches(Regex("[a-z0-9.-]+")) && '.' in host) {
+            "自定义端点请填写公网域名（不支持 IP 地址）"
+        }
+        if (isBlockedHostName(host)) {
+            throw SecurityException("自定义端点不允许指向本机或内网地址: $host")
+        }
+        return host
+    }
+
     fun validateUrl(
         rawUrl: String,
         allowedDomains: Set<String>,

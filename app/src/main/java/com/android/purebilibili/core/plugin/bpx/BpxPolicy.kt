@@ -67,11 +67,32 @@ private fun validateImageUrl(raw: String, allowedDomains: Set<String>) {
     BpxNetworkGuard.validateUrl(raw, allowedDomains)
 }
 
-internal fun BpxPermissions.checkSheet(sheet: BpxSheetDocument) {
+internal fun resolveEffectiveAllowedDomains(
+    manifest: BpxManifest,
+    settingValues: Map<String, String>,
+): Set<String> {
+    val staticDomains = manifest.permissions.networkDomains
+        .asSequence()
+        .map { it.lowercase().trim().trimEnd('.') }
+        .filter { it.isNotEmpty() }
+        .toMutableSet()
+    if (manifest.permissions.userDomains) {
+        staticDomains.addAll(
+            BpxSettingsPolicy.extractAuthorizedUserDomains(manifest.settings, settingValues)
+        )
+    }
+    return staticDomains
+}
+
+internal fun BpxPermissions.checkSheet(
+    sheet: BpxSheetDocument,
+    allowedDomainsOverride: Set<String>? = null,
+) {
     sheet.navigation?.takeIf { it.isNotBlank() }?.let { nav ->
         require(nav in BPX_SHEET_NAV_MODES) { "不支持的页面导航模式: $nav" }
     }
-    val allowedDomains = networkDomains.map { it.lowercase().trim().trimEnd('.') }.toSet()
+    val allowedDomains = allowedDomainsOverride
+        ?: networkDomains.map { it.lowercase().trim().trimEnd('.') }.toSet()
     for (block in sheet.blocks) {
         for (button in block.buttons) {
             checkAction(BpxActionMenuResult(copyText = button.copyText, openUri = button.openUri))
@@ -99,12 +120,27 @@ internal fun BpxPermissions.checkSheet(sheet: BpxSheetDocument) {
             validateCallbackPair(card.callbackAction, card.callbackPayload)
             card.navigate?.takeIf { it.isNotBlank() }?.let { require(it in BPX_SHEET_NAV_MODES) { "不支持的卡片导航模式: $it" } }
         }
+        if (block.type == "managedAi") {
+            val task = block.managedAiTask?.trim().orEmpty()
+            val supported = BpxManagedAiTaskKind.entries.any { it.wireName == task }
+            require(supported) { "不支持的托管 AI 任务: $task" }
+            require(task in managedAi) { "扩展未声明 permissions.managedAi 权限: $task" }
+            val start = block.windowStartSec ?: throw IllegalArgumentException("托管 AI 摘要缺少 windowStartSec")
+            val end = block.windowEndSec ?: throw IllegalArgumentException("托管 AI 摘要缺少 windowEndSec")
+            require(start.isFinite() && end.isFinite() && start >= 0.0 && end > start && (end - start) <= 3600.0) {
+                "托管 AI 摘要时间窗口无效（需满足 0 ≤ start < end 且跨度 ≤ 3600 秒）"
+            }
+        }
     }
 }
 
-internal fun BpxPermissions.checkFeedItems(items: List<BpxFeedItem>) {
+internal fun BpxPermissions.checkFeedItems(
+    items: List<BpxFeedItem>,
+    allowedDomainsOverride: Set<String>? = null,
+) {
     require(items.size <= 100) { "单次返回条目不能超过 100 条" }
-    val allowedDomains = networkDomains.map { it.lowercase().trim().trimEnd('.') }.toSet()
+    val allowedDomains = allowedDomainsOverride
+        ?: networkDomains.map { it.lowercase().trim().trimEnd('.') }.toSet()
     for (item in items) {
         require(item.title.isNotBlank()) { "条目缺少 title" }
         item.coverUrl?.takeIf { it.isNotBlank() }?.let { validateImageUrl(it, allowedDomains) }

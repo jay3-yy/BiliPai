@@ -297,6 +297,7 @@ fun CommonListScreen(
     onUpClick: ((Long) -> Unit)? = null,
     onRecapUpsClick: ((PersonalRecapWindow, PersonalVideoRecapStats) -> Unit)? = null,
     onOpenPersonalRecap: (() -> Unit)? = null,
+    onOpenAiAnalysis: ((folderId: Long?) -> Unit)? = null,
     onCollectionClick: ((FavoriteCollectionRoute) -> Unit)? = null,
     onFavoriteFolderClick: ((Long, Long, String, String) -> Unit)? = null,
     onFavoriteBangumiClick: (Long) -> Unit = {},
@@ -320,6 +321,10 @@ fun CommonListScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val accountIdentity by com.android.purebilibili.core.store.TokenManager.accountIdentity
         .collectAsStateWithLifecycle()
+    val plugins by com.android.purebilibili.core.plugin.PluginManager.pluginsFlow.collectAsStateWithLifecycle()
+    val aiAssistantEnabled = remember(plugins) {
+        plugins.firstOrNull { it.plugin.id == com.android.purebilibili.core.plugin.BuiltinPluginIds.SETTINGS_ASSISTANT }?.enabled == true
+    }
     // 手机保留个人列表单列；宽屏自动增列，手动列数与双指缩放仍优先。
     val personalListPage = viewModel is HistoryViewModel || viewModel is FavoriteViewModel
     val windowSizeClass = LocalWindowSizeClass.current
@@ -631,9 +636,9 @@ fun CommonListScreen(
         visibilityMode = appNavigationSettings.bottomBarVisibilityMode,
     )
 
-    // 监听列表滚动实现底栏自动隐藏/显示
-    var lastFirstVisibleItem by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
-    var lastScrollOffset by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    // 监听列表滚动实现底栏自动隐藏/显示（仅在 LaunchedEffect 内读写，避免逐像素触发快照与重组）
+    val lastFirstVisibleItemRef = androidx.compose.runtime.remember { intArrayOf(0) }
+    val lastScrollOffsetRef = androidx.compose.runtime.remember { intArrayOf(0) }
     // 分类 tab 行：下滑折叠隐藏，上滑/回顶重新出现
     var commonListTabsVisible by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(true) }
 
@@ -828,11 +833,11 @@ fun CommonListScreen(
         historyPagerGridStates = historyPagerGridStates,
         listCollapseModeProvider = { homeSettings.commonListHeaderCollapseMode },
         onCommonListTabsVisibleChange = { commonListTabsVisible = it },
-        lastFirstVisibleItemProvider = { lastFirstVisibleItem },
-        lastScrollOffsetProvider = { lastScrollOffset },
+        lastFirstVisibleItemProvider = { lastFirstVisibleItemRef[0] },
+        lastScrollOffsetProvider = { lastScrollOffsetRef[0] },
         onLastScrollPositionChange = { item, offset ->
-            lastFirstVisibleItem = item
-            lastScrollOffset = offset
+            lastFirstVisibleItemRef[0] = item
+            lastScrollOffsetRef[0] = offset
         },
         scrollToTopChannel = scrollToTopChannel,
     )
@@ -1900,6 +1905,9 @@ fun CommonListScreen(
                                         }
                                         FavoriteFolderOverviewMenu(
                                             onChooseWatchLater = if (currentAccountMid > 0L) ({ chooseDestination = true }) else null,
+                                            onOpenAiAnalysis = if (aiAssistantEnabled && currentAccountMid > 0L && onOpenAiAnalysis != null) {
+                                                { onOpenAiAnalysis(null) }
+                                            } else null,
                                             busy = isFavoriteManaging,
                                             canSelect = foldersState.isNotEmpty(),
                                             canRandomBrowse = canRandomBrowseAll,
@@ -2096,6 +2104,20 @@ fun CommonListScreen(
                                                     ),
                                                 ))
                                             }
+                                            val publicFolderId = favoriteCollectionSharedElementRoute?.id?.takeIf { it > 0L }
+                                            if (aiAssistantEnabled &&
+                                                seasonSeriesDetailViewModel.canShareFavoriteFolder &&
+                                                publicFolderId != null &&
+                                                onOpenAiAnalysis != null
+                                            ) {
+                                                add(listOf(
+                                                    AppWindowAction(
+                                                        label = "AI 解读该公开收藏夹",
+                                                        enabled = !isFavoriteDetailBusy,
+                                                        onClick = { onOpenAiAnalysis(publicFolderId) },
+                                                    ),
+                                                ))
+                                            }
                                         },
                                     ) {
                                         AppIcon(
@@ -2108,33 +2130,50 @@ fun CommonListScreen(
                                 if (likedVideosViewModel?.isOwnLikedVideos == true && !isBatchActionMode) {
                                     AppWindowActionMenu(
                                         groups = listOf(
-                                            listOf(
-                                                AppWindowAction(
-                                                    label = stringResource(R.string.pm_lst_collect),
-                                                    enabled = state.items.isNotEmpty() && !isManagingLikes,
-                                                    onClick = { selectedLikedKeys = emptySet(); likedBatchRemove = false; isLikedBatchMode = true },
-                                                ),
-                                                AppWindowAction(
-                                                    label = stringResource(R.string.pm_aud_unlike),
-                                                    enabled = state.items.isNotEmpty() && !isManagingLikes,
-                                                    onClick = { selectedLikedKeys = emptySet(); likedBatchRemove = true; isLikedBatchMode = true },
-                                                ),
-                                                AppWindowAction(
-                                                    label = stringResource(R.string.pm_lst_batch_cache),
-                                                    enabled = !state.isLoading && !isManagingLikes && state.items.any { it.supportsBatchVideoDownload() },
-                                                    onClick = {
-                                                        launchCommonListBatchDownload(
-                                                            items = state.items,
-                                                            dialogTitle = context.getString(R.string.pm_lst_liked_videos),
+                                            buildList {
+                                                if (aiAssistantEnabled && onOpenAiAnalysis != null) {
+                                                    add(
+                                                        AppWindowAction(
+                                                            label = "AI 解读近期点赞",
+                                                            enabled = !state.isLoading && !isManagingLikes,
+                                                            onClick = { onOpenAiAnalysis(null) },
                                                         )
-                                                    },
-                                                ),
-                                                AppWindowAction(
-                                                    label = stringResource(R.string.common_refresh),
-                                                    enabled = !state.isLoading,
-                                                    onClick = { likedVideosViewModel.loadData() },
-                                                ),
-                                            ),
+                                                    )
+                                                }
+                                                add(
+                                                    AppWindowAction(
+                                                        label = stringResource(R.string.pm_lst_collect),
+                                                        enabled = state.items.isNotEmpty() && !isManagingLikes,
+                                                        onClick = { selectedLikedKeys = emptySet(); likedBatchRemove = false; isLikedBatchMode = true },
+                                                    )
+                                                )
+                                                add(
+                                                    AppWindowAction(
+                                                        label = stringResource(R.string.pm_aud_unlike),
+                                                        enabled = state.items.isNotEmpty() && !isManagingLikes,
+                                                        onClick = { selectedLikedKeys = emptySet(); likedBatchRemove = true; isLikedBatchMode = true },
+                                                    )
+                                                )
+                                                add(
+                                                    AppWindowAction(
+                                                        label = stringResource(R.string.pm_lst_batch_cache),
+                                                        enabled = !state.isLoading && !isManagingLikes && state.items.any { it.supportsBatchVideoDownload() },
+                                                        onClick = {
+                                                            launchCommonListBatchDownload(
+                                                                items = state.items,
+                                                                dialogTitle = context.getString(R.string.pm_lst_liked_videos),
+                                                            )
+                                                        },
+                                                    )
+                                                )
+                                                add(
+                                                    AppWindowAction(
+                                                        label = stringResource(R.string.common_refresh),
+                                                        enabled = !state.isLoading,
+                                                        onClick = { likedVideosViewModel.loadData() },
+                                                    )
+                                                )
+                                            },
                                         ),
                                     ) {
                                         AppIcon(
@@ -2156,6 +2195,9 @@ fun CommonListScreen(
                                         onRefresh = { historyViewModel.refreshHistory(userInitiated = true) },
                                         onOpenMealtimeGacha = { showMealtimeGacha = true },
                                         onOpenPersonalRecap = onOpenPersonalRecap,
+                                        onOpenAiAnalysis = if (aiAssistantEnabled && (accountIdentity.mid ?: 0L) > 0L && onOpenAiAnalysis != null) {
+                                            { onOpenAiAnalysis(null) }
+                                        } else null,
                                         onToggleHistoryMemoryCard = {
                                             val next = historyMemoryCardEnabled != true
                                             coroutineScope.launch {
@@ -4676,6 +4718,7 @@ private fun HistoryTopBarActions(
     onRefresh: () -> Unit,
     onOpenMealtimeGacha: () -> Unit,
     onOpenPersonalRecap: (() -> Unit)?,
+    onOpenAiAnalysis: (() -> Unit)? = null,
     onToggleHistoryMemoryCard: () -> Unit,
     onToggleHistoryPause: () -> Unit,
     onBatchDownload: () -> Unit,
@@ -4711,33 +4754,52 @@ private fun HistoryTopBarActions(
     AppWindowActionMenu(
         enabled = !isManagementBusy,
         groups = listOf(
-            listOf(
-                AppWindowAction(
-                    label = if (historyMemoryCardEnabled == true) "隐藏往日重温" else "显示往日重温",
-                    enabled = !isManagementBusy && historyMemoryCardEnabled != null,
-                    onClick = onToggleHistoryMemoryCard,
-                ),
-                AppWindowAction(
-                    label = resolveHistoryPauseActionLabel(isHistoryPaused),
-                    enabled = !isManagementBusy,
-                    onClick = onToggleHistoryPause,
-                ),
-                AppWindowAction(
-                    label = "批量缓存最近视频",
-                    enabled = !isManagementBusy && hasBatchDownloadableItems,
-                    onClick = onBatchDownload,
-                ),
-                AppWindowAction(
-                    label = "删除已看记录",
-                    enabled = hasItems && !isManagementBusy,
-                    onClick = onDeleteViewed,
-                ),
-                AppWindowAction(
-                    label = "清空观看记录",
-                    enabled = hasItems && !isManagementBusy,
-                    onClick = onRequestClearAll,
-                ),
-            ),
+            buildList {
+                if (onOpenAiAnalysis != null) {
+                    add(
+                        AppWindowAction(
+                            label = "AI 解读观看历史",
+                            enabled = !isManagementBusy,
+                            onClick = onOpenAiAnalysis,
+                        )
+                    )
+                }
+                add(
+                    AppWindowAction(
+                        label = if (historyMemoryCardEnabled == true) "隐藏往日重温" else "显示往日重温",
+                        enabled = !isManagementBusy && historyMemoryCardEnabled != null,
+                        onClick = onToggleHistoryMemoryCard,
+                    )
+                )
+                add(
+                    AppWindowAction(
+                        label = resolveHistoryPauseActionLabel(isHistoryPaused),
+                        enabled = !isManagementBusy,
+                        onClick = onToggleHistoryPause,
+                    )
+                )
+                add(
+                    AppWindowAction(
+                        label = "批量缓存最近视频",
+                        enabled = !isManagementBusy && hasBatchDownloadableItems,
+                        onClick = onBatchDownload,
+                    )
+                )
+                add(
+                    AppWindowAction(
+                        label = "删除已看记录",
+                        enabled = hasItems && !isManagementBusy,
+                        onClick = onDeleteViewed,
+                    )
+                )
+                add(
+                    AppWindowAction(
+                        label = "清空观看记录",
+                        enabled = hasItems && !isManagementBusy,
+                        onClick = onRequestClearAll,
+                    )
+                )
+            },
         ),
     ) {
         AppIcon(

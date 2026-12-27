@@ -63,6 +63,19 @@ internal interface BpxHttpExecutor {
         calls: SandboxHttpCalls,
     ): BpxHttpResponse
 
+    suspend fun request(
+        url: String,
+        method: String,
+        body: String?,
+        headers: Map<String, String>,
+        allowedDomains: Set<String>,
+        calls: SandboxHttpCalls,
+    ): BpxHttpResponse = when (method.trim().uppercase().ifEmpty { "GET" }) {
+        "GET" -> get(url, headers, allowedDomains, calls)
+        "POST" -> post(url, body.orEmpty(), headers, allowedDomains, calls)
+        else -> throw IllegalArgumentException("不支持的 HTTP 方法: $method")
+    }
+
     suspend fun streamSse(
         url: String,
         method: String,
@@ -88,18 +101,56 @@ internal class OkHttpBpxHttpExecutor(
         headers: Map<String, String>,
         allowedDomains: Set<String>,
         calls: SandboxHttpCalls,
+    ): BpxHttpResponse = request(url, "GET", null, headers, allowedDomains, calls)
+
+    override suspend fun post(
+        url: String,
+        body: String,
+        headers: Map<String, String>,
+        allowedDomains: Set<String>,
+        calls: SandboxHttpCalls,
+    ): BpxHttpResponse = request(url, "POST", body, headers, allowedDomains, calls)
+
+    override suspend fun request(
+        url: String,
+        method: String,
+        body: String?,
+        headers: Map<String, String>,
+        allowedDomains: Set<String>,
+        calls: SandboxHttpCalls,
     ): BpxHttpResponse = withContext(Dispatchers.IO) {
         BpxNetworkGuard.validateUrl(url, allowedDomains)
-        val req = Request.Builder()
+        val normalizedMethod = method.trim().uppercase().ifEmpty { "GET" }
+        require(normalizedMethod in ALLOWED_HTTP_METHODS) {
+            "不支持的 HTTP 方法: $normalizedMethod（仅支持 GET / POST / PUT / PATCH / DELETE / HEAD）"
+        }
+        val okHeaders = buildHeaders(headers)
+        val contentType = okHeaders["Content-Type"] ?: "application/json; charset=utf-8"
+        val reqBuilder = Request.Builder()
             .url(url.trim())
-            .headers(buildHeaders(headers))
-            .get()
-            .build()
+            .headers(okHeaders)
+        when (normalizedMethod) {
+            "GET" -> reqBuilder.get()
+            "HEAD" -> reqBuilder.head()
+            "POST" -> reqBuilder.post(body.orEmpty().toRequestBody(contentType.toMediaTypeOrNull()))
+            "PUT" -> reqBuilder.put(body.orEmpty().toRequestBody(contentType.toMediaTypeOrNull()))
+            "PATCH" -> reqBuilder.patch(body.orEmpty().toRequestBody(contentType.toMediaTypeOrNull()))
+            "DELETE" -> if (!body.isNullOrEmpty()) {
+                reqBuilder.delete(body.toRequestBody(contentType.toMediaTypeOrNull()))
+            } else {
+                reqBuilder.delete()
+            }
+        }
         try {
-            calls.execute(clientProvider().newCall(req)) { resp ->
+            calls.execute(clientProvider().newCall(reqBuilder.build())) { resp ->
+                val respBody = if (normalizedMethod == "HEAD") {
+                    ""
+                } else {
+                    SandboxHostBase.readBoundedUtf8(resp.body.source(), maxResponseBytes)
+                }
                 BpxHttpResponse(
                     status = resp.code,
-                    body = SandboxHostBase.readBoundedUtf8(resp.body.source(), maxResponseBytes),
+                    body = respBody,
                     headers = resp.headers.toMap(),
                 )
             }
@@ -108,32 +159,8 @@ internal class OkHttpBpxHttpExecutor(
         }
     }
 
-    override suspend fun post(
-        url: String,
-        body: String,
-        headers: Map<String, String>,
-        allowedDomains: Set<String>,
-        calls: SandboxHttpCalls,
-    ): BpxHttpResponse = withContext(Dispatchers.IO) {
-        BpxNetworkGuard.validateUrl(url, allowedDomains)
-        val okHeaders = buildHeaders(headers)
-        val contentType = okHeaders["Content-Type"] ?: "application/json; charset=utf-8"
-        val req = Request.Builder()
-            .url(url.trim())
-            .headers(okHeaders)
-            .post(body.toRequestBody(contentType.toMediaTypeOrNull()))
-            .build()
-        try {
-            calls.execute(clientProvider().newCall(req)) { resp ->
-                BpxHttpResponse(
-                    status = resp.code,
-                    body = SandboxHostBase.readBoundedUtf8(resp.body.source(), maxResponseBytes),
-                    headers = resp.headers.toMap(),
-                )
-            }
-        } catch (err: IOException) {
-            throw SandboxHostBase.wrapNetworkFailure(err)
-        }
+    companion object {
+        internal val ALLOWED_HTTP_METHODS = setOf("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD")
     }
 
     override suspend fun streamSse(
@@ -340,6 +367,16 @@ internal class BpxQuickJsEngine(
                 val resp = httpExecutor.post(url, body, headers, request.allowedDomains, calls)
                 json.encodeToString(resp)
             }
+            asyncFunction("httpRequest") { args ->
+                val url = args.getOrNull(0)?.toString().orEmpty()
+                val initJson = args.getOrNull(1)?.toString().orEmpty()
+                val initObj = runCatching { json.parseToJsonElement(initJson) as? JsonObject }.getOrNull()
+                val method = (initObj?.get("method") as? JsonPrimitive)?.content ?: "GET"
+                val body = (initObj?.get("body") as? JsonPrimitive)?.content
+                val headers = parseHeadersMap(initObj?.get("headers")?.toString())
+                val resp = httpExecutor.request(url, method, body, headers, request.allowedDomains, calls)
+                json.encodeToString(resp)
+            }
             asyncFunction("httpStreamSse") { args ->
                 val cbId = args.getOrNull(0)?.toString().orEmpty()
                 val url = args.getOrNull(1)?.toString().orEmpty()
@@ -398,6 +435,11 @@ internal class BpxQuickJsEngine(
                 if (key.isNotBlank()) {
                     File(request.storageDir, key.safeStorageKey()).delete()
                 }
+                Unit
+            }
+            function("storageClear") {
+                requireStoragePermission(request)
+                request.storageDir.listFiles { f -> f.isFile }?.forEach { it.delete() }
                 Unit
             }
             function("md5") { args -> digestHex("MD5", args.getOrNull(0)?.toString().orEmpty()) }
@@ -491,6 +533,7 @@ internal class BpxQuickJsEngine(
             http: Object.freeze({
               get: async (url, headers) => JSON.parse(await __BpxHost.httpGet(String(url), JSON.stringify(headers || {}))),
               post: async (url, body, headers) => JSON.parse(await __BpxHost.httpPost(String(url), String(body == null ? '' : body), JSON.stringify(headers || {}))),
+              request: async (url, init) => JSON.parse(await __BpxHost.httpRequest(String(url), JSON.stringify(init || {}))),
               streamSse: async (url, init, onEvent) => {
                 const cbId = 'sse_' + Math.random().toString(36).slice(2);
                 __sseCallbacks[cbId] = onEvent;
@@ -529,7 +572,8 @@ internal class BpxQuickJsEngine(
             storage: Object.freeze({
               get: async (k) => __BpxHost.storageGet(String(k == null ? '' : k)),
               set: async (k, v) => { __BpxHost.storageSet(String(k == null ? '' : k), String(v == null ? '' : v)); },
-              remove: async (k) => { __BpxHost.storageRemove(String(k == null ? '' : k)); }
+              remove: async (k) => { __BpxHost.storageRemove(String(k == null ? '' : k)); },
+              clear: async () => { __BpxHost.storageClear(); }
             }),
             log: (levelOrMsg, maybeMsg) => {
               if (maybeMsg === undefined) {

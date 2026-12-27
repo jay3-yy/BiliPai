@@ -6,12 +6,12 @@ internal val SETTINGS_ASSISTANT_OVERVIEW_CATEGORIES: List<SettingsRootCategory> 
     resolveSettingsRootCategoryOrder()
 
 internal const val SETTINGS_CROSS_DOMAIN_GUIDE = """关键规则与联动说明：
-- 后台播放与「退出时停止播放」互斥；开启后台播放会自动关闭「退出时停止播放」。
-- 界面风格（Material 3 / Miuix）决定基础字阶、形状与反馈；Android 13+ 液态玻璃是叠加的光学材质，不是互斥主题。
+- 后台播放与「离开播放页后停止」互斥；开启后台播放会自动关闭「离开播放页后停止」。
+- 「双指上下调速」与「双指左右调速」互斥；开启其中一项会自动关闭另一项。
+- 界面风格（Material 3 / Miuix）决定基础字阶、形状与反馈；Android 13+ 液态玻璃是叠加的光学材质，开启后会同步关闭顶部栏与底栏磨砂以避免双重模糊叠加。
 - 内置插件与 BPX 外部扩展相互独立；外部扩展受能力白名单与网络域名限制，不能直接读写全部设置。
 - 设置分享仅导出白名单非敏感项；API Key、Cookie、登录令牌和插件密钥不会出现在导出或模型上下文中。
-- 播放页临时调整（倍速、比例等）与「记住播放器设置」开关关联，默认按设置页说明决定保存范围。
-- 应用当前不支持连接 MCP 服务器或执行 MCP 工具，也无法在未经用户确认的情况下直接修改设置。"""
+- 播放页临时调整（倍速、比例等）与「记住播放器设置」开关关联，默认按设置页说明决定保存范围。"""
 
 internal fun buildSettingsCategoryOverview(
     categories: List<SettingsRootCategory> = SETTINGS_ASSISTANT_OVERVIEW_CATEGORIES,

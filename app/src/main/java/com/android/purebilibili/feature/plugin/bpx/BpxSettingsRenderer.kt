@@ -109,6 +109,12 @@ fun BpxSettingsForm(
                     error = fieldError,
                     onChange = { onValueChange(field.key, it) },
                 )
+                "url" -> BpxSettingUrlItem(
+                    field = field,
+                    value = currentValue,
+                    error = fieldError,
+                    onChange = { onValueChange(field.key, it) },
+                )
                 "stringList" -> BpxSettingStringListItem(
                     field = field,
                     value = currentValue,
@@ -458,6 +464,47 @@ private fun BpxSettingSecretItem(
             modifier = Modifier.fillMaxWidth(),
         )
         error?.let { BpxSettingErrorText(it) }
+    }
+}
+
+@Composable
+private fun BpxSettingUrlItem(
+    field: BpxSettingField,
+    value: String,
+    error: String?,
+    onChange: (String) -> Unit,
+) {
+    val parsedHost = remember(value) {
+        if (value.isBlank()) null
+        else runCatching {
+            com.android.purebilibili.core.plugin.bpx.BpxNetworkGuard.extractValidatedPublicHttpsHost(value)
+        }.getOrNull()
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        BpxSettingLabelHeader(field)
+        AppOutlinedTextField(
+            value = value,
+            onValueChange = onChange,
+            singleLine = true,
+            isError = error != null,
+            placeholder = {
+                AppText(field.placeholder ?: "https://api.example.com/v1")
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (error != null) {
+            BpxSettingErrorText(error)
+        } else {
+            AppText(
+                text = if (parsedHost != null) {
+                    "保存后将仅向 $parsedHost 放行无 Cookie HTTPS 请求"
+                } else {
+                    "仅支持公网 HTTPS 地址（禁止内网与 IP），留空则不放行额外域名"
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = AppContentColors.secondaryText(),
+            )
+        }
     }
 }
 

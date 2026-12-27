@@ -41,6 +41,26 @@ class BpxQuickJsEngineTest {
             return BpxHttpResponse(200, """{"echo":$body}""")
         }
 
+        override suspend fun request(
+            url: String,
+            method: String,
+            body: String?,
+            headers: Map<String, String>,
+            allowedDomains: Set<String>,
+            calls: SandboxHttpCalls,
+        ): BpxHttpResponse {
+            BpxNetworkGuard.validateUrl(url, allowedDomains)
+            val normalized = method.trim().uppercase()
+            require(normalized in OkHttpBpxHttpExecutor.ALLOWED_HTTP_METHODS) {
+                "不支持的 HTTP 方法: $normalized"
+            }
+            return BpxHttpResponse(
+                status = 200,
+                body = if (normalized == "HEAD") "" else """{"method":"$normalized","body":"${body.orEmpty()}"}""",
+                headers = mapOf("x-method" to normalized),
+            )
+        }
+
         override suspend fun streamSse(
             url: String,
             method: String,
@@ -240,6 +260,86 @@ class BpxQuickJsEngineTest {
             assertFailsWith<IllegalArgumentException> {
                 it.selectOneFragment(oversized, "p")
             }
+        }
+    }
+
+    @Test
+    fun quickJsEngine_supportsHttpRequestMethodsAndStorageClear() = runBlocking {
+        val storageDir: File = Files.createTempDirectory("bpx_qjs_req_clear").toFile()
+        try {
+            val engine = BpxQuickJsEngine(httpExecutor = FakeHttpExecutor())
+            val script = """
+                globalThis.BPX = {
+                  handlers: {
+                    async run() {
+                      const putRes = await BiliPai.http.request("https://api.example.com/note/1", {
+                        method: "PUT",
+                        body: "updated",
+                        headers: { "X-Test": "1" }
+                      });
+                      const headRes = await BiliPai.http.request("https://api.example.com/note/1", { method: "HEAD" });
+                      await BiliPai.storage.set("k1", "v1");
+                      await BiliPai.storage.set("k2", "v2");
+                      await BiliPai.storage.clear();
+                      const k1 = await BiliPai.storage.get("k1");
+                      const k2 = await BiliPai.storage.get("k2");
+                      return {
+                        putBody: putRes.body,
+                        headHeader: headRes.headers["x-method"],
+                        headBody: headRes.body,
+                        cleared: k1 === null && k2 === null
+                      };
+                    }
+                  }
+                };
+            """.trimIndent()
+
+            val result = engine.execute(
+                BpxQuickJsExecutionRequest(
+                    extensionId = "community.test.req_clear",
+                    slot = "detail.companion",
+                    script = script,
+                    entryFunction = "run",
+                    arg1Json = "{}",
+                    arg2Json = "{}",
+                    allowedDomains = setOf("api.example.com"),
+                    allowStorage = true,
+                    storageDir = storageDir,
+                    timeoutMs = 5_000L,
+                )
+            )
+            assertTrue(result.contains("PUT"))
+            assertTrue(result.contains("updated"))
+            assertTrue(result.contains("HEAD"))
+            assertTrue(result.contains("\"cleared\":true"))
+
+            val badMethodScript = """
+                globalThis.BPX = {
+                  handlers: {
+                    async run() {
+                      return await BiliPai.http.request("https://api.example.com/x", { method: "TRACE" });
+                    }
+                  }
+                };
+            """.trimIndent()
+            assertFailsWith<Exception> {
+                engine.execute(
+                    BpxQuickJsExecutionRequest(
+                        extensionId = "community.test.bad_method",
+                        slot = "detail.companion",
+                        script = badMethodScript,
+                        entryFunction = "run",
+                        arg1Json = "{}",
+                        arg2Json = "{}",
+                        allowedDomains = setOf("api.example.com"),
+                        allowStorage = false,
+                        storageDir = storageDir,
+                        timeoutMs = 3_000L,
+                    )
+                )
+            }
+        } finally {
+            storageDir.deleteRecursively()
         }
     }
 }

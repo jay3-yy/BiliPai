@@ -6,6 +6,9 @@ import commentrepSource from '../../../plugins/bpx-cookbook/comment-rep.bpx.js?r
 import threematerialskinSource from '../../../plugins/bpx-cookbook/three-material-skin.bpx.json?raw'
 import menuSource from '../../../plugins/bpx-cookbook/menu-notes.bpx.js?raw'
 import composerSource from '../../../plugins/bpx-cookbook/comment-formatter.bpx.js?raw'
+import playerControlSource from '../../../plugins/bpx-cookbook/smart-player-control.bpx.js?raw'
+import channelSearchSource from '../../../plugins/bpx-cookbook/channel-search-demo.bpx.js?raw'
+import declarativeUiSource from '../../../plugins/bpx-cookbook/declarative-ui-demo.bpx.js?raw'
 
 const lineCount = (source: string) => source.trim().split('\n').length
 
@@ -15,7 +18,10 @@ export type BpxSlotId =
   | 'feed.pipe'
   | 'detail.companion'
   | 'player.track'
+  | 'player.control'
   | 'home.lens'
+  | 'channel.feed'
+  | 'search.source'
   | 'community.craft'
   | 'theme.skin'
 
@@ -57,7 +63,7 @@ export const SLOT_META: Record<
     label: '详情页 AI 与伴侣面板 (detail.companion)',
     mountLocation: '视频简介下方「扩展胶囊」→ 同窗半屏玻璃面板',
     contractHint:
-      '导出 async onOpenSheet(ctx, settings, emit)，支持 emit 流式输出 markdown / timestamps（点击直跳秒数）/ kv / actions 结构块。'
+      '导出 async onOpenSheet(ctx, settings, emit)，支持 emit 流式输出 markdown / timestamps（点击直跳秒数）/ kv / callout / table / form / list / imageCard / managedAi（宿主托管区间摘要，需 permissions.managedAi） / actions，以及 navigation: "push" | "pop" | "replace" 多级页面。'
   },
   'player.track': {
     label: '播放器时间轴与外挂轨 (player.track)',
@@ -65,11 +71,29 @@ export const SLOT_META: Record<
     contractHint:
       '导出 async loadTracks(ctx, settings)，返回 { markers?, danmaku?, subtitles? } 纯数据轨道，不直接操作播放器实例。'
   },
+  'player.control': {
+    label: '智能播放控制 (player.control)',
+    mountLocation: '播放器事件监听（离线 2s 超时）',
+    contractHint:
+      '仅 BPX v2 脚本，订阅 player.started / player.position / player.paused / player.ended / player.rateChanged；导出 onPlayerEvent(ctx, settings) 返回 { action: "none" | "seek" | "setRate" | "pause" | "toast", seekSec?, playbackRate?, toast?, reason? }；seek/setRate/pause 需 permissions.playerControl = true。'
+  },
   'home.lens': {
     label: '首页推荐重排 (home.lens)',
     mountLocation: '首页已有候选视频',
     contractHint:
       'mode="rerank" 导出 rerankCandidates(req, settings) 返回重排分数与推荐签。'
+  },
+  'channel.feed': {
+    label: '独立频道内容源 (channel.feed)',
+    mountLocation: '首页推荐流顶部频道条与插件中心「浏览频道」',
+    contractHint:
+      '仅 BPX v2 脚本，导出 async loadChannelFeed(ctx, settings) 返回 { items: BpxFeedItem[], hasMore?, nextCursor?, emptyHint? }（coverUrl 须匹配授权域名，openUri 须 openExternalLink: true，bvid 须合法 BV 号）。'
+  },
+  'search.source': {
+    label: '聚合搜索源 (search.source)',
+    mountLocation: '主搜索页扩展搜索条与插件中心「试搜」',
+    contractHint:
+      '仅 BPX v2 脚本，导出 async search(ctx, settings) 接收 { query, page, pageSize } 返回 { items: BpxFeedItem[], hasMore?, total? }。'
   },
   'community.craft': {
     label: '评论提炼与折叠 (community.craft)',
@@ -178,6 +202,34 @@ export const STARTER_RECIPES: BpxRecipe[] = [
     summary: '把草稿中的时间点整理为目录，确认后再替换。',
     highlights: ['按键单独指定处理函数', '仅在用户触发时读取草稿'],
     docLink: '/guides/slots#composer'
+  },
+  {
+    id: 'smart-player-control', title: '智能倍速与片头跳过', slot: 'player.control', slotLabel: 'PlayerControl · 智能播控',
+    mountPreview: '播放器事件受控调度（带防循环冷却）', format: 'js', lines: lineCount(playerControlSource), code: playerControlSource,
+    summary: '在片头自动跳过或根据视频时长切换默认倍速，全程离线执行并由宿主强制冷却保护。',
+    highlights: ['离线 2s 快速回调', 'permissions.playerControl 显式授权'],
+    docLink: '/reference/spec'
+  },
+  {
+    id: 'channel-feed-demo', title: '独立频道内容源示例', slot: 'channel.feed', slotLabel: 'ChannelFeed · 独立频道',
+    mountPreview: '扩展卡片「浏览频道」分页列表', format: 'js', lines: lineCount(channelSearchSource), code: channelSearchSource,
+    summary: '返回带封面图、角标和 BV 号跳转的分页内容流，适合专题榜单与第三方内容源。',
+    highlights: ['支持游标/页码分页', '点击直跳站内视频或 HTTPS 外链'],
+    docLink: '/reference/spec'
+  },
+  {
+    id: 'search-source-demo', title: '聚合搜索源示例', slot: 'search.source', slotLabel: 'SearchSource · 聚合搜索',
+    mountPreview: '主搜索页扩展搜索条 + 试搜面板', format: 'js', lines: lineCount(channelSearchSource), code: channelSearchSource,
+    summary: '接入主搜索页关键词，扩展站外索引、词条或专题视频检索。',
+    highlights: ['主搜索页一键直达', '与 channel.feed 共享 BpxFeedItem 契约'],
+    docLink: '/reference/spec'
+  },
+  {
+    id: 'declarative-ui-demo', title: '声明式表单与多级页面示例', slot: 'detail.companion', slotLabel: 'DetailSheet · 表单/列表/多级页',
+    mountPreview: '视频详情伴侣多级玻璃面板', format: 'js', lines: lineCount(declarativeUiSource), code: declarativeUiSource,
+    summary: '演示 form 表单收集、list 列表、imageCard 图文卡片与 push/pop 多级页面返回栈。',
+    highlights: ['无需编写 Android UI', '自动适配 MD3 / Miuix / 液态玻璃'],
+    docLink: '/reference/spec'
   }
 ]
 
@@ -196,8 +248,8 @@ export function buildCapsuleAiPrompt(slot: BpxSlotId, userGoal: string): string 
 ## 必须严格遵守的硬性契约（违反任意一条将被校验器拦截）
 1. 输出格式：纯规则、静态键盘或主题装扮输出单个 JSON 代码块（.bpx.json）；含动态逻辑输出单个 JS 代码块（使用 \`globalThis.BPX = { manifest: {...}, handlers: {...} }\`）。
 2. 清单字段：\`bpxVersion\` 固定为 \`2\`；\`id\` 必须匹配 \`^[a-z0-9]+(\\.[a-z0-9_]+){1,4}$\`；\`version\` 为语义化版本（如 \`1.0.0\`）；包含 \`author: { name }\`，主题须有 \`licenseNote\`。
-3. 严禁浏览器全局对象：代码运行在独立 QuickJS 沙盒，**禁止使用 \`window\`、\`document\`、\`fetch\`、\`XMLHttpRequest\`、\`localStorage\`、\`eval\`**。所有网络/解析/存储必须调用 \`BiliPai.http.{get,post,streamSse}\`、\`BiliPai.html.parse\`、\`BiliPai.crypto\`、\`BiliPai.storage\`。
-4. 精确域名白名单：代码中访问的每一个外部域名，必须精确写入 \`manifest.permissions.networkDomains\`（禁止 \`*\` 通配符）。
+3. 严禁浏览器全局对象：代码运行在独立 QuickJS 沙盒，**禁止使用 \`window\`、\`document\`、\`fetch\`、\`XMLHttpRequest\`、\`localStorage\`、\`eval\`**。所有网络/解析/存储必须调用 \`BiliPai.http.{get,post,request,streamSse}\`、\`BiliPai.html.parse\`、\`BiliPai.crypto\`、\`BiliPai.storage.{get,set,remove,clear}\`。
+4. 精确域名白名单：代码中访问的每一个固定外部域名，必须精确写入 \`manifest.permissions.networkDomains\`（禁止 \`*\` 通配符）；若需用户自填自定义 HTTPS 服务，请声明 \`permissions.userDomains: true\` 并添加无默认值的 \`{ type: "url" }\` 设置项。
 5. 宿主垄断 UI：禁止返回 HTML 界面，必须按插槽契约返回结构化数据块（宿主会自动按 Material 3 / Miuix / 液态玻璃三材质渲染）。
 6. 插槽专属提示：${meta.contractHint}
 

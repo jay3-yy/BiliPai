@@ -188,7 +188,8 @@ function buildDefaultSettings(manifest, overrides = {}) {
   const out = {}
   for (const field of manifest.settings || []) {
     if (field.type === 'header' || field.type === 'divider') continue
-    if (field.default !== undefined) out[field.key] = field.default
+    if (field.type === 'secret' || field.type === 'url') out[field.key] = ''
+    else if (field.default !== undefined) out[field.key] = field.default
     else if (field.type === 'segment' || field.type === 'select') out[field.key] = field.options[0].value
     else if (field.type === 'switch') out[field.key] = false
     else if (field.type === 'stringList') out[field.key] = []
@@ -196,6 +197,53 @@ function buildDefaultSettings(manifest, overrides = {}) {
     else out[field.key] = ''
   }
   return { ...out, ...overrides }
+}
+
+const ALLOWED_HTTP_METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'])
+
+function extractValidatedPublicHttpsHost(rawUrl) {
+  let parsed
+  try {
+    parsed = new URL(String(rawUrl).trim())
+  } catch {
+    throw new Error(`无效的 HTTPS 地址: ${rawUrl}`)
+  }
+  if (parsed.protocol !== 'https:') throw new Error('仅允许使用 HTTPS 协议的自定义端点')
+  if (parsed.username || parsed.password) throw new Error('自定义端点不能包含账号凭据')
+  const host = parsed.hostname.toLowerCase().replace(/\.+$/, '')
+  const rawHost = host.replace(/^\[|\]$/g, '')
+  if (
+    !host ||
+    host.length > 253 ||
+    !/^[a-z0-9.-]+$/.test(host) ||
+    !host.includes('.') ||
+    /^[\d.]+$/.test(rawHost) ||
+    rawHost.includes(':') ||
+    /(^|\.)(localhost|local|internal|home\.arpa|lan)$/.test(host)
+  ) {
+    throw new Error(`自定义端点不允许指向本机、内网或 IP 地址: ${host}`)
+  }
+  return host
+}
+
+function isSettingFieldVisible(field, values) {
+  const cond = field?.visibleWhen
+  if (!cond) return true
+  return String(values?.[cond.key] ?? '').trim().toLowerCase() === String(cond.equals ?? '').trim().toLowerCase()
+}
+
+function resolveEffectiveAllowedDomains(manifest, resolvedSettings) {
+  const permissions = manifest.permissions || {}
+  const domains = new Set((permissions.networkDomains || []).map(d => d.toLowerCase().replace(/\.+$/, '')))
+  if (permissions.userDomains) {
+    for (const field of manifest.settings || []) {
+      if (field.type !== 'url' || !isSettingFieldVisible(field, resolvedSettings)) continue
+      const raw = String(resolvedSettings?.[field.key] ?? '').trim()
+      if (!raw) continue
+      domains.add(extractValidatedPublicHttpsHost(raw))
+    }
+  }
+  return domains
 }
 
 function validateUrlAgainstAllowlist(rawUrl, allowedDomains) {
@@ -273,13 +321,33 @@ function checkActionPermissions(action, permissions) {
   }
 }
 
-function validateSlotOutput(slot, output, permissions = {}) {
+function validateSlotOutput(slot, output, permissions = {}, allowedDomainsOverride = null) {
+  const effectiveDomains = allowedDomainsOverride ?? new Set((permissions.networkDomains || []).map(d => d.toLowerCase().replace(/\.+$/, '')))
   if (slot === 'detail.companion') {
     if (!output || !Array.isArray(output.blocks)) {
       throw new Error('detail.companion 必须返回 { blocks: BpxSheetBlock[] }')
     }
     for (const block of output.blocks) {
       for (const btn of block?.buttons || []) checkActionPermissions(btn, permissions)
+      for (const card of block?.cards || []) {
+        if (card?.imageUrl) validateUrlAgainstAllowlist(card.imageUrl, effectiveDomains)
+        checkActionPermissions(card, permissions)
+      }
+      for (const item of block?.listItems || []) checkActionPermissions(item, permissions)
+      if (block?.type === 'managedAi') {
+        const task = String(block.managedAiTask || '').trim()
+        if (task !== 'summarize_authorized_window') {
+          throw new Error(`不支持的托管 AI 任务: ${task}`)
+        }
+        if (!Array.isArray(permissions.managedAi) || !permissions.managedAi.includes(task)) {
+          throw new Error(`返回了托管 AI 块，但未声明 permissions.managedAi: ["${task}"]`)
+        }
+        const s = Number(block.windowStartSec)
+        const e = Number(block.windowEndSec)
+        if (!Number.isFinite(s) || !Number.isFinite(e) || s < 0 || e <= s || (e - s) > 3600) {
+          throw new Error('托管 AI 摘要时间窗口无效（需满足 0 <= windowStartSec < windowEndSec 且跨度 <= 3600 秒）')
+        }
+      }
     }
     return
   }
@@ -288,7 +356,7 @@ function validateSlotOutput(slot, output, permissions = {}) {
       throw new Error('action.menu 必须返回 BpxActionMenuResult 对象')
     }
     checkActionPermissions(output, permissions)
-    if (output.sheet) validateSlotOutput('detail.companion', output.sheet, permissions)
+    if (output.sheet) validateSlotOutput('detail.companion', output.sheet, permissions, effectiveDomains)
     const hasEffect =
       Boolean(output.toast) ||
       Boolean(output.copyText) ||
@@ -325,8 +393,7 @@ function validateSlotOutput(slot, output, permissions = {}) {
     }
     for (const choice of Array.isArray(output.choices) ? output.choices : []) {
       if (typeof choice?.label !== 'string' || !choice.label.trim()) throw new Error('候选结果缺少 label')
-      if (choice.imageUrl) validateUrlAgainstAllowlist(choice.imageUrl, new Set(
-        (permissions.networkDomains || []).map(d => d.toLowerCase().replace(/\.+$/, ''))))
+      if (choice.imageUrl) validateUrlAgainstAllowlist(choice.imageUrl, effectiveDomains)
     }
     if (output.choices !== undefined && !Array.isArray(output.choices)) {
       throw new Error('comment.composer.choices 必须为数组')
@@ -335,10 +402,9 @@ function validateSlotOutput(slot, output, permissions = {}) {
   }
   if (slot === 'channel.feed' || slot === 'search.source') {
     if (!output || !Array.isArray(output.items)) throw new Error(`${slot} 必须返回 { items: BpxFeedItem[] }`)
-    const allowedDomains = new Set((permissions.networkDomains || []).map(d => d.toLowerCase().replace(/\.+$/, '')))
     for (const item of output.items) {
       if (!item || typeof item.title !== 'string' || !item.title.trim()) throw new Error('条目缺少 title')
-      if (item.coverUrl) validateUrlAgainstAllowlist(item.coverUrl, allowedDomains)
+      if (item.coverUrl) validateUrlAgainstAllowlist(item.coverUrl, effectiveDomains)
       if (item.openUri) checkActionPermissions({ openUri: item.openUri }, permissions)
       if (item.bvid && !/^BV[0-9A-Za-z]{10}$/.test(item.bvid)) throw new Error(`无效的视频 BV 号: ${item.bvid}`)
     }
@@ -390,37 +456,44 @@ export async function runBpxSource(
   }
 
   const permissions = manifest.permissions || {}
-  const allowedDomains = new Set((eventName || mount?.slot === 'player.control') ? [] : (permissions.networkDomains || []).map(d => d.toLowerCase().replace(/\.+$/, '')))
+  const resolvedSettings = buildDefaultSettings(manifest, settings)
+  const allowedDomains = (eventName || mount?.slot === 'player.control')
+    ? new Set()
+    : resolveEffectiveAllowedDomains(manifest, resolvedSettings)
   const storageMap = new Map()
   const logs = []
   const emitted = []
+
+  async function performHttpRequest(url, init = {}) {
+    validateUrlAgainstAllowlist(url, allowedDomains)
+    const method = String(init.method || 'GET').trim().toUpperCase() || 'GET'
+    if (!ALLOWED_HTTP_METHODS.has(method)) {
+      throw new Error(`不支持的 HTTP 方法: ${method}（仅支持 GET / POST / PUT / PATCH / DELETE / HEAD）`)
+    }
+    if (!allowNetwork) {
+      throw new Error(`离线试跑模式已拦截网络请求 ${url}（如需真实联网请加 --allow-network）`)
+    }
+    const headers = init.headers || {}
+    const hasBody = method === 'POST' || method === 'PUT' || method === 'PATCH' || (method === 'DELETE' && init.body != null && init.body !== '')
+    const resp = await fetch(url, {
+      redirect: 'error',
+      method,
+      headers,
+      body: hasBody ? String(init.body ?? '') : undefined,
+    })
+    const body = method === 'HEAD' ? '' : await resp.text()
+    const outHeaders = {}
+    resp.headers.forEach((v, k) => { outHeaders[k] = v })
+    return { status: resp.status, ok: resp.ok, body, headers: outHeaders }
+  }
 
   const bridge = Object.freeze({
     bpxVersion: currentBpxVersion,
     appVersionCode: targetAppVersionCode,
     http: Object.freeze({
-      async get(url, headers = {}) {
-        validateUrlAgainstAllowlist(url, allowedDomains)
-        if (!allowNetwork) {
-          throw new Error(`离线试跑模式已拦截网络请求 ${url}（如需真实联网请加 --allow-network）`)
-        }
-        const resp = await fetch(url, { redirect: 'error', method: 'GET', headers })
-        const body = await resp.text()
-        const outHeaders = {}
-        resp.headers.forEach((v, k) => { outHeaders[k] = v })
-        return { status: resp.status, ok: resp.ok, body, headers: outHeaders }
-      },
-      async post(url, body = '', headers = {}) {
-        validateUrlAgainstAllowlist(url, allowedDomains)
-        if (!allowNetwork) {
-          throw new Error(`离线试跑模式已拦截网络请求 ${url}（如需真实联网请加 --allow-network）`)
-        }
-        const resp = await fetch(url, { redirect: 'error', method: 'POST', headers, body: String(body ?? '') })
-        const text = await resp.text()
-        const outHeaders = {}
-        resp.headers.forEach((v, k) => { outHeaders[k] = v })
-        return { status: resp.status, ok: resp.ok, body: text, headers: outHeaders }
-      },
+      get: (url, headers = {}) => performHttpRequest(url, { method: 'GET', headers }),
+      post: (url, body = '', headers = {}) => performHttpRequest(url, { method: 'POST', body, headers }),
+      request: (url, init = {}) => performHttpRequest(url, init),
       async streamSse(url, init = {}, onEvent) {
         validateUrlAgainstAllowlist(url, allowedDomains)
         if (!allowNetwork) {
@@ -466,6 +539,10 @@ export async function runBpxSource(
       async remove(key) {
         if (!permissions.storage) throw new Error('拦截未授权存储访问：请在 permissions.storage 中声明 true')
         storageMap.delete(String(key))
+      },
+      async clear() {
+        if (!permissions.storage) throw new Error('拦截未授权存储访问：请在 permissions.storage 中声明 true')
+        storageMap.clear()
       },
     }),
     log(levelOrMsg, maybeMsg) {
@@ -529,16 +606,15 @@ export async function runBpxSource(
   const filteredCtx = filterContextByPermissions(rawCtx, permissions)
   if (key) filteredCtx.keyLabel = key.label
   if (mount.slot === 'action.menu') filteredCtx.target = mount.target?.trim() || 'video_detail'
-  const resolvedSettings = buildDefaultSettings(manifest, settings)
   const emit = (partialDoc) => {
     if (mount.slot === 'detail.companion') {
-      validateSlotOutput('detail.companion', partialDoc, permissions)
+      validateSlotOutput('detail.companion', partialDoc, permissions, allowedDomains)
     }
     emitted.push(partialDoc)
   }
 
   const output = await fn(filteredCtx, resolvedSettings, emit)
-  validateSlotOutput(mount.slot, output, permissions)
+  validateSlotOutput(mount.slot, output, permissions, allowedDomains)
 
   return {
     ok: true,

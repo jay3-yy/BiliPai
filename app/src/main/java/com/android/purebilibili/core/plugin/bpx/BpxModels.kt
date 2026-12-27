@@ -40,6 +40,8 @@ data class BpxMount(
 data class BpxPermissions(
     val videoContext: List<String> = emptyList(),
     val networkDomains: List<String> = emptyList(),
+    val userDomains: Boolean = false,
+    val managedAi: List<String> = emptyList(),
     val storage: Boolean = false,
     val externalPlayback: Boolean = false,
     val clipboardWrite: Boolean = false,
@@ -64,7 +66,7 @@ data class BpxSettingVisibility(
 
 /**
  * 原生声明式设置项 DSL（支持 MD3 / Miuix / 液态玻璃三路径自动渲染）：
- * `type` 支持：`header`、`divider`、`switch`、`segment`、`select`、`slider`、`text`、`secret`、`stringList`。
+ * `type` 支持：`header`、`divider`、`switch`、`segment`、`select`、`slider`、`text`、`secret`、`url`、`stringList`。
  */
 @Serializable
 data class BpxSettingField(
@@ -342,6 +344,9 @@ data class BpxSheetBlock(
     val callbackAction: String? = null,
     val listItems: List<BpxListItem> = emptyList(),
     val cards: List<BpxImageCardItem> = emptyList(),
+    val managedAiTask: String? = null,
+    val windowStartSec: Double? = null,
+    val windowEndSec: Double? = null,
 )
 
 @Serializable

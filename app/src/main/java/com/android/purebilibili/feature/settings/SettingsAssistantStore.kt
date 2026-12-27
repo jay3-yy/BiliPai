@@ -1,37 +1,40 @@
 package com.android.purebilibili.feature.settings
 
 import android.app.Application
-import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import com.android.purebilibili.core.ai.AiCapabilitySupport
+import com.android.purebilibili.core.ai.AiConfigException
+import com.android.purebilibili.core.ai.AiEndpointCapabilityCache
+import com.android.purebilibili.core.ai.AiHttpError
+import com.android.purebilibili.core.ai.AiImageAttachment
+import com.android.purebilibili.core.ai.AiModelConfigStore
+import com.android.purebilibili.core.ai.AiModelProvider
+import com.android.purebilibili.core.ai.AiProviderSlotSnapshot
+import com.android.purebilibili.core.ai.AiReasoningEffort
+import com.android.purebilibili.core.ai.AiSceneId
+import com.android.purebilibili.core.ai.AiSharedModelConfig
+import com.android.purebilibili.core.ai.AiSkill
+import com.android.purebilibili.core.ai.AiTaskLease
+import com.android.purebilibili.core.ai.AiTaskSessionSnapshot
+import com.android.purebilibili.core.ai.AiTemperaturePreset
+import com.android.purebilibili.core.ai.AiTextBudget
+import com.android.purebilibili.core.ai.AiToolDescriptor
+import com.android.purebilibili.core.ai.AiToolEntrySurface
+import com.android.purebilibili.core.ai.AiToolGateRequest
+import com.android.purebilibili.core.ai.AiToolStreamResponse
+import com.android.purebilibili.core.ai.requiresApiKeyForEndpoint
+import com.android.purebilibili.core.ai.sanitizeLeakedAiToolMarkup
 import com.android.purebilibili.core.store.AccountSessionIdentity
-import com.android.purebilibili.core.store.TokenManager
-import kotlinx.coroutines.flow.combine
-import java.net.Proxy
-import java.io.File
-import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.longPreferencesKey
-import androidx.datastore.preferences.core.stringPreferencesKey
-import com.android.purebilibili.core.network.NetworkModule
-import com.android.purebilibili.core.network.buildAppDns
-import com.android.purebilibili.core.store.SessionStorageCipher
-import java.io.IOException
-import java.util.concurrent.TimeUnit
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withContext
-import okhttp3.Call
-import okhttp3.Callback
-import okhttp3.CookieJar
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
-import okhttp3.Response
+import java.util.UUID
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+internal const val SETTINGS_ASSISTANT_MAX_TOOL_ROUNDS = 5
+internal const val SETTINGS_ASSISTANT_MAX_TOOL_STEPS = 14
+private const val TOOL_WRAP_UP_NUDGE = "【系统提示】本轮工具调用次数已达上限，请停止调用任何工具，直接基于以上已查到的结果用自然语言给用户清晰、完整的最终回答（禁止输出任何 DSML 或工具调用标签）。"
 
 internal data class SettingsAssistantModelConfig(
     val identity: AccountSessionIdentity,
@@ -39,161 +42,563 @@ internal data class SettingsAssistantModelConfig(
     val model: String = AssistantProvider.DEEPSEEK.defaultModel,
     val hasApiKey: Boolean = false,
     val revision: Long = 0,
-)
+    val provider: AssistantProvider = AssistantProvider.forEndpoint(endpoint),
+    val customSystemPrompt: String = "",
+    val reasoningEffort: AiReasoningEffort = AiReasoningEffort.AUTO,
+    val temperaturePreset: AiTemperaturePreset = AiTemperaturePreset.DEFAULT,
+) {
+    val isReady: Boolean
+        get() = hasApiKey || !requiresApiKeyForEndpoint(endpoint)
 
-private object AssistantStorage {
-    @Volatile private var instance: androidx.datastore.core.DataStore<Preferences>? = null
+    internal fun toSharedConfig(): AiSharedModelConfig = AiSharedModelConfig(
+        identity = identity,
+        endpoint = endpoint,
+        model = model,
+        hasApiKey = hasApiKey,
+        revision = revision,
+        provider = provider,
+        customSystemPrompt = customSystemPrompt,
+        reasoningEffort = reasoningEffort,
+        temperaturePreset = temperaturePreset,
+    )
 
-    fun get(app: Application) = instance ?: synchronized(this) {
-        instance ?: PreferenceDataStoreFactory.create {
-            File(app.noBackupFilesDir, "settings_assistant.preferences_pb")
-        }.also { instance = it }
+    companion object {
+        internal fun fromSharedConfig(config: AiSharedModelConfig): SettingsAssistantModelConfig =
+            SettingsAssistantModelConfig(
+                identity = config.identity,
+                endpoint = config.endpoint,
+                model = config.model,
+                hasApiKey = config.hasApiKey,
+                revision = config.revision,
+                provider = config.provider,
+                customSystemPrompt = config.customSystemPrompt,
+                reasoningEffort = config.reasoningEffort,
+                temperaturePreset = config.temperaturePreset,
+            )
     }
 }
 
-internal class SettingsAssistantStore(private val identity: AccountSessionIdentity) {
-    private fun checkSession() {
-        if (TokenManager.accountIdentity.value != identity) throw kotlinx.coroutines.CancellationException()
+/**
+ * 原生多轮工具循环引擎（纯挂起逻辑，便于 JVM 单元测试与端到端复用）：
+ * - 优先携带 BiliPai 原生设置工具集发起流式对话；
+ * - 若端点/模型首轮返回 400/422（不支持 tools），自动写入能力缓存并无缝降级为纯文本流式回答；
+ * - 工具调用全部经宿主校验、授权门禁与去重；
+ * - `settings_propose_change` 只聚合为待确认的 `AssistantChangePlan`，绝不在循环内落盘。
+ */
+internal suspend fun runSettingsAssistantToolLoop(
+    endpoint: String,
+    model: String,
+    initialMessages: List<JsonObject>,
+    tools: List<AiToolDescriptor>,
+    lease: AiTaskLease,
+    currentSessionProvider: () -> AiTaskSessionSnapshot,
+    isCurrent: () -> Boolean,
+    handlers: NativeSettingsToolHandlers,
+    privacyLocked: Boolean = false,
+    provider: AiModelProvider = AiModelProvider.forEndpoint(endpoint),
+    reasoningEffort: AiReasoningEffort = AiReasoningEffort.AUTO,
+    temperaturePreset: AiTemperaturePreset = AiTemperaturePreset.DEFAULT,
+    callModel: suspend (requestBody: JsonObject, onText: (String) -> Unit) -> AiToolStreamResponse,
+    onToolActivity: (String) -> Unit = {},
+    onLiveWidget: (IntelligentUiSpec) -> Unit = {},
+    onFinalTextStream: (String) -> Unit = {},
+): AssistantResponse {
+    val messages = initialMessages.toMutableList()
+    val seenCallIds = linkedSetOf<String>()
+    val proposedBySettingId = linkedMapOf<String, AssistantSettingChangeItem>()
+    val proposedOrgByKey = linkedMapOf<String, PersonalOrganizationItem>()
+    var pendingPersonalRequest: PendingPersonalContextAuthRequest? = null
+    val liveWidgets = mutableListOf<IntelligentUiSpec>()
+    val discoveredSettingIds = linkedSetOf<String>()
+    val loadedSkills = linkedSetOf<String>()
+    val activities = mutableListOf<String>()
+    val reasoningParts = mutableListOf<String>()
+    var totalStepsUsed = 0
+    var usedNativeTools = false
+
+    val cachedProfile = AiEndpointCapabilityCache.get(endpoint, model)
+    var effectiveEffort = if (cachedProfile.supportsReasoningParam == AiCapabilitySupport.UNSUPPORTED) {
+        AiReasoningEffort.AUTO
+    } else {
+        reasoningEffort
+    }
+    val enableTools = tools.isNotEmpty() && cachedProfile.supportsTools != AiCapabilitySupport.UNSUPPORTED
+
+    if (!enableTools) {
+        if (!isCurrent()) throw CancellationException("Session invalidated")
+        val plainBody = assistantToolRequestBody(
+            model = model,
+            messages = messages,
+            tools = emptyList(),
+            stream = true,
+            reasoningEffort = effectiveEffort,
+            temperaturePreset = temperaturePreset,
+            provider = provider,
+            endpoint = endpoint,
+        )
+        var streamedPlain = false
+        val resp = try {
+            callModel(plainBody) { partial ->
+                if (partial.isNotEmpty()) streamedPlain = true
+                onFinalTextStream(partial)
+            }
+        } catch (http: AiHttpError) {
+            if (!streamedPlain && effectiveEffort != AiReasoningEffort.AUTO && (http.code == 400 || http.code == 422)) {
+                AiEndpointCapabilityCache.recordReasoningParamSupport(endpoint, model, AiCapabilitySupport.UNSUPPORTED)
+                effectiveEffort = AiReasoningEffort.AUTO
+                if (!isCurrent()) throw CancellationException("Session invalidated")
+                val retryPlain = assistantToolRequestBody(
+                    model = model,
+                    messages = messages,
+                    tools = emptyList(),
+                    stream = true,
+                    reasoningEffort = AiReasoningEffort.AUTO,
+                    temperaturePreset = temperaturePreset,
+                    provider = provider,
+                    endpoint = endpoint,
+                )
+                callModel(retryPlain, onFinalTextStream)
+            } else {
+                throw http
+            }
+        }
+        return AssistantResponse(
+            answer = resp.text,
+            truncated = resp.truncated,
+            reasoning = resp.reasoning,
+            usedNativeTools = false,
+        )
     }
 
-    private val scope = identity.mid?.toString() ?: "guest"
-    private val endpointKey = stringPreferencesKey("endpoint_$scope")
-    private val modelKey = stringPreferencesKey("model_$scope")
-    private val apiKeyKey = stringPreferencesKey("api_key_$scope")
-    private val revisionKey = longPreferencesKey("revision_$scope")
-
-    companion object {
-        fun configFlow(context: Application) = combine(
-            TokenManager.accountIdentity, AssistantStorage.get(context).data,
-        ) { identity, prefs ->
-            SettingsAssistantStore(identity).readConfig(prefs)
-        }.distinctUntilChanged().flowOn(Dispatchers.IO)
-
-        private val jsonMediaType = "application/json".toMediaType()
-
-        private val client by lazy {
-            OkHttpClient.Builder()
-                .cookieJar(CookieJar.NO_COOKIES)
-                .proxySelector(NetworkModule.buildAppProxySelector())
-                .dns(buildAppDns())
-                .followRedirects(false)
-                .followSslRedirects(false)
-                .retryOnConnectionFailure(false)
-                .connectTimeout(15, TimeUnit.SECONDS)
-                .readTimeout(60, TimeUnit.SECONDS)
-                .callTimeout(3, TimeUnit.MINUTES)
-                .build()
-        }
-
-        private val pingClient by lazy {
-            client.newBuilder()
-                .connectTimeout(10, TimeUnit.SECONDS)
-                .readTimeout(20, TimeUnit.SECONDS)
-                .callTimeout(25, TimeUnit.SECONDS)
-                .build()
-        }
-
-        private val loopbackClient by lazy {
-            client.newBuilder().proxy(Proxy.NO_PROXY).dns(object : okhttp3.Dns {
-                override fun lookup(hostname: String): List<java.net.InetAddress> {
-                    if (!isLocalAssistantHost(hostname)) throw java.net.UnknownHostException()
-                    val address = if (hostname == "localhost") "127.0.0.1" else hostname
-                    return listOf(java.net.InetAddress.getByName(address))
-                }
-            }).build()
-        }
-
-        private fun transport(target: String, ping: Boolean = false): OkHttpClient {
-            if (!isLocalHttpEndpoint(target)) return if (ping) pingClient else client
-            return if (ping) loopbackClient.newBuilder().callTimeout(25, TimeUnit.SECONDS).build() else loopbackClient
-        }
-    }
-
-    private fun Preferences.config() = SettingsAssistantModelConfig(
-        identity = identity,
-        endpoint = this[endpointKey].orEmpty().ifBlank { AssistantProvider.DEEPSEEK.endpoint },
-        model = this[modelKey].orEmpty().ifBlank { AssistantProvider.DEEPSEEK.defaultModel },
-        hasApiKey = !this[apiKeyKey].isNullOrBlank(),
-        revision = this[revisionKey] ?: 0L,
-    )
-
-    private fun readConfig(prefs: Preferences) = prefs.config().copy(hasApiKey = prefs.key().isNotBlank())
-
-    private fun Preferences.key(): String = this[apiKeyKey]?.takeIf { it.startsWith("v1:") }
-        ?.let(SessionStorageCipher::decrypt).orEmpty()
-
-    suspend fun save(context: Application, endpoint: String, model: String, apiKey: String): SettingsAssistantModelConfig {
-        val target = validateAssistantEndpoint(endpoint)
-        val trimmedModel = model.trim()
-        if (trimmedModel.isBlank()) throw AssistantConfigException(AssistantConfigErrorKind.EMPTY_MODEL)
-        val trimmedKey = apiKey.trim()
-        val encrypted = if (trimmedKey.isBlank()) {
-            null
-        } else {
-            SessionStorageCipher.encrypt(trimmedKey)
-                ?: throw AssistantConfigException(AssistantConfigErrorKind.KEYSTORE_FAILED)
-        }
-        return AssistantStorage.get(context).edit { prefs ->
-            checkSession()
-            val previous = prefs.config()
-            if (encrypted == null) {
-                if (previous.endpoint != target || prefs.key().isBlank()) {
-                    throw AssistantConfigException(AssistantConfigErrorKind.EMPTY_KEY)
+    var latestResponse: AiToolStreamResponse? = null
+    for (round in 0 until SETTINGS_ASSISTANT_MAX_TOOL_ROUNDS) {
+        if (!isCurrent()) throw CancellationException("Session invalidated")
+        val body = assistantToolRequestBody(
+            model = model,
+            messages = messages,
+            tools = tools,
+            stream = true,
+            reasoningEffort = effectiveEffort,
+            temperaturePreset = temperaturePreset,
+            provider = provider,
+            endpoint = endpoint,
+        )
+        var streamedAnyText = false
+        val response = try {
+            callModel(body) { partial ->
+                if (partial.isNotEmpty()) streamedAnyText = true
+                onFinalTextStream(partial)
+            }
+        } catch (http: AiHttpError) {
+            if (round == 0 && !streamedAnyText && (http.code == 400 || http.code == 422)) {
+                // 先尝试回退思考强度参数（保留原生工具）；若仍 400/422 再回退工具定义
+                if (effectiveEffort != AiReasoningEffort.AUTO) {
+                    AiEndpointCapabilityCache.recordReasoningParamSupport(endpoint, model, AiCapabilitySupport.UNSUPPORTED)
+                    effectiveEffort = AiReasoningEffort.AUTO
+                    if (!isCurrent()) throw CancellationException("Session invalidated")
+                    val retryWithTools = assistantToolRequestBody(
+                        model = model,
+                        messages = messages,
+                        tools = tools,
+                        stream = true,
+                        reasoningEffort = AiReasoningEffort.AUTO,
+                        temperaturePreset = temperaturePreset,
+                        provider = provider,
+                        endpoint = endpoint,
+                    )
+                    try {
+                        callModel(retryWithTools) { partial ->
+                            if (partial.isNotEmpty()) streamedAnyText = true
+                            onFinalTextStream(partial)
+                        }
+                    } catch (http2: AiHttpError) {
+                        if (!streamedAnyText && (http2.code == 400 || http2.code == 422)) {
+                            AiEndpointCapabilityCache.recordToolsSupport(endpoint, model, AiCapabilitySupport.UNSUPPORTED)
+                            if (!isCurrent()) throw CancellationException("Session invalidated")
+                            val fallbackBody = assistantToolRequestBody(
+                                model = model,
+                                messages = messages,
+                                tools = emptyList(),
+                                stream = true,
+                                reasoningEffort = AiReasoningEffort.AUTO,
+                                temperaturePreset = temperaturePreset,
+                                provider = provider,
+                                endpoint = endpoint,
+                            )
+                            val fallbackResp = callModel(fallbackBody, onFinalTextStream)
+                            return AssistantResponse(
+                                answer = fallbackResp.text,
+                                truncated = fallbackResp.truncated,
+                                reasoning = fallbackResp.reasoning,
+                                usedNativeTools = false,
+                            )
+                        }
+                        throw http2
+                    }
+                } else {
+                    AiEndpointCapabilityCache.recordToolsSupport(endpoint, model, AiCapabilitySupport.UNSUPPORTED)
+                    if (!isCurrent()) throw CancellationException("Session invalidated")
+                    val fallbackBody = assistantToolRequestBody(
+                        model = model,
+                        messages = messages,
+                        tools = emptyList(),
+                        stream = true,
+                        reasoningEffort = AiReasoningEffort.AUTO,
+                        temperaturePreset = temperaturePreset,
+                        provider = provider,
+                        endpoint = endpoint,
+                    )
+                    val fallbackResp = callModel(fallbackBody, onFinalTextStream)
+                    return AssistantResponse(
+                        answer = fallbackResp.text,
+                        truncated = fallbackResp.truncated,
+                        reasoning = fallbackResp.reasoning,
+                        usedNativeTools = false,
+                    )
                 }
             } else {
-                prefs[apiKeyKey] = encrypted
+                throw http
             }
-            if (encrypted != null || previous.endpoint != target || previous.model != trimmedModel) {
-                prefs[revisionKey] = previous.revision + 1
-            }
-            prefs[endpointKey] = target
-            prefs[modelKey] = trimmedModel
-        }.config()
-    }
+        }
+        latestResponse = response
+        if (response.reasoning.isNotBlank()) reasoningParts += response.reasoning
 
-    suspend fun clearApiKey(context: Application): SettingsAssistantModelConfig =
-        withContext(Dispatchers.IO) {
-            AssistantStorage.get(context).edit { prefs ->
-                checkSession()
-                val previous = prefs.config()
-                prefs.remove(apiKeyKey)
-                prefs[revisionKey] = previous.revision + 1
-            }.config().copy(hasApiKey = false)
+        if (response.toolCalls.isEmpty()) {
+            val cleanedAnswer = sanitizeLeakedAiToolMarkup(response.text, isStreaming = false)
+            if (cleanedAnswer.isNotBlank() || !response.leakedToolMarkup) {
+                return buildFinalAssistantResponse(
+                    answer = cleanedAnswer.ifBlank {
+                        fallbackAnswerIfStructuredPresent(proposedBySettingId, proposedOrgByKey, liveWidgets, pendingPersonalRequest)
+                    },
+                    truncated = response.truncated,
+                    reasoning = reasoningParts.joinToString("\n\n"),
+                    proposedBySettingId = proposedBySettingId,
+                    proposedOrgByKey = proposedOrgByKey,
+                    pendingPersonalContextRequest = pendingPersonalRequest,
+                    liveWidgets = liveWidgets,
+                    discoveredSettingIds = discoveredSettingIds,
+                    loadedSkills = loadedSkills,
+                    activities = activities,
+                    usedNativeTools = usedNativeTools,
+                )
+            }
+            // 模型把原始工具标签（如 DSML）当正文输出且无有效文本时，立刻转入收尾无工具总结
+            break
         }
 
-    private suspend fun resolveKeyForAction(
+        AiEndpointCapabilityCache.recordToolsSupport(endpoint, model, AiCapabilitySupport.SUPPORTED)
+        usedNativeTools = true
+
+        if (!isCurrent()) throw CancellationException("Session invalidated")
+        onToolActivity("正在调用 BiliPai 原生能力…")
+
+        val outcomes = executeNativeSettingsAssistantToolCalls(
+            response = response,
+            previouslySeenCallIds = seenCallIds,
+            stepsAlreadyUsed = totalStepsUsed,
+            baseGateRequest = { toolId, stepIdx ->
+                AiToolGateRequest(
+                    toolInternalId = toolId,
+                    surface = AiToolEntrySurface.IN_APP_SETTINGS_ASSISTANT,
+                    callerAuthorized = isCurrent(),
+                    privacyLocked = privacyLocked,
+                    stepsUsedInTask = stepIdx,
+                    maxStepsInTask = SETTINGS_ASSISTANT_MAX_TOOL_STEPS,
+                    lease = lease,
+                    currentSession = currentSessionProvider(),
+                )
+            },
+            handlers = handlers,
+        )
+
+        messages += buildAssistantToolCallMessage(
+            assistantText = response.text,
+            toolCalls = response.toolCalls,
+            reasoningContent = response.reasoning,
+        )
+        for (outcome in outcomes) {
+            if (outcome.callId.isNotBlank()) seenCallIds += outcome.callId
+            if (outcome.executed) totalStepsUsed += 1
+            outcome.proposedChange?.let { change ->
+                proposedBySettingId[change.settingId] = change
+            }
+            outcome.personalContextRequest?.let { req ->
+                if (pendingPersonalRequest == null) {
+                    pendingPersonalRequest = req
+                }
+            }
+            outcome.proposedOrganizationItem?.let { orgItem ->
+                if (proposedOrgByKey.size < MAX_PERSONAL_ORG_ITEMS_PER_PLAN || orgItem.itemKey in proposedOrgByKey) {
+                    proposedOrgByKey[orgItem.itemKey] = orgItem
+                }
+            }
+            outcome.liveWidget?.let { widget ->
+                if (liveWidgets.size < 4) {
+                    liveWidgets += widget
+                    onLiveWidget(widget)
+                }
+            }
+            outcome.loadedSkillName?.let { loadedSkills += it }
+            discoveredSettingIds += outcome.discoveredSettingIds
+            if (outcome.activitySummary.isNotBlank()) {
+                activities += outcome.activitySummary
+                onToolActivity(outcome.activitySummary)
+            }
+            if (outcome.callId.isNotBlank()) {
+                messages += buildAssistantToolResultMessage(
+                    callId = outcome.callId,
+                    adapterName = outcome.adapterName,
+                    content = outcome.contentForModel,
+                )
+            }
+        }
+    }
+
+    if (!isCurrent()) throw CancellationException("Session invalidated")
+    messages += buildJsonObject {
+        put("role", "user")
+        put("content", TOOL_WRAP_UP_NUDGE)
+    }
+    // 收尾轮优先保留 tools 定义并设 tool_choice="none"（避免 DeepSeek 等模型在缺少 tools 时把 DSML 原样吐成正文）；
+    // 若端点拒绝 tool_choice="none"（400/422），自动降级为无 tools 纯文本总结。
+    var wrapUpStreamed = false
+    val wrapUpWithToolChoiceNone = assistantToolRequestBody(
+        model = model,
+        messages = messages,
+        tools = tools,
+        stream = true,
+        reasoningEffort = effectiveEffort,
+        temperaturePreset = temperaturePreset,
+        provider = provider,
+        endpoint = endpoint,
+        toolChoice = "none",
+    )
+    var finalResp = try {
+        callModel(wrapUpWithToolChoiceNone) { partial ->
+            if (partial.isNotEmpty()) wrapUpStreamed = true
+            onFinalTextStream(partial)
+        }
+    } catch (http: AiHttpError) {
+        if (!wrapUpStreamed && (http.code == 400 || http.code == 422)) {
+            if (!isCurrent()) throw CancellationException("Session invalidated")
+            val plainWrapUp = assistantToolRequestBody(
+                model = model,
+                messages = messages,
+                tools = emptyList(),
+                stream = true,
+                reasoningEffort = effectiveEffort,
+                temperaturePreset = temperaturePreset,
+                provider = provider,
+                endpoint = endpoint,
+            )
+            callModel(plainWrapUp, onFinalTextStream)
+        } else {
+            throw http
+        }
+    }
+    if (finalResp.reasoning.isNotBlank()) reasoningParts += finalResp.reasoning
+    var cleanedFinal = sanitizeLeakedAiToolMarkup(finalResp.text, isStreaming = false)
+    if (cleanedFinal.isBlank() && (finalResp.leakedToolMarkup || finalResp.toolCalls.isNotEmpty())) {
+        // 个别模型忽略 tool_choice="none" 仍输出 DSML/tool_calls 时，做一次无 tools 纯文本兜底
+        if (!isCurrent()) throw CancellationException("Session invalidated")
+        val plainRetry = assistantToolRequestBody(
+            model = model,
+            messages = messages,
+            tools = emptyList(),
+            stream = true,
+            reasoningEffort = AiReasoningEffort.AUTO,
+            temperaturePreset = temperaturePreset,
+            provider = provider,
+            endpoint = endpoint,
+        )
+        finalResp = callModel(plainRetry, onFinalTextStream)
+        if (finalResp.reasoning.isNotBlank()) reasoningParts += finalResp.reasoning
+        cleanedFinal = sanitizeLeakedAiToolMarkup(finalResp.text, isStreaming = false)
+    }
+    val fallbackText = sanitizeLeakedAiToolMarkup(latestResponse?.text.orEmpty(), isStreaming = false)
+        .ifBlank { fallbackAnswerIfStructuredPresent(proposedBySettingId, proposedOrgByKey, liveWidgets, pendingPersonalRequest) }
+    return buildFinalAssistantResponse(
+        answer = cleanedFinal.ifBlank { fallbackText },
+        truncated = finalResp.truncated,
+        reasoning = reasoningParts.joinToString("\n\n"),
+        proposedBySettingId = proposedBySettingId,
+        proposedOrgByKey = proposedOrgByKey,
+        pendingPersonalContextRequest = pendingPersonalRequest,
+        liveWidgets = liveWidgets,
+        discoveredSettingIds = discoveredSettingIds,
+        loadedSkills = loadedSkills,
+        activities = activities,
+        usedNativeTools = usedNativeTools,
+    )
+}
+
+private fun fallbackAnswerIfStructuredPresent(
+    proposedBySettingId: Map<String, AssistantSettingChangeItem>,
+    proposedOrgByKey: Map<String, PersonalOrganizationItem>,
+    liveWidgets: List<IntelligentUiSpec>,
+    pendingPersonalRequest: PendingPersonalContextAuthRequest?,
+): String = when {
+    proposedBySettingId.isNotEmpty() -> "已为你整理好设置修改建议，请在下方确认应用。"
+    proposedOrgByKey.isNotEmpty() -> "已为你整理好 B 站收藏/关注分组方案，请在下方查看并确认执行。"
+    liveWidgets.isNotEmpty() -> "已为你整理好当前信息，请查看下方卡片。"
+    pendingPersonalRequest != null -> "请在下方授权卡片中选择要附带的个人数据粒度并确认。"
+    else -> ""
+}
+
+private fun buildFinalAssistantResponse(
+    answer: String,
+    truncated: Boolean,
+    reasoning: String,
+    proposedBySettingId: Map<String, AssistantSettingChangeItem>,
+    proposedOrgByKey: Map<String, PersonalOrganizationItem> = emptyMap(),
+    pendingPersonalContextRequest: PendingPersonalContextAuthRequest? = null,
+    liveWidgets: List<IntelligentUiSpec>,
+    discoveredSettingIds: Set<String>,
+    loadedSkills: Set<String>,
+    activities: List<String>,
+    usedNativeTools: Boolean,
+): AssistantResponse {
+    val proposedItems = proposedBySettingId.values.toList()
+    val plan = if (proposedItems.isNotEmpty()) {
+        AssistantChangePlan(
+            planId = UUID.randomUUID().toString(),
+            items = proposedItems,
+            summary = if (proposedItems.size == 1) {
+                "修改「${proposedItems.first().title}」"
+            } else {
+                "批量调整 ${proposedItems.size} 项 BiliPai 设置"
+            },
+        )
+    } else {
+        null
+    }
+    val orgItems = proposedOrgByKey.values.toList()
+    val orgPlan = if (orgItems.isNotEmpty()) {
+        PersonalOrganizationPlan(
+            planId = UUID.randomUUID().toString(),
+            items = orgItems,
+            summary = if (orgItems.size == 1) {
+                "${orgItems.first().kind.title}：${orgItems.first().targetLabel}"
+            } else {
+                "整理 ${orgItems.size} 项 B 站收藏/关注分组"
+            },
+        )
+    } else {
+        null
+    }
+    return AssistantResponse(
+        answer = answer,
+        truncated = truncated,
+        reasoning = reasoning,
+        proposedPlan = plan,
+        pendingPersonalContextRequest = pendingPersonalContextRequest,
+        proposedOrganizationPlan = orgPlan,
+        liveWidgets = liveWidgets,
+        discoveredSettingIds = discoveredSettingIds.toList(),
+        toolActivities = activities.toList(),
+        loadedSkills = loadedSkills.toList(),
+        usedNativeTools = usedNativeTools,
+    )
+}
+
+internal class SettingsAssistantStore(private val identity: AccountSessionIdentity) {
+    private val shared = AiModelConfigStore(identity)
+
+    companion object {
+        fun configFlow(context: Application): Flow<SettingsAssistantModelConfig> =
+            AiModelConfigStore.configFlow(context).map(SettingsAssistantModelConfig::fromSharedConfig)
+
+        fun slotsFlow(
+            context: Application,
+        ): Flow<Pair<SettingsAssistantModelConfig, Map<AiModelProvider, AiProviderSlotSnapshot>>> =
+            AiModelConfigStore.slotsFlow(context).map { (active, slots) ->
+                SettingsAssistantModelConfig.fromSharedConfig(active) to slots
+            }
+    }
+
+    suspend fun save(
         context: Application,
-        targetEndpoint: String,
-        inlineKey: String,
-    ): String = inlineKey.trim().ifBlank {
-        val prefs = AssistantStorage.get(context).data.first()
-        if (prefs.config().endpoint != targetEndpoint) {
-            throw AssistantConfigException(AssistantConfigErrorKind.EMPTY_KEY)
-        }
-        prefs.key()
-    }.also {
-        if (it.isBlank()) throw AssistantConfigException(AssistantConfigErrorKind.EMPTY_KEY)
+        endpoint: String,
+        model: String,
+        apiKey: String,
+    ): SettingsAssistantModelConfig = try {
+        SettingsAssistantModelConfig.fromSharedConfig(
+            shared.save(context, endpoint, model, apiKey)
+        )
+    } catch (error: AiConfigException) {
+        throw error.toAssistantConfigException()
     }
+
+    suspend fun saveForProvider(
+        context: Application,
+        provider: AssistantProvider,
+        endpoint: String,
+        model: String,
+        apiKey: String,
+        activate: Boolean = true,
+    ): SettingsAssistantModelConfig = try {
+        SettingsAssistantModelConfig.fromSharedConfig(
+            shared.saveForProvider(context, provider, endpoint, model, apiKey, activate)
+        )
+    } catch (error: AiConfigException) {
+        throw error.toAssistantConfigException()
+    }
+
+    suspend fun switchActiveProvider(
+        context: Application,
+        provider: AssistantProvider,
+    ): SettingsAssistantModelConfig = try {
+        SettingsAssistantModelConfig.fromSharedConfig(
+            shared.switchActiveProvider(context, provider)
+        )
+    } catch (error: AiConfigException) {
+        throw error.toAssistantConfigException()
+    }
+
+    suspend fun switchActiveModel(
+        context: Application,
+        model: String,
+    ): SettingsAssistantModelConfig = try {
+        SettingsAssistantModelConfig.fromSharedConfig(
+            shared.switchActiveModel(context, model)
+        )
+    } catch (error: AiConfigException) {
+        throw error.toAssistantConfigException()
+    }
+
+    suspend fun listAffectedScenesForKeyClear(context: Application): List<AiSceneId> =
+        shared.listAffectedScenesForKeyClear(context)
+
+    suspend fun saveCustomSystemPrompt(
+        context: Application,
+        prompt: String,
+    ): SettingsAssistantModelConfig =
+        SettingsAssistantModelConfig.fromSharedConfig(shared.saveCustomSystemPrompt(context, prompt))
+
+    suspend fun saveGenerationPrefs(
+        context: Application,
+        reasoningEffort: AiReasoningEffort,
+        temperaturePreset: AiTemperaturePreset,
+    ): SettingsAssistantModelConfig =
+        SettingsAssistantModelConfig.fromSharedConfig(
+            shared.saveGenerationPrefs(context, reasoningEffort, temperaturePreset)
+        )
+
+    suspend fun clearApiKey(
+        context: Application,
+        provider: AssistantProvider? = null,
+    ): SettingsAssistantModelConfig =
+        SettingsAssistantModelConfig.fromSharedConfig(shared.clearApiKey(context, provider))
 
     suspend fun fetchModels(
         context: Application,
         endpoint: String,
         apiKey: String,
-    ): List<String> = withContext(Dispatchers.IO) {
-        val target = validateAssistantEndpoint(endpoint)
-        val modelsUrl = resolveAssistantModelsEndpoint(target)
-        val key = resolveKeyForAction(context, target, apiKey)
-        val requestBuilder = Request.Builder()
-            .url(modelsUrl)
-            .header("Authorization", "Bearer $key")
-            .header("Accept", "application/json")
-        if (modelsUrl.startsWith("https://api.anthropic.com/")) {
-            requestBuilder.header("x-api-key", key)
-            requestBuilder.header("anthropic-version", "2023-06-01")
-        }
-        val request = requestBuilder.get().build()
-        checkSession()
-        transport(target, ping = true).newCall(request).awaitModels()
+        provider: AssistantProvider? = null,
+    ): List<String> = try {
+        shared.fetchModels(context, endpoint, apiKey, provider)
+    } catch (error: AiConfigException) {
+        throw error.toAssistantConfigException()
     }
 
     suspend fun testConnection(
@@ -201,20 +606,23 @@ internal class SettingsAssistantStore(private val identity: AccountSessionIdenti
         endpoint: String,
         model: String,
         apiKey: String,
-    ): Unit = withContext(Dispatchers.IO) {
-        val target = validateAssistantEndpoint(endpoint)
-        val trimmedModel = model.trim()
-        if (trimmedModel.isBlank()) throw AssistantConfigException(AssistantConfigErrorKind.EMPTY_MODEL)
-        val key = resolveKeyForAction(context, target, apiKey)
-        val body = assistantPingRequestBody(trimmedModel)
-        val request = Request.Builder()
-            .url(target)
-            .header("Authorization", "Bearer $key")
-            .header("Accept", "application/json")
-            .post(body.toString().toRequestBody(jsonMediaType))
-            .build()
-        checkSession()
-        transport(target, ping = true).newCall(request).awaitPing()
+        provider: AssistantProvider? = null,
+    ): Unit = try {
+        shared.testConnection(context, endpoint, model, apiKey, provider)
+    } catch (error: AiConfigException) {
+        throw error.toAssistantConfigException()
+    }
+
+    suspend fun measureConnectionLatencyMs(
+        context: Application,
+        endpoint: String,
+        model: String,
+        apiKey: String,
+        provider: AssistantProvider? = null,
+    ): Long = try {
+        shared.measureConnectionLatencyMs(context, endpoint, model, apiKey, provider)
+    } catch (error: AiConfigException) {
+        throw error.toAssistantConfigException()
     }
 
     suspend fun ask(
@@ -224,108 +632,86 @@ internal class SettingsAssistantStore(private val identity: AccountSessionIdenti
         history: List<AssistantTurn>,
         entries: List<SettingsAssistantContextEntry>,
         pluginSummary: String = "",
+        personalContextBlock: String = "",
+        availableSkills: List<AiSkill> = emptyList(),
+        pinnedSkill: AiSkill? = null,
+        attachments: List<AiImageAttachment> = emptyList(),
+        allowProposeChanges: Boolean = true,
+        privacyLocked: Boolean = false,
+        lease: AiTaskLease,
+        currentSessionProvider: () -> AiTaskSessionSnapshot,
+        handlers: NativeSettingsToolHandlers,
         current: () -> Boolean,
         onReasoning: () -> Unit,
+        onReasoningText: (String) -> Unit = {},
+        onToolActivity: (String) -> Unit,
+        onLiveWidget: (IntelligentUiSpec) -> Unit = {},
         onText: (String) -> Unit,
-    ): AssistantResponse = withContext(Dispatchers.IO) {
-        val prefs = AssistantStorage.get(context).data.first()
-        check(prefs.config() == config && current())
-        val key = prefs.key()
-        if (key.isBlank()) throw AssistantConfigException(AssistantConfigErrorKind.EMPTY_KEY)
-        require(!containsAssistantSecret(question, history, entries, pluginSummary))
-        val target = validateAssistantEndpoint(config.endpoint)
-        val body = assistantRequestBody(config.model, question, history, entries, pluginSummary)
-        val request = Request.Builder()
-            .url(target)
-            .header("Authorization", "Bearer $key")
-            .header("Accept", "text/event-stream, application/json")
-            .post(body.toString().toRequestBody(jsonMediaType))
-            .build()
-        val call = transport(target).newCall(request)
-        checkSession()
-        check(current())
-        call.awaitAnswer(onReasoning, onText)
+    ): AssistantResponse {
+        require(!containsAssistantSecret(question, history, entries, pluginSummary, personalContextBlock))
+        val initialMessages = buildInitialAssistantMessages(
+            question = question,
+            history = history,
+            entries = entries,
+            pluginSummary = pluginSummary,
+            personalContextBlock = personalContextBlock,
+            customSystemPrompt = config.customSystemPrompt,
+            availableSkills = availableSkills,
+            pinnedSkill = pinnedSkill,
+            attachments = attachments,
+        )
+        val activeTools = if (allowProposeChanges) {
+            BiliPaiHostAiTools.settingsAssistantTools
+        } else {
+            BiliPaiHostAiTools.settingsAssistantTools.filterNot {
+                it.internalId == SETTINGS_PROPOSE_CHANGE_TOOL_INTERNAL_ID
+            }
+        }
+        return try {
+            var committedReasoning = ""
+            runSettingsAssistantToolLoop(
+                endpoint = config.endpoint,
+                model = config.model,
+                initialMessages = initialMessages,
+                tools = activeTools,
+                lease = lease,
+                currentSessionProvider = currentSessionProvider,
+                isCurrent = current,
+                handlers = handlers,
+                privacyLocked = privacyLocked,
+                provider = config.provider,
+                reasoningEffort = config.reasoningEffort,
+                temperaturePreset = config.temperaturePreset,
+                callModel = { requestBody, textCallback ->
+                    val roundResp = shared.streamRawRequestWithTools(
+                        context = context,
+                        config = config.toSharedConfig(),
+                        requestBody = requestBody,
+                        budget = AiTextBudget(),
+                        current = current,
+                        onReasoning = onReasoning,
+                        onReasoningText = { partial ->
+                            val combined = if (committedReasoning.isEmpty()) partial else "$committedReasoning\n\n$partial"
+                            onReasoningText(combined)
+                        },
+                        onText = textCallback,
+                    )
+                    if (roundResp.reasoning.isNotBlank()) {
+                        committedReasoning = if (committedReasoning.isEmpty()) {
+                            roundResp.reasoning
+                        } else {
+                            "$committedReasoning\n\n${roundResp.reasoning}"
+                        }
+                        onReasoningText(committedReasoning)
+                    }
+                    roundResp
+                },
+                onToolActivity = onToolActivity,
+                onLiveWidget = onLiveWidget,
+                onFinalTextStream = onText,
+            )
+        } catch (error: AiConfigException) {
+            throw error.toAssistantConfigException()
+        }
     }
 }
-
-private const val MAX_MODELS_RESPONSE_BYTES = 512L * 1024
-
-private suspend fun Call.awaitModels(): List<String> =
-    suspendCancellableCoroutine { continuation ->
-        continuation.invokeOnCancellation { cancel() }
-        enqueue(object : Callback {
-            override fun onFailure(call: Call, e: IOException) {
-                if (continuation.isActive) continuation.resumeWithException(e)
-            }
-
-            override fun onResponse(call: Call, response: Response) {
-                val models = try {
-                    response.use {
-                        if (!it.isSuccessful) throw AssistantHttpError(it.code)
-                        val source = it.body.source()
-                        if (source.request(MAX_MODELS_RESPONSE_BYTES + 1)) {
-                            throw IOException("Oversized models response")
-                        }
-                        parseAssistantModelsResponse(source.readUtf8())
-                    }
-                } catch (error: Exception) {
-                    if (continuation.isActive) continuation.resumeWithException(error)
-                    return
-                }
-                if (continuation.isActive) continuation.resume(models)
-            }
-        })
-    }
-
-private suspend fun Call.awaitPing(): Unit =
-    suspendCancellableCoroutine { continuation ->
-        continuation.invokeOnCancellation { cancel() }
-        enqueue(object : Callback {
-            override fun onFailure(call: Call, e: IOException) {
-                if (continuation.isActive) continuation.resumeWithException(e)
-            }
-
-            override fun onResponse(call: Call, response: Response) {
-                try {
-                    response.use {
-                        if (!it.isSuccessful) throw AssistantHttpError(it.code)
-                    }
-                } catch (error: Exception) {
-                    if (continuation.isActive) continuation.resumeWithException(error)
-                    return
-                }
-                if (continuation.isActive) continuation.resume(Unit)
-            }
-        })
-    }
-
-private suspend fun Call.awaitAnswer(
-    onReasoning: () -> Unit,
-    onText: (String) -> Unit,
-): AssistantResponse =
-    suspendCancellableCoroutine { continuation ->
-        continuation.invokeOnCancellation { cancel() }
-        enqueue(object : Callback {
-            override fun onFailure(call: Call, e: IOException) {
-                if (continuation.isActive) continuation.resumeWithException(e)
-            }
-
-            override fun onResponse(call: Call, response: Response) {
-                val answer = try {
-                    response.use {
-                        if (!it.isSuccessful) throw AssistantHttpError(it.code)
-                        readAssistantResponse(
-                            source = it.body.source(),
-                            isJson = it.body.contentType()?.subtype == "json",
-                            onReasoning = { if (continuation.isActive) onReasoning() },
-                            onText = { partial -> if (continuation.isActive) onText(partial) },
-                        )
-                    }
-                } catch (error: Exception) {
-                    if (continuation.isActive) continuation.resumeWithException(error)
-                    return
-                }
-                if (continuation.isActive) continuation.resume(answer)
-            }
-        })
-    }

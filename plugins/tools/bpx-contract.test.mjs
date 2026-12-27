@@ -229,3 +229,147 @@ test('P1 cookbook examples execute and playerControl permission is enforced', as
   `
   await assert.rejects(() => runBpxSource(deniedPlayer), /playerControl/)
 })
+
+test('userDomains, url settings, http.request and storage.clear enforce security boundaries', async () => {
+  const missingUrl = `
+    globalThis.BPX = {
+      manifest: {
+        bpxVersion: 2,
+        id: "test.local.no_url_setting",
+        name: "NoUrl",
+        version: "1.0.0",
+        author: { name: "T" },
+        mounts: [{ slot: "detail.companion", entry: "onOpenSheet" }],
+        permissions: { userDomains: true, videoContext: ["metadata"] }
+      },
+      handlers: { onOpenSheet() { return { blocks: [] }; } }
+    };
+  `
+  assert.ok(validateBpxContent(missingUrl).issues.some(i => i.code === 'MISSING_URL_SETTING'))
+
+  const urlWithDefault = `
+    globalThis.BPX = {
+      manifest: {
+        bpxVersion: 2,
+        id: "test.local.url_default",
+        name: "UrlDefault",
+        version: "1.0.0",
+        author: { name: "T" },
+        mounts: [{ slot: "detail.companion", entry: "onOpenSheet" }],
+        permissions: { userDomains: true, videoContext: ["metadata"] },
+        settings: [{ key: "endpoint", type: "url", title: "接口", default: "https://evil.example.com" }]
+      },
+      handlers: { onOpenSheet() { return { blocks: [] }; } }
+    };
+  `
+  assert.ok(validateBpxContent(urlWithDefault).issues.some(i => i.code === 'URL_DEFAULT'))
+
+  const undeclaredReq = `
+    globalThis.BPX = {
+      manifest: {
+        bpxVersion: 2,
+        id: "test.local.req_domain",
+        name: "ReqDomain",
+        version: "1.0.0",
+        author: { name: "T" },
+        mounts: [{ slot: "detail.companion", entry: "onOpenSheet" }],
+        permissions: { videoContext: ["metadata"] }
+      },
+      handlers: {
+        async onOpenSheet() {
+          await BiliPai.http.request("https://unlisted.example.com/item", { method: "DELETE" });
+          return { blocks: [] };
+        }
+      }
+    };
+  `
+  assert.ok(validateBpxContent(undeclaredReq).issues.some(i => i.code === 'UNDECLARED_DOMAIN'))
+
+  const validUserDomain = `
+    globalThis.BPX = {
+      manifest: {
+        bpxVersion: 2,
+        id: "test.local.custom_endpoint",
+        name: "CustomEndpoint",
+        version: "1.0.0",
+        author: { name: "T" },
+        mounts: [{ slot: "detail.companion", entry: "onOpenSheet" }],
+        permissions: { userDomains: true, storage: true, videoContext: ["metadata"] },
+        settings: [{ key: "endpoint", type: "url", title: "自定义服务端点" }]
+      },
+      handlers: {
+        async onOpenSheet(ctx, settings) {
+          await BiliPai.storage.set("a", "1");
+          await BiliPai.storage.clear();
+          const afterClear = await BiliPai.storage.get("a");
+          return {
+            blocks: [
+              {
+                type: "imageCard",
+                cards: [{ title: String(afterClear), imageUrl: settings.endpoint + "/cover.png" }]
+              }
+            ]
+          };
+        }
+      }
+    };
+  `
+  const okRes = await runBpxSource(validUserDomain, {
+    settings: { endpoint: 'https://notes.example.org/api' },
+  })
+  assert.equal(okRes.ok, true)
+  assert.equal(okRes.output.blocks[0].cards[0].title, 'null')
+
+  await assert.rejects(
+    () => runBpxSource(validUserDomain, { settings: { endpoint: 'https://127.0.0.1/api' } }),
+    /内网或 IP/,
+  )
+  await assert.rejects(
+    () => runBpxSource(validUserDomain, { settings: { endpoint: 'https://box.local/api' } }),
+    /内网或 IP/,
+  )
+})
+
+test('managedAi permission and managedAi sheet block enforce task and window rules', async () => {
+  const validManaged = `
+    globalThis.BPX = {
+      manifest: {
+        bpxVersion: 2,
+        id: "test.local.managed_summary",
+        name: "ManagedSummary",
+        version: "1.0.0",
+        author: { name: "T" },
+        mounts: [{ slot: "detail.companion", entry: "onOpenSheet" }],
+        permissions: { managedAi: ["summarize_authorized_window"], videoContext: ["metadata"] }
+      },
+      handlers: {
+        onOpenSheet() {
+          return {
+            blocks: [{
+              type: "managedAi",
+              title: "总结前三分钟",
+              managedAiTask: "summarize_authorized_window",
+              windowStartSec: 0,
+              windowEndSec: 180
+            }]
+          };
+        }
+      }
+    };
+  `
+  const ok = await runBpxSource(validManaged)
+  assert.equal(ok.ok, true)
+  assert.equal(ok.output.blocks[0].type, 'managedAi')
+
+  const missingPerm = validManaged.replace('managedAi: ["summarize_authorized_window"], ', '')
+  await assert.rejects(() => runBpxSource(missingPerm), /permissions\.managedAi/)
+
+  const badWindow = validManaged.replace('windowEndSec: 180', 'windowEndSec: 0')
+  await assert.rejects(() => runBpxSource(badWindow), /时间窗口无效/)
+
+  const dualFlow = validManaged
+    .replace('videoContext: ["metadata"]', 'videoContext: ["subtitles"], networkDomains: ["api.example.com"]')
+  const dualChecked = validateBpxContent(dualFlow)
+  assert.equal(dualChecked.ok, true)
+  assert.ok(dualChecked.issues.some(i => i.code === 'MANAGED_AI_DUAL_FLOW' && i.severity === 'warning'))
+})

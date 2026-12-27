@@ -24,6 +24,12 @@ interface BpxHttpResponse {
   headers: Record<string, string>;
 }
 
+interface BpxHttpRequestInit {
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD';
+  body?: string;
+  headers?: Record<string, string>;
+}
+
 interface BpxSseInit {
   method?: 'GET' | 'POST';
   body?: string;
@@ -72,11 +78,13 @@ interface BiliPaiBridge {
 
   /**
    * Cookie-free HTTP client restricted to `manifest.permissions.networkDomains`
+   * (plus user-configured `type: "url"` settings when `permissions.userDomains` is true)
    * with SSRF protection (blocks loopback, private IPs, link-local, `.local`).
    */
   readonly http: {
     get(url: string, headers?: Record<string, string>): Promise<BpxHttpResponse>;
     post(url: string, body?: string, headers?: Record<string, string>): Promise<BpxHttpResponse>;
+    request(url: string, init?: BpxHttpRequestInit): Promise<BpxHttpResponse>;
     streamSse(
       url: string,
       init: BpxSseInit,
@@ -107,6 +115,7 @@ interface BiliPaiBridge {
     get(key: string): Promise<string | null>;
     set(key: string, value: string): Promise<void>;
     remove(key: string): Promise<void>;
+    clear(): Promise<void>;
   };
 
   /** Append an entry to the extension's diagnostics log ring buffer. */
@@ -191,11 +200,23 @@ interface BpxMount {
   priority?: number;
 }
 
+type BpxManagedAiTaskName = 'summarize_authorized_window';
+
 interface BpxPermissions {
   /** Explicit context fields the host is allowed to pass into handlers. */
   videoContext?: BpxVideoContextScope[];
   /** Exact HTTPS domain allowlist for `BiliPai.http.*` (e.g. `["api.bgm.tv"]`). */
   networkDomains?: string[];
+  /**
+   * When true (BPX v2 `.bpx.js` only), public HTTPS hostnames explicitly entered by the user
+   * in `type: "url"` settings are dynamically authorized alongside `networkDomains`.
+   */
+  userDomains?: boolean;
+  /**
+   * Host-managed fixed AI tasks (BPX v2 `.bpx.js` only).
+   * The host owns consent, model config, API keys, prompt construction and streaming rendering.
+   */
+  managedAi?: BpxManagedAiTaskName[];
   /** Grants access to `BiliPai.storage.*`. */
   storage?: boolean;
   /** Reserved. Does not grant external playback. */
@@ -256,6 +277,12 @@ type BpxSettingField =
       default?: never;
       placeholder?: string;
       multiline?: boolean;
+    })
+  | (BpxSettingFieldBase & {
+      /** User-configured public HTTPS endpoint URL (BPX v2, no default allowed). */
+      type: 'url';
+      default?: never;
+      placeholder?: string;
     })
   | (BpxSettingFieldBase & {
       type: 'text';
@@ -550,6 +577,14 @@ type BpxSheetBlock =
   | { type: 'form'; title?: string; formFields: BpxFormField[]; submitLabel?: string; callbackAction?: string }
   | { type: 'list'; title?: string; listItems: BpxListItem[] }
   | { type: 'imageCard'; title?: string; cards: BpxImageCardItem[] }
+  | {
+      type: 'managedAi';
+      title?: string;
+      managedAiTask: BpxManagedAiTaskName;
+      windowStartSec: number;
+      windowEndSec: number;
+      submitLabel?: string;
+    }
   | { type: 'actions'; buttons: BpxActionButton[] };
 
 interface BpxSheetDocument {

@@ -49,7 +49,7 @@ private sealed interface ShareablePreferenceDefinition {
 }
 
 private class BooleanShareablePreferenceDefinition(
-    private val key: Preferences.Key<Boolean>,
+    internal val key: Preferences.Key<Boolean>,
     section: SettingsShareSection
 ) : ShareablePreferenceDefinition {
     override val entryDefinition = SettingsShareEntryDefinition(
@@ -942,6 +942,66 @@ internal object SettingsShareRegistry {
             ),
         )
             }
+    }
+
+    internal data class AutoWritableBooleanSetting(
+        val storageKey: String,
+        val section: SettingsShareSection,
+    )
+
+    private val autoBridgeExcludedBooleanKeys: Set<String> by lazy {
+        with(SettingsManager) {
+            setOf(
+                KEY_CARD_REMOVAL_DISSOLVE_ENABLED.name,
+                KEY_NEXT_WATCH_HINT_ENABLED.name,
+                KEY_END_SCREEN_NEXT_COUNTDOWN_ENABLED.name,
+            )
+        }
+    }
+
+    internal fun listAutoWritableBooleanSettings(): List<AutoWritableBooleanSetting> =
+        shareableSettingDefinitions
+            .filterIsInstance<BooleanShareablePreferenceDefinition>()
+            .map { def ->
+                AutoWritableBooleanSetting(
+                    storageKey = def.entryDefinition.storageKey,
+                    section = def.entryDefinition.section,
+                )
+            }
+            .filter { it.storageKey !in autoBridgeExcludedBooleanKeys }
+
+    internal suspend fun readStoredBooleanSetting(
+        context: Context,
+        storageKey: String,
+    ): Boolean? {
+        if (storageKey in autoBridgeExcludedBooleanKeys) return null
+        val def = shareableSettingDefinitions
+            .filterIsInstance<BooleanShareablePreferenceDefinition>()
+            .firstOrNull { it.entryDefinition.storageKey == storageKey }
+            ?: return null
+        return context.settingsDataStore.data.first()[def.key]
+    }
+
+    internal suspend fun writeBooleanSetting(
+        context: Context,
+        storageKey: String,
+        value: Boolean,
+    ): Boolean {
+        if (storageKey in autoBridgeExcludedBooleanKeys) return false
+        val def = shareableSettingDefinitions
+            .filterIsInstance<BooleanShareablePreferenceDefinition>()
+            .firstOrNull { it.entryDefinition.storageKey == storageKey }
+            ?: return false
+        with(SettingsManager) {
+            val appliedKeys = mutableListOf(storageKey)
+            val updated = context.settingsDataStore.edit { preferences ->
+                preferences[def.key] = value
+                reconcileImportedSpeedGestures(preferences, appliedKeys)
+            }
+            ContentDisplayPreferences.syncRememberPlayerAdjustments(updated)
+            syncSettingsCaches(context, updated, appliedKeys.toSet())
+        }
+        return true
     }
 
     suspend fun applyShareableSettingsSnapshot(

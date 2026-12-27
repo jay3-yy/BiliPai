@@ -730,12 +730,17 @@ fun FollowingListScreen(
     onBack: () -> Unit,
     onUserClick: (Long) -> Unit,  // 点击跳转到 UP 主空间
     onFansClick: (Long) -> Unit,
+    onOpenAiAnalysis: (() -> Unit)? = null,
     viewModel: FollowingListViewModel = viewModel()
 ) {
     val allState by viewModel.uiState.collectAsStateWithLifecycle()
     val ownerName by viewModel.ownerName.collectAsStateWithLifecycle()
     val groupState by viewModel.groupState.collectAsStateWithLifecycle()
     val accountIdentity by TokenManager.accountIdentity.collectAsStateWithLifecycle()
+    val plugins by com.android.purebilibili.core.plugin.PluginManager.pluginsFlow.collectAsStateWithLifecycle()
+    val aiAssistantEnabled = remember(plugins) {
+        plugins.firstOrNull { it.plugin.id == com.android.purebilibili.core.plugin.BuiltinPluginIds.SETTINGS_ASSISTANT }?.enabled == true
+    }
     var showGroupOrder by remember(mid, accountIdentity) { mutableStateOf(false) }
 
     val isBatchUnfollowing by viewModel.isBatchUnfollowing.collectAsStateWithLifecycle()
@@ -845,14 +850,26 @@ fun FollowingListScreen(
                 actions = {
                     if (!isEditMode) {
                         if (ownList) {
-                            AppWindowActionMenu(groups = listOf(listOf(
-                                AppWindowAction(label = stringResource(R.string.w14_fans_list), icon = Icons.Outlined.People, onClick = { onFansClick(mid) }),
-                                AppWindowAction(
-                                    label = stringResource(R.string.w14_follow_group_order_title), icon = Icons.AutoMirrored.Outlined.Sort,
-                                    enabled = !isBatchUnfollowing,
-                                    onClick = { showGroupOrder = true },
-                                ),
-                            ))) { AppIcon(Icons.Outlined.MoreVert, stringResource(R.string.w14_follow_manage_cd)) }
+                            AppWindowActionMenu(groups = listOf(buildList {
+                                if (aiAssistantEnabled && onOpenAiAnalysis != null) {
+                                    add(
+                                        AppWindowAction(
+                                            label = "AI 解读我的关注",
+                                            icon = com.android.purebilibili.core.ui.rememberAppSparklesIcon(),
+                                            enabled = !isBatchUnfollowing,
+                                            onClick = onOpenAiAnalysis,
+                                        )
+                                    )
+                                }
+                                add(AppWindowAction(label = stringResource(R.string.w14_fans_list), icon = Icons.Outlined.People, onClick = { onFansClick(mid) }))
+                                add(
+                                    AppWindowAction(
+                                        label = stringResource(R.string.w14_follow_group_order_title), icon = Icons.AutoMirrored.Outlined.Sort,
+                                        enabled = !isBatchUnfollowing,
+                                        onClick = { showGroupOrder = true },
+                                    )
+                                )
+                            })) { AppIcon(Icons.Outlined.MoreVert, stringResource(R.string.w14_follow_manage_cd)) }
                         } else {
                             AppTextButton(onClick = { onFansClick(mid) }) { AppText(stringResource(R.string.w14_fans_title)) }
                         }

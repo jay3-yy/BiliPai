@@ -3,10 +3,11 @@ export const eventNames = [
   'installed', 'updated', 'enabled', 'settingsChanged', 'restored', 'accountChanged', 'resumed',
   'player.started', 'player.position', 'player.paused', 'player.ended', 'player.rateChanged',
 ]
-export const referenceAppVersionCode = 686
+export const referenceAppVersionCode = 700
 export const currentBpxVersion = 2
 export const registryVersion = 1
 export const videoScopes = ['metadata', 'subtitles', 'comments', 'candidates', 'historySummary', 'playbackPosition']
+export const managedAiTasks = ['summarize_authorized_window']
 export const defaultHandlers = Object.freeze({
   'detail.companion': 'onOpenSheet',
   'action.menu': 'onAction',

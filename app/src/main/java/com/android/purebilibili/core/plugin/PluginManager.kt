@@ -43,6 +43,7 @@ object PluginManager {
         writeEnabled = { id, enabled -> PluginStore.setEnabled(appContext, id, enabled) },
         onFailure = { id, error -> Logger.e(TAG, "Plugin state failed: $id", error) },
         onEnabledChanged = { plugin, enabled ->
+            com.android.purebilibili.core.ai.AiSessionRuntime.onPluginToggleChanged(plugin.id)
             PluginLifecycle.journal.publish(PluginFamily.BUILTIN, plugin.id, PluginChange.toggle(enabled))
             if (enabled) {
                 PluginEffectHintBus.tryEmit(
