@@ -8,7 +8,9 @@ import com.android.purebilibili.data.model.response.DynamicThreePointItem
 import com.android.purebilibili.data.model.response.DynamicThreePointModal
 import com.android.purebilibili.data.model.response.DynamicThreePointParams
 import com.android.purebilibili.data.model.response.SpaceAggregateArchiveItem
+import com.android.purebilibili.data.model.response.SpaceAggregateCard
 import com.android.purebilibili.data.model.response.SpaceAggregateData
+import com.android.purebilibili.data.model.response.SpaceTagItem
 import com.android.purebilibili.data.model.response.SpaceAggregateFavoriteItem
 import com.android.purebilibili.data.model.response.SpaceAggregateFavoriteSection
 import com.android.purebilibili.data.model.response.SpaceDynamicAuthor
@@ -146,6 +148,32 @@ class ProfileSpacePolicyTest {
         assertFalse(meta.signPlaceholder)
         assertEquals("IP 属地 · 广东", meta.ipText)
         assertEquals("男", meta.sexText)
+
+        val tradMeta = resolveProfileSpaceIdentityMeta(
+            sign = "ok",
+            ipLocation = "IP屬地：香港",
+            sex = "保密"
+        )
+        assertEquals("IP 属地 · 香港", tradMeta.ipText)
+    }
+
+    @Test
+    fun `aggregate ip location resolves from location space tag or card ipLocation`() {
+        val fromTag = resolveProfileIpLocationFromAggregate(
+            SpaceAggregateData(
+                card = SpaceAggregateCard(
+                    spaceTag = listOf(SpaceTagItem(type = "location", title = "IP属地：上海"))
+                )
+            )
+        )
+        assertEquals("IP属地：上海", fromTag)
+
+        val fromCardField = resolveProfileIpLocationFromAggregate(
+            SpaceAggregateData(
+                card = SpaceAggregateCard(ipLocation = "台湾")
+            )
+        )
+        assertEquals("台湾", fromCardField)
     }
 
     @Test

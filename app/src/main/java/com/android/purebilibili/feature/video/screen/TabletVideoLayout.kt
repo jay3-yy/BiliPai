@@ -1022,6 +1022,10 @@ internal fun TabletVideoInfoPane(
         headerSettings = headerSettings,
         onRetryAiSummary = playbackActions.retryAiSummary,
         onCreateNoteDraftFromAiSummary = playbackActions.createVideoNoteDraftFromAiSummary,
+        onCaptureVideoCompanionSnapshot = playbackActions.captureVideoCompanionSnapshot,
+        onCaptureVideoCompanionFrame = playbackActions.captureVideoCompanionFrame,
+        onHasActiveCompanionPlayer = playbackActions.hasActiveCompanionPlayer,
+        onAppendCompanionBlocksToDraft = playbackActions.appendCompanionBlocksToVideoNoteDraft,
         onTimestampClick = { timestamp -> playbackActions.seekTo(timestamp) },
         videoNoteState = success.videoNoteState,
         isLoggedIn = success.isLoggedIn,
@@ -1044,7 +1048,9 @@ internal fun TabletVideoInfoPane(
         currentTimestampProvider = playbackActions.currentVideoNoteTimestamp,
         onTimestampClick = { timestamp -> playbackActions.seekTo(timestamp) },
         onShare = { document -> onShareVideoNote(document, success.videoNoteState.editorFromAiSummary) },
-        onSave = playbackActions.saveVideoNote
+        onSave = playbackActions.saveVideoNote,
+        onUndoLastAppend = playbackActions.undoLastVideoNoteAppend,
+        onRefreshNote = playbackActions.retryVideoNote,
     )
 
     VideoNoteDeleteConfirmDialog(
@@ -1929,6 +1935,10 @@ private fun ScrollableVideoInfoSection(
     headerSettings: SettingsManager.VideoDetailHeaderSettings,
     onRetryAiSummary: () -> Unit = {},
     onCreateNoteDraftFromAiSummary: () -> Unit = {},
+    onCaptureVideoCompanionSnapshot: () -> com.android.purebilibili.feature.video.companion.VideoCompanionPlaybackSnapshot? = { null },
+    onCaptureVideoCompanionFrame: suspend () -> com.android.purebilibili.core.ai.AiImageAttachment? = { null },
+    onHasActiveCompanionPlayer: () -> Boolean = { false },
+    onAppendCompanionBlocksToDraft: (List<com.android.purebilibili.feature.video.note.VideoNoteBlock>, Long) -> Boolean = { _, _ -> false },
     onTimestampClick: (Long) -> Unit = {},
     videoNoteState: VideoNoteUiState = VideoNoteUiState(),
     isLoggedIn: Boolean = false,
@@ -1990,6 +2000,16 @@ private fun ScrollableVideoInfoSection(
     }
     var showAiSummarySheet by remember(info.bvid) { mutableStateOf(false) }
     var showNoteListSheet by remember(info.bvid) { mutableStateOf(false) }
+    val companionHost = com.android.purebilibili.feature.video.companion.rememberVideoCompanionHostHandle(
+        bvid = info.bvid,
+        cid = info.cid,
+        videoNoteState = videoNoteState,
+        captureSnapshot = onCaptureVideoCompanionSnapshot,
+        hasActivePlayer = onHasActiveCompanionPlayer,
+        seekToPositionMs = onTimestampClick,
+        appendBlocksToDraft = onAppendCompanionBlocksToDraft,
+        captureFrame = onCaptureVideoCompanionFrame,
+    )
     val introListState = key(info.bvid) { rememberLazyListState() }
     val readingLayout = rememberIntroTextLayout(
         if (showSupportingInfo) IntroHost.TabletPreview else IntroHost.TabletTitle,
@@ -2057,6 +2077,9 @@ private fun ScrollableVideoInfoSection(
                             showNote = headerSettings.showNote,
                             onAiSummaryClick = { showAiSummarySheet = true },
                             onNoteClick = { showNoteListSheet = true },
+                            showAiCompanion = companionHost.enabled,
+                            onAiCompanionClick = companionHost.openCompanion,
+                            companionTriggerModifier = companionHost.triggerModifier,
                         )
                     },
                     onBgmClick = onBgmClick,
@@ -2282,6 +2305,11 @@ private fun ScrollableVideoInfoSection(
             showAiSummarySheet = false
             onCreateNoteDraftFromAiSummary()
         }
+    )
+
+    com.android.purebilibili.feature.video.companion.VideoCompanionOverlayHost(
+        handle = companionHost,
+        onOpenOfficialSummary = { showAiSummarySheet = true },
     )
 
     VideoNoteListSheet(

@@ -59,4 +59,24 @@ class AiSummaryNoteDraftPolicyTest {
         assertTrue(VideoNoteContentCodec.toPlainText(draft).contains("尚未保存"))
         assertTrue(VideoNoteContentCodec.toPlainText(draft).contains("AI 摘要"))
     }
+
+    @Test
+    fun aiSummaryDraftPreservesEditedTitleWhenBodyIsEmpty() {
+        val existing = VideoNoteEditorDocument(
+            title = "手动修改过的标题",
+            blocks = listOf(VideoNoteBlock.Text("   "))
+        )
+
+        val draft = buildVideoNoteDraftFromAiSummary(
+            title = "默认视频标题",
+            aiSummary = AiSummaryData(code = 0, modelResult = AiModelResult(summary = "AI 摘要")),
+            cid = 1L,
+            pageIndex = 0,
+            cidCount = 1,
+            existingDocument = existing
+        )
+
+        assertEquals("手动修改过的标题", draft.title)
+        assertTrue(VideoNoteContentCodec.toPlainText(draft).contains("AI 摘要"))
+    }
 }

@@ -589,6 +589,11 @@ internal fun VideoDetailPhoneSuccessContentLayer(
                                     noteActions = VideoContentNoteActions(
                                         onRetryAiSummary = playbackActions.retryAiSummary,
                                         onCreateNoteDraftFromAiSummary = playbackActions.createVideoNoteDraftFromAiSummary,
+                                        onUndoLastVideoNoteAppend = playbackActions.undoLastVideoNoteAppend,
+                                        onCaptureVideoCompanionSnapshot = playbackActions.captureVideoCompanionSnapshot,
+                                        onCaptureVideoCompanionFrame = playbackActions.captureVideoCompanionFrame,
+                                        onHasActiveCompanionPlayer = playbackActions.hasActiveCompanionPlayer,
+                                        onAppendCompanionBlocksToDraft = playbackActions.appendCompanionBlocksToVideoNoteDraft,
                                         onOpenVideoNoteEditor = playbackActions.openVideoNoteEditor,
                                         onCloseVideoNoteEditor = playbackActions.closeVideoNoteEditor,
                                         onVideoNoteDocumentChange = playbackActions.updateVideoNoteEditorDocument,

@@ -286,6 +286,17 @@ fun validateProfileSign(sign: String): String? {
     return if (sign.length > 70) localizedString(R.string.w14_prof_sign_too_long, "签名最多支持 70 个字符") else null
 }
 
+private val PROFILE_IP_LOCATION_PREFIX_REGEX = Regex("^IP\\s*[属屬]地\\s*[:：]\\s*")
+
+fun resolveProfileIpLocationFromAggregate(aggregate: SpaceAggregateData?): String? {
+    val card = aggregate?.card ?: return null
+    val fromTag = card.spaceTag
+        .firstOrNull { it.type == "location" || it.title.contains("IP") }
+        ?.title
+        ?.takeIf { it.isNotBlank() }
+    return fromTag ?: card.ipLocation?.takeIf { it.isNotBlank() }
+}
+
 fun resolveProfileSpaceIdentityMeta(
     sign: String,
     ipLocation: String?,
@@ -293,8 +304,8 @@ fun resolveProfileSpaceIdentityMeta(
 ): ProfileSpaceIdentityMeta {
     val normalizedSign = sign.trim()
     val normalizedIp = ipLocation.orEmpty()
-        .replace("IP属地：", "")
-        .replace("IP 属地：", "")
+        .trim()
+        .replace(PROFILE_IP_LOCATION_PREFIX_REGEX, "")
         .trim()
     return ProfileSpaceIdentityMeta(
         signText = normalizedSign.ifBlank { localizedString(R.string.w14_prof_sign_empty, "这个人很神秘，什么都没有写") },

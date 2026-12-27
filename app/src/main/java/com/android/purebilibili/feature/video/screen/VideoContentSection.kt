@@ -617,6 +617,11 @@ internal class VideoContentCommentActions(
 internal class VideoContentNoteActions(
     val onRetryAiSummary: () -> Unit,
     val onCreateNoteDraftFromAiSummary: () -> Unit,
+    val onUndoLastVideoNoteAppend: () -> Unit = {},
+    val onCaptureVideoCompanionSnapshot: () -> com.android.purebilibili.feature.video.companion.VideoCompanionPlaybackSnapshot? = { null },
+    val onCaptureVideoCompanionFrame: suspend () -> com.android.purebilibili.core.ai.AiImageAttachment? = { null },
+    val onHasActiveCompanionPlayer: () -> Boolean = { false },
+    val onAppendCompanionBlocksToDraft: (List<com.android.purebilibili.feature.video.note.VideoNoteBlock>, Long) -> Boolean = { _, _ -> false },
     val onOpenVideoNoteEditor: () -> Unit,
     val onCloseVideoNoteEditor: () -> Unit,
     val onVideoNoteDocumentChange: (VideoNoteEditorDocument) -> Unit,
@@ -740,6 +745,7 @@ internal fun VideoContentSection(
     val onCheckCommentFraud = commentActions.onCheckCommentFraud
     val onRetryAiSummary = noteActions.onRetryAiSummary
     val onCreateNoteDraftFromAiSummary = noteActions.onCreateNoteDraftFromAiSummary
+    val onUndoLastVideoNoteAppend = noteActions.onUndoLastVideoNoteAppend
     val onOpenVideoNoteEditor = noteActions.onOpenVideoNoteEditor
     val onCloseVideoNoteEditor = noteActions.onCloseVideoNoteEditor
     val onVideoNoteDocumentChange = noteActions.onVideoNoteDocumentChange
@@ -832,6 +838,16 @@ internal fun VideoContentSection(
     var showCollectionSheet by remember(info.bvid) { mutableStateOf(false) }
     var showPartsPanel by remember(info.bvid) { mutableStateOf(false) }
     var showAiSummarySheet by remember { mutableStateOf(false) }
+    val companionHost = com.android.purebilibili.feature.video.companion.rememberVideoCompanionHostHandle(
+        bvid = info.bvid,
+        cid = info.cid,
+        videoNoteState = videoNoteState,
+        captureSnapshot = noteActions.onCaptureVideoCompanionSnapshot,
+        hasActivePlayer = noteActions.onHasActiveCompanionPlayer,
+        seekToPositionMs = { targetMs -> onVideoNoteTimestampClick(targetMs) },
+        appendBlocksToDraft = noteActions.onAppendCompanionBlocksToDraft,
+        captureFrame = noteActions.onCaptureVideoCompanionFrame,
+    )
     var showNoteListSheet by remember { mutableStateOf(false) }
     var confirmDeleteNote by remember { mutableStateOf(false) }
     val onShareVideoNote: (VideoNoteEditorDocument, Boolean) -> Unit = { document, isDraft ->
@@ -1113,6 +1129,9 @@ internal fun VideoContentSection(
                             aiSummary = aiSummary,
                             aiSummaryPrompt = aiSummaryPrompt,
                             onShowAiSummarySheet = { showAiSummarySheet = true },
+                            showAiCompanion = companionHost.enabled,
+                            onShowAiCompanionSheet = companionHost.openCompanion,
+                            aiCompanionTriggerModifier = companionHost.triggerModifier,
                             onShowNoteListSheet = { showNoteListSheet = true },
                             onlineCount = onlineCount,
                             headerSettings = presentationState.headerSettings,
@@ -1403,6 +1422,11 @@ internal fun VideoContentSection(
             inlinePanel = true,
         )
 
+        com.android.purebilibili.feature.video.companion.VideoCompanionOverlayHost(
+            handle = companionHost,
+            onOpenOfficialSummary = { showAiSummarySheet = true },
+        )
+
         VideoNoteListSheet(
             visible = showNoteListSheet,
             noteState = videoNoteState,
@@ -1438,7 +1462,9 @@ internal fun VideoContentSection(
             currentTimestampProvider = onInsertVideoNoteTimestamp,
             onTimestampClick = onVideoNoteTimestampClick,
             onShare = { document -> onShareVideoNote(document, videoNoteState.editorFromAiSummary) },
-            onSave = onSaveVideoNote
+            onSave = onSaveVideoNote,
+            onUndoLastAppend = onUndoLastVideoNoteAppend,
+            onRefreshNote = onRetryVideoNote,
         )
 
         VideoNoteDeleteConfirmDialog(
@@ -1518,6 +1544,9 @@ private fun VideoIntroTab(
     aiSummary: AiSummaryData? = null,
     aiSummaryPrompt: com.android.purebilibili.feature.video.viewmodel.AiSummaryPromptState? = null,
     onShowAiSummarySheet: () -> Unit = {},
+    showAiCompanion: Boolean = false,
+    onShowAiCompanionSheet: () -> Unit = {},
+    aiCompanionTriggerModifier: Modifier = Modifier,
     onShowNoteListSheet: () -> Unit = {},
     bgmInfo: BgmInfo? = null,
     bgmInfoList: List<BgmInfo> = emptyList(),
@@ -1602,6 +1631,9 @@ private fun VideoIntroTab(
                 aiSummary = aiSummary,
                 aiSummaryPrompt = aiSummaryPrompt,
                 onShowAiSummarySheet = onShowAiSummarySheet,
+                showAiCompanion = showAiCompanion,
+                onShowAiCompanionSheet = onShowAiCompanionSheet,
+                aiCompanionTriggerModifier = aiCompanionTriggerModifier,
                 onShowNoteListSheet = onShowNoteListSheet,
                 bgmInfo = bgmInfo,
                 bgmInfoList = bgmInfoList,
@@ -2313,6 +2345,9 @@ private fun VideoHeaderContent(
     aiSummary: AiSummaryData? = null,
     aiSummaryPrompt: com.android.purebilibili.feature.video.viewmodel.AiSummaryPromptState? = null,
     onShowAiSummarySheet: () -> Unit = {},
+    showAiCompanion: Boolean = false,
+    onShowAiCompanionSheet: () -> Unit = {},
+    aiCompanionTriggerModifier: Modifier = Modifier,
     onShowNoteListSheet: () -> Unit = {},
     bgmInfo: BgmInfo? = null,
     bgmInfoList: List<BgmInfo> = emptyList(),
@@ -2380,6 +2415,9 @@ private fun VideoHeaderContent(
                     showNote = headerSettings.showNote,
                     onAiSummaryClick = onShowAiSummarySheet,
                     onNoteClick = onShowNoteListSheet,
+                    showAiCompanion = showAiCompanion,
+                    onAiCompanionClick = onShowAiCompanionSheet,
+                    companionTriggerModifier = aiCompanionTriggerModifier,
                 )
             },
             onlineCount = onlineCount,

@@ -33,6 +33,15 @@ class CommentThreadDragPolicyTest {
     }
 
     @Test
+    fun `fling is preserved for list once thread returns to resting offset`() {
+        assertFalse(shouldConsumeCommentThreadFling(dragging = false, offsetPx = 0f))
+        assertFalse(shouldConsumeCommentThreadFling(dragging = true, offsetPx = 0f))
+        assertFalse(shouldConsumeCommentThreadFling(dragging = true, offsetPx = 0.25f))
+        assertTrue(shouldConsumeCommentThreadFling(dragging = true, offsetPx = 12f))
+        assertTrue(shouldConsumeCommentThreadFling(dragging = true, offsetPx = -12f))
+    }
+
+    @Test
     fun `both hosts move the panel background with the thread and preserve vertical blur reveal`() {
         listOf(
             "feature/video/ui/components/VideoCommentSheetHost.kt",

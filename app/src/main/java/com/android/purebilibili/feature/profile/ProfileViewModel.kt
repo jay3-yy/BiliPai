@@ -491,7 +491,8 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
             current.copy(
                 editableAccount = current.editableAccount.copy(
                     sign = current.editableAccount.sign.ifBlank { info.sign },
-                    ipLocation = info.ipLocation.orEmpty()
+                    ipLocation = info.ipLocation?.takeIf { it.isNotBlank() }
+                        ?: current.editableAccount.ipLocation
                 )
             )
         }
@@ -501,6 +502,7 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
         val aggregate = profileRequestOrNull {
             NetworkModule.spaceApi.getSpaceAggregate(mid).takeIf { it.code == 0 }?.data
         } ?: return
+        val aggregateIpLocation = resolveProfileIpLocationFromAggregate(aggregate)
         updateProfileSuccess(generation, mid) { current ->
             val nextSpace = mergeProfileAggregateState(current.space, aggregate)
             current.copy(
@@ -510,7 +512,8 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
                 editableAccount = current.editableAccount.copy(
                     sign = current.editableAccount.sign.ifBlank {
                         aggregate.card?.sign.orEmpty()
-                    }
+                    },
+                    ipLocation = aggregateIpLocation ?: current.editableAccount.ipLocation
                 )
             )
         }

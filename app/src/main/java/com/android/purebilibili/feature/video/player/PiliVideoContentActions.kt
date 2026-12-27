@@ -243,7 +243,7 @@ private fun rememberPiliVideoContentActionsForIdentity(
         noteState = noteState,
         onDismiss = { if (!noteState.saving) noteState = noteState.copy(editorVisible = false) },
         onDocumentChange = { noteState = noteState.copy(editorDocument = it) },
-        onTimestampClick = { seconds -> player?.seekTo(seconds.coerceAtLeast(0L) * 1000L) },
+        onTimestampClick = { positionMs -> player?.seekTo(positionMs.coerceAtLeast(0L)) },
         onShare = { share(it) },
         currentTimestampProvider = {
             player?.let { buildPiliVideoNoteTimestamp(cid, activePages.ifEmpty { metadata?.pages.orEmpty() }, it.currentPosition) }

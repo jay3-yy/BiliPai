@@ -129,6 +129,12 @@ internal fun VideoPlayerOutputStage(
     val context = params.context
     val playerState = params.playerState
     val playerViewRef = params.playerViewState.value
+    androidx.compose.runtime.DisposableEffect(playerViewRef) {
+        com.android.purebilibili.feature.video.companion.ActiveDetailPlayerViewRegistry.bind(playerViewRef)
+        onDispose {
+            com.android.purebilibili.feature.video.companion.ActiveDetailPlayerViewRegistry.unbind(playerViewRef)
+        }
+    }
     val fullscreenMotion = LocalLargeScreenInWindowFullscreenMotion.current
     val portraitFullscreenMotion = LocalPortraitInWindowFullscreenMotion.current
     SideEffect {

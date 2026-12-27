@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import com.android.purebilibili.core.ui.components.appVerticalScroll as verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -68,14 +69,25 @@ fun VideoSupplementStatsActions(
     showNote: Boolean,
     onAiSummaryClick: () -> Unit,
     onNoteClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showAiCompanion: Boolean = false,
+    onAiCompanionClick: () -> Unit = {},
+    companionTriggerModifier: Modifier = Modifier,
 ) {
-    if (!showAiSummary && !showNote) return
+    if (!showAiSummary && !showNote && !showAiCompanion) return
     Row(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (showAiCompanion) {
+            SupplementEntryIcon(
+                icon = Icons.Outlined.AutoAwesome,
+                label = "BiliPai AI，结合当前视频自由提问",
+                onClick = onAiCompanionClick,
+                modifier = companionTriggerModifier,
+            )
+        }
         if (showAiSummary) {
             Box(
                 Modifier
@@ -101,10 +113,11 @@ private fun SupplementEntryIcon(
     icon: ImageVector,
     label: String,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     // 统计区右侧入口与首行统计文字垂直居中对齐，图标保持 18dp。
     Box(
-        modifier = Modifier
+        modifier = modifier
             .size(width = 26.dp, height = 20.dp)
             .clickable(onClickLabel = label, onClick = onClick),
         contentAlignment = Alignment.Center,

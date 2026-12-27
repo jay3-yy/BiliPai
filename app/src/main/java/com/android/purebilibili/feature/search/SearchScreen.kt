@@ -1692,6 +1692,12 @@ fun SearchScreen(
                                                         )
                                                     }
                                                 }
+                                                com.android.purebilibili.feature.plugin.bpx.BpxSearchSourcesEntryBar(
+                                                    query = remember(state.searchSessionId, state.showResults) {
+                                                        searchState.value.query
+                                                    },
+                                                    onOpenVideo = { bvid -> onVideoClick(bvid, 0L, "", false) },
+                                                )
                                             }
                                             if (pinSearchInput && isSearchCollapseEnabled) {
                                                 // 分类、排序和提示从输入框下方收起，搜索操作始终可用。

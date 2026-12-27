@@ -5,6 +5,8 @@ import com.android.purebilibili.core.store.TokenManager
 import com.android.purebilibili.data.model.response.PublicVideoNoteInfoData
 import com.android.purebilibili.data.model.response.PublicVideoNoteItem
 import com.android.purebilibili.data.model.response.VideoNoteInfoData
+import com.android.purebilibili.core.store.AccountSessionIdentity
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.android.purebilibili.R
@@ -45,7 +47,10 @@ sealed class VideoNoteRepositoryError(message: String) : Exception(message) {
 object VideoNoteRepository {
     private val api = NetworkModule.api
 
-    suspend fun getVideoNoteSnapshot(aid: Long): Result<VideoNoteSnapshot> = withContext(Dispatchers.IO) {
+    suspend fun getVideoNoteSnapshot(
+        aid: Long,
+        verifyPrivateNote: Boolean = false,
+    ): Result<VideoNoteSnapshot> = withContext(Dispatchers.IO) {
         runCatching {
             val forbid = api.getVideoNoteForbidState(aid)
                 .takeIf { it.code == 0 }
@@ -53,8 +58,9 @@ object VideoNoteRepository {
                 ?.forbidNoteEntrance ?: false
 
             val privateNoteResult = if (hasSession()) {
-                loadPrivateNote(aid)
+                loadPrivateNote(aid, verifyPrivateNote)
             } else {
+                if (verifyPrivateNote) throw VideoNoteRepositoryError.NotLoggedIn
                 null to null
             }
             val publicList = api.getPublicVideoNoteList(oid = aid)
@@ -67,10 +73,13 @@ object VideoNoteRepository {
                 publicNotes = publicData?.list.orEmpty(),
                 publicNoteTotal = publicData?.page?.total ?: publicData?.list.orEmpty().size
             )
-        }
+        }.onFailure { if (it is CancellationException) throw it }
     }
 
-    suspend fun savePrivateNote(payload: VideoNoteSavePayload): Result<String> = withContext(Dispatchers.IO) {
+    suspend fun savePrivateNote(
+        payload: VideoNoteSavePayload,
+        owner: AccountSessionIdentity = TokenManager.accountIdentity.value,
+    ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             if (!hasSession()) throw VideoNoteRepositoryError.NotLoggedIn
             val csrf = TokenManager.csrfCache?.takeIf { it.isNotBlank() }
@@ -91,25 +100,31 @@ object VideoNoteRepository {
             )
             payload.noteId?.takeIf { it.isNotBlank() }?.let { fields["note_id"] = it }
 
+            if (TokenManager.accountIdentity.value != owner) throw CancellationException()
             val response = api.saveVideoNote(fields)
             if (response.code != 0) {
                 throw classifyApiError(response.code, response.message)
             }
             response.data?.noteId?.takeIf { it > 0L }?.toString()
                 ?: payload.noteId.orEmpty().ifBlank { throw VideoNoteRepositoryError.ApiError(response.code, localizedString(R.string.w17_note_no_id, "保存成功但缺少笔记 ID")) }
-        }
+        }.onFailure { if (it is CancellationException) throw it }
     }
 
-    suspend fun deletePrivateNote(aid: Long, noteId: String): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun deletePrivateNote(
+        aid: Long,
+        noteId: String,
+        owner: AccountSessionIdentity = TokenManager.accountIdentity.value,
+    ): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             if (!hasSession()) throw VideoNoteRepositoryError.NotLoggedIn
             val csrf = TokenManager.csrfCache?.takeIf { it.isNotBlank() }
                 ?: throw VideoNoteRepositoryError.MissingCsrf
+            if (TokenManager.accountIdentity.value != owner) throw CancellationException()
             val response = api.deleteVideoNote(oid = aid, noteId = noteId, csrf = csrf)
             if (response.code != 0) {
                 throw classifyApiError(response.code, response.message)
             }
-        }
+        }.onFailure { if (it is CancellationException) throw it }
     }
 
     suspend fun getPublicVideoNotePage(aid: Long, page: Int): Result<VideoNotePublicNotePage> =
@@ -131,15 +146,21 @@ object VideoNoteRepository {
         }
     }
 
-    private suspend fun loadPrivateNote(aid: Long): Pair<VideoNoteInfoData?, String?> {
+    private suspend fun loadPrivateNote(aid: Long, verify: Boolean): Pair<VideoNoteInfoData?, String?> {
         val listResponse = api.getPrivateVideoNoteIds(
             oid = aid,
             csrf = TokenManager.csrfCache?.takeIf { it.isNotBlank() }
         )
+        if (verify && (listResponse.code != 0 || listResponse.data == null)) {
+            throw classifyApiError(listResponse.code, listResponse.message)
+        }
         if (listResponse.code != 0) return null to null
         val noteId = listResponse.data?.noteIds?.firstOrNull()?.takeIf { it.isNotBlank() }
             ?: return null to null
         val infoResponse = api.getPrivateVideoNoteInfo(oid = aid, noteId = noteId)
+        if (verify && (infoResponse.code != 0 || infoResponse.data == null)) {
+            throw classifyApiError(infoResponse.code, infoResponse.message)
+        }
         if (infoResponse.code != 0) return null to noteId
         return infoResponse.data to noteId
     }

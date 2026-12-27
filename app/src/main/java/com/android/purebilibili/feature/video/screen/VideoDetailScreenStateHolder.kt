@@ -5437,6 +5437,25 @@ private fun createVideoDetailPlaybackActions(
     createFavoriteFolder = viewModel::createFavoriteFolder,
     retryAiSummary = viewModel::retryAiSummary,
     createVideoNoteDraftFromAiSummary = viewModel::createVideoNoteDraftFromAiSummary,
+    undoLastVideoNoteAppend = viewModel::undoLastVideoNoteAppend,
+    captureVideoCompanionSnapshot = viewModel::captureVideoCompanionSnapshot,
+    captureVideoCompanionFrame = viewModel::captureVideoCompanionFrame,
+    hasActiveCompanionPlayer = viewModel::hasActiveCompanionPlayer,
+    appendCompanionBlocksToVideoNoteDraft = { blocks, token ->
+        viewModel.appendBlocksToCurrentVideoNoteDraft(
+            appendedBlocks = blocks,
+            bannerText = "\n\n",
+            appendToken = token,
+            markFromAiSummary = true,
+            feedbackProvider = { hadExisting ->
+                if (hadExisting) {
+                    "已将伴读摘录追加到当前草稿末尾（尚未保存到 B 站）。"
+                } else {
+                    "已将伴读摘录写入本地草稿（尚未保存到 B 站）。"
+                }
+            },
+        )
+    },
     openVideoNoteWithPostcard = viewModel::openVideoNoteWithPostcard,
     openVideoNoteEditor = viewModel::openVideoNoteEditor,
     closeVideoNoteEditor = viewModel::closeVideoNoteEditor,

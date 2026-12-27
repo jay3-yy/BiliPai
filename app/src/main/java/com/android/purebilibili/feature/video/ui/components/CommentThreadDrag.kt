@@ -26,7 +26,10 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.Velocity
 import kotlin.math.abs
 import kotlin.math.sign
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
+
+private const val COMMENT_THREAD_REST_EPSILON_PX = 0.5f
 
 internal fun shouldDismissCommentThreadByDrag(offsetPx: Float, heightPx: Float): Boolean =
     heightPx > 0f && abs(offsetPx) >= heightPx * 0.22f
@@ -41,6 +44,10 @@ internal fun consumeCommentThreadReverseDrag(offsetPx: Float, deltaPx: Float): F
 /** A list's bottom overscroll belongs to the list, not the dismiss gesture. */
 internal fun shouldStartCommentThreadDragFromList(remainingDeltaY: Float): Boolean =
     remainingDeltaY > 0f
+
+/** Only consume list fling when the sheet is actually detached from its resting edge. */
+internal fun shouldConsumeCommentThreadFling(dragging: Boolean, offsetPx: Float): Boolean =
+    dragging && abs(offsetPx) > COMMENT_THREAD_REST_EPSILON_PX
 
 internal class CommentThreadDrag(
     val offsetPx: State<Float>,
@@ -98,10 +105,10 @@ internal fun rememberCommentThreadDrag(
     }
     val dragBy: (Float) -> Unit = { delta ->
         if (latestVisible && !dismissRequested) {
-            dragging = true
             val next = (offset.value + delta).coerceIn(-height.floatValue, height.floatValue)
-            // snapTo 会取消仍在进行的回弹动画，重新跟随手指。
-            scope.launch { offset.snapTo(next) }
+            dragging = abs(next) > COMMENT_THREAD_REST_EPSILON_PX
+            // UNDISPATCHED 同步更新偏移，避免同帧后续 onPreScroll/onPreFling 读到滞后值。
+            scope.launch(start = CoroutineStart.UNDISPATCHED) { offset.snapTo(next) }
         }
     }
     val latestDragBy by rememberUpdatedState(dragBy)
@@ -131,7 +138,10 @@ internal fun rememberCommentThreadDrag(
             }
 
             override suspend fun onPreFling(available: Velocity): Velocity {
-                if (!dragging) return Velocity.Zero
+                if (!shouldConsumeCommentThreadFling(dragging = dragging, offsetPx = offset.value)) {
+                    dragging = false
+                    return Velocity.Zero
+                }
                 latestSettleWithVelocity(available.y)
                 return Velocity(0f, available.y)
             }

@@ -459,12 +459,17 @@ internal fun HomeCategoryPageContent(
     val oldContentVideoIndex = oldContentAnchorIndex ?: oldContentStartIndex
     val oldContentDividerIndex = oldContentAnchorIndex?.takeIf { it > 0 }
         ?: oldContentStartIndex?.takeIf { it > 0 && it < visibleGridVideos.size }
+    val bpxChannelFeeds = if (category == HomeCategory.RECOMMEND) {
+        com.android.purebilibili.feature.plugin.bpx.rememberEnabledBpxChannelFeeds()
+    } else emptyList()
+    val showBpxChannelFeeds = category == HomeCategory.RECOMMEND && bpxChannelFeeds.isNotEmpty()
     val gridHeaderItemCount =
         (if (gridState.regularLayout && contentPadding.calculateTopPadding() > cardLayout.verticalItemSpacingDp.dp) 1 else 0) +
         (if (categoryState.refreshError != null) 1 else 0) +
         (if (category == HomeCategory.RECOMMEND && showGuestLoginBanner) 1 else 0) +
         (if (category == HomeCategory.RECOMMEND && showHeroCarousel) 1 else 0) +
         (if (category == HomeCategory.RECOMMEND && todayWatchEnabled) 1 else 0) +
+        (if (showBpxChannelFeeds) 1 else 0) +
         (if (category == HomeCategory.POPULAR && popularSubCategory == PopularSubCategory.WEEKLY) 1 else 0)
     val oldContentGridItemIndex = remember(
         category, visibleGridVideos, oldContentVideoIndex, oldContentDividerIndex, gridHeaderItemCount,
@@ -915,6 +920,21 @@ internal fun HomeCategoryPageContent(
                                 onClearAllNegativeFeedback = onTodayWatchClearFeedback,
                             )
                         }
+                    }
+                }
+                if (showBpxChannelFeeds) {
+                    item(key = "home_bpx_channels", contentType = "home_bpx_channels", fullLine = true) {
+                        com.android.purebilibili.feature.plugin.bpx.BpxChannelFeedsEntryBar(
+                            channels = bpxChannelFeeds,
+                            onOpenVideo = { bvid ->
+                                onVideoClick(
+                                    HomeVideoClickRequest(
+                                        bvid = bvid,
+                                        sourceRoute = sourceRoute,
+                                    )
+                                )
+                            },
+                        )
                     }
                 }
             }

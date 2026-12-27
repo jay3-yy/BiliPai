@@ -44,6 +44,15 @@ enum class VideoNoteLoadStatus {
     ERROR
 }
 
+data class VideoNoteAppendUndoState(
+    val appendToken: Long,
+    val previousDocument: VideoNoteEditorDocument,
+    val previousHasLocalDraftEdit: Boolean,
+    val previousEditorFromAiSummary: Boolean,
+    val appendedBlocks: List<VideoNoteBlock>,
+    val expectedMergedDocument: VideoNoteEditorDocument,
+)
+
 data class VideoNoteUiState(
     val status: VideoNoteLoadStatus = VideoNoteLoadStatus.IDLE,
     val forbidNoteEntrance: Boolean = false,
@@ -57,7 +66,11 @@ data class VideoNoteUiState(
     val publicNotesEnd: Boolean = false,
     val editorVisible: Boolean = false,
     val editorDocument: VideoNoteEditorDocument = VideoNoteEditorDocument(),
+    val hasLocalDraftEdit: Boolean = false,
     val editorFromAiSummary: Boolean = false,
+    val pendingAppendUndo: VideoNoteAppendUndoState? = null,
+    val appliedAppendTokens: Set<Long> = emptySet(),
+    val saveResultUnverified: Boolean = false,
     val saving: Boolean = false,
     val deleting: Boolean = false,
     val errorMessage: String? = null,
