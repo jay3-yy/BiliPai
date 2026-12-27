@@ -58,6 +58,26 @@ class DanmakuSyncPolicyTest {
     }
 
     @Test
+    fun positionDiscontinuity_sameMediaAutoLoopForcesHardResync() {
+        assertEquals(
+            DanmakuSyncAction.HardResync,
+            resolveDanmakuActionForPositionDiscontinuity(
+                reason = Player.DISCONTINUITY_REASON_AUTO_TRANSITION,
+                hasData = true,
+                isSameMediaAutoLoop = true,
+            )
+        )
+        assertEquals(
+            DanmakuSyncAction.None,
+            resolveDanmakuActionForPositionDiscontinuity(
+                reason = Player.DISCONTINUITY_REASON_AUTO_TRANSITION,
+                hasData = true,
+                isSameMediaAutoLoop = false,
+            )
+        )
+    }
+
+    @Test
     fun foregroundRecovery_resyncsActivePlaybackSession() {
         assertEquals(
             DanmakuSyncAction.HardResync,

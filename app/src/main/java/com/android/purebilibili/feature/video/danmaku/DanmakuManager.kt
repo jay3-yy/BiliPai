@@ -1927,27 +1927,41 @@ class DanmakuManager private constructor(
                 newPosition: Player.PositionInfo,
                 reason: Int
             ) {
+                val isSameMediaAutoLoop =
+                    reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION && (
+                        exoPlayer.repeatMode == Player.REPEAT_MODE_ONE ||
+                            (
+                                oldPosition.mediaItemIndex == newPosition.mediaItemIndex &&
+                                    newPosition.positionMs < oldPosition.positionMs
+                                )
+                        )
                 if (
                     resolveDanmakuActionForPositionDiscontinuity(
                         reason = reason,
-                        hasData = cachedDanmakuList != null
+                        hasData = cachedDanmakuList != null,
+                        isSameMediaAutoLoop = isSameMediaAutoLoop,
                     ) == DanmakuSyncAction.HardResync
                 ) {
                     if (isSeekScrubbing) return
                     val danmakuPositionMs = applyDanmakuTimeOffsetMs(newPosition.positionMs, timeOffsetMs)
+                    val trigger = if (isSameMediaAutoLoop) "repeat_loop_discontinuity" else "seek_discontinuity"
                     cancelObsoleteWindowRequest(danmakuPositionMs)
-                    requestSpecialDanmakuWindow(danmakuPositionMs, "seek_discontinuity")
+                    requestSpecialDanmakuWindow(danmakuPositionMs, trigger)
                     requestWebMaskWindow(newPosition.positionMs)
-                    requestSegmentWindow(danmakuPositionMs, "seek_discontinuity", refreshSource = true)
-                    Log.w(TAG, " Seek detected: ${oldPosition.positionMs}ms -> ${newPosition.positionMs}ms")
-                    if (shouldSuppressFollowupHardResync(newPosition.positionMs)) {
-                        Log.w(TAG, " Skip duplicate danmaku hard resync after explicit seek at ${newPosition.positionMs}ms (seek_discontinuity)")
+                    requestSegmentWindow(danmakuPositionMs, trigger, refreshSource = true)
+                    Log.w(TAG, " Seek/Loop detected ($trigger): ${oldPosition.positionMs}ms -> ${newPosition.positionMs}ms")
+                    if (!isSameMediaAutoLoop && shouldSuppressFollowupHardResync(newPosition.positionMs)) {
+                        Log.w(TAG, " Skip duplicate danmaku hard resync after explicit seek at ${newPosition.positionMs}ms ($trigger)")
                     } else if (shouldReplaceDanmakuWindow(activeSegmentIndices, danmakuPositionMs, totalSegmentCount)) {
                         controller?.pause()
                         controller?.clear()
                     } else {
-                        controller?.seekTo(newPosition.positionMs)
-                        if (!exoPlayer.isPlaying) controller?.pause()
+                        controller?.seekTo(danmakuPositionMs)
+                        if (exoPlayer.isPlaying) {
+                            controller?.start(danmakuPositionMs)
+                        } else {
+                            controller?.pause()
+                        }
                     }
                 }
             }
