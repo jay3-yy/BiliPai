@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -25,13 +26,17 @@ import kotlin.math.PI
 @Composable
 internal fun AppleMusicInterlude(
     interlude: AppleMusicInterlude,
-    positionMs: Long,
+    positionMs: Long = 0L,
+    positionMsProvider: (() -> Long)? = null,
     contentColor: Color,
     textAlign: TextAlign,
     touchFeedbackEnabled: Boolean,
     onSeek: (Long) -> Unit
 ) {
-    val visible = interlude.isActiveAt(positionMs)
+    val readPositionMs = positionMsProvider ?: { positionMs }
+    val visible by androidx.compose.runtime.remember(interlude, positionMsProvider, positionMs) {
+        androidx.compose.runtime.derivedStateOf { interlude.isActiveAt(readPositionMs()) }
+    }
     AnimatedVisibility(
         visible = visible,
         enter = expandVertically(spring(dampingRatio = 0.78f, stiffness = 360f)) + fadeIn(),
@@ -59,7 +64,6 @@ internal fun AppleMusicInterlude(
                 else -> Alignment.CenterStart
             }
         ) {
-            val state = resolveAppleMusicInterludeGroupState(interlude, positionMs)
             // Apple's Android renderer animates the three-dot root as one group: a four-second
             // 1.0 -> 1.2 -> 1.0 breath, followed by a 750 ms swell and a 250 ms shrink/fade.
             // Drive it from playback time so pausing and seeking cannot leave a half-finished
@@ -70,6 +74,7 @@ internal fun AppleMusicInterlude(
             Box(modifier = Modifier.padding(INTERLUDE_BREATH_INSET_DP.dp)) {
                 Row(
                     modifier = Modifier.graphicsLayer {
+                        val state = resolveAppleMusicInterludeGroupState(interlude, readPositionMs())
                         scaleX = state.scale
                         scaleY = state.scale
                         alpha = state.alpha
@@ -80,12 +85,12 @@ internal fun AppleMusicInterlude(
                         // alignment changes cannot accidentally turn the animation back into a
                         // left-to-right disappearance.
                         val timelineIndex = resolveAppleMusicInterludeDotTimelineIndex(visualIndex)
-                        val timelineAlpha = resolveAppleMusicInterludeDotAlpha(
-                            interlude = interlude,
-                            positionMs = positionMs,
-                            dotIndex = timelineIndex
-                        )
                         Canvas(modifier = Modifier.size(INTERLUDE_DOT_CELL_DP.dp)) {
+                            val timelineAlpha = resolveAppleMusicInterludeDotAlpha(
+                                interlude = interlude,
+                                positionMs = readPositionMs(),
+                                dotIndex = timelineIndex
+                            )
                             drawCircle(
                                 color = contentColor.copy(
                                     alpha = INTERLUDE_DOT_ALPHA * timelineAlpha

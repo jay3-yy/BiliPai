@@ -300,7 +300,7 @@ fun TopControlBar(
                         if (likeStatusKnown && isLiked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp,
                         stringResource(if (likeStatusKnown) R.string.w9v_like else R.string.w9v_like_status_pending),
                         requireNotNull(likeClick), active = likeStatusKnown && isLiked, iconSize = 18,
-                        gestureModifier = likeGesture, progress = triplePress.progress,
+                        gestureModifier = likeGesture, progressProvider = { triplePress.progress },
                         count = visibleCount(com.android.purebilibili.core.store.FullscreenActionCount.LIKE, likeCount),
                     )
                 }
@@ -314,7 +314,7 @@ fun TopControlBar(
             if (showCoinBtn) {
                 HeaderIcon(
                     AppIcons.BiliCoin, stringResource(R.string.w9v_coin), { haptic(HapticType.LIGHT); requireNotNull(onCoinClick)() }, active = isCoined,
-                    progress = triplePress.progress, iconSize = 18,
+                    progressProvider = { triplePress.progress }, iconSize = 18,
                     count = visibleCount(com.android.purebilibili.core.store.FullscreenActionCount.COIN, coinCount),
                 )
             }
@@ -322,7 +322,7 @@ fun TopControlBar(
                 HeaderIcon(
                     if (isFavorited) Icons.Filled.Star else Icons.Outlined.StarBorder,
                     stringResource(R.string.w9v_favorite), { haptic(HapticType.LIGHT); requireNotNull(onFavoriteClick)() }, active = isFavorited, iconSize = 18,
-                    onLongClick = onFavoriteLongClick, progress = triplePress.progress,
+                    onLongClick = onFavoriteLongClick, progressProvider = { triplePress.progress },
                     modifier = Modifier.favoriteFolderMenuSource(),
                     count = visibleCount(com.android.purebilibili.core.store.FullscreenActionCount.FAVORITE, favoriteCount),
                 )
@@ -724,7 +724,7 @@ internal fun PortraitEngagementRail(
                     label = stringResource(R.string.w9v_like), onClick = onLike,
                     active = likeStatusKnown && isLiked,
                     whiteFilledIcon = whiteFilledIcons,
-                    gestureModifier = gesture, progress = triplePress.progress,
+                    gestureModifier = gesture, progressProvider = { triplePress.progress },
                     count = likeCount,
                     reserveCountSpace = true,
                 )
@@ -740,7 +740,7 @@ internal fun PortraitEngagementRail(
             PortraitRailAction(
                 icon = if (whiteFilledIcons) ImageVector.vectorResource(R.drawable.ic_portrait_coin_filled_24) else AppIcons.BiliCoin,
                 label = stringResource(R.string.w9v_coin), onClick = onCoin,
-                active = isCoined, progress = triplePress.progress,
+                active = isCoined, progressProvider = { triplePress.progress },
                 whiteFilledIcon = whiteFilledIcons,
                 count = coinCount, reserveCountSpace = true,
             )
@@ -749,7 +749,7 @@ internal fun PortraitEngagementRail(
                 label = stringResource(R.string.w9v_favorite), onClick = onFavorite, active = isFavorited,
                 whiteFilledIcon = whiteFilledIcons,
                 onLongClick = onQuickFavorite, modifier = Modifier.favoriteFolderMenuSource(),
-                progress = triplePress.progress,
+                progressProvider = { triplePress.progress },
                 count = favoriteCount,
                 reserveCountSpace = true,
             )
@@ -777,7 +777,7 @@ private fun PortraitRailAction(
     reserveCountSpace: Boolean = false,
     onLongClick: (() -> Unit)? = null,
     gestureModifier: Modifier? = null,
-    progress: Float = 0f,
+    progressProvider: () -> Float = { 0f },
 ) {
     val accent = AppContentColors.accent()
     val feedbackClick = appActionWithFeedback(com.android.purebilibili.core.ui.AppHapticScene.VIDEO_ACTIONS, onClick)
@@ -805,9 +805,10 @@ private fun PortraitRailAction(
             modifier = Modifier.size(44.dp),
             contentAlignment = Alignment.Center,
         ) {
-            if (progress > 0f) {
-                Canvas(Modifier.size(32.dp)) {
-                    drawArc(accent, -90f, -360f * progress, useCenter = false, style = Stroke(2.dp.toPx()))
+            Canvas(Modifier.size(32.dp)) {
+                val p = progressProvider()
+                if (p > 0f) {
+                    drawArc(accent, -90f, -360f * p, useCenter = false, style = Stroke(2.dp.toPx()))
                 }
             }
             AppIcon(
@@ -957,7 +958,7 @@ private fun HeaderIcon(
     iconSize: Int = 19,
     onLongClick: (() -> Unit)? = null,
     gestureModifier: Modifier? = null,
-    progress: Float = 0f,
+    progressProvider: () -> Float = { 0f },
     count: Long? = null,
     modifier: Modifier = Modifier,
     buttonSizeDp: Int? = null,
@@ -965,8 +966,11 @@ private fun HeaderIcon(
     val progressColor = AppContentColors.accent()
     CountedPlayerAction(count = count, iconSize = iconSize.dp, modifier = modifier) {
         HeaderButton(description, onClick, active, onLongClick, gestureModifier, buttonSizeDp = buttonSizeDp) {
-            if (progress > 0f) Canvas(Modifier.size(28.dp)) {
-                drawArc(progressColor, -90f, -360f * progress, useCenter = false, style = Stroke(2.dp.toPx()))
+            Canvas(Modifier.size(28.dp)) {
+                val p = progressProvider()
+                if (p > 0f) {
+                    drawArc(progressColor, -90f, -360f * p, useCenter = false, style = Stroke(2.dp.toPx()))
+                }
             }
             AppIcon(
                 imageVector = icon, contentDescription = null,

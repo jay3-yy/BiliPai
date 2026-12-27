@@ -232,9 +232,9 @@ internal fun BottomInputBar(
     glassVisibilityState: MutableTransitionState<Boolean>? = null,
 ) {
     val context = LocalContext.current
-    val appNavigationSettings by SettingsManager
-        .getAppNavigationSettings(context)
-        .collectAsStateWithLifecycle(initialValue = remember { SettingsManager.getInitialAppNavigationSettings() })
+    val appNavigationSettings by remember(context) {
+        SettingsManager.getAppNavigationSettings(context)
+    }.collectAsStateWithLifecycle(initialValue = remember { SettingsManager.getInitialAppNavigationSettings() })
     val autoHideOnScroll = appNavigationSettings.bottomBarVisibilityMode ==
         SettingsManager.BottomBarVisibilityMode.SCROLL_HIDE
     val isVisible = rememberCommentBarScrollVisible(autoHideOnScroll, scrollPositionProvider = scrollPositionProvider)

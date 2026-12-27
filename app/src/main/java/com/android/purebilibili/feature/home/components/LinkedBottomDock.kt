@@ -319,8 +319,11 @@ internal fun LinkedBottomDock(
             pendingUserImeRequest = true
             updatePhase(LinkedDockPhase.Search)
         }
-        val imeSettled = WindowInsets.ime
-            .getBottom(LocalDensity.current) == 0
+        val density = LocalDensity.current
+        val imeInsets = WindowInsets.ime
+        val imeSettled by remember(density, imeInsets) {
+            derivedStateOf { imeInsets.getBottom(density) == 0 }
+        }
         val mergeProgressProvider = remember(merge) {
             { merge.value.coerceIn(0f, 1f) }
         }

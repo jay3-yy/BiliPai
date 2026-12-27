@@ -58,6 +58,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
@@ -164,7 +165,7 @@ internal fun resolveVerticalPhoneDockWidth(labelMode: Int): Dp =
 
 internal data class VerticalPhoneDockSpace(val placement: PhoneDockPlacement, val width: Dp)
 
-internal val LocalVerticalPhoneDockSpace = staticCompositionLocalOf<VerticalPhoneDockSpace?> { null }
+internal val LocalVerticalPhoneDockSpace = compositionLocalOf<VerticalPhoneDockSpace?> { null }
 
 @Composable
 internal fun verticalPhoneDockProtectedEdges(): WindowInsets =

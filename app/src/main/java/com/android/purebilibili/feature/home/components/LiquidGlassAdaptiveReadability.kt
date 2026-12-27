@@ -16,9 +16,11 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
@@ -218,12 +220,12 @@ internal fun Modifier.trackLiquidGlassAdaptiveReadability(
 }
 
 @Composable
-internal fun rememberLiquidGlassAdaptiveContentColor(
+internal fun rememberLiquidGlassAdaptiveContentColorState(
     stableColor: Color,
     state: LiquidGlassAdaptiveReadabilityState,
     enabled: Boolean,
     contrastBackgroundColor: Color? = null,
-): Color {
+): State<Color> {
     val sampledColor = if (enabled) {
         when (state.foregroundTone) {
             LiquidGlassAdaptiveForegroundTone.DARK -> Color.Black.copy(alpha = 0.90f)
@@ -242,14 +244,26 @@ internal fun rememberLiquidGlassAdaptiveContentColor(
     }
     if (!com.android.purebilibili.core.ui.LocalComponentMotionEnabled.current ||
         com.android.purebilibili.core.ui.LocalSystemReduceMotion.current
-    ) return targetColor
-    val animatedColor by animateColorAsState(
+    ) return rememberUpdatedState(targetColor)
+    return animateColorAsState(
         targetValue = targetColor,
         animationSpec = tween(durationMillis = 240),
         label = "liquidGlassAdaptiveContentColor",
     )
-    return animatedColor
 }
+
+@Composable
+internal fun rememberLiquidGlassAdaptiveContentColor(
+    stableColor: Color,
+    state: LiquidGlassAdaptiveReadabilityState,
+    enabled: Boolean,
+    contrastBackgroundColor: Color? = null,
+): Color = rememberLiquidGlassAdaptiveContentColorState(
+    stableColor = stableColor,
+    state = state,
+    enabled = enabled,
+    contrastBackgroundColor = contrastBackgroundColor,
+).value
 
 internal fun resolveLiquidGlassContrastGuardedForeground(
     sampledColor: Color,

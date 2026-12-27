@@ -2543,7 +2543,7 @@ internal fun HomeHeader(
             tabShadowElevationState = tabShadowElevationState,
             uiSkinDecoration = uiSkinDecoration,
             topChromeLiquidGlassEnabled = topChromeLiquidGlassEnabled,
-            currentTabHeight = currentTabHeight,
+            expandedTabHeight = expandedTabHeight,
             currentTabHeightState = currentTabHeightState,
             tabAlphaState = tabAlphaState,
             tabContentAlphaState = tabContentAlphaState,
@@ -3077,7 +3077,7 @@ private fun HomeHeaderTopTabsSlot(
     tabShadowElevationState: State<Dp>,
     uiSkinDecoration: HomeUiSkinDecoration?,
     topChromeLiquidGlassEnabled: Boolean,
-    currentTabHeight: Dp,
+    expandedTabHeight: Dp,
     currentTabHeightState: State<Dp>,
     tabAlphaState: State<Float>,
     tabContentAlphaState: State<Float>,
@@ -3252,7 +3252,7 @@ private fun HomeHeaderTopTabsSlot(
                 useBottomBarMatchedSurface = !usePlainIllustratedTopTabs && useTopTabBottomBarMatchedDock,
                 drawMatchedShellLens = topTabLiquidGlassEnabled,
                 matchedShellLensIntensity = resolveFloatingDockGeometryScale(
-                    currentTabHeight.value
+                    expandedTabHeight.value
                 ),
                 // Floating / matched dock: length follows icon+text × tab count (no full-bleed empty glass).
                 wrapDockWidth = !usePlainIllustratedTopTabs && wrapTopTabDockWidth,
@@ -3307,7 +3307,7 @@ private fun HomeHeaderTopTabsSlot(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .homeHeaderDeferredHeight { currentTabHeight }
+                .homeHeaderDeferredHeight { currentTabHeightState.value }
                 .padding(horizontal = AppSpacingTokens.Small),
             verticalAlignment = Alignment.CenterVertically,
         ) {

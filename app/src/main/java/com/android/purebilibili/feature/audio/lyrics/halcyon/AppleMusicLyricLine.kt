@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -73,7 +74,8 @@ internal fun appleMusicLyricStackedSecondaryPadding(aboveOriginal: Boolean) =
 @Composable
 internal fun AppleMusicSingleLyricLine(
     line: HalcyonLyricLine,
-    currentPositionMs: Long,
+    currentPositionMs: Long = Long.MIN_VALUE,
+    currentPositionMsState: State<Long>? = null,
     showTranslation: Boolean,
     showPronunciation: Boolean,
     fontFamily: FontFamily?,
@@ -118,6 +120,7 @@ internal fun AppleMusicSingleLyricLine(
         userScrolling = true,
         nonCurrentLineBlurEnabled = false,
         currentPositionMs = currentPositionMs,
+        currentPositionMsState = currentPositionMsState,
         showTranslation = showTranslation,
         showPronunciation = showPronunciation,
         pronunciationBelow = pronunciationBelow,
@@ -163,7 +166,8 @@ internal fun AppleMusicLyricLine(
     userScrolling: Boolean,
     nonCurrentLineBlurEnabled: Boolean,
     nonCurrentLineBlurPercent: Int = 100,
-    currentPositionMs: Long,
+    currentPositionMs: Long = Long.MIN_VALUE,
+    currentPositionMsState: State<Long>? = null,
     showTranslation: Boolean,
     showPronunciation: Boolean,
     pronunciationBelow: Boolean,
@@ -416,6 +420,7 @@ internal fun AppleMusicLyricLine(
                 text = primaryText,
                 words = primaryWords,
                 positionMs = currentPositionMs,
+                positionMsState = currentPositionMsState,
                 active = active,
                 style = primaryStyle,
                 contentColor = contentColor,
@@ -475,6 +480,7 @@ internal fun AppleMusicLyricLine(
                     text = background,
                     words = line.backgroundWords,
                     positionMs = currentPositionMs,
+                    positionMsState = currentPositionMsState,
                     active = active,
                     style = secondaryStyle.copy(color = contentColor.copy(alpha = 0.72f)),
                     contentColor = contentColor,

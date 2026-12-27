@@ -197,16 +197,26 @@ internal fun ProfileExpandedAvatar(
 internal fun ProfilePhotoToolbarIcon(
     imageVector: androidx.compose.ui.graphics.vector.ImageVector,
     contentDescription: String,
-    normalColor: Color,
+    normalColor: Color = Color.Unspecified,
     photoFractionProvider: () -> Float,
     modifier: Modifier = Modifier,
+    normalColorProvider: (() -> Color)? = null,
 ) {
     Box(modifier = modifier) {
-        AppIcon(
-            imageVector, contentDescription,
-            tint = normalColor,
-            modifier = Modifier.graphicsLayer { alpha = 1f - photoFractionProvider() },
-        )
+        if (normalColorProvider != null) {
+            ProfilePhotoToolbarIconTintLeaf(
+                imageVector = imageVector,
+                contentDescription = contentDescription,
+                colorProvider = normalColorProvider,
+                modifier = Modifier.graphicsLayer { alpha = 1f - photoFractionProvider() },
+            )
+        } else {
+            AppIcon(
+                imageVector, contentDescription,
+                tint = normalColor,
+                modifier = Modifier.graphicsLayer { alpha = 1f - photoFractionProvider() },
+            )
+        }
         AppIcon(
             imageVector, null,
             tint = Color.White,
@@ -215,4 +225,19 @@ internal fun ProfilePhotoToolbarIcon(
                 .clearAndSetSemantics {},
         )
     }
+}
+
+@Composable
+private fun ProfilePhotoToolbarIconTintLeaf(
+    imageVector: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    colorProvider: () -> Color,
+    modifier: Modifier = Modifier,
+) {
+    AppIcon(
+        imageVector = imageVector,
+        contentDescription = contentDescription,
+        tint = colorProvider(),
+        modifier = modifier,
+    )
 }

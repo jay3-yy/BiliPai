@@ -139,6 +139,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -152,6 +153,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
@@ -295,6 +297,10 @@ internal val LocalMusicPlayerMaterial = staticCompositionLocalOf {
         shadowColor = Color.Unspecified,
         likeColor = Color.Unspecified,
     )
+}
+
+internal val LocalMusicPlayerBackdropColorState = staticCompositionLocalOf<State<Color>> {
+    mutableStateOf(Color.Unspecified)
 }
 
 /** 当前听视频页前景色（随封面色板明暗切换，保证可读）。 */
@@ -645,7 +651,7 @@ internal fun MusicPlayerContent(
             musicChromeHidden = true
         }
     }
-    val musicChromeAlpha by animateFloatAsState(
+    val musicChromeAlphaState = animateFloatAsState(
         targetValue = if (musicChromeVisible) 1f else 0.28f,
         animationSpec = if (reduceMotion) snap() else tween(400),
         label = "music_chrome_alpha"
@@ -785,14 +791,18 @@ internal fun MusicPlayerContent(
     } else {
         effectivePlayerPalette.accent
     }
-    val backgroundColor by animateColorAsState(
+    val backgroundColorState = animateColorAsState(
         targetValue = effectiveBaseColor,
         animationSpec = if (effectiveReduceMotion) snap() else AppMotionTokens.emphasizedSpec(),
         label = "music_palette"
     )
-    androidx.compose.runtime.SideEffect {
-        com.android.purebilibili.feature.audio.player.AudioNowPlayingSession
-            .publishImmersiveBackdropColor(backgroundColor)
+    LaunchedEffect(backgroundColorState) {
+        snapshotFlow { backgroundColorState.value }
+            .distinctUntilChanged()
+            .collect {
+                com.android.purebilibili.feature.audio.player.AudioNowPlayingSession
+                    .publishImmersiveBackdropColor(it)
+            }
     }
     androidx.compose.runtime.DisposableEffect(Unit) {
         onDispose {
@@ -829,7 +839,7 @@ internal fun MusicPlayerContent(
         glassEnabled = glassEnabled,
         coverStyle = coverStyle
     )
-    val pageBackground = backgroundColor
+    val pageBackground = effectiveBaseColor
     val resolvedContentColor = Color.White
     // Immersive artwork owns this page's contrast; ordinary controls use one neutral foreground.
     val resolvedAccentColor = resolvedContentColor
@@ -843,7 +853,7 @@ internal fun MusicPlayerContent(
     val materialBorderColor = Color.White.copy(alpha = 0.28f)
     val musicMaterial = MusicPlayerMaterial(
         mode = materialMode,
-        backdropColor = backgroundColor,
+        backdropColor = effectiveBaseColor,
         surfaceColor = materialSurfaceColor,
         contentColor = resolvedContentColor,
         accentColor = resolvedAccentColor,
@@ -855,6 +865,7 @@ internal fun MusicPlayerContent(
     CompositionLocalProvider(
         com.android.purebilibili.feature.audio.lyrics.halcyon.LocalPlayerSurfaceActive provides playerSurfaceActive,
         LocalMusicPlayerMaterial provides musicMaterial,
+        LocalMusicPlayerBackdropColorState provides backgroundColorState,
         LocalMusicPlaybackPositionState provides livePositionState,
         LocalMusicPlaybackPlayer provides playbackPositionSource.takeIf {
             isPodcastPlayerUi && podcastVideoPreviewEnabled
@@ -864,7 +875,7 @@ internal fun MusicPlayerContent(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .background(pageBackground)
+            .drawBehind { drawRect(backgroundColorState.value) }
     ) {
         val availableWidthDp = maxWidth.value.roundToInt()
         val availableHeightDp = maxHeight.value.roundToInt()
@@ -920,7 +931,7 @@ internal fun MusicPlayerContent(
                 modifier = Modifier
                     .fillMaxSize()
                     .then(musicBackdropSource.modifier)
-                    .background(pageBackground)
+                    .drawBehind { drawRect(backgroundColorState.value) }
             ) {
                 MusicArtworkBackground(
                     bitmap = artworkBitmap.takeIf {
@@ -928,7 +939,7 @@ internal fun MusicPlayerContent(
                     },
                     palette = effectivePlayerPalette,
                     glowColor = effectiveAccentColor,
-                    fallbackColor = backgroundColor,
+                    fallbackColor = effectiveBaseColor,
                     isPlaying = state.isPlaying,
                     atmosphereEnabled = audioSpectrumEnabled,
                     reduceMotion = effectiveReduceMotion,
@@ -1075,7 +1086,7 @@ internal fun MusicPlayerContent(
                                         onSeek(positionMs)
                                     },
                                     glassEnabled = glassEnabled,
-                                    glassTintColor = backgroundColor,
+                                    glassTintColor = effectiveBaseColor,
                                     isDarkEnvironment = isDarkEnvironment,
                                     miuixBackdrop = musicBackdrop,
                                     modifier = Modifier.fillMaxWidth(),
@@ -1122,7 +1133,7 @@ internal fun MusicPlayerContent(
                                 onOpenLyricsSearch = { showLyricsSearch = true },
                                 blurEffectsEnabled = lyricsBlurEffectsEnabled,
                                 reduceMotion = effectiveReduceMotion,
-                                glassTintColor = backgroundColor,
+                                glassTintColor = effectiveBaseColor,
                                 isDarkEnvironment = isDarkEnvironment,
                                 liquidGlassTuning = liquidGlassTuning,
                                 miuixBackdrop = musicBackdrop,
@@ -1146,7 +1157,7 @@ internal fun MusicPlayerContent(
                                     glassEnabled = glassEnabled,
                                     miuixBackdrop = musicBackdrop,
                                     liquidGlassTuning = liquidGlassTuning,
-                                    glassTintColor = backgroundColor,
+                                    glassTintColor = effectiveBaseColor,
                                     isDarkEnvironment = isDarkEnvironment,
                                     reduceMotion = effectiveReduceMotion,
                                     isLiked = isLiked,
@@ -1207,7 +1218,7 @@ internal fun MusicPlayerContent(
                                 onQueueClick = { showQueue = !showQueue },
                                 isQueueActive = showQueue,
                                 miuixBackdrop = musicBackdrop,
-                                glassTintColor = backgroundColor,
+                                glassTintColor = effectiveBaseColor,
                                 isDarkEnvironment = isDarkEnvironment,
                                 coverStyle = coverStyle,
                                 onToggleCoverStyle = {
@@ -1271,7 +1282,7 @@ internal fun MusicPlayerContent(
                                     glassEnabled = glassEnabled,
                                     miuixBackdrop = musicBackdrop,
                                     liquidGlassTuning = liquidGlassTuning,
-                                    glassTintColor = backgroundColor,
+                                    glassTintColor = effectiveBaseColor,
                                     isDarkEnvironment = isDarkEnvironment,
                                     reduceMotion = effectiveReduceMotion,
                                     isLiked = isLiked,
@@ -1338,7 +1349,7 @@ internal fun MusicPlayerContent(
                                 onQueueClick = { showQueue = !showQueue },
                                 isQueueActive = showQueue,
                                 miuixBackdrop = musicBackdrop,
-                                glassTintColor = backgroundColor,
+                                glassTintColor = effectiveBaseColor,
                                 isDarkEnvironment = isDarkEnvironment,
                                 coverStyle = coverStyle,
                                 onToggleCoverStyle = {
@@ -1360,7 +1371,7 @@ internal fun MusicPlayerContent(
                                 isHeadphoneAudioOutput = audioOutputDevice.isHeadphoneLike,
                                 onAudioOutputBadgeClick = { showAudioBluetoothDialog = true },
                                 onSpeedClick = onSpeedClick,
-                                chromeAlpha = musicChromeAlpha,
+                                chromeAlphaProvider = { musicChromeAlphaState.value },
                                 onChromeTap = { showMusicChrome() },
                                 titleCollapsed = musicTitleCollapsed,
                                 onToggleTitleCollapsed = { musicTitleCollapsed = !musicTitleCollapsed },
@@ -1384,7 +1395,7 @@ internal fun MusicPlayerContent(
                                 onOpenLyricsSearch = { showLyricsSearch = true },
                                 blurEffectsEnabled = lyricsBlurEffectsEnabled,
                                 reduceMotion = effectiveReduceMotion,
-                                glassTintColor = backgroundColor,
+                                glassTintColor = effectiveBaseColor,
                                 isDarkEnvironment = isDarkEnvironment,
                                 liquidGlassTuning = liquidGlassTuning,
                                 miuixBackdrop = musicBackdrop,
@@ -1455,7 +1466,7 @@ internal fun MusicPlayerContent(
                                             Row(
                                                 modifier = Modifier
                                                     .graphicsLayer {
-                                                        alpha = musicChromeAlpha
+                                                        alpha = musicChromeAlphaState.value
                                                         compositingStrategy = CompositingStrategy.ModulateAlpha
                                                     }
                                                     // 只约束外壳形状，不裁剪子按钮的弹性位移与缩放。
@@ -1614,7 +1625,7 @@ internal fun MusicPlayerContent(
                             onOpenLyricsSearch = { showLyricsSearch = true },
                             blurEffectsEnabled = lyricsBlurEffectsEnabled,
                             reduceMotion = effectiveReduceMotion,
-                            glassTintColor = backgroundColor,
+                            glassTintColor = effectiveBaseColor,
                             isDarkEnvironment = isDarkEnvironment,
                             liquidGlassTuning = liquidGlassTuning,
                             miuixBackdrop = musicBackdrop,
@@ -1641,7 +1652,7 @@ internal fun MusicPlayerContent(
                 glassEnabled = glassEnabled,
                 reduceMotion = effectiveReduceMotion,
                 lyricsBlurEffectsEnabled = lyricsBlurEffectsEnabled,
-                backgroundColor = backgroundColor,
+                backgroundColor = effectiveBaseColor,
                 musicBackdrop = musicBackdrop,
                 liquidGlassTuning = liquidGlassTuning,
                 progressSeekRevision = progressSeekRevision,
@@ -1760,7 +1771,7 @@ internal fun MusicPlayerContent(
                                     glassEnabled = glassEnabled,
                                     miuixBackdrop = musicBackdrop,
                                     liquidGlassTuning = liquidGlassTuning,
-                                    glassTintColor = backgroundColor,
+                                    glassTintColor = effectiveBaseColor,
                                     isDarkEnvironment = isDarkEnvironment,
                                     reduceMotion = effectiveReduceMotion,
                                     isLiked = isLiked,
@@ -1834,7 +1845,7 @@ internal fun MusicPlayerContent(
                                     }
                                 },
                                 miuixBackdrop = musicBackdrop,
-                                glassTintColor = backgroundColor,
+                                glassTintColor = effectiveBaseColor,
                                 isDarkEnvironment = isDarkEnvironment,
                                 coverStyle = coverStyle,
                                 onToggleCoverStyle = {
@@ -1884,7 +1895,7 @@ internal fun MusicPlayerContent(
                                                 onOpenLyricsSearch = { showLyricsSearch = true },
                                                 blurEffectsEnabled = lyricsBlurEffectsEnabled,
                                                 reduceMotion = effectiveReduceMotion,
-                                                glassTintColor = backgroundColor,
+                                                glassTintColor = effectiveBaseColor,
                                                 isDarkEnvironment = isDarkEnvironment,
                                                 liquidGlassTuning = liquidGlassTuning,
                                                 miuixBackdrop = musicBackdrop,
@@ -1908,7 +1919,7 @@ internal fun MusicPlayerContent(
                                                 glassEnabled = glassEnabled,
                                                 reduceMotion = effectiveReduceMotion,
                                                 miuixBackdrop = musicBackdrop,
-                                                glassTintColor = backgroundColor,
+                                                glassTintColor = effectiveBaseColor,
                                                 isDarkEnvironment = isDarkEnvironment,
                                                 liquidGlassTuning = liquidGlassTuning,
                                                 isPlaying = state.isPlaying,
@@ -1999,7 +2010,7 @@ internal fun MusicPlayerContent(
                     glassEnabled = glassEnabled,
                     reduceMotion = effectiveReduceMotion,
                     miuixBackdrop = if (glassEnabled) queueBackdropSource.backdrop else musicBackdrop,
-                    glassTintColor = backgroundColor,
+                    glassTintColor = effectiveBaseColor,
                     liquidGlassTuning = liquidGlassTuning,
                     isDarkEnvironment = isDarkEnvironment,
                     modifier = Modifier
@@ -2015,7 +2026,7 @@ internal fun MusicPlayerContent(
                 glassEnabled = glassEnabled,
                 miuixBackdrop = musicBackdrop,
                 liquidGlassTuning = liquidGlassTuning,
-                glassTintColor = backgroundColor,
+                glassTintColor = effectiveBaseColor,
                 isDarkEnvironment = isDarkEnvironment,
                 onBack = onBack,
                 onMore = {
@@ -2268,7 +2279,7 @@ internal fun MusicPlayerContent(
                                     isSelected = lyricsShowTranslations,
                                     glassEnabled = glassEnabled,
                                     miuixBackdrop = musicBackdrop,
-                                    glassTintColor = backgroundColor,
+                                    glassTintColor = effectiveBaseColor,
                                     isDarkEnvironment = isDarkEnvironment,
                                     liquidGlassTuning = liquidGlassTuning,
                                     onClick = {
@@ -2283,7 +2294,7 @@ internal fun MusicPlayerContent(
                                     glassEnabled = glassEnabled,
                                     miuixBackdrop = musicBackdrop,
                                     liquidGlassTuning = liquidGlassTuning,
-                                    glassTintColor = backgroundColor,
+                                    glassTintColor = effectiveBaseColor,
                                     isDarkEnvironment = isDarkEnvironment,
                                     onClick = {
                                         showMusicChrome()
@@ -2322,7 +2333,7 @@ internal fun MusicPlayerContent(
                             glassEnabled = glassEnabled,
                             miuixBackdrop = musicBackdrop,
                             modifier = Modifier.graphicsLayer {
-                                alpha = if (isPodcastPlayerUi) 1f else musicChromeAlpha
+                                alpha = if (isPodcastPlayerUi) 1f else musicChromeAlphaState.value
                             },
                         )
                     }
@@ -3465,6 +3476,7 @@ private fun PlayerPage(
     chromeHidden: Boolean = false,
     /** 第一段降透明系数（标题/点赞行沿用）。 */
     chromeAlpha: Float = 1f,
+    chromeAlphaProvider: (() -> Float)? = null,
     onChromeTap: (() -> Unit)? = null,
     titleCollapsed: Boolean = false,
     onToggleTitleCollapsed: (() -> Unit)? = null,
@@ -3622,7 +3634,7 @@ private fun PlayerPage(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .graphicsLayer { alpha = chromeAlpha }
+                    .graphicsLayer { alpha = chromeAlphaProvider?.invoke() ?: chromeAlpha }
                     .pointerInput(onToggleTitleCollapsed, titleCollapsed, chromeVisible) {
                         if (onToggleTitleCollapsed == null) return@pointerInput
                         var accumulatedDrag = 0f

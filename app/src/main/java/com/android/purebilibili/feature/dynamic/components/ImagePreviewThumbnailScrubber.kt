@@ -25,6 +25,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -38,8 +40,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -121,11 +125,14 @@ internal fun ImagePreviewThumbnailScrubber(
         }
     }
 
-    val bubbleAlpha by animateFloatAsState(
+    val bubbleAlphaState = animateFloatAsState(
         targetValue = if (bubbleVisible) 1f else 0f,
         animationSpec = tween(durationMillis = if (bubbleVisible) 120 else 220),
         label = "thumbnailScrubBubbleAlpha",
     )
+    val showBubble by remember(bubbleAlphaState) {
+        derivedStateOf { bubbleAlphaState.value > 0.005f }
+    }
 
     LaunchedEffect(currentIndex, images.size) {
         val start = itemStarts.getOrNull(currentIndex) ?: Float.NaN
@@ -156,12 +163,13 @@ internal fun ImagePreviewThumbnailScrubber(
                 .height(26.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
-            if (bubbleAlpha > 0.005f) {
+            if (showBubble) {
                 Box(
                     modifier = Modifier
                         .onGloballyPositioned { bubbleWidthPx = it.size.width.toFloat() }
                         .graphicsLayer {
-                            alpha = bubbleAlpha
+                            val currentAlpha = bubbleAlphaState.value
+                            alpha = currentAlpha
                             val start = itemStarts.getOrNull(currentIndex) ?: Float.NaN
                             val end = itemEnds.getOrNull(currentIndex) ?: Float.NaN
                             val centerInStrip = if (!start.isNaN() && !end.isNaN()) {
@@ -172,7 +180,7 @@ internal fun ImagePreviewThumbnailScrubber(
                             val rawX = stripLeftInContainerPx + centerInStrip - bubbleWidthPx * 0.5f
                             val maxX = (rowWidthPx - bubbleWidthPx).coerceAtLeast(0f)
                             translationX = rawX.coerceIn(0f, maxX)
-                            val scale = 0.92f + 0.08f * bubbleAlpha
+                            val scale = 0.92f + 0.08f * currentAlpha
                             scaleX = scale
                             scaleY = scale
                         }
@@ -256,70 +264,93 @@ internal fun ImagePreviewThumbnailScrubber(
                     horizontalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
                     images.forEachIndexed { index, rawUrl ->
-                        val isSelected = index == currentIndex
-                        val thumbWidth by animateDpAsState(
-                            targetValue = if (isSelected) 40.dp else 28.dp,
-                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                            label = "thumbWidth",
+                        ImagePreviewThumbnailItem(
+                            rawUrl = rawUrl,
+                            isSelected = index == currentIndex,
+                            headers = headers,
+                            imageLoader = imageLoader,
+                            onBoundsMeasured = { start, end ->
+                                itemStarts[index] = start
+                                itemEnds[index] = end
+                            },
                         )
-                        val thumbHeight by animateDpAsState(
-                            targetValue = if (isSelected) 44.dp else 38.dp,
-                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                            label = "thumbHeight",
-                        )
-                        val extraHorizontalPadding by animateDpAsState(
-                            targetValue = if (isSelected) 4.dp else 0.dp,
-                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                            label = "thumbGap",
-                        )
-                        val thumbAlpha by animateFloatAsState(
-                            targetValue = if (isSelected) 1f else 0.72f,
-                            label = "thumbAlpha",
-                        )
-                        val shape = RoundedCornerShape(if (isSelected) 6.dp else 4.dp)
-                        val normalizedUrl = remember(rawUrl) { normalizeImageUrl(rawUrl) }
-                        val request = remember(normalizedUrl) {
-                            ImageRequest.Builder(context)
-                                .data(normalizedUrl)
-                                .httpHeaders(headers)
-                                .size(160, 160)
-                                .crossfade(false)
-                                .build()
-                        }
-                        Box(
-                            modifier = Modifier
-                                .padding(horizontal = extraHorizontalPadding)
-                                .width(thumbWidth)
-                                .height(thumbHeight)
-                                .onGloballyPositioned { coords ->
-                                    val start = coords.positionInParent().x
-                                    itemStarts[index] = start
-                                    itemEnds[index] = start + coords.size.width
-                                }
-                                .graphicsLayer { alpha = thumbAlpha }
-                                .clip(shape)
-                                .background(Color.White.copy(alpha = 0.14f))
-                                .then(
-                                    if (isSelected) {
-                                        Modifier.border(1.5.dp, Color.White, shape)
-                                    } else {
-                                        Modifier
-                                    }
-                                ),
-                        ) {
-                            PageAwareAsyncImage(
-                                model = request,
-                                imageLoader = imageLoader,
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .width(thumbWidth)
-                                    .height(thumbHeight),
-                            )
-                        }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ImagePreviewThumbnailItem(
+    rawUrl: String,
+    isSelected: Boolean,
+    headers: NetworkHeaders,
+    imageLoader: ImageLoader,
+    onBoundsMeasured: (start: Float, end: Float) -> Unit,
+) {
+    val context = LocalContext.current
+    val thumbWidthState = animateDpAsState(
+        targetValue = if (isSelected) 40.dp else 28.dp,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "thumbWidth",
+    )
+    val thumbHeightState = animateDpAsState(
+        targetValue = if (isSelected) 44.dp else 38.dp,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "thumbHeight",
+    )
+    val extraHorizontalPaddingState = animateDpAsState(
+        targetValue = if (isSelected) 4.dp else 0.dp,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "thumbGap",
+    )
+    val thumbAlphaState = animateFloatAsState(
+        targetValue = if (isSelected) 1f else 0.72f,
+        label = "thumbAlpha",
+    )
+    val shape = RoundedCornerShape(if (isSelected) 6.dp else 4.dp)
+    val normalizedUrl = remember(rawUrl) { normalizeImageUrl(rawUrl) }
+    val request = remember(normalizedUrl) {
+        ImageRequest.Builder(context)
+            .data(normalizedUrl)
+            .httpHeaders(headers)
+            .size(160, 160)
+            .crossfade(false)
+            .build()
+    }
+    Box(
+        modifier = Modifier
+            .layout { measurable, constraints ->
+                val padPx = extraHorizontalPaddingState.value.roundToPx().coerceAtLeast(0)
+                val wPx = thumbWidthState.value.roundToPx().coerceAtLeast(0)
+                val hPx = thumbHeightState.value.roundToPx().coerceAtLeast(0)
+                val placeable = measurable.measure(Constraints.fixed(wPx, hPx))
+                layout(wPx + padPx * 2, hPx) {
+                    placeable.placeRelative(padPx, 0)
+                }
+            }
+            .onGloballyPositioned { coords ->
+                val start = coords.positionInParent().x
+                onBoundsMeasured(start, start + coords.size.width)
+            }
+            .graphicsLayer { alpha = thumbAlphaState.value }
+            .clip(shape)
+            .background(Color.White.copy(alpha = 0.14f))
+            .then(
+                if (isSelected) {
+                    Modifier.border(1.5.dp, Color.White, shape)
+                } else {
+                    Modifier
+                }
+            ),
+    ) {
+        PageAwareAsyncImage(
+            model = request,
+            imageLoader = imageLoader,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.matchParentSize(),
+        )
     }
 }

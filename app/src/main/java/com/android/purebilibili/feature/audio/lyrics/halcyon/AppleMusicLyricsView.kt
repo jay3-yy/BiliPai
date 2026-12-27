@@ -233,14 +233,14 @@ internal fun AppleMusicLyricsView(
             }
         }
     }
-    var smoothPositionMs by remember(lyrics) { mutableLongStateOf(initialPosition) }
+    val smoothPositionState = remember(lyrics) { mutableLongStateOf(initialPosition) }
     val latestPosition by rememberUpdatedState(positionProvider)
     val latestPlaying by rememberUpdatedState(renderIsPlaying)
     val latestPlaybackSpeed by rememberUpdatedState(playbackSpeed)
 
     LaunchedEffect(lyrics, visualWorkActive, renderIsPlaying, reduceMotion) {
         if (visualWorkActive && (!renderIsPlaying || reduceMotion)) {
-            snapshotFlow { latestPosition() }.collect { smoothPositionMs = it }
+            snapshotFlow { latestPosition() }.collect { smoothPositionState.longValue = it }
         }
     }
 
@@ -252,10 +252,10 @@ internal fun AppleMusicLyricsView(
             ?: line.backgroundEndMs
             ?: (startMs + 4_000L)
         val sampled = latestPosition()
-        smoothPositionMs = when {
+        smoothPositionState.longValue = when {
             sampled in startMs until endMs.coerceAtLeast(startMs + 1L) -> sampled
-            smoothPositionMs < startMs -> startMs
-            else -> smoothPositionMs
+            smoothPositionState.longValue < startMs -> startMs
+            else -> smoothPositionState.longValue
         }
     }
     // Keep one frame-clock loop for the lifetime of this lyric list. Keying it on the 10 Hz
@@ -266,7 +266,7 @@ internal fun AppleMusicLyricsView(
         // latest sample so reopening starts from the correct line, then let the active playing
         // page resume the smooth karaoke clock below.
         if (!pageVisible || !renderIsPlaying || reduceMotion) {
-            smoothPositionMs = latestPosition()
+            smoothPositionState.longValue = latestPosition()
             return@LaunchedEffect
         }
         var lastFrameNs = 0L
@@ -276,13 +276,13 @@ internal fun AppleMusicLyricsView(
             val playing = latestPlaying
             if (lastFrameNs == 0L) {
                 lastFrameNs = frameNs
-                smoothPositionMs = sampled
+                smoothPositionState.longValue = sampled
                 continue
             }
             val dtMs = (frameNs - lastFrameNs) / 1_000_000L
             lastFrameNs = frameNs
-            smoothPositionMs = nextSmoothLyricPositionMs(
-                displayMs = smoothPositionMs,
+            smoothPositionState.longValue = nextSmoothLyricPositionMs(
+                displayMs = smoothPositionState.longValue,
                 sampledMs = sampled,
                 frameDeltaMs = dtMs,
                 playing = playing,
@@ -294,8 +294,8 @@ internal fun AppleMusicLyricsView(
     // and rebuilt the LazyColumn's interval content for every line of the song -- on every one
     // of the 120 ticks a second. Derive the interlude instead: it changes a handful of times per
     // song, and the per-frame reads below now sit inside the item bodies that actually need them.
-    val activeInterlude by remember(interludes) {
-        derivedStateOf { interludes.firstOrNull { it.isActiveAt(smoothPositionMs) } }
+    val activeInterlude by remember(interludes, smoothPositionState) {
+        derivedStateOf { interludes.firstOrNull { it.isActiveAt(smoothPositionState.longValue) } }
     }
     val activeIndex = currentIndex.coerceIn(0, lyrics.lastIndex)
     val backgroundFocusIndex = resolveAppleMusicLyricsBackgroundFocusIndex(
@@ -491,7 +491,7 @@ internal fun AppleMusicLyricsView(
                     item(key = "interlude-${interlude.startMs}-${interlude.endMs}", contentType = "interlude") {
                         AppleMusicInterlude(
                             interlude = interlude,
-                            positionMs = smoothPositionMs,
+                            positionMsProvider = { smoothPositionState.longValue },
                             contentColor = contentColor,
                             textAlign = line.duetTextAlign(defaultTextAlign),
                             touchFeedbackEnabled = touchFeedbackEnabled,
@@ -503,7 +503,9 @@ internal fun AppleMusicLyricsView(
                 }
                 val itemKey = "${line.timeMs}-$index"
                 item(key = itemKey, contentType = "lyric_line") {
-                    val duetActive = line.isDuetLine() && line.isActiveAt(smoothPositionMs)
+                    val duetActive by remember(line, smoothPositionState) {
+                        derivedStateOf { line.isDuetLine() && line.isActiveAt(smoothPositionState.longValue) }
+                    }
                     val lineIsActive = activeInterlude == null && (index == activeIndex || duetActive)
                     val presentation = linePresentation?.invoke(index, line)
                     val rowModifier = Modifier
@@ -536,8 +538,9 @@ internal fun AppleMusicLyricsView(
                         nonCurrentLineBlurEnabled = nonCurrentLineBlurEnabled && isPlaying,
                         nonCurrentLineBlurPercent = nonCurrentLineBlurPercent,
                         // Do not invalidate every retained LazyColumn row for every playback tick.
-                        // Only the active (or simultaneous duet) line needs a changing karaoke position.
-                        currentPositionMs = if (lineIsActive) smoothPositionMs else Long.MIN_VALUE,
+                        // Only pass the live State to the active (or simultaneous duet) line so words
+                        // read it in draw/layer phase without recomposing the row at 60–120 Hz.
+                        currentPositionMsState = if (lineIsActive) smoothPositionState else null,
                         showTranslation = presentation?.showTranslation ?: showTranslation,
                         showPronunciation = presentation?.showPronunciation ?: showPronunciation,
                         pronunciationBelow = pronunciationBelow,

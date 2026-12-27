@@ -84,6 +84,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import com.android.purebilibili.core.ui.findHostActivity
@@ -562,18 +564,19 @@ private fun MiniPlayerSessionOverlay(
 
     // 动画 - 只有在非拖动时才使用动画
     // 如果是 Stashed 状态，TargetX 应该在屏幕边缘外只露一点，或者贴在边缘
-    val targetOffsetX = if (isStashed) {
-        if (stashSide == com.android.purebilibili.core.util.CardPositionManager.CardHorizontalPosition.LEFT) {
-            0f // 左侧贴边
+    val targetOffsetXProvider: () -> Float = {
+        if (isStashed) {
+            if (stashSide == com.android.purebilibili.core.util.CardPositionManager.CardHorizontalPosition.LEFT) {
+                0f // 左侧贴边
+            } else {
+                // 右侧贴边
+                with(density) { screenWidthPx - layoutPolicy.stashedWidthDp.dp.toPx() }
+            }
         } else {
-            // 右侧贴边
-            with(density) { screenWidthPx - layoutPolicy.stashedWidthDp.dp.toPx() }
+            offsetX
         }
-    } else {
-        offsetX
     }
-
-    val targetOffsetY = if (isStashed) stashedOffsetY else offsetY
+    val targetOffsetYProvider: () -> Float = { if (isStashed) stashedOffsetY else offsetY }
 
     fun clampCurrentOffset() {
         val clamped = resolveMiniPlayerOffsetAfterSizeChanged(
@@ -623,8 +626,8 @@ private fun MiniPlayerSessionOverlay(
     }
 
     // 2D 速度注入状态：声明须先于局部释放函数，Kotlin 局部函数不能前向引用局部 val。
-    val offsetXAnimatable = remember { Animatable(targetOffsetX) }
-    val offsetYAnimatable = remember { Animatable(targetOffsetY) }
+    val offsetXAnimatable = remember { Animatable(targetOffsetXProvider()) }
+    val offsetYAnimatable = remember { Animatable(targetOffsetYProvider()) }
     var pendingSnapVelocityX by remember { mutableFloatStateOf(0f) }
     var pendingSnapVelocityY by remember { mutableFloatStateOf(0f) }
     val dragVelocityTracker = remember { VelocityTracker() }
@@ -748,44 +751,53 @@ private fun MiniPlayerSessionOverlay(
     }
 
     LaunchedEffect(
-        targetOffsetX,
         isDraggingPosition,
         isResizing,
         isStashed,
-        reduceMotion
+        stashSide,
+        screenWidthPx,
+        layoutPolicy,
+        reduceMotion,
     ) {
-        if (isDraggingPosition || isResizing || reduceMotion) {
-            offsetXAnimatable.snapTo(targetOffsetX)
-            pendingSnapVelocityX = 0f
-        } else {
-            val initialVelocity = pendingSnapVelocityX
-            pendingSnapVelocityX = 0f
-            offsetXAnimatable.animateTo(
-                targetValue = targetOffsetX,
-                animationSpec = spring(dampingRatio = 1f, stiffness = Spring.StiffnessMedium),
-                initialVelocity = initialVelocity,
-            )
-        }
+        snapshotFlow { targetOffsetXProvider() }
+            .distinctUntilChanged()
+            .collectLatest { target ->
+                if (isDraggingPosition || isResizing || reduceMotion) {
+                    offsetXAnimatable.snapTo(target)
+                    pendingSnapVelocityX = 0f
+                } else {
+                    val initialVelocity = pendingSnapVelocityX
+                    pendingSnapVelocityX = 0f
+                    offsetXAnimatable.animateTo(
+                        targetValue = target,
+                        animationSpec = spring(dampingRatio = 1f, stiffness = Spring.StiffnessMedium),
+                        initialVelocity = initialVelocity,
+                    )
+                }
+            }
     }
     LaunchedEffect(
-        targetOffsetY,
         isDraggingPosition,
         isResizing,
         isStashed,
-        reduceMotion
+        reduceMotion,
     ) {
-        if (isDraggingPosition || isResizing || reduceMotion) {
-            offsetYAnimatable.snapTo(targetOffsetY)
-            pendingSnapVelocityY = 0f
-        } else {
-            val initialVelocity = pendingSnapVelocityY
-            pendingSnapVelocityY = 0f
-            offsetYAnimatable.animateTo(
-                targetValue = targetOffsetY,
-                animationSpec = spring(dampingRatio = 1f, stiffness = Spring.StiffnessMedium),
-                initialVelocity = initialVelocity,
-            )
-        }
+        snapshotFlow { targetOffsetYProvider() }
+            .distinctUntilChanged()
+            .collectLatest { target ->
+                if (isDraggingPosition || isResizing || reduceMotion) {
+                    offsetYAnimatable.snapTo(target)
+                    pendingSnapVelocityY = 0f
+                } else {
+                    val initialVelocity = pendingSnapVelocityY
+                    pendingSnapVelocityY = 0f
+                    offsetYAnimatable.animateTo(
+                        targetValue = target,
+                        animationSpec = spring(dampingRatio = 1f, stiffness = Spring.StiffnessMedium),
+                        initialVelocity = initialVelocity,
+                    )
+                }
+            }
     }
 
     // 回报小窗屏幕边界，供 PIP sourceRectHint 做无缝过渡；使用 snapshotFlow 避免每帧重启协程与重组。
@@ -845,19 +857,6 @@ private fun MiniPlayerSessionOverlay(
         }) + fadeOut(animationSpec = visibilityFadeSpec)
     }
 
-    val edgePreviewSide = if (isDraggingPosition && !isStashed) rawDragOffsetX?.let { raw ->
-        when {
-            raw < paddingPx -> MiniPlayerEdgeStashSide.LEFT
-            raw > screenWidthPx - miniPlayerWidthPx - paddingPx -> MiniPlayerEdgeStashSide.RIGHT
-            else -> null
-        }
-    } else null
-    val edgePreviewProgress = when (edgePreviewSide) {
-        MiniPlayerEdgeStashSide.LEFT -> (paddingPx - (rawDragOffsetX ?: paddingPx)) / edgeStashThresholdPx
-        MiniPlayerEdgeStashSide.RIGHT -> ((rawDragOffsetX ?: 0f) - (screenWidthPx - miniPlayerWidthPx - paddingPx)) / edgeStashThresholdPx
-        null -> 0f
-    }.coerceIn(0f, 1f)
-
     AnimatedVisibility(
         visible = miniPlayerManager.isMiniMode && miniPlayerManager.isActive,
         enter = enterTransition,
@@ -870,26 +869,49 @@ private fun MiniPlayerSessionOverlay(
                 haptic(HapticType.LIGHT)
             }
         }
-        if (edgePreviewSide != null && edgePreviewProgress > 0.1f && !suppressContentForPip) {
+        if (isDraggingPosition && !isStashed && !suppressContentForPip) {
             val previewHeightPx = with(density) { layoutPolicy.stashedHeightDp.dp.toPx() }
+            val previewWidthPx = with(density) { layoutPolicy.stashedWidthDp.dp.toPx() }
             val previewMinY = paddingPx + dragTopInsetPx
             val previewMaxY = (screenHeightPx - previewHeightPx - paddingPx - dragBottomInsetPx).coerceAtLeast(previewMinY)
-            MiniPlayerEdgeStashPreview(
-                side = edgePreviewSide,
-                progress = edgePreviewProgress,
-                armed = edgeStashSide != null,
-                accentColor = accentColor,
-                modifier = Modifier
-                    .offset {
-                        IntOffset(
-                            if (edgePreviewSide == MiniPlayerEdgeStashSide.LEFT) 0 else
-                                (screenWidthPx - with(density) { layoutPolicy.stashedWidthDp.dp.toPx() }).roundToInt(),
-                            (offsetY + (miniPlayerHeightPx - previewHeightPx) / 2f).coerceIn(previewMinY, previewMaxY).roundToInt(),
-                        )
-                    }
-                    .size(layoutPolicy.stashedWidthDp.dp, layoutPolicy.stashedHeightDp.dp)
-                    .zIndex(102f),
-            )
+            val edgePreviewState by remember(
+                screenWidthPx,
+                miniPlayerWidthPx,
+                paddingPx,
+                edgeStashThresholdPx,
+            ) {
+                derivedStateOf {
+                    val raw = rawDragOffsetX ?: return@derivedStateOf null
+                    val side = when {
+                        raw < paddingPx -> MiniPlayerEdgeStashSide.LEFT
+                        raw > screenWidthPx - miniPlayerWidthPx - paddingPx -> MiniPlayerEdgeStashSide.RIGHT
+                        else -> null
+                    } ?: return@derivedStateOf null
+                    val progress = when (side) {
+                        MiniPlayerEdgeStashSide.LEFT -> (paddingPx - raw) / edgeStashThresholdPx
+                        MiniPlayerEdgeStashSide.RIGHT -> (raw - (screenWidthPx - miniPlayerWidthPx - paddingPx)) / edgeStashThresholdPx
+                    }.coerceIn(0f, 1f)
+                    if (progress > 0.1f) side to progress else null
+                }
+            }
+            edgePreviewState?.let { (previewSide, previewProgress) ->
+                MiniPlayerEdgeStashPreview(
+                    side = previewSide,
+                    progress = previewProgress,
+                    armed = edgeStashSide != null,
+                    accentColor = accentColor,
+                    modifier = Modifier
+                        .offset {
+                            IntOffset(
+                                if (previewSide == MiniPlayerEdgeStashSide.LEFT) 0 else
+                                    (screenWidthPx - previewWidthPx).roundToInt(),
+                                (offsetY + (miniPlayerHeightPx - previewHeightPx) / 2f).coerceIn(previewMinY, previewMaxY).roundToInt(),
+                            )
+                        }
+                        .size(layoutPolicy.stashedWidthDp.dp, layoutPolicy.stashedHeightDp.dp)
+                        .zIndex(102f),
+                )
+            }
         }
         if (showStashHandle && !suppressContentForPip) {
             // [新增] 贴边隐藏的小胶囊视图
@@ -1264,42 +1286,14 @@ private fun MiniPlayerSessionOverlay(
                         }
 
                         if (miniPlayerWidthDpEffective >= 184f) {
-                            val badgeText = if (miniPlayerManager.isLiveMode) {
-                                stringResource(R.string.w9v_live_now)
-                            } else if (duration > 0L) {
-                                "${formatMiniTime(currentPositionMs)} / ${formatMiniTime(duration)}"
-                            } else {
-                                null
-                            }
-                            if (badgeText != null) {
-                                Row(
-                                    modifier = Modifier
-                                        .align(Alignment.BottomStart)
-                                        .padding(start = 10.dp, bottom = (layoutPolicy.progressBarHeightDp + 6).dp)
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(Color.Black.copy(alpha = 0.44f))
-                                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    if (miniPlayerManager.isLiveMode) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(5.dp)
-                                                .clip(CircleShape)
-                                                .background(accentColor),
-                                        )
-                                    }
-                                    AppText(
-                                        text = badgeText,
-                                        color = Color.White.copy(alpha = 0.92f),
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                    )
-                                }
-                            }
+                            MiniPlayerTimeBadge(
+                                isLiveMode = miniPlayerManager.isLiveMode,
+                                positionMsProvider = { currentPositionMs },
+                                durationMsProvider = { duration },
+                                accentColor = accentColor,
+                                bottomPaddingDp = layoutPolicy.progressBarHeightDp + 6,
+                                modifier = Modifier.align(Alignment.BottomStart),
+                            )
                         }
                     }
                 }
@@ -1480,6 +1474,60 @@ private fun MiniPlayerEdgeHandle(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun MiniPlayerTimeBadge(
+    isLiveMode: Boolean,
+    positionMsProvider: () -> Long,
+    durationMsProvider: () -> Long,
+    accentColor: Color,
+    bottomPaddingDp: Int,
+    modifier: Modifier = Modifier,
+) {
+    val badgeSeconds by remember(isLiveMode, positionMsProvider, durationMsProvider) {
+        derivedStateOf {
+            if (isLiveMode) null
+            else {
+                val durSec = durationMsProvider() / 1000L
+                val posSec = positionMsProvider() / 1000L
+                if (durSec > 0L) posSec to durSec else null
+            }
+        }
+    }
+    val badgeText = if (isLiveMode) {
+        stringResource(R.string.w9v_live_now)
+    } else {
+        badgeSeconds?.let { (posSec, durSec) ->
+            "${formatMiniTime(posSec * 1000L)} / ${formatMiniTime(durSec * 1000L)}"
+        }
+    } ?: return
+    Row(
+        modifier = modifier
+            .padding(start = 10.dp, bottom = bottomPaddingDp.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(Color.Black.copy(alpha = 0.44f))
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        if (isLiveMode) {
+            Box(
+                modifier = Modifier
+                    .size(5.dp)
+                    .clip(CircleShape)
+                    .background(accentColor),
+            )
+        }
+        AppText(
+            text = badgeText,
+            color = Color.White.copy(alpha = 0.92f),
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            softWrap = false,
+        )
     }
 }
 

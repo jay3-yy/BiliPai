@@ -1809,8 +1809,10 @@ internal fun settingsSharedContainerDestination(
             scaleDestinationToWidth = scaleDestinationToWidth,
             deterministicGeometry = true,
         ).apply {
-            val isFreshPush = navScope.change == NavChange.Push && !navScope.isRemoving && navScope.relativeDepth <= 0f
-            hasOpened = !isFreshPush && navScope.relativeDepth >= 0f
+            androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation {
+                val isFreshPush = navScope.change == NavChange.Push && !navScope.isRemoving && navScope.relativeDepth <= 0f
+                hasOpened = !isFreshPush && navScope.relativeDepth >= 0f
+            }
         }
     }
     val graphicsContext = LocalGraphicsContext.current

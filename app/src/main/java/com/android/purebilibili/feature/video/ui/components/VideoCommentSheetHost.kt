@@ -70,6 +70,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
@@ -114,6 +115,8 @@ import com.android.purebilibili.feature.video.viewmodel.commentComposerDraftKey
 import com.android.purebilibili.feature.video.viewmodel.resolveVideoCommentSkeletonSlotCount
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -490,7 +493,7 @@ fun VideoCommentSheetHost(
     var isDragDismissExitPending by remember { mutableStateOf(false) }
     var sheetDragTargetOffsetPx by remember { mutableFloatStateOf(0f) }
     var mainSheetMeasuredHeightPx by remember { mutableFloatStateOf(0f) }
-    val hostVisibilityProgress by animateFloatAsState(
+    val hostVisibilityProgressState = animateFloatAsState(
         targetValue = if (hostVisible) 1f else 0f,
         animationSpec = tween(
             durationMillis = when {
@@ -501,30 +504,39 @@ fun VideoCommentSheetHost(
         ),
         label = "video_comment_host_visibility_progress"
     )
-    val sheetDragOffsetPx by animateFloatAsState(
+    val sheetDragOffsetPxState = animateFloatAsState(
         targetValue = sheetDragTargetOffsetPx,
         animationSpec = if (isDraggingSheet) tween(0) else motionSpec.dragSettleSpec,
         label = "video_comment_main_sheet_offset"
     )
-    val latestSheetDragOffsetPx = rememberUpdatedState(sheetDragOffsetPx)
-    val sheetDragVisibilityProgress = resolveVideoCommentSheetDragVisibilityProgress(
-        hostContent = hostContent,
-        mainSheetVisible = mainSheetVisible,
-        isDismissDragSettling = isDismissDragSettling,
-        sheetOffsetPx = sheetDragOffsetPx,
-        sheetHeightPx = mainSheetMeasuredHeightPx,
-        hostVisibilityProgress = hostVisibilityProgress,
-        isDragDismissExitPending = isDragDismissExitPending
-    )
-    val latestHostVisibilityProgress = rememberUpdatedState(hostVisibilityProgress)
-    val latestSheetDragVisibilityProgress = rememberUpdatedState(sheetDragVisibilityProgress)
+    val latestMainSheetMeasuredHeightPx = rememberUpdatedState(mainSheetMeasuredHeightPx)
+    val latestHostContentForProgress = rememberUpdatedState(hostContent)
+    val latestMainSheetVisible = rememberUpdatedState(mainSheetVisible)
+    val latestMaxScrimAlphaOverride = rememberUpdatedState(maxScrimAlphaOverride)
+    val latestIsDragDismissExitPending = rememberUpdatedState(isDragDismissExitPending)
+    val latestSheetDragOffsetPx = sheetDragOffsetPxState
+    val latestHostVisibilityProgress = hostVisibilityProgressState
+    val readSheetDragVisibilityProgress: () -> Float = remember(sheetDragOffsetPxState, hostVisibilityProgressState) {
+        {
+            resolveVideoCommentSheetDragVisibilityProgress(
+                hostContent = latestHostContentForProgress.value,
+                mainSheetVisible = latestMainSheetVisible.value,
+                isDismissDragSettling = isDismissDragSettling,
+                sheetOffsetPx = sheetDragOffsetPxState.value,
+                sheetHeightPx = latestMainSheetMeasuredHeightPx.value,
+                hostVisibilityProgress = hostVisibilityProgressState.value,
+                isDragDismissExitPending = latestIsDragDismissExitPending.value
+            )
+        }
+    }
+    val latestSheetDragVisibilityProgress = rememberUpdatedState(readSheetDragVisibilityProgress)
     val latestPreferDragProgress = rememberUpdatedState(isDraggingSheet || isDismissDragSettling)
     val latestOnMainSheetVisibilityProgressChange = rememberUpdatedState(onMainSheetVisibilityProgressChange)
-    LaunchedEffect(mainBackProgress) {
+    LaunchedEffect(mainBackProgress, readSheetDragVisibilityProgress) {
         snapshotFlow {
             resolveVideoCommentSheetPresentationProgress(
                 hostVisibilityProgress = latestHostVisibilityProgress.value,
-                dragVisibilityProgress = latestSheetDragVisibilityProgress.value,
+                dragVisibilityProgress = readSheetDragVisibilityProgress(),
                 preferDragProgress = latestPreferDragProgress.value,
                 predictiveBackProgress = mainBackProgress.value,
             )
@@ -533,30 +545,27 @@ fun VideoCommentSheetHost(
         }
     }
 
-    LaunchedEffect(isDismissDragSettling, sheetDragOffsetPx, mainSheetMeasuredHeightPx, hostContent) {
+    LaunchedEffect(isDismissDragSettling, hostContent) {
         if (!isDismissDragSettling) return@LaunchedEffect
-        if (
+        snapshotFlow {
             shouldCompletePortraitCommentDismissDragSettling(
-                sheetOffsetPx = sheetDragOffsetPx,
-                sheetHeightPx = mainSheetMeasuredHeightPx
+                sheetOffsetPx = sheetDragOffsetPxState.value,
+                sheetHeightPx = latestMainSheetMeasuredHeightPx.value
             )
-        ) {
-            isDismissDragSettling = false
-            if (hostContent == VideoCommentSheetHostContent.THREAD_DETAIL) {
-                commentViewModel.closeSubReply()
-            } else {
-                onDismiss()
-            }
+        }.filter { it }.first()
+        isDismissDragSettling = false
+        if (hostContent == VideoCommentSheetHostContent.THREAD_DETAIL) {
+            commentViewModel.closeSubReply()
+        } else {
+            onDismiss()
         }
     }
-    val latestMainSheetVisible = rememberUpdatedState(mainSheetVisible)
-    val latestMaxScrimAlphaOverride = rememberUpdatedState(maxScrimAlphaOverride)
     val readOverlayVisual: () -> com.android.purebilibili.core.ui.InteractiveOverlayProgressVisual =
-        remember(mainBackProgress) {
+        remember(mainBackProgress, readSheetDragVisibilityProgress) {
             {
                 val presentationProgress = resolveVideoCommentSheetPresentationProgress(
                     hostVisibilityProgress = latestHostVisibilityProgress.value,
-                    dragVisibilityProgress = latestSheetDragVisibilityProgress.value,
+                    dragVisibilityProgress = readSheetDragVisibilityProgress(),
                     preferDragProgress = latestPreferDragProgress.value,
                     predictiveBackProgress = mainBackProgress.value,
                 )
@@ -567,34 +576,32 @@ fun VideoCommentSheetHost(
                 )
             }
         }
-    val baseOverlayVisual = remember(
-        mainSheetVisible,
-        hostVisibilityProgress,
-        sheetDragVisibilityProgress,
-        isDraggingSheet,
-        isDismissDragSettling,
-        maxScrimAlphaOverride,
-    ) {
-        val basePresentationProgress = resolveVideoCommentSheetPresentationProgress(
-            hostVisibilityProgress = hostVisibilityProgress,
-            dragVisibilityProgress = sheetDragVisibilityProgress,
-            preferDragProgress = isDraggingSheet || isDismissDragSettling,
-            predictiveBackProgress = 0f,
-        )
-        resolveVideoCommentSheetHostOverlayVisual(
-            mainSheetVisible = mainSheetVisible,
-            presentationProgress = basePresentationProgress,
-            maxScrimAlphaOverride = maxScrimAlphaOverride,
-        )
-    }
-
-    LaunchedEffect(hostVisible, hostVisibilityProgress) {
-        if (!hostVisible && hostVisibilityProgress <= 0f) {
-            isDraggingSheet = false
-            isDismissDragSettling = false
-            isDragDismissExitPending = false
-            sheetDragTargetOffsetPx = 0f
+    val readBaseOverlayVisual: () -> com.android.purebilibili.core.ui.InteractiveOverlayProgressVisual =
+        remember(readSheetDragVisibilityProgress) {
+            {
+                val basePresentationProgress = resolveVideoCommentSheetPresentationProgress(
+                    hostVisibilityProgress = latestHostVisibilityProgress.value,
+                    dragVisibilityProgress = readSheetDragVisibilityProgress(),
+                    preferDragProgress = latestPreferDragProgress.value,
+                    predictiveBackProgress = 0f,
+                )
+                resolveVideoCommentSheetHostOverlayVisual(
+                    mainSheetVisible = latestMainSheetVisible.value,
+                    presentationProgress = basePresentationProgress,
+                    maxScrimAlphaOverride = latestMaxScrimAlphaOverride.value,
+                )
+            }
         }
+
+    LaunchedEffect(hostVisible, hostVisibilityProgressState) {
+        if (hostVisible) return@LaunchedEffect
+        snapshotFlow { hostVisibilityProgressState.value <= 0f }
+            .filter { it }
+            .first()
+        isDraggingSheet = false
+        isDismissDragSettling = false
+        isDragDismissExitPending = false
+        sheetDragTargetOffsetPx = 0f
     }
 
     var fallbackPreviewVisible by remember { mutableStateOf(false) }
@@ -876,7 +883,7 @@ fun VideoCommentSheetHost(
                             .onSizeChanged { size ->
                                 mainSheetMeasuredHeightPx = size.height.toFloat()
                             }
-                            .offset { IntOffset(x = 0, y = sheetDragOffsetPx.roundToInt()) }
+                            .offset { IntOffset(x = 0, y = sheetDragOffsetPxState.value.roundToInt()) }
                             .graphicsLayer {
                                 translationY = size.height * mainBackProgress.value
                             }
@@ -891,17 +898,21 @@ fun VideoCommentSheetHost(
                     } else {
                         androidx.compose.ui.graphics.RectangleShape
                     },
-                    color = if (mainSheetVisible) {
-                        appearance.panelColor.copy(
-                            alpha = appearance.panelColor.alpha * baseOverlayVisual.surfaceAlphaMultiplier
-                        )
-                    } else {
-                        Color.Transparent
-                    }
+                    color = Color.Transparent
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
+                            .drawBehind {
+                                if (mainSheetVisible) {
+                                    val visual = readBaseOverlayVisual()
+                                    drawRect(
+                                        appearance.panelColor.copy(
+                                            alpha = appearance.panelColor.alpha * visual.surfaceAlphaMultiplier
+                                        )
+                                    )
+                                }
+                            }
                             .then(if (useEndSideSheet) Modifier.statusBarsPadding() else Modifier),
                     ) {
                         if (mainSheetVisible && hostContent != VideoCommentSheetHostContent.HIDDEN) {

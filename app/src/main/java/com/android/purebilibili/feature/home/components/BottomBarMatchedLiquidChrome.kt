@@ -244,22 +244,23 @@ internal fun Modifier.bottomBarMatchedLiquidDockSurface(
     drawShellLens: Boolean = true,
     shellLensIntensity: Float = 1f
 ): Modifier = composed {
-    val isScrolling = isScrollInProgressProvider()
-    // The tuned glass material does not read scroll progress. Avoid running a
-    // composition-driven tail animation during card navigation for an unused value.
-    // Non-glass callers and the refined preset keep their original material behavior.
-    val materialScrollProgress = if (materialScrollProgressOverride != null) {
-        materialScrollProgressOverride
-    } else if (glassEnabled && liquidGlassPreset == BottomBarLiquidGlassPreset.BILIPAI_TUNED) {
-        0f
-    } else {
-        val animatedScrollProgress by animateFloatAsState(
+    val usesScrollReaction = materialScrollProgressOverride == null &&
+        glassEnabled &&
+        liquidGlassPreset == BottomBarLiquidGlassPreset.IOS26_REFINED
+    val isScrolling = if (usesScrollReaction) isScrollInProgressProvider() else false
+    // The tuned glass material and non-glass surfaces do not read scroll progress.
+    // Avoid running a composition-driven tail animation or subscribing to scroll state.
+    val materialScrollProgressProvider: (() -> Float)? = if (usesScrollReaction) {
+        val animatedScrollProgressState = animateFloatAsState(
             targetValue = if (isScrolling) 1f else 0f,
             animationSpec = continuityTween(resolveBottomBarMaterialScrollAnimationDurationMillis(isScrolling)),
             label = "bottomBarMatchedMaterialScrollProgress"
         )
-        animatedScrollProgress
+        remember(animatedScrollProgressState) { { animatedScrollProgressState.value } }
+    } else {
+        null
     }
+    val materialScrollProgress = materialScrollProgressOverride ?: 0f
     // Miuix-only: no legacy fallback. Null backdrop degrades inside biliPaiMiuixFloatingDockSurface.
     biliPaiMiuixFloatingDockSurface(
         shape = shape,
@@ -278,9 +279,10 @@ internal fun Modifier.bottomBarMatchedLiquidDockSurface(
         liquidGlassTuning = liquidGlassTuning,
         isScrolling = isScrolling,
         materialScrollProgress = materialScrollProgress,
+        materialScrollProgressProvider = materialScrollProgressProvider,
         materialMotionProgress = materialMotionProgress,
         interactionState = interactionState,
-                    materialPressProgress = materialPressProgress
+        materialPressProgress = materialPressProgress
     )
 }
 

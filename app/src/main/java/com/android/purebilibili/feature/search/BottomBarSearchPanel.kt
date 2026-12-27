@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -191,7 +192,10 @@ fun BottomBarSearchPanel(
         // 父组合的 BackHandler 永远收不到事件；放在 content 内也能阻止事件穿透到下层页面。
         CommentWindowNavigation {
             val density = LocalDensity.current
-            val imeVisible = WindowInsets.ime.getBottom(density) > 0
+            val imeInsets = WindowInsets.ime
+            val imeVisible by remember(density, imeInsets) {
+                derivedStateOf { imeInsets.getBottom(density) > 0 }
+            }
             val panelBackState = rememberNavigationEventState(NavigationEventInfo.None)
             NavigationBackHandler(
                 state = panelBackState,

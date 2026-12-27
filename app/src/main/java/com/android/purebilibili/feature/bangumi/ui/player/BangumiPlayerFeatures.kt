@@ -162,18 +162,25 @@ internal fun BoxScope.BangumiSubtitleOverlay(
 ) {
     if (!state.controls.enabled || state.controls.displayMode == SubtitleDisplayMode.OFF) return
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val position by produceState(player.currentPosition, player, lifecycle, state.primaryCues, state.secondaryCues) {
+    val positionState = produceState(player.currentPosition, player, lifecycle, state.primaryCues, state.secondaryCues) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (isActive) { value = player.currentPosition; delay(if (player.isPlaying) 120L else 500L) }
         }
     }
-    val primary = if (shouldRenderPrimarySubtitle(state.controls.displayMode)) resolveSubtitleTextAt(state.primaryCues, position) else null
-    val secondary = if (shouldRenderSecondarySubtitle(state.controls.displayMode)) resolveSubtitleTextAt(state.secondaryCues, position) else null
+    val activeSubtitles by remember(positionState, state.primaryCues, state.secondaryCues, state.controls.displayMode) {
+        derivedStateOf {
+            val pos = positionState.value
+            val p = if (shouldRenderPrimarySubtitle(state.controls.displayMode)) resolveSubtitleTextAt(state.primaryCues, pos) else null
+            val s = if (shouldRenderSecondarySubtitle(state.controls.displayMode)) resolveSubtitleTextAt(state.secondaryCues, pos) else null
+            p to s
+        }
+    }
+    val (primary, secondary) = activeSubtitles
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val appearance by remember(context) { SubtitleToolsStore.appearance(context) }
         .collectAsStateWithLifecycle(initialValue = com.android.purebilibili.feature.video.ui.components.PlayerSubtitleAppearance())
-    val savedOffset by SettingsManager.getSubtitleVerticalOffsetFraction(context)
+    val savedOffset by remember(context) { SettingsManager.getSubtitleVerticalOffsetFraction(context) }
         .collectAsStateWithLifecycle(initialValue = 0f)
     var offsetFraction by remember { mutableFloatStateOf(0f) }
     var dragging by remember { mutableStateOf(false) }

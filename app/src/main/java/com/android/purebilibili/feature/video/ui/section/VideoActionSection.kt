@@ -167,7 +167,7 @@ fun ActionButtonsRow(
         haptic(HapticType.MEDIUM)
         onTripleClick()
     }
-    val tripleProgress = triplePress.progress
+    val tripleProgressProvider = remember(triplePress) { { triplePress.progress } }
     LaunchedEffect(triplePress.isPressing) {
         if (triplePress.isPressing) haptic(HapticType.LIGHT)
     }
@@ -203,7 +203,7 @@ fun ActionButtonsRow(
                     text = if (hideActionNumbers) stringResource(R.string.w10v_like) else com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, info.stat.like.toLong()),
                     isActive = isLiked,
                     activeColor = activeColors.primaryAction,
-                    progress = tripleProgress,
+                    progressProvider = tripleProgressProvider,
                     countAnimationRequest = countRequests.like,
                     countValue = info.stat.like,
                     countIdentity = info.bvid,
@@ -277,7 +277,7 @@ fun ActionButtonsRow(
                     text = if (hideCoinNumber) stringResource(R.string.w10v_coin) else com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, info.stat.coin.toLong()),
                     isActive = coinCount > 0,
                     activeColor = activeColors.primaryAction,
-                    progress = tripleProgress,
+                    progressProvider = tripleProgressProvider,
                     countAnimationRequest = countRequests.coin,
                     countValue = info.stat.coin,
                     countIdentity = info.bvid,
@@ -322,7 +322,7 @@ fun ActionButtonsRow(
                     text = if (hideFavNumber) stringResource(R.string.w10v_favorite) else com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, info.stat.favorite.toLong()),
                     isActive = isFavorited,
                     activeColor = activeColors.primaryAction,
-                    progress = tripleProgress,
+                    progressProvider = tripleProgressProvider,
                     countAnimationRequest = countRequests.favorite,
                     countValue = info.stat.favorite,
                     countIdentity = info.bvid,
@@ -417,7 +417,8 @@ private fun TripleProgressActionButton(
     text: String,
     isActive: Boolean,
     activeColor: Color,
-    progress: Float,
+    progress: Float = 0f,
+    progressProvider: (() -> Float)? = null,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
@@ -509,31 +510,31 @@ private fun TripleProgressActionButton(
                     burstProgress.snapTo(0f)
                 }
             }
-            if (progress > 0f) {
-                Canvas(modifier = Modifier.size(28.dp)) {
-                    val stroke = 2.5.dp.toPx()
-                    val diameter = size.minDimension - stroke
-                    val topLeft = Offset((size.width - diameter) / 2, (size.height - diameter) / 2)
+            Canvas(modifier = Modifier.size(28.dp)) {
+                val currentProgress = progressProvider?.invoke() ?: progress
+                if (currentProgress <= 0f) return@Canvas
+                val stroke = 2.5.dp.toPx()
+                val diameter = size.minDimension - stroke
+                val topLeft = Offset((size.width - diameter) / 2, (size.height - diameter) / 2)
 
-                    drawArc(
-                        color = activeColor.copy(alpha = 0.18f),
-                        startAngle = -90f,
-                        sweepAngle = 360f,
-                        useCenter = false,
-                        topLeft = topLeft,
-                        size = Size(diameter, diameter),
-                        style = Stroke(width = stroke, cap = StrokeCap.Round)
-                    )
-                    drawArc(
-                        color = activeColor,
-                        startAngle = -90f,
-                        sweepAngle = 360f * progress,
-                        useCenter = false,
-                        topLeft = topLeft,
-                        size = Size(diameter, diameter),
-                        style = Stroke(width = stroke, cap = StrokeCap.Round)
-                    )
-                }
+                drawArc(
+                    color = activeColor.copy(alpha = 0.18f),
+                    startAngle = -90f,
+                    sweepAngle = 360f,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = Size(diameter, diameter),
+                    style = Stroke(width = stroke, cap = StrokeCap.Round)
+                )
+                drawArc(
+                    color = activeColor,
+                    startAngle = -90f,
+                    sweepAngle = 360f * currentProgress,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = Size(diameter, diameter),
+                    style = Stroke(width = stroke, cap = StrokeCap.Round)
+                )
             }
 
             // 激活瞬态单次矢量光环与微星芒（仅在 false->true 播放 340ms，静止态零绘制、零重组）

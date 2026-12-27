@@ -1431,7 +1431,7 @@ private fun LightweightHomeTopTabs(
             enabled = adaptiveReadabilityEnabled,
             samplingAllowed = isViewportSyncEnabled && !isTransitionRunning,
         )
-        val adaptiveTopTabContentColor = rememberLiquidGlassAdaptiveContentColor(
+        val adaptiveTopTabContentColorState = rememberLiquidGlassAdaptiveContentColorState(
             stableColor = AppContentColors.primaryText(),
             state = adaptiveReadabilityState,
             enabled = adaptiveReadabilityEnabled,
@@ -2088,7 +2088,7 @@ private fun LightweightHomeTopTabs(
                     skinPlainContentColor = skinPlainContentColor,
                     topTabSkinIconPaths = topTabSkinIconPaths,
                     useTopTabGlassColorPath = useTopTabGlassColorPath,
-                    adaptiveTopTabContentColor = adaptiveTopTabContentColor,
+                    adaptiveTopTabContentColorState = adaptiveTopTabContentColorState,
                     adaptiveReadabilityEnabled = adaptiveReadabilityEnabled,
                     haptic = haptic,
                     onSelectCategory = { index ->
@@ -2515,7 +2515,7 @@ private fun LightweightTopTabVisibleLazyRow(
     skinPlainContentColor: Color?,
     topTabSkinIconPaths: Map<String, TopTabSkinIconPaths>,
     useTopTabGlassColorPath: Boolean,
-    adaptiveTopTabContentColor: Color,
+    adaptiveTopTabContentColorState: State<Color>,
     adaptiveReadabilityEnabled: Boolean,
     haptic: (HapticType) -> Unit,
     onSelectCategory: (Int) -> Unit,
@@ -2542,7 +2542,7 @@ private fun LightweightTopTabVisibleLazyRow(
             key = { index, category -> categoryKeys.getOrNull(index) ?: category }
         ) { index, category ->
             val categoryKey = categoryKeys.getOrNull(index) ?: category
-            val selectionFraction by remember(effectiveTopTabContentPositionState, index) {
+            val selectionFractionState = remember(effectiveTopTabContentPositionState, index) {
                 derivedStateOf {
                     (1f - abs(effectiveTopTabContentPositionState.value - index.toFloat())).coerceIn(0f, 1f)
                 }
@@ -2565,7 +2565,7 @@ private fun LightweightTopTabVisibleLazyRow(
                 category = category,
                 categoryKey = categoryKey,
                 index = index,
-                selectionFraction = selectionFraction,
+                selectionFractionProvider = { selectionFractionState.value },
                 selectedIndex = visualSelectedIndex,
                 showIcon = showIcon,
                 showText = showText,
@@ -2588,12 +2588,12 @@ private fun LightweightTopTabVisibleLazyRow(
                 } else {
                     TopTabLiquidColorMode.NORMAL
                 },
-                adaptiveContentColorOverride = adaptiveTopTabContentColor
+                adaptiveContentColorState = adaptiveTopTabContentColorState
                     .takeIf { adaptiveReadabilityEnabled },
                 modifier = measuredItemModifier.graphicsLayer {
                     alpha = resolveTopTabVisibleContentAlpha(
                         useGlassColorPath = useTopTabGlassColorPath,
-                        selectionFraction = selectionFraction,
+                        selectionFraction = selectionFractionState.value,
                     )
                 },
                 onClick = {
@@ -3051,7 +3051,8 @@ private fun LightweightTopTabItem(
     category: String,
     categoryKey: String,
     index: Int,
-    selectionFraction: Float,
+    selectionFraction: Float = 1f,
+    selectionFractionProvider: (() -> Float)? = null,
     selectedIndex: Int,
     showIcon: Boolean,
     showText: Boolean,
@@ -3065,13 +3066,21 @@ private fun LightweightTopTabItem(
     colorMode: TopTabLiquidColorMode = TopTabLiquidColorMode.NORMAL,
     exportMonochromeColor: Color = OpticalContrastPalette.Highlight,
     adaptiveContentColorOverride: Color? = null,
+    adaptiveContentColorState: State<Color>? = null,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val uiStyle = LocalAppUiStyle.current
     val isDarkTheme = resolveBottomBarDarkTheme(AppSurfaceTokens.background())
-    val selected = selectionFraction > 0.5f || index == selectedIndex
+    val isMiuixNonGlass = com.android.purebilibili.core.ui.isMiuixNonGlassEnabled()
+    val miuixContainerColor = if (isMiuixNonGlass) top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.surfaceContainer else Color.Transparent
+    val readSelectionFraction = selectionFractionProvider ?: { selectionFraction }
+    val selected by remember(index, selectedIndex, selectionFractionProvider, selectionFraction) {
+        derivedStateOf {
+            readSelectionFraction() > 0.5f || index == selectedIndex
+        }
+    }
     val skinIconPath = skinIconPaths?.pathFor(selected)
     val unselectedIcon = resolveTopTabCategoryIcon(
         categoryKey = categoryKey,
@@ -3085,7 +3094,7 @@ private fun LightweightTopTabItem(
     )
     val selectedColor = when {
         skinPlainStyle -> skinPlainContentColor ?: colorScheme.onSurface
-        com.android.purebilibili.core.ui.isMiuixNonGlassEnabled() -> top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.onBackground
+        isMiuixNonGlass -> top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.onBackground
         uiStyle == AppUiStyle.MIUIX -> colorScheme.onSurface
         presentation == AppTopTabPresentation.MOVING_CAPSULE ->
             resolveIosTopTabSelectedContentColor(colorScheme, uiStyle)
@@ -3100,35 +3109,18 @@ private fun LightweightTopTabItem(
     } else {
         colorScheme.onSurfaceVariant
     }
-    val contentColor = when (colorMode) {
-        TopTabLiquidColorMode.GLASS_EXPORT -> exportMonochromeColor
-        TopTabLiquidColorMode.GLASS_VISIBLE -> adaptiveContentColorOverride ?: AppContentColors.primaryText()
-        TopTabLiquidColorMode.NORMAL -> androidx.compose.ui.graphics.lerp(
-            adaptiveContentColorOverride ?: unselectedColor,
-            selectedColor,
-            selectionFraction
-        )
-    }
-    val containerColor = when {
-        !drawContainer || colorMode == TopTabLiquidColorMode.GLASS_EXPORT -> Color.Transparent
-        skinPlainStyle -> Color.Transparent
-        com.android.purebilibili.core.ui.isMiuixNonGlassEnabled() &&
-            presentation == AppTopTabPresentation.MOVING_CAPSULE &&
-            colorMode == TopTabLiquidColorMode.NORMAL ->
-            top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.surfaceContainer.let { selectionColor ->
-                selectionColor.copy(alpha = selectionColor.alpha * selectionFraction.coerceIn(0f, 1f))
-            }
-        presentation == AppTopTabPresentation.MOVING_CAPSULE && colorMode == TopTabLiquidColorMode.NORMAL ->
-            resolveIosTopTabCapsuleContainerColor(
-                isDarkTheme = isDarkTheme,
-                selectionFraction = selectionFraction
+    val primaryTextColor = AppContentColors.primaryText()
+    val readContentColor: () -> Color = {
+        val adaptiveColor = adaptiveContentColorState?.value ?: adaptiveContentColorOverride
+        when (colorMode) {
+            TopTabLiquidColorMode.GLASS_EXPORT -> exportMonochromeColor
+            TopTabLiquidColorMode.GLASS_VISIBLE -> adaptiveColor ?: primaryTextColor
+            TopTabLiquidColorMode.NORMAL -> androidx.compose.ui.graphics.lerp(
+                adaptiveColor ?: unselectedColor,
+                selectedColor,
+                readSelectionFraction()
             )
-        presentation == AppTopTabPresentation.MATERIAL_UNDERLINE -> Color.Transparent
-        // TONAL_CAPSULE is retained only as an input compatibility value; never restore
-        // its old per-item selected background.
-        presentation == AppTopTabPresentation.TONAL_CAPSULE -> Color.Transparent
-        colorMode == TopTabLiquidColorMode.GLASS_VISIBLE -> Color.Transparent
-        else -> Color.Transparent
+        }
     }
     val itemShape = when {
         skinPlainStyle -> androidx.compose.ui.graphics.RectangleShape
@@ -3152,7 +3144,29 @@ private fun LightweightTopTabItem(
                 }
             )
             .clip(itemShape)
-            .background(containerColor, itemShape)
+            .drawBehind {
+                val fraction = readSelectionFraction()
+                val containerColor = when {
+                    !drawContainer || colorMode == TopTabLiquidColorMode.GLASS_EXPORT -> Color.Transparent
+                    skinPlainStyle -> Color.Transparent
+                    isMiuixNonGlass &&
+                        presentation == AppTopTabPresentation.MOVING_CAPSULE &&
+                        colorMode == TopTabLiquidColorMode.NORMAL ->
+                        miuixContainerColor.copy(alpha = miuixContainerColor.alpha * fraction.coerceIn(0f, 1f))
+                    presentation == AppTopTabPresentation.MOVING_CAPSULE && colorMode == TopTabLiquidColorMode.NORMAL ->
+                        resolveIosTopTabCapsuleContainerColor(
+                            isDarkTheme = isDarkTheme,
+                            selectionFraction = fraction
+                        )
+                    presentation == AppTopTabPresentation.MATERIAL_UNDERLINE -> Color.Transparent
+                    presentation == AppTopTabPresentation.TONAL_CAPSULE -> Color.Transparent
+                    colorMode == TopTabLiquidColorMode.GLASS_VISIBLE -> Color.Transparent
+                    else -> Color.Transparent
+                }
+                if (containerColor.alpha > 0f) {
+                    drawRect(containerColor)
+                }
+            }
             .appActionClickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = if (useClickIndication) LocalIndication.current else null,
@@ -3179,8 +3193,8 @@ private fun LightweightTopTabItem(
                     TopTabBlendedIcon(
                         unselectedIcon = unselectedIcon,
                         selectedIcon = selectedIcon,
-                        selectedAlpha = selectionFraction,
-                        tint = contentColor,
+                        selectedAlphaProvider = readSelectionFraction,
+                        tintProvider = readContentColor,
                         modifier = Modifier.size(
                             resolveHomeTopDockIconSizeDp(
                                 if (showText) 0 else 1,
@@ -3200,16 +3214,13 @@ private fun LightweightTopTabItem(
                     else -> 2
                 }
                 val tabTypography = MaterialTheme.typography
-                AppText(
-                    text = category,
-                    modifier = Modifier.weight(1f, fill = false),
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                    fontSize = resolveTopTabLabelTextSizeSp(labelMode, typography = tabTypography).sp,
-                    lineHeight = resolveTopTabLabelLineHeightSp(labelMode, typography = tabTypography).sp,
+                TopTabLabelText(
+                    category = category,
+                    fontSizeSp = resolveTopTabLabelTextSizeSp(labelMode, typography = tabTypography),
+                    lineHeightSp = resolveTopTabLabelLineHeightSp(labelMode, typography = tabTypography),
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                    color = contentColor
+                    colorProvider = readContentColor,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
             }
             if (hasSkinStickerIcon && showText) {
@@ -3219,8 +3230,8 @@ private fun LightweightTopTabItem(
                         .width(resolveTopTabSkinStickerIndicatorWidth())
                         .height(AppSpacingTokens.Micro)
                         .clip(AppShapes.container(ContainerLevel.Pill))
+                        .graphicsLayer { alpha = readSelectionFraction().coerceIn(0f, 1f) }
                         .background(selectedColor)
-                        .alpha(selectionFraction)
                 )
             }
         }
@@ -3228,14 +3239,36 @@ private fun LightweightTopTabItem(
 }
 
 @Composable
+private fun TopTabLabelText(
+    category: String,
+    fontSizeSp: Float,
+    lineHeightSp: Float,
+    fontWeight: FontWeight,
+    colorProvider: () -> Color,
+    modifier: Modifier = Modifier,
+) {
+    AppText(
+        text = category,
+        modifier = modifier,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
+        fontSize = fontSizeSp.sp,
+        lineHeight = lineHeightSp.sp,
+        fontWeight = fontWeight,
+        color = colorProvider(),
+    )
+}
+
+@Composable
 private fun TopTabBlendedIcon(
     unselectedIcon: ImageVector,
     selectedIcon: ImageVector,
-    selectedAlpha: Float,
-    tint: Color,
+    selectedAlphaProvider: () -> Float,
+    tintProvider: () -> Color,
     modifier: Modifier = Modifier
 ) {
-    val progress = selectedAlpha.coerceIn(0f, 1f)
+    val tint = tintProvider()
     Box(
         modifier = modifier,
         contentAlignment = Alignment.Center
@@ -3255,7 +3288,7 @@ private fun TopTabBlendedIcon(
             tint = tint,
             modifier = Modifier
                 .matchParentSize()
-                .alpha(1f - progress)
+                .graphicsLayer { alpha = 1f - selectedAlphaProvider().coerceIn(0f, 1f) }
         )
         AppIcon(
             imageVector = selectedIcon,
@@ -3263,7 +3296,7 @@ private fun TopTabBlendedIcon(
             tint = tint,
             modifier = Modifier
                 .matchParentSize()
-                .alpha(progress)
+                .graphicsLayer { alpha = selectedAlphaProvider().coerceIn(0f, 1f) }
         )
     }
 }
@@ -3750,8 +3783,8 @@ fun CategoryTabItem(
                 TopTabBlendedIcon(
                      unselectedIcon = unselectedIcon,
                      selectedIcon = selectedIcon,
-                     selectedAlpha = selectionFraction,
-                     tint = contentColor,
+                     selectedAlphaProvider = { selectionFraction },
+                     tintProvider = { contentColor },
                      modifier = Modifier.size(iconSize)
                  )
                  Spacer(modifier = Modifier.height(iconTextSpacing))
@@ -3769,9 +3802,9 @@ fun CategoryTabItem(
             TopTabBlendedIcon(
                 unselectedIcon = unselectedIcon,
                 selectedIcon = selectedIcon,
-                 selectedAlpha = selectionFraction,
-                 tint = contentColor,
-                 modifier = Modifier
+                selectedAlphaProvider = { selectionFraction },
+                tintProvider = { contentColor },
+                modifier = Modifier
                      .size(iconSize)
                      .graphicsLayer {
                          scaleX = targetScale

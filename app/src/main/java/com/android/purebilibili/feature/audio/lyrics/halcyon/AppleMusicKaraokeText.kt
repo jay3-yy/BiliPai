@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -80,7 +81,8 @@ internal fun appleMusicKaraokeLiftPx(
 internal fun TimedLyricText(
     text: String,
     words: List<LyricWord>,
-    positionMs: Long,
+    positionMs: Long = Long.MIN_VALUE,
+    positionMsState: State<Long>? = null,
     active: Boolean,
     style: TextStyle,
     contentColor: Color,
@@ -187,12 +189,12 @@ internal fun TimedLyricText(
     val rainbowEnabled = HalcyonLyricSettings.lyricRainbowEnabled
     val fullTrailBreath = HalcyonLyricSettings.appleMusicLyricsFullTrailBreath
     val hdrHighlightEnabled = HalcyonLyricSettings.lyricHdrHighlightEnabled
-    val positionState = rememberUpdatedState(positionMs)
+    val resolvedPositionState = positionMsState ?: rememberUpdatedState(positionMs)
     val content: @Composable () -> Unit = {
         timedWords.forEachIndexed { index, renderWord ->
             AppleMusicKaraokeWord(
                 renderWord = renderWord,
-                positionMs = positionState,
+                positionMs = resolvedPositionState,
                 active = active,
                 baseStyle = lyricStyle,
                 contentColor = contentColor,
@@ -218,7 +220,7 @@ internal fun TimedLyricText(
         if (followWordFocus) {
             AppleMusicFocusedTimedRow(
                 timedWords = timedWords,
-                positionMs = positionMs,
+                positionMsState = resolvedPositionState,
                 active = active,
                 horizontalArrangement = horizontalArrangement,
                 rubyBelow = rubyBelow,
@@ -258,7 +260,7 @@ internal fun TimedLyricText(
 @Composable
 private fun AppleMusicFocusedTimedRow(
     timedWords: List<AppleMusicRenderWord>,
-    positionMs: Long,
+    positionMsState: State<Long>,
     active: Boolean,
     horizontalArrangement: Arrangement.Horizontal,
     rubyBelow: Boolean = false,
@@ -268,11 +270,16 @@ private fun AppleMusicFocusedTimedRow(
     BoxWithConstraints(modifier = modifier.clipToBounds()) {
         val viewportWidthPx = with(LocalDensity.current) { maxWidth.toPx() }
         var contentWidthPx by remember(timedWords) { mutableIntStateOf(0) }
-        val focusIndex = if (!active || timedWords.isEmpty()) {
-            0
-        } else {
-            timedWords.indexOfLast { positionMs >= it.word.startMs }
-                .coerceIn(0, timedWords.lastIndex)
+        val focusIndex by remember(timedWords, active, positionMsState) {
+            derivedStateOf {
+                if (!active || timedWords.isEmpty()) {
+                    0
+                } else {
+                    val pos = positionMsState.value
+                    timedWords.indexOfLast { pos >= it.word.startMs }
+                        .coerceIn(0, timedWords.lastIndex)
+                }
+            }
         }
         val focusFraction = if (timedWords.size <= 1) {
             0f

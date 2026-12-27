@@ -188,8 +188,12 @@ internal fun CacheClearUsageDonut(
     // 统一帧时钟：初始偏移确保首帧即有饱满旋转弧段；仅在可见且未减动态时推进。
     var frameClockMs by remember { mutableFloatStateOf(900f) }
     var particleTime by remember { mutableFloatStateOf(0f) }
-    val needsContinuousClock = active && gate.active && !reduceMotion && !complete &&
-        (loading || loadingAnim.value > 0.001f || hasSegments)
+    val needsContinuousClock by remember(active, gate.active, reduceMotion, complete, loading, hasSegments, loadingAnim) {
+        androidx.compose.runtime.derivedStateOf {
+            active && gate.active && !reduceMotion && !complete &&
+                (loading || loadingAnim.value > 0.001f || hasSegments)
+        }
+    }
     LaunchedEffect(needsContinuousClock, loading) {
         if (!needsContinuousClock) return@LaunchedEffect
         var lastFrameMs = SystemClock.uptimeMillis()

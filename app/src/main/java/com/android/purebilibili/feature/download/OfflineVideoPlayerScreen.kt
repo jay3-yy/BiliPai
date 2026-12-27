@@ -228,6 +228,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.purebilibili.feature.video.ui.section.rebindPlayerSurfaceIfNeeded
@@ -391,7 +392,8 @@ fun OfflineVideoPlayerScreen(
     }
 
     // 进度拖动状态
-    var seekTargetTime by remember { mutableLongStateOf(0L) }
+    val seekTargetTimeState = remember { mutableLongStateOf(0L) }
+    var seekTargetTime by seekTargetTimeState
     var startPosition by remember { mutableLongStateOf(0L) }
     var totalDragDistanceX by remember { mutableFloatStateOf(0f) }
     var totalDragDistanceY by remember { mutableFloatStateOf(0f) }
@@ -692,24 +694,27 @@ fun OfflineVideoPlayerScreen(
     }
 
     // 进度状态
-    val progressState by produceState(
+    val progressStateHolder = produceState(
         initialValue = ProgressInfo(0L, 0L, 0L),
         key1 = player,
-        key2 = showControls
+        key2 = showControls,
+        key3 = lifecycleOwner,
     ) {
-        while (isActive) {
-            val duration = if (player.duration < 0) 0L else player.duration
-            value = ProgressInfo(
-                current = player.currentPosition,
-                duration = duration,
-                buffered = player.bufferedPosition
-            )
-            isPlaying = player.isPlaying
-            offlineSponsor.onPosition(context, value.current)
-            if (player.playbackState == Player.STATE_READY && player.playerError == null) {
-                lastKnownPlaybackPosition = player.currentPosition.coerceAtLeast(0L)
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (isActive) {
+                val duration = if (player.duration < 0) 0L else player.duration
+                value = ProgressInfo(
+                    current = player.currentPosition,
+                    duration = duration,
+                    buffered = player.bufferedPosition
+                )
+                isPlaying = player.isPlaying
+                offlineSponsor.onPosition(context, value.current)
+                if (player.playbackState == Player.STATE_READY && player.playerError == null) {
+                    lastKnownPlaybackPosition = player.currentPosition.coerceAtLeast(0L)
+                }
+                delay(if (showControls) 200L else 500L)
             }
-            delay(if (showControls) 200L else 500L)
         }
     }
 
@@ -1278,22 +1283,24 @@ fun OfflineVideoPlayerScreen(
         danmakuManager.isEnabled = showDanmakuLayer
     }
 
-    LaunchedEffect(player, task.id) {
+    LaunchedEffect(player, task.id, lifecycleOwner) {
         var lastPersistedPosition = task.lastPlaybackPositionMs
-        while (isActive) {
-            val resolvedPosition = resolveOfflinePersistedPlaybackPosition(
-                currentPositionMs = player.currentPosition,
-                durationMs = player.duration
-            )
-            if (
-                player.currentMediaItem?.mediaId == task.id &&
-                player.playerError == null && player.playbackState == Player.STATE_READY &&
-                abs(resolvedPosition - lastPersistedPosition) >= 2_000L
-            ) {
-                DownloadManager.updatePlaybackPosition(task.id, resolvedPosition)
-                lastPersistedPosition = resolvedPosition
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (isActive) {
+                val resolvedPosition = resolveOfflinePersistedPlaybackPosition(
+                    currentPositionMs = player.currentPosition,
+                    durationMs = player.duration
+                )
+                if (
+                    player.currentMediaItem?.mediaId == task.id &&
+                    player.playerError == null && player.playbackState == Player.STATE_READY &&
+                    abs(resolvedPosition - lastPersistedPosition) >= 2_000L
+                ) {
+                    DownloadManager.updatePlaybackPosition(task.id, resolvedPosition)
+                    lastPersistedPosition = resolvedPosition
+                }
+                delay(2_000L)
             }
-            delay(2_000L)
         }
     }
 
@@ -1930,37 +1937,13 @@ fun OfflineVideoPlayerScreen(
 
             // 3. 手势指示器（亮度/音量/进度）
             if (isGestureVisible && gestureMode == VideoGestureMode.Seek) {
-                Box(
+                OfflineSeekGestureFeedback(
+                    seekTargetTimeState = seekTargetTimeState,
+                    startPosition = startPosition,
+                    durationMs = player.duration,
+                    glassEnabled = LocalAppThemeConfig.current.playerGlassEnabled,
                     modifier = Modifier.align(Alignment.Center),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = if (LocalAppThemeConfig.current.playerGlassEnabled) Modifier
-                            .playerFeedbackSurface(AppShapes.container(ContainerLevel.Card), Color.Transparent)
-                            .padding(horizontal = 16.dp, vertical = 10.dp) else Modifier,
-                    ) {
-                        val durationSeconds = (player.duration / 1000).coerceAtLeast(1)
-                        val targetSeconds = (seekTargetTime / 1000).toInt()
-                        PlayerFeedbackNumber(
-                            value = targetSeconds.toLong(),
-                            text = "${FormatUtils.formatDuration(targetSeconds)} / ${FormatUtils.formatDuration(durationSeconds.toInt())}",
-                            color = Color.White,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        val deltaSeconds = (seekTargetTime - startPosition) / 1000
-                        val sign = if (deltaSeconds > 0) "+" else ""
-                        if (deltaSeconds != 0L) {
-                            PlayerFeedbackNumber(
-                                value = deltaSeconds,
-                                text = "($sign${deltaSeconds}s)",
-                                color = com.android.purebilibili.core.ui.MediaContrastPalette.Foreground,
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        }
-                    }
-                }
+                )
             }
             val offlinePlayerGlassEnabled = LocalAppThemeConfig.current.playerGlassEnabled
             GestureLevelOverlayHost(
@@ -2250,8 +2233,8 @@ fun OfflineVideoPlayerScreen(
                         .padding(horizontal = AppSpacingTokens.Medium, vertical = AppSpacingTokens.Small)
                 ) {
                     // 进度条
-                    OfflineProgressBar(
-                        progress = progressState,
+                    OfflineProgressBarSlot(
+                        progressState = progressStateHolder,
                         viewPoints = task.viewPoints.orEmpty(),
                         sponsorMarkers = offlineSponsor.markers,
                         scrubbingConfig = VideoProgressScrubbingConfig(
@@ -2376,11 +2359,7 @@ fun OfflineVideoPlayerScreen(
                         }
 
                         // 时间显示
-                        AppText(
-                            text = "${FormatUtils.formatDuration((progressState.current / 1000).toInt())} / ${FormatUtils.formatDuration((progressState.duration / 1000).toInt())}",
-                            color = Color.White.copy(alpha = 0.9f),
-                            style = MaterialTheme.typography.labelMedium
-                        )
+                        OfflineDurationText(progressState = progressStateHolder)
 
                         Spacer(modifier = Modifier.weight(1f))
 
@@ -3185,4 +3164,78 @@ private fun RestoreOfflineWindowOnDispose(
             }
         }
     }
+}
+
+@Composable
+private fun OfflineSeekGestureFeedback(
+    seekTargetTimeState: androidx.compose.runtime.LongState,
+    startPosition: Long,
+    durationMs: Long,
+    glassEnabled: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val seekTargetTime = seekTargetTimeState.longValue
+    Box(
+        modifier = modifier,
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = if (glassEnabled) Modifier
+                .playerFeedbackSurface(AppShapes.container(ContainerLevel.Card), Color.Transparent)
+                .padding(horizontal = 16.dp, vertical = 10.dp) else Modifier,
+        ) {
+            val durationSeconds = (durationMs / 1000).coerceAtLeast(1)
+            val targetSeconds = (seekTargetTime / 1000).toInt()
+            PlayerFeedbackNumber(
+                value = targetSeconds.toLong(),
+                text = "${FormatUtils.formatDuration(targetSeconds)} / ${FormatUtils.formatDuration(durationSeconds.toInt())}",
+                color = Color.White,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            val deltaSeconds = (seekTargetTime - startPosition) / 1000
+            val sign = if (deltaSeconds > 0) "+" else ""
+            if (deltaSeconds != 0L) {
+                PlayerFeedbackNumber(
+                    value = deltaSeconds,
+                    text = "($sign${deltaSeconds}s)",
+                    color = com.android.purebilibili.core.ui.MediaContrastPalette.Foreground,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun OfflineProgressBarSlot(
+    progressState: State<ProgressInfo>,
+    viewPoints: List<com.android.purebilibili.data.model.response.ViewPoint>,
+    sponsorMarkers: List<SponsorProgressMarker>,
+    scrubbingConfig: VideoProgressScrubbingConfig,
+    onSeek: (Long) -> Unit,
+) {
+    OfflineProgressBar(
+        progress = progressState.value,
+        viewPoints = viewPoints,
+        sponsorMarkers = sponsorMarkers,
+        scrubbingConfig = scrubbingConfig,
+        onSeek = onSeek,
+    )
+}
+
+@Composable
+private fun OfflineDurationText(progressState: State<ProgressInfo>) {
+    val displayedSeconds by remember(progressState) {
+        derivedStateOf {
+            (progressState.value.current / 1000).toInt() to
+                (progressState.value.duration / 1000).toInt()
+        }
+    }
+    AppText(
+        text = "${FormatUtils.formatDuration(displayedSeconds.first)} / ${FormatUtils.formatDuration(displayedSeconds.second)}",
+        color = Color.White.copy(alpha = 0.9f),
+        style = MaterialTheme.typography.labelMedium
+    )
 }

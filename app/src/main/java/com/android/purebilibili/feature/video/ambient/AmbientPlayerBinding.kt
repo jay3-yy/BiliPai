@@ -41,7 +41,8 @@ internal fun BindPlayerAmbient(
     val context = LocalContext.current
     val presentation = LocalAmbientPresentation.current ?: return
     val controller = LocalAmbientController.current ?: return
-    val settings by SettingsManager.getVideoAmbientSettings(context).collectAsStateWithLifecycle(AmbientSettings())
+    val settings by remember(context) { SettingsManager.getVideoAmbientSettings(context) }
+        .collectAsStateWithLifecycle(AmbientSettings())
     val environment = rememberAmbientEnvironment((allowGlow && settings.enabled) || statusBar || glassFrame != null)
     // 分栏和独立播放器不属于 NavDisplay entry；此时由页面可见性控制采集。
     val navTransition = LocalVideoDetailNavigationTransitionScope.current

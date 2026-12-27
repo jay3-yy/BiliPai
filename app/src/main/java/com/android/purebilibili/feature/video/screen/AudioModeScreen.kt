@@ -349,10 +349,11 @@ fun AudioModeScreen(
             )
         }
     }
-    val homeSettings by SettingsManager.getHomeSettings(context).collectAsStateWithLifecycle(
-        initialValue = remember { SettingsManager.getInitialHomeSettings() },
-        context = kotlin.coroutines.EmptyCoroutineContext
-    )
+    val homeSettings by remember(context) { SettingsManager.getHomeSettings(context) }
+        .collectAsStateWithLifecycle(
+            initialValue = remember { SettingsManager.getInitialHomeSettings() },
+            context = kotlin.coroutines.EmptyCoroutineContext
+        )
     val playerChromeProfile = rememberAppPlayerChromeProfile()
     val liquidPlayModeControlEnabled = shouldUseAudioModeLiquidPlayModeControl(
         supportsIndependentLiquidGlass =
