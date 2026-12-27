@@ -30,6 +30,12 @@ class Fsr1ShadersTest {
     }
 
     @Test
+    fun `EASU 和 RCAS 都以 version 指令开头`() {
+        assertTrue(Fsr1Shaders.EASU.startsWith("#version 300 es"))
+        assertTrue(Fsr1Shaders.RCAS.startsWith("#version 300 es"))
+    }
+
+    @Test
     fun `FSR 覆盖低码率原生分辨率和不超过屏幕一二倍的视频`() {
         assertTrue(
             shouldApplyFsr1Enhancement(

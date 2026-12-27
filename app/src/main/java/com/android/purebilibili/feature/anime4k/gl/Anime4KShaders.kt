@@ -2,7 +2,7 @@ package com.android.purebilibili.feature.anime4k.gl
 
 /** GLES 3.0 输入转换和最终显示 shader，CNN pass 从 assets 动态适配。 */
 internal object Anime4KShaders {
-    const val VERTEX = """
+    val VERTEX = """
         #version 300 es
         in vec2 aPosition;
         in vec2 aTexCoord;
@@ -17,9 +17,9 @@ internal object Anime4KShaders {
             vTexCoord = (uTexMatrix * vec4(texCoord, 0.0, 1.0)).xy;
             gl_Position = vec4(aPosition * uPositionScale, 0.0, 1.0);
         }
-    """
+    """.trimIndent()
 
-    const val EXTERNAL_COPY = """
+    val EXTERNAL_COPY = """
         #version 300 es
         #extension GL_OES_EGL_image_external_essl3 : require
         precision highp float;
@@ -29,9 +29,9 @@ internal object Anime4KShaders {
         void main() {
             outColor = texture(uTexture, vTexCoord);
         }
-    """
+    """.trimIndent()
 
-    const val DISPLAY_COPY = """
+    val DISPLAY_COPY = """
         #version 300 es
         precision highp float;
         uniform sampler2D uTexture;
@@ -40,5 +40,5 @@ internal object Anime4KShaders {
         void main() {
             outColor = texture(uTexture, vTexCoord);
         }
-    """
+    """.trimIndent()
 }

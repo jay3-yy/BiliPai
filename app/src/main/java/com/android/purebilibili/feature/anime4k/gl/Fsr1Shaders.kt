@@ -29,7 +29,7 @@ package com.android.purebilibili.feature.anime4k.gl
  */
 internal object Fsr1Shaders {
 
-    const val EASU = """
+    val EASU = """
         #version 300 es
         #extension GL_OES_EGL_image_external_essl3 : require
         precision highp float;
@@ -194,9 +194,9 @@ internal object Fsr1Shaders {
             vec3 result = clamp(accumulatedColor / accumulatedWeight, minimum, maximum);
             outColor = vec4(clamp(result, 0.0, 1.0), 1.0);
         }
-    """
+    """.trimIndent()
 
-    const val RCAS = """
+    val RCAS = """
         #version 300 es
         precision highp float;
         uniform sampler2D uTexture;
@@ -256,5 +256,5 @@ internal object Fsr1Shaders {
             vec3 result = (lobe * (b + d + f + h) + e) * reciprocal;
             outColor = vec4(clamp(result, 0.0, 1.0), 1.0);
         }
-    """
+    """.trimIndent()
 }
