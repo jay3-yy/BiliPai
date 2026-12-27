@@ -41,6 +41,7 @@ class DanmakuConfig {
     // [问题9修复] 描边设置
     var strokeEnabled = true  // 默认开启描边
     var strokeWidth = DANMAKU_DEFAULT_STROKE_WIDTH  // 描边宽度（dp），与字号使用同一系统密度
+    var darkBgAdaptiveStroke = false // 深色弹幕自动白描边：深色文字自动切换白描边
     var textColor = 0 // 0=保持原色；1=随背景自动反色；其他非 0=统一覆盖弹幕颜色
     var adaptiveLightBackground = false
 
@@ -136,6 +137,7 @@ class DanmakuConfig {
             typeface = resolveDanmakuTypeface(fontWeight),
             strokeWidthPx = resolvedStrokeWidth,
             strokeColor = resolvedPalette.strokeColor,
+            adaptiveStrokeColor = darkBgAdaptiveStroke,
             scrollDurationMs = scrollDuration,
             lineHeightPx = layerLineHeightPx,
             lineMarginPx = 0f,

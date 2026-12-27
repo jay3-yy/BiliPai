@@ -60,4 +60,23 @@ object IdUtils {
 
         return (tmp and MASK_CODE) xor XOR_CODE
     }
+
+    /**
+     * 将可能是 BV 号、移动端推荐流回退的 "av<aid>"、纯数字 aid 或显式 fallbackAid 的视频标识
+     * 归一为标准 BV 号；非视频标识（如 "bangumi:..."、"dynamic:..."）返回 null。
+     */
+    fun resolveCanonicalBvid(rawBvid: String, fallbackAid: Long = 0L): String? {
+        val trimmed = rawBvid.trim()
+        if (':' in trimmed) return null
+        if (trimmed.startsWith("BV", ignoreCase = true) && trimmed.length >= 12) {
+            return if (trimmed.startsWith("BV")) trimmed else "BV${trimmed.drop(2)}"
+        }
+        val parsedAid = when {
+            trimmed.startsWith("av", ignoreCase = true) -> trimmed.drop(2).toLongOrNull()
+            trimmed.isNotEmpty() && trimmed.all(Char::isDigit) -> trimmed.toLongOrNull()
+            else -> null
+        }?.takeIf { it > 0L }
+        val aid = parsedAid ?: fallbackAid.takeIf { it > 0L } ?: return null
+        return av2bv(aid).takeIf { it.startsWith("BV") }
+    }
 }

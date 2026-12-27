@@ -68,6 +68,9 @@ internal class ByteDanceDanmakuEngine(
             if (text.typeface != config.typeface) text.typeface = config.typeface
             if (text.strokeWidth != config.strokeWidthPx) text.strokeWidth = config.strokeWidthPx
             if (text.strokeColor != config.strokeColor) text.strokeColor = config.strokeColor
+            if (text.adaptiveStrokeColor != config.adaptiveStrokeColor) {
+                text.adaptiveStrokeColor = config.adaptiveStrokeColor
+            }
             if (scroll.moveTime != config.scrollDurationMs) scroll.moveTime = config.scrollDurationMs
             if (scroll.lineHeight != config.lineHeightPx) scroll.lineHeight = config.lineHeightPx
             if (scroll.lineMargin != config.lineMarginPx) scroll.lineMargin = config.lineMarginPx

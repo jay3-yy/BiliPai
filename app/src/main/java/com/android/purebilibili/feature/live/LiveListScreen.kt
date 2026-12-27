@@ -1595,6 +1595,7 @@ internal fun LiveSortTagChipRow(
             liquidGlassAnimateLabelWidthChanges = true,
             role = com.android.purebilibili.core.ui.components.AppTabRowRole.FILTER,
             centerContent = false,
+            compactMiuixWhenTwoOptions = false,
             options = options,
             selectedValue = selectedValue,
             onSelectionChange = { onSortTagSelected(it.takeIf(String::isNotBlank)) },

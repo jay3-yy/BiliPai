@@ -182,11 +182,17 @@ object SettingsSearchFocusController {
 
     fun submit(target: SettingsSearchTarget, focusId: String?, settingId: String? = null, query: String = "") {
         claimedToken = null
-        if (focusId.isNullOrBlank()) {
+        val resolvedFocusId = focusId?.takeIf { it.isNotBlank() } ?: settingId?.takeIf { it.isNotBlank() }
+        if (resolvedFocusId == null) {
             _request.value = null
             return
         }
-        _request.value = SettingsSearchFocusRequest(target = target, focusId = focusId, settingId = settingId, query = query.trim())
+        _request.value = SettingsSearchFocusRequest(
+            target = target,
+            focusId = resolvedFocusId,
+            settingId = settingId,
+            query = query.trim(),
+        )
     }
 
     fun clear(token: Long? = null) {

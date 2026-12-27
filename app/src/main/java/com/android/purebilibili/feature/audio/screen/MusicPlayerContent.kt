@@ -3573,43 +3573,14 @@ private fun PlayerPage(
                 }
                 if (showLyricsPreview) {
                     Spacer(Modifier.height(14.dp))
-                    val previewContext = LocalContext.current
-                    val lyricsUiStyle by remember(previewContext) {
-                        SettingsManager.getMusicLyricsUiStyle(previewContext)
-                    }.collectAsStateWithLifecycle(
-                        initialValue = SettingsManager.MusicLyricsUiStyle.ARC
+                    CoverLyricsPreviewHost(
+                        lyrics = state.lyrics,
+                        fallbackPositionMs = state.positionMs,
+                        isPlaying = state.isPlaying,
+                        playbackSpeed = state.playbackSpeed,
+                        reduceMotion = reduceMotion,
+                        onOpenLyrics = onOpenLyrics,
                     )
-                    val previewPositionMs = LocalMusicPlaybackPositionState.current?.value ?: state.positionMs
-                    if ((lyricsUiStyle == SettingsManager.MusicLyricsUiStyle.IMMERSIVE ||
-                            lyricsUiStyle == SettingsManager.MusicLyricsUiStyle.ARC) &&
-                        state.lyrics != null
-                    ) {
-                        // Immersive cover pane uses Halcyon PlayerMiniLyrics.
-                        val halcyonLines = remember(state.lyrics) {
-                            mapToHalcyonLyrics(state.lyrics!!.lines)
-                        }
-                        val miniIndex = remember(halcyonLines, previewPositionMs) {
-                            currentLyricIndexAt(
-                                positionMs = previewPositionMs - (state.lyrics?.offsetMs ?: 0L),
-                                lyrics = halcyonLines,
-                                suppressLeadingZero = true,
-                            ).index.coerceIn(0, (halcyonLines.size - 1).coerceAtLeast(0))
-                        }
-                        com.android.purebilibili.feature.audio.lyrics.halcyon.PlayerMiniLyrics(
-                            lines = halcyonLines,
-                            activeIndex = miniIndex,
-                            positionMs = previewPositionMs - (state.lyrics?.offsetMs ?: 0L),
-                            contentColor = MusicContentColor,
-                            showTranslation = true,
-                            onOpenLyrics = onOpenLyrics,
-                        )
-                    } else {
-                        PlayerLyricsPreview(
-                            lyrics = state.lyrics,
-                            positionMs = previewPositionMs,
-                            onOpenLyrics = onOpenLyrics
-                        )
-                    }
                 }
             }
 
@@ -4602,6 +4573,51 @@ private fun PlaybackControls(
             enabled = state.queueControls.hasNext && onNext != null,
             onClick = onNext ?: {},
             sizeDp = skipButtonSizeDp
+        )
+    }
+}
+
+@Composable
+private fun CoverLyricsPreviewHost(
+    lyrics: LyricDocument?,
+    fallbackPositionMs: Long,
+    isPlaying: Boolean,
+    playbackSpeed: Float,
+    reduceMotion: Boolean,
+    onOpenLyrics: (() -> Unit)?,
+) {
+    val previewContext = LocalContext.current
+    val lyricsUiStyle by remember(previewContext) {
+        SettingsManager.getMusicLyricsUiStyle(previewContext)
+    }.collectAsStateWithLifecycle(
+        initialValue = SettingsManager.MusicLyricsUiStyle.ARC
+    )
+    val positionState = LocalMusicPlaybackPositionState.current
+    val pageVisible = com.android.purebilibili.core.ui.rememberVisualWorkActive()
+    if ((lyricsUiStyle == SettingsManager.MusicLyricsUiStyle.IMMERSIVE ||
+            lyricsUiStyle == SettingsManager.MusicLyricsUiStyle.ARC) &&
+        lyrics != null
+    ) {
+        val halcyonLines = remember(lyrics) {
+            mapToHalcyonLyrics(lyrics.lines)
+        }
+        val offsetMs = lyrics.offsetMs
+        com.android.purebilibili.feature.audio.lyrics.halcyon.PlayerMiniLyrics(
+            lines = halcyonLines,
+            positionProvider = { (positionState?.value ?: fallbackPositionMs) - offsetMs },
+            isPlaying = isPlaying,
+            playbackSpeed = playbackSpeed,
+            pageVisible = pageVisible,
+            reduceMotion = reduceMotion,
+            contentColor = MusicContentColor,
+            showTranslation = true,
+            onOpenLyrics = onOpenLyrics,
+        )
+    } else {
+        PlayerLyricsPreview(
+            lyrics = lyrics,
+            positionMs = positionState?.value ?: fallbackPositionMs,
+            onOpenLyrics = onOpenLyrics,
         )
     }
 }

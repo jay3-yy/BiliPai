@@ -1176,6 +1176,7 @@ class DanmakuManager private constructor(
             scrollDurationSeconds = settings.scrollDurationSeconds,
             displayArea = settings.displayArea,
             strokeWidth = settings.strokeWidth,
+            darkBgAdaptiveStroke = settings.darkBgAdaptiveStroke,
             textColor = settings.textColor,
             lineHeight = settings.lineHeight,
             staticDurationSeconds = settings.staticDurationSeconds,
@@ -1205,6 +1206,7 @@ class DanmakuManager private constructor(
         scrollDurationSeconds: Float = this.scrollDurationSeconds,
         displayArea: Float = this.displayArea,
         strokeWidth: Float = this.strokeWidth,
+        darkBgAdaptiveStroke: Boolean = config.darkBgAdaptiveStroke,
         textColor: Int = this.textColor,
         lineHeight: Float = this.lineHeight,
         staticDurationSeconds: Float = this.staticDurationSeconds,
@@ -1249,6 +1251,7 @@ class DanmakuManager private constructor(
         config.scrollDurationSeconds = scrollDurationSeconds
         config.displayAreaRatio = displayArea
         config.strokeWidth = strokeWidth
+        config.darkBgAdaptiveStroke = darkBgAdaptiveStroke
         config.textColor = textColor
         config.lineHeight = lineHeight
         config.staticDurationSeconds = staticDurationSeconds
@@ -1931,9 +1934,13 @@ class DanmakuManager private constructor(
                 reason: Int
             ) {
                 val isSameMediaItemRepeatLoop =
-                    reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION &&
-                        exoPlayer.repeatMode == Player.REPEAT_MODE_ONE &&
-                        oldPosition.mediaItemIndex == newPosition.mediaItemIndex
+                    reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION && (
+                        exoPlayer.repeatMode == Player.REPEAT_MODE_ONE ||
+                            (
+                                oldPosition.mediaItemIndex == newPosition.mediaItemIndex &&
+                                    newPosition.positionMs < oldPosition.positionMs
+                                )
+                        )
                 if (
                     resolveDanmakuActionForPositionDiscontinuity(
                         reason = reason,
@@ -1968,8 +1975,12 @@ class DanmakuManager private constructor(
                             }
                         }
                     } else {
-                        controller?.seekTo(newPosition.positionMs)
-                        if (!exoPlayer.isPlaying) controller?.pause()
+                        controller?.seekTo(danmakuPositionMs)
+                        if (exoPlayer.isPlaying) {
+                            controller?.start(danmakuPositionMs)
+                        } else {
+                            controller?.pause()
+                        }
                     }
                 }
             }

@@ -12,6 +12,11 @@
     <string name="comment_block_mention_mode_two_or_more_description">Additionally hide comments with two or more mentions, on top of pure-mention comments.</string>
     <string name="comment_block_mention_mode_any">Block all @</string>
     <string name="comment_block_mention_mode_any_description">Hide comments containing any mention.</string>
+    <string name="comment_block_level_title">Block by commenter level</string>
+    <string name="comment_block_level_summary">Hide comments from users at or below the selected level</string>
+    <string name="comment_block_level_off">Off</string>
+    <string name="comment_block_level_zero">Block Lv0</string>
+    <string name="comment_block_level_up_to">Block Lv%1$d and below</string>
     <string name="comment_block_pure_emotion_only_title">Block pure emote comments</string>
     <string name="comment_block_pure_emotion_only_summary">Hide comments made only of emotes and whitespace</string>
     <string name="comment_block_authors">Block by account UID</string>

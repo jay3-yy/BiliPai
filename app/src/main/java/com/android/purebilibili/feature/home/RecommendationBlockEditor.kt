@@ -33,6 +33,8 @@ import com.android.purebilibili.core.ui.components.AppPreference
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
 import com.android.purebilibili.core.ui.components.AppTextField
+import com.android.purebilibili.core.util.IdUtils
+import com.android.purebilibili.core.util.Logger
 import com.android.purebilibili.data.model.response.VideoItem
 import com.android.purebilibili.feature.plugin.BiliPaiFeedFilterPlugin
 import kotlinx.coroutines.CancellationException
@@ -195,8 +197,9 @@ internal fun RecommendationZoneBlockDialog(
         } else {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 try {
+                    val canonicalBvid = IdUtils.resolveCanonicalBvid(video.bvid, video.aid)
                     val resp = when {
-                        video.bvid.isNotBlank() -> com.android.purebilibili.core.network.NetworkModule.api.getVideoInfo(video.bvid)
+                        canonicalBvid != null -> com.android.purebilibili.core.network.NetworkModule.api.getVideoInfo(canonicalBvid)
                         video.aid > 0L -> com.android.purebilibili.core.network.NetworkModule.api.getVideoInfoByAid(video.aid)
                         else -> null
                     }
@@ -208,7 +211,8 @@ internal fun RecommendationZoneBlockDialog(
                     } else emptyList()
                 } catch (e: CancellationException) {
                     throw e
-                } catch (_: Exception) {
+                } catch (e: Exception) {
+                    Logger.w("RecommendationBlock", "获取视频分区失败 bvid=${video.bvid} aid=${video.aid}: ${e.message}")
                     emptyList()
                 }
             }
@@ -334,27 +338,44 @@ internal fun RecommendationTagBlockDialog(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var candidates by remember(video.bvid) { mutableStateOf<List<String>>(emptyList()) }
-    var loading by remember(video.bvid) { mutableStateOf(true) }
-    var existing by remember(video.bvid) { mutableStateOf<Set<String>>(emptySet()) }
-    var selected by remember(video.bvid) { mutableStateOf<Set<String>>(emptySet()) }
+    var candidates by remember(video.bvid, video.aid) { mutableStateOf<List<String>>(emptyList()) }
+    var loading by remember(video.bvid, video.aid) { mutableStateOf(true) }
+    var existing by remember(video.bvid, video.aid) { mutableStateOf<Set<String>>(emptySet()) }
+    var selected by remember(video.bvid, video.aid) { mutableStateOf<Set<String>>(emptySet()) }
     var saving by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
 
-    LaunchedEffect(video.bvid) {
+    LaunchedEffect(video.bvid, video.aid) {
         val blocked = BiliPaiFeedFilterPlugin.readTagBlockKeywords(context)
         existing = blocked
-        val resolved = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            try {
-                val resp = com.android.purebilibili.core.network.NetworkModule.api.getVideoTags(video.bvid)
-                resp.data.orEmpty()
-                    .map { it.tag_name.trim() }
-                    .filter(String::isNotEmpty)
-                    .distinct()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                emptyList()
+        val canonicalBvid = IdUtils.resolveCanonicalBvid(video.bvid, video.aid)
+        val resolved = if (canonicalBvid == null) {
+            emptyList()
+        } else {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                try {
+                    val resp = com.android.purebilibili.core.network.NetworkModule.api.getVideoTags(
+                        bvid = canonicalBvid,
+                        cid = video.cid.takeIf { it > 0L },
+                    )
+                    if (resp.code != 0) {
+                        Logger.w(
+                            "RecommendationBlock",
+                            "获取视频标签返回非 0: bvid=$canonicalBvid raw=${video.bvid} code=${resp.code} msg=${resp.message}",
+                        )
+                        emptyList()
+                    } else {
+                        resp.data.orEmpty()
+                            .map { it.tag_name.trim() }
+                            .filter(String::isNotEmpty)
+                            .distinct()
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Logger.w("RecommendationBlock", "获取视频标签异常 bvid=$canonicalBvid raw=${video.bvid}: ${e.message}")
+                    emptyList()
+                }
             }
         }
         candidates = resolved

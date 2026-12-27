@@ -244,6 +244,14 @@ data class SearchVideoItem(
     @SerialName("is_charging_arc")
     @Serializable(with = FlexibleBooleanSerializer::class)
     val isChargingArc: Boolean = false,
+    @SerialName("is_charge_video")
+    @Serializable(with = FlexibleBooleanSerializer::class)
+    val isChargeVideo: Boolean = false,
+    @SerialName("is_pay")
+    @Serializable(with = FlexibleBooleanSerializer::class)
+    val isPay: Boolean = false,
+    @Serializable(with = FlexibleBooleanSerializer::class)
+    val badgepay: Boolean = false,
     @SerialName("is_upower_exclusive")
     @Serializable(with = FlexibleBooleanSerializer::class)
     val isUpowerExclusive: Boolean = false,
@@ -291,11 +299,11 @@ data class SearchVideoItem(
             isUnionVideo = isUnionVideo,
             isSteins = isSteins,
             isLessonVideo = isLessonVideo || type == "ketang",
-            isChargingArc = isChargingArc,
+            isChargingArc = isChargingArc || isChargeVideo,
             isUpowerExclusive = isUpowerExclusive,
             isUpowerExclusiveWithQa = isUpowerExclusiveWithQa,
             elecArcType = elecArcType,
-            rights = rights,
+            rights = rights ?: if (isPay || badgepay) VideoRights(pay = 1) else null,
             chargingPay = chargingPay,
             pgcLabel = pgcLabel,
             badges = resolvedBadges,

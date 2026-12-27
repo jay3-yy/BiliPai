@@ -25,7 +25,10 @@ import com.android.purebilibili.core.ui.components.rememberAppElasticPressState
 import com.android.purebilibili.core.ui.components.LocalElasticPressEnabled
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.basicMarquee
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -201,6 +204,7 @@ internal fun AudioNowPlayingBar(
     onSkipPrevious: () -> Unit,
     onCancelPlayback: () -> Unit,
     onDismiss: () -> Unit,
+    onVerticalCollapse: (() -> Unit)? = null,
     expandDestinationLabel: String = stringResource(R.string.w13_listen_video),
     sourceRoute: String,
     handoff: NowPlayingBarHandoffState = NowPlayingBarHandoffState.Idle,
@@ -498,14 +502,18 @@ internal fun AudioNowPlayingBar(
         val swipeFeedbackEnabled = interactionEnabled && !reduceMotion && LocalComponentMotionEnabled.current &&
             LocalElasticPressEnabled.current && LocalAppThemeConfig.current.globalDragFeedbackEnabled
         val swipeOffset = remember(sourceRoute, swipeFeedbackEnabled) { mutableFloatStateOf(0f) }
+        val collapseOffsetY = remember(sourceRoute) { mutableFloatStateOf(0f) }
         val latestSkipNext = rememberUpdatedState(onSkipNext)
         val latestSkipPrevious = rememberUpdatedState(onSkipPrevious)
+        val latestVerticalCollapse = rememberUpdatedState(onVerticalCollapse)
         // 玻璃外壳与正文共用位移，折射采样跟着外壳；原生路径移动整条。
-        val glassLayer: GraphicsLayerScope.() -> Unit = remember(elasticState, swipeOffset) {
+        val glassLayer: GraphicsLayerScope.() -> Unit = remember(elasticState, swipeOffset, collapseOffsetY) {
             {
                 translationX = 0f
+                translationY = 0f
                 elasticState.layerBlock(this)
                 translationX += swipeOffset.floatValue
+                translationY += collapseOffsetY.floatValue
             }
         }
         val horizontalPadding = if (dockHosted) 0.dp else chrome.horizontalPaddingDp.dp
@@ -598,15 +606,20 @@ internal fun AudioNowPlayingBar(
                     if (interactionEnabled) {
                         Modifier.audioNowPlayingSkipGesture(
                             swipeOffset = swipeOffset.takeIf { swipeFeedbackEnabled },
+                            collapseOffsetY = collapseOffsetY.takeIf { onVerticalCollapse != null },
                             onSkipNext = latestSkipNext,
                             onSkipPrevious = latestSkipPrevious,
+                            onVerticalCollapse = latestVerticalCollapse,
                         )
                     } else {
                         Modifier
                     }
                 )
-                .then(if (!glassMotion && swipeFeedbackEnabled) {
-                    Modifier.graphicsLayer { translationX = swipeOffset.floatValue }
+                .then(if (!glassMotion && (swipeFeedbackEnabled || onVerticalCollapse != null)) {
+                    Modifier.graphicsLayer {
+                        if (swipeFeedbackEnabled) translationX = swipeOffset.floatValue
+                        if (onVerticalCollapse != null) translationY = collapseOffsetY.floatValue
+                    }
                 } else Modifier)
                 .then(if (sourceInActiveReturn) Modifier.clearAndSetSemantics {} else Modifier),
         ) {
@@ -792,17 +805,19 @@ internal fun AudioNowPlayingBar(
 
 private fun Modifier.audioNowPlayingSkipGesture(
     swipeOffset: MutableFloatState?,
+    collapseOffsetY: MutableFloatState?,
     onSkipNext: State<() -> Unit>,
     onSkipPrevious: State<() -> Unit>,
-): Modifier = pointerInput(swipeOffset) {
+    onVerticalCollapse: State<(() -> Unit)?>,
+): Modifier = pointerInput(swipeOffset, collapseOffsetY) {
     coroutineScope {
-        var totalDrag = 0f
-        var startOffset = 0f
-        var returnJob: Job? = null
+        var returnJobX: Job? = null
+        var returnJobY: Job? = null
 
-        fun releaseOffset() {
+        fun releaseOffsetX() {
             if (swipeOffset == null || swipeOffset.floatValue == 0f) return
-            returnJob = launch {
+            returnJobX?.cancel()
+            returnJobX = launch {
                 AnimationState(initialValue = swipeOffset.floatValue)
                     .animateTo(0f, appPressHighlightPressSpec()) {
                         swipeOffset.floatValue = value
@@ -810,27 +825,106 @@ private fun Modifier.audioNowPlayingSkipGesture(
             }
         }
 
-        detectHorizontalDragGestures(
-            onDragStart = {
-                returnJob?.cancel()
-                totalDrag = 0f
-                startOffset = swipeOffset?.floatValue ?: 0f
-            },
-            onDragEnd = {
-                releaseOffset()
-                if (abs(totalDrag) > 64f) {
-                    if (totalDrag < 0f) onSkipNext.value() else onSkipPrevious.value()
+        fun releaseOffsetY() {
+            if (collapseOffsetY == null || collapseOffsetY.floatValue == 0f) return
+            returnJobY?.cancel()
+            returnJobY = launch {
+                AnimationState(initialValue = collapseOffsetY.floatValue)
+                    .animateTo(0f, appPressHighlightPressSpec()) {
+                        collapseOffsetY.floatValue = value
+                    }
+            }
+        }
+
+        val touchSlop = viewConfiguration.touchSlop
+        val collapseThresholdPx = 22.dp.toPx()
+        val verticalFeedbackLimitPx = 28.dp.toPx()
+
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            var accumX = 0f
+            var accumY = 0f
+            var totalDragX = 0f
+            var totalDragY = 0f
+            var startOffsetX = 0f
+            // 0 = 未锁定方向, 1 = 左右滑切歌, 2 = 上下滑收纳
+            var axis = 0
+
+            while (true) {
+                val event = awaitPointerEvent()
+                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                if (!change.pressed || change.changedToUpIgnoreConsumed()) {
+                    when (axis) {
+                        1 -> {
+                            releaseOffsetX()
+                            if (abs(totalDragX) > 64f) {
+                                if (totalDragX < 0f) onSkipNext.value() else onSkipPrevious.value()
+                            }
+                        }
+                        2 -> {
+                            if (abs(totalDragY) >= collapseThresholdPx && onVerticalCollapse.value != null) {
+                                returnJobY?.cancel()
+                                collapseOffsetY?.floatValue = 0f
+                                onVerticalCollapse.value?.invoke()
+                            } else {
+                                releaseOffsetY()
+                            }
+                        }
+                    }
+                    break
                 }
-            },
-            onDragCancel = { releaseOffset() },
-        ) { _, dragAmount ->
-            totalDrag += dragAmount
-            if (swipeOffset != null) {
-                // 短距离近似直接跟手，长距离逐渐增加阻力，窄槽位的移动范围随宽度收敛。
-                val limit = minOf(24.dp.toPx(), size.width * 0.25f)
-                if (limit > 0f) {
-                    val dragOffset = limit * tanh(totalDrag / limit)
-                    swipeOffset.floatValue = (startOffset + dragOffset).coerceIn(-limit, limit)
+
+                val delta = change.positionChange()
+                if (axis == 0) {
+                    if (change.isConsumed) break
+                    accumX += delta.x
+                    accumY += delta.y
+                    val absX = abs(accumX)
+                    val absY = abs(accumY)
+                    if (absX > touchSlop || absY > touchSlop) {
+                        if (absX >= absY) {
+                            axis = 1
+                            returnJobX?.cancel()
+                            startOffsetX = swipeOffset?.floatValue ?: 0f
+                            totalDragX = accumX
+                            change.consume()
+                            if (swipeOffset != null) {
+                                val limit = minOf(24.dp.toPx(), size.width * 0.25f)
+                                if (limit > 0f) {
+                                    val dragOffset = limit * tanh(totalDragX / limit)
+                                    swipeOffset.floatValue = (startOffsetX + dragOffset).coerceIn(-limit, limit)
+                                }
+                            }
+                        } else if (onVerticalCollapse.value != null) {
+                            axis = 2
+                            returnJobY?.cancel()
+                            totalDragY = accumY
+                            change.consume()
+                            if (collapseOffsetY != null && verticalFeedbackLimitPx > 0f) {
+                                collapseOffsetY.floatValue =
+                                    verticalFeedbackLimitPx * tanh(totalDragY / verticalFeedbackLimitPx)
+                            }
+                        } else {
+                            break
+                        }
+                    }
+                } else if (axis == 1) {
+                    change.consume()
+                    totalDragX += delta.x
+                    if (swipeOffset != null) {
+                        val limit = minOf(24.dp.toPx(), size.width * 0.25f)
+                        if (limit > 0f) {
+                            val dragOffset = limit * tanh(totalDragX / limit)
+                            swipeOffset.floatValue = (startOffsetX + dragOffset).coerceIn(-limit, limit)
+                        }
+                    }
+                } else if (axis == 2) {
+                    change.consume()
+                    totalDragY += delta.y
+                    if (collapseOffsetY != null && verticalFeedbackLimitPx > 0f) {
+                        collapseOffsetY.floatValue =
+                            verticalFeedbackLimitPx * tanh(totalDragY / verticalFeedbackLimitPx)
+                    }
                 }
             }
         }

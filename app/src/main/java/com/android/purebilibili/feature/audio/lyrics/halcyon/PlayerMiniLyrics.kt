@@ -6,11 +6,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -19,17 +26,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.android.purebilibili.R
-import androidx.compose.ui.res.stringResource
 
 /**
  * Compact cover-pane lyric preview (Halcyon `PlayerMiniLyrics` surface used by BiliPai).
- * Rendering goes through the ported karaoke `TimedLyricText` so fill/lift match the lyric page.
+ * Runs its own VSync frame-clock interpolator while playing and visible so karaoke fill/lift
+ * match the 60/120fps smoothness of the full lyrics page without recomposing the cover artwork.
  */
 @Composable
 internal fun PlayerMiniLyrics(
     lines: List<HalcyonLyricLine>,
-    activeIndex: Int,
-    positionMs: Long,
+    positionProvider: () -> Long,
+    isPlaying: Boolean,
+    playbackSpeed: Float = 1f,
+    pageVisible: Boolean = true,
+    reduceMotion: Boolean = false,
     contentColor: Color,
     showTranslation: Boolean = true,
     fontScale: Float = 1f,
@@ -37,6 +47,47 @@ internal fun PlayerMiniLyrics(
     onOpenLyrics: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
+    val latestPosition by rememberUpdatedState(positionProvider)
+    val latestPlaying by rememberUpdatedState(isPlaying)
+    val latestSpeed by rememberUpdatedState(playbackSpeed)
+    var smoothPositionMs by remember(lines) { mutableLongStateOf(positionProvider()) }
+
+    LaunchedEffect(lines, pageVisible, isPlaying, reduceMotion) {
+        if (!pageVisible || !isPlaying || reduceMotion) {
+            smoothPositionMs = latestPosition()
+            return@LaunchedEffect
+        }
+        var lastFrameNs = 0L
+        while (true) {
+            val frameNs = withFrameNanos { it }
+            val sampled = latestPosition()
+            val playing = latestPlaying
+            if (lastFrameNs == 0L) {
+                lastFrameNs = frameNs
+                smoothPositionMs = sampled
+                continue
+            }
+            val dtMs = (frameNs - lastFrameNs) / 1_000_000L
+            lastFrameNs = frameNs
+            smoothPositionMs = nextSmoothLyricPositionMs(
+                displayMs = smoothPositionMs,
+                sampledMs = sampled,
+                frameDeltaMs = dtMs,
+                playing = playing,
+                playbackSpeed = latestSpeed,
+            )
+        }
+    }
+
+    val activeIndex by remember(lines) {
+        derivedStateOf {
+            currentLyricIndexAt(
+                positionMs = smoothPositionMs,
+                lyrics = lines,
+                suppressLeadingZero = true,
+            ).index.coerceIn(0, (lines.size - 1).coerceAtLeast(0))
+        }
+    }
     val current = lines.getOrNull(activeIndex)
     val prev = lines.getOrNull(activeIndex - 1)
     val next = lines.getOrNull(activeIndex + 1)
@@ -62,22 +113,13 @@ internal fun PlayerMiniLyrics(
                 )
             }
             val words = remember(current) { current.words }
-            TimedLyricText(
+            PlayerMiniActiveKaraokeLine(
                 text = current.text,
                 words = words,
-                positionMs = positionMs,
-                active = true,
-                style = TextStyle(
-                    color = contentColor,
-                    fontSize = 18.sp * fontScale,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center,
-                    lineHeight = 22.sp * fontScale,
-                    fontFamily = fontFamily,
-                ),
+                positionProvider = { smoothPositionMs },
                 contentColor = contentColor,
-                wordLiftEnabled = true,
-                onWordClick = null,
+                fontScale = fontScale,
+                fontFamily = fontFamily,
             )
             val translation = current.translation
             if (showTranslation && !translation.isNullOrBlank()) {
@@ -131,4 +173,33 @@ internal fun PlayerMiniLyrics(
             )
         }
     }
+}
+
+/** Isolates per-frame smoothPositionMs reads so prev/next/translation rows do not recompose at 120Hz. */
+@Composable
+private fun PlayerMiniActiveKaraokeLine(
+    text: String,
+    words: List<LyricWord>,
+    positionProvider: () -> Long,
+    contentColor: Color,
+    fontScale: Float,
+    fontFamily: FontFamily?,
+) {
+    TimedLyricText(
+        text = text,
+        words = words,
+        positionMs = positionProvider(),
+        active = true,
+        style = TextStyle(
+            color = contentColor,
+            fontSize = 18.sp * fontScale,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+            lineHeight = 22.sp * fontScale,
+            fontFamily = fontFamily,
+        ),
+        contentColor = contentColor,
+        wordLiftEnabled = true,
+        onWordClick = null,
+    )
 }

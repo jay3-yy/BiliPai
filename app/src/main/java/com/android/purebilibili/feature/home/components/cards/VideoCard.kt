@@ -2719,7 +2719,7 @@ internal fun VideoCardStatusBadges(
 ) {
     FeedVideoStatusBadges(
         bvid = video.bvid.ifBlank { video.aid.takeIf { it > 0L }?.let { "av$it" }.orEmpty() },
-        labels = video.statusLabels.ifEmpty { listOfNotNull(premiumBadgeLabel) },
+        labels = (listOfNotNull(premiumBadgeLabel) + video.statusLabels).distinct(),
         modifier = modifier,
     )
 }

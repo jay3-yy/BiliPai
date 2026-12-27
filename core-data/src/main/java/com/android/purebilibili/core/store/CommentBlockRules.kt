@@ -2,6 +2,14 @@ package com.android.purebilibili.core.store
 
 import java.text.Normalizer
 
+const val COMMENT_BLOCK_LEVEL_OFF = -1
+const val COMMENT_BLOCK_LEVEL_MIN = 0
+const val COMMENT_BLOCK_LEVEL_MAX = 6
+
+fun clampCommentBlockMaxLevel(value: Int): Int =
+    if (value < COMMENT_BLOCK_LEVEL_MIN) COMMENT_BLOCK_LEVEL_OFF
+    else value.coerceAtMost(COMMENT_BLOCK_LEVEL_MAX)
+
 enum class CommentBlockMentionMode(val value: Int) {
     OFF(0),
     PURE_ONLY(1),
@@ -39,6 +47,7 @@ data class CommentBlockRules(
     val enabled: Boolean = true,
     val mentionMode: CommentBlockMentionMode = CommentBlockMentionMode.OFF,
     val pureEmotionOnly: Boolean = false,
+    val maxBlockedLevel: Int = COMMENT_BLOCK_LEVEL_OFF,
     val authors: Set<String> = emptySet(),
     val nicknames: Set<String> = emptySet(),
     val keywords: Set<String> = emptySet(),
@@ -51,7 +60,8 @@ data class CommentBlockRules(
     val active: Boolean
         get() = enabled && (authors.isNotEmpty() || nicknameKeywords.isNotEmpty() ||
             exactNicknameMatches.isNotEmpty() || keywords.isNotEmpty() ||
-            mentionMode != CommentBlockMentionMode.OFF || pureEmotionOnly)
+            mentionMode != CommentBlockMentionMode.OFF || pureEmotionOnly ||
+            maxBlockedLevel in COMMENT_BLOCK_LEVEL_MIN..COMMENT_BLOCK_LEVEL_MAX)
 
     fun entries(type: CommentBlockRuleType): Set<String> = when (type) {
         CommentBlockRuleType.AUTHOR -> authors
@@ -60,9 +70,14 @@ data class CommentBlockRules(
         CommentBlockRuleType.KEYWORD -> keywords
     }
 
-    fun blocks(mid: Long, nickname: String, body: String): Boolean {
+    fun blocks(mid: Long, nickname: String, body: String, authorLevel: Int = -1): Boolean {
         if (!active) return false
         if (mid in authorMids) return true
+        if (maxBlockedLevel in COMMENT_BLOCK_LEVEL_MIN..COMMENT_BLOCK_LEVEL_MAX &&
+            authorLevel in COMMENT_BLOCK_LEVEL_MIN..maxBlockedLevel
+        ) {
+            return true
+        }
         if (nicknameKeywords.isNotEmpty() || exactNicknameMatches.isNotEmpty()) {
             val name = normalizeCommentNickname(nickname)
             if (name != null && (name in exactNicknameMatches || nicknameKeywords.any { name.contains(it) })) {

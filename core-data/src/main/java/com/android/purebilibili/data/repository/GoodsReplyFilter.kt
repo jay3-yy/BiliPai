@@ -91,7 +91,12 @@ class ReplyContentFilter(
         val mid = reply.authorMid()
         val nickname = reply.member.uname.takeUnless { mid <= 0L && it == unknownNickname }.orEmpty()
         val hardReason = when {
-            rules.commentBlockRules.blocks(mid, nickname, reply.content.message) ||
+            rules.commentBlockRules.blocks(
+                mid = mid,
+                nickname = nickname,
+                body = reply.content.message,
+                authorLevel = reply.member.levelInfo.currentLevel,
+            ) ||
                 (rules.commentBlockRules.enabled && rules.commentBlockRules.pureEmotionOnly &&
                     reply.content.isPureEmoteComment()) ->
                 ContentFilterReason.LOCAL_COMMENT_RULE

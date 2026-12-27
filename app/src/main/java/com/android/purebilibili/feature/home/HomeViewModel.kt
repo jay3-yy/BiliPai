@@ -221,6 +221,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     // 推荐保留与位置提示独立；动态流仍使用自己的增量刷新配置。
     private var keepRecommendOldContent = true
+    private var recommendDedupeConfig =
+        com.android.purebilibili.core.store.home.HomeRecommendDedupeConfig()
     private var backgroundAutoRefreshMinutes: Int =
         com.android.purebilibili.core.store.ContentDisplayPreferences.DEFAULT_HOME_BACKGROUND_AUTO_REFRESH_MINUTES
     
@@ -436,6 +438,36 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             com.android.purebilibili.core.store.ContentDisplayPreferences.keepRecommend(getApplication()).collect { keep ->
                 keepRecommendOldContent = keep
             }
+        }
+        viewModelScope.launch {
+            com.android.purebilibili.core.store.home.HomeSettingsStore
+                .observeRecommendDedupeConfig(getApplication())
+                .collect { config ->
+                    val badgeChanged = recommendDedupeConfig.showCountBadge != config.showCountBadge ||
+                        recommendDedupeConfig.cooldownDays != config.cooldownDays
+                    recommendDedupeConfig = config
+                    if (badgeChanged) {
+                        val currentRecommend = _uiState.value.categoryStates[HomeCategory.RECOMMEND]?.videos
+                        if (!currentRecommend.isNullOrEmpty()) {
+                            val accountKey = currentRecommendDedupeAccountKey()
+                            val decorated = withContext(Dispatchers.Default) {
+                                HomeRecommendDedupeStore.decorateExistingVideos(
+                                    context = getApplication(),
+                                    accountKey = accountKey,
+                                    videos = currentRecommend,
+                                    config = config,
+                                )
+                            }
+                            updateCategoryState(HomeCategory.RECOMMEND) { oldState ->
+                                if (oldState.videos === currentRecommend) {
+                                    oldState.copy(videos = decorated.toImmutableList())
+                                } else {
+                                    oldState
+                                }
+                            }
+                        }
+                    }
+                }
         }
         viewModelScope.launch {
             com.android.purebilibili.core.store.ContentDisplayPreferences
@@ -2321,7 +2353,95 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             }
             
             // Filtering and de-duplication already ran on Dispatchers.Default above.
-            val filteredVideos = prepared.filteredVideos
+            val dedupeConfig = if (currentCategory == HomeCategory.RECOMMEND) {
+                recommendDedupeConfig
+            } else {
+                com.android.purebilibili.core.store.home.HomeRecommendDedupeConfig()
+            }
+            val dedupeAccountKey = currentRecommendDedupeAccountKey()
+            var filteredVideos = prepared.filteredVideos
+            if (currentCategory == HomeCategory.RECOMMEND && dedupeConfig.dedupeEnabled) {
+                val minTargetCount = minOf(4, homeRefreshCount.coerceAtLeast(1))
+                val initialDedupe = withContext(Dispatchers.Default) {
+                    HomeRecommendDedupeStore.filterCandidates(
+                        context = getApplication(),
+                        accountKey = dedupeAccountKey,
+                        videos = filteredVideos,
+                        config = dedupeConfig,
+                    )
+                }
+                val combinedKept = ArrayList<VideoItem>(initialDedupe.kept.size + minTargetCount)
+                val seenKeys = HashSet<String>(initialDedupe.kept.size * 2 + 8)
+                initialDedupe.kept.forEach { video ->
+                    if (seenKeys.add(HomeFeedMergePolicy.keyOf(video))) combinedKept += video
+                }
+                val combinedHidden = ArrayList<VideoItem>(initialDedupe.hidden)
+                var refillIndex = maxOf(refreshIdx, recommendRequestIndex)
+                var refillCursors = recommendSourceCursors
+                var refillAttempt = 0
+                while (combinedKept.size < minTargetCount && refillAttempt < 2) {
+                    refillAttempt++
+                    refillIndex++
+                    val extraResponse = loadHomeFeedVideos(
+                        category = currentCategory,
+                        popularSubCategory = popularSubCategory,
+                        pageToFetch = pageToFetch,
+                        recommendRequestIndex = refillIndex,
+                        recommendSourceCursors = refillCursors,
+                        columns = feedGridColumns,
+                        refreshCount = homeRefreshCount,
+                        isLoadMore = isLoadMore,
+                        isManualRefresh = isManualRefresh,
+                    )
+                    ensureAccountCurrent(identity)
+                    val extraPage = extraResponse.getOrNull() ?: break
+                    if (extraPage.videos.isEmpty()) break
+                    if (extraPage.succeededSources.isNotEmpty()) {
+                        refillCursors = refillCursors.advance(
+                            extraPage.succeededSources,
+                            extraPage.nextSourceCursors,
+                        )
+                        recommendSourceCursors = refillCursors
+                    }
+                    refreshIdx = maxOf(refreshIdx, refillIndex)
+                    val extraPrepared = withContext(Dispatchers.Default) {
+                        prepareHomeFeedVideos(
+                            videos = extraPage.videos,
+                            blockedMids = emptySet(),
+                            feedKind = currentCategory.toFeedKind(popularSubCategory),
+                            feedbackFilter = ::filterHomeFeedbackVideos,
+                            appContext = getApplication(),
+                            consumedBvids = consumedSnapshot,
+                        )
+                    }
+                    ensureAccountCurrent(identity)
+                    val extraDedupe = withContext(Dispatchers.Default) {
+                        HomeRecommendDedupeStore.filterCandidates(
+                            context = getApplication(),
+                            accountKey = dedupeAccountKey,
+                            videos = extraPrepared.filteredVideos,
+                            config = dedupeConfig,
+                        )
+                    }
+                    extraDedupe.kept.forEach { video ->
+                        if (seenKeys.add(HomeFeedMergePolicy.keyOf(video))) combinedKept += video
+                    }
+                    combinedHidden += extraDedupe.hidden
+                }
+                filteredVideos = if (combinedKept.isEmpty() && combinedHidden.isNotEmpty() && !isLoadMore) {
+                    withContext(Dispatchers.Default) {
+                        HomeRecommendDedupeStore.pickFallbackVideos(
+                            context = getApplication(),
+                            accountKey = dedupeAccountKey,
+                            hidden = combinedHidden,
+                            neededCount = minTargetCount,
+                            cooldownDays = dedupeConfig.cooldownDays,
+                        )
+                    }
+                } else {
+                    combinedKept
+                }
+            }
             
             val useIncrementalRecommendRefresh = !isLoadMore &&
                 currentCategory == HomeCategory.RECOMMEND &&
@@ -2366,10 +2486,27 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             // No suspension from this identity check through the synchronous state update.
             val incomingVideos = merge.incomingVideos
             val addedCount = merge.addedCount
+            val finalVideos = if (currentCategory == HomeCategory.RECOMMEND &&
+                dedupeConfig.trackingEnabled &&
+                incomingVideos.isNotEmpty()
+            ) {
+                val decoratedIncoming = HomeRecommendDedupeStore.recordImpressionsAndDecorate(
+                    context = getApplication(),
+                    accountKey = dedupeAccountKey,
+                    videos = incomingVideos,
+                    config = dedupeConfig,
+                )
+                val decoratedByKey = decoratedIncoming.associateBy(HomeFeedMergePolicy::keyOf)
+                merge.videos.map { item ->
+                    decoratedByKey[HomeFeedMergePolicy.keyOf(item)] ?: item
+                }.toImmutableList()
+            } else {
+                merge.videos
+            }
             if (incomingVideos.isNotEmpty() || useIncrementalRecommendRefresh || mergeWithLoadedPages) {
                 val updateContent: (CategoryContent) -> CategoryContent = { oldState ->
                     oldState.copy(
-                        videos = merge.videos,
+                        videos = finalVideos,
                         liveRooms = emptyList<LiveRoom>().toImmutableList(),
                         isLoading = false,
                         error = null,
@@ -2383,9 +2520,9 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                             preserveLoadedPages = mergeWithLoadedPages,
                         ),
                         hasMore = when {
-                            mergeWithLoadedPages -> oldState.hasMore && merge.videos.size < HOME_FEED_MAX_CARDS
+                            mergeWithLoadedPages -> oldState.hasMore && finalVideos.size < HOME_FEED_MAX_CARDS
                             currentCategory == HomeCategory.POPULAR -> supportsPopularLoadMore(popularSubCategory)
-                            else -> merge.videos.size < HOME_FEED_MAX_CARDS
+                            else -> finalVideos.size < HOME_FEED_MAX_CARDS
                         },
                     )
                 }
@@ -2405,7 +2542,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 if (!isLoadMore && startupKey != null && incomingVideos.isNotEmpty()) {
                     // 同一分类由请求所有者串行提交，旧批次不会覆盖刚刷新的快照。
-                    HomeStartupFeedStore.save(getApplication(), startupKey, merge.videos) {
+                    HomeStartupFeedStore.save(getApplication(), startupKey, finalVideos) {
                         VideoRepository.currentHomeStartupFeedKey() == startupKey &&
                             accountRequests.isCurrent(identity)
                     }
@@ -2795,6 +2932,9 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             null
         }
     }
+
+    private fun currentRecommendDedupeAccountKey(): String =
+        TokenManager.midCache?.takeIf { it > 0L }?.toString() ?: "guest"
 
     override fun onCleared() {
         backgroundCategoryTrimJob?.cancel()

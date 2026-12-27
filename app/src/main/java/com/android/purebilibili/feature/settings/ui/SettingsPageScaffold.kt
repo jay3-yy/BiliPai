@@ -396,13 +396,28 @@ internal fun SettingsPageScaffold(
                     when (scrollHost) {
                         SettingsPageScrollHost.LazyColumn -> {
                             StatusBarScrollableContent(listState)
-                            val listPadding = remember(padding, resolvedBottomContentPadding, pinnedTop) {
+                            val nowPlayingOverlayActive = com.android.purebilibili.core.ui.rememberNowPlayingBarOverlayVisible()
+                            val bottomBarVisibleNow = LocalBottomBarVisible.current
+                            val listPadding = remember(
+                                padding,
+                                resolvedBottomContentPadding,
+                                pinnedTop,
+                                nowPlayingOverlayActive,
+                                bottomBarVisibleNow,
+                            ) {
                                 object : PaddingValues {
                                     override fun calculateLeftPadding(layoutDirection: LayoutDirection): Dp = 0.dp
                                     override fun calculateRightPadding(layoutDirection: LayoutDirection): Dp = 0.dp
                                     override fun calculateTopPadding(): Dp = pinnedTop ?: padding.calculateTopPadding()
-                                    override fun calculateBottomPadding(): Dp =
-                                        maxOf(resolvedBottomContentPadding, padding.calculateBottomPadding())
+                                    override fun calculateBottomPadding(): Dp {
+                                        val baseBottom = padding.calculateBottomPadding()
+                                        val independentNowPlayingBottom = if (nowPlayingOverlayActive && !bottomBarVisibleNow) {
+                                            baseBottom + com.android.purebilibili.core.ui.NowPlayingBarOverlayAvoidancePadding + 16.dp
+                                        } else {
+                                            baseBottom
+                                        }
+                                        return maxOf(resolvedBottomContentPadding, independentNowPlayingBottom)
+                                    }
                                 }
                             }
                             Box(

@@ -160,7 +160,7 @@ private fun buildPlaybackSettingDirectory(): List<PlaybackSettingItem> = listOf(
         page = SettingsRootCategory.COMMENTS_CONTENT,
         sectionKey = SettingsSearchFocusIds.PLAYBACK_COMMENTS,
         observeValue = null,
-        aliases = listOf("评论屏蔽", "屏蔽评论", "评论作者", "评论昵称", "评论关键词", "评论 UID", "屏蔽@", "纯@", "多@", "屏蔽所有@", "mentions", "屏蔽纯表情评论", "表情屏蔽", "emotes"),
+        aliases = listOf("评论屏蔽", "屏蔽评论", "评论作者", "评论昵称", "评论关键词", "评论 UID", "屏蔽@", "纯@", "多@", "屏蔽所有@", "mentions", "屏蔽纯表情评论", "表情屏蔽", "emotes", "按评论人等级屏蔽", "评论人等级", "发言人等级", "评论等级", "等级屏蔽", "lv0", "lv6", "level"),
     ),
     PlaybackSettingItem(
         settingId = AI_REPLY_FILTER_SETTING_ID,

@@ -190,6 +190,7 @@ object ContentFilterRules {
     private val commentBlockEnabled = booleanPreferencesKey("content.local_comment_block_enabled")
     private val commentBlockMentionMode = intPreferencesKey("content.local_comment_block_mention_mode")
     private val commentBlockPureEmotionOnly = booleanPreferencesKey("content.local_comment_block_pure_emotion_only")
+    private val commentBlockMaxLevel = intPreferencesKey("content.local_comment_block_max_level")
     private val commentBlockKeys = mapOf(
         CommentBlockRuleType.AUTHOR to stringSetPreferencesKey("content.local_comment_block_authors"),
         CommentBlockRuleType.NICKNAME to stringSetPreferencesKey("content.local_comment_block_nicknames"),
@@ -263,6 +264,7 @@ object ContentFilterRules {
         enabled = this[commentBlockEnabled] ?: true,
         mentionMode = CommentBlockMentionMode.fromValue(this[commentBlockMentionMode] ?: 0),
         pureEmotionOnly = this[commentBlockPureEmotionOnly] ?: false,
+        maxBlockedLevel = clampCommentBlockMaxLevel(this[commentBlockMaxLevel] ?: COMMENT_BLOCK_LEVEL_OFF),
         authors = this[commentBlockKeys.getValue(CommentBlockRuleType.AUTHOR)].orEmpty(),
         nicknames = this[commentBlockKeys.getValue(CommentBlockRuleType.NICKNAME)].orEmpty(),
         exactNicknames = this[commentBlockKeys.getValue(CommentBlockRuleType.EXACT_NICKNAME)].orEmpty(),
@@ -354,6 +356,10 @@ object ContentFilterRules {
 
     suspend fun setCommentBlockPureEmotionOnly(context: Context, enabled: Boolean) {
         store(context).edit { it[commentBlockPureEmotionOnly] = enabled }
+    }
+
+    suspend fun setCommentBlockMaxLevel(context: Context, maxLevel: Int) {
+        store(context).edit { it[commentBlockMaxLevel] = clampCommentBlockMaxLevel(maxLevel) }
     }
 
     class QuickCommentEdit internal constructor(

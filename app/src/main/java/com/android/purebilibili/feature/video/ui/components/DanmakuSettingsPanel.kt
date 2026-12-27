@@ -427,6 +427,10 @@ fun DanmakuSettingsPanel(
                             titleColor = panelColors.titleColor,
                             supportingColor = panelColors.supportingColor,
                         )
+                        DanmakuDarkBgAdaptiveStrokeSwitch(
+                            colors = panelColors,
+                            fullscreenStyle = false,
+                        )
                         DanmakuSliderItem(stringResource(R.string.vp_dm_font_size), inlineFontScale, 0.5f..2.5f, displayValue = { "${(it * 100).roundToInt()}%" }, onValueChange = onInlineFontScaleChange ?: onFontScaleChange, colors = panelColors, resetValue = com.android.purebilibili.feature.video.danmaku.DANMAKU_DEFAULT_FONT_SCALE,
                             onValuePreview = if (onInlineFontScaleChange == null) onSliderPreview?.let { preview -> { next -> preview(DanmakuSliderParameter.FONT_SCALE, next) } } else null)
                         onFullscreenFontScaleChange?.let { change ->
@@ -775,6 +779,10 @@ fun DanmakuSettingsPanel(
                                     onColorSelected = onTextColorChange,
                                     titleColor = panelColors.titleColor,
                                     supportingColor = panelColors.supportingColor,
+                                )
+                                DanmakuDarkBgAdaptiveStrokeSwitch(
+                                    colors = panelColors,
+                                    fullscreenStyle = isFullscreenStyle,
                                 )
                                 if (!isFullscreenStyle) {
                                     DanmakuSliderItem(
@@ -1914,6 +1922,32 @@ private fun DanmakuSliderItem(
         onValuePreview = onValuePreview ?: onValueChange,
         onValueChangeFinished = onValueChange,
         commitOnDispose = true,
+    )
+}
+
+@Composable
+private fun DanmakuDarkBgAdaptiveStrokeSwitch(
+    colors: DanmakuSettingsPanelSurfaceColors,
+    fullscreenStyle: Boolean,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val darkBgAdaptiveStroke by remember(context) {
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore
+            .observeDarkBgAdaptiveStroke(context)
+    }.collectAsStateWithLifecycle(initialValue = false)
+    DanmakuFilterSwitchRow(
+        label = "深色弹幕自动白描边",
+        checked = darkBgAdaptiveStroke,
+        onCheckedChange = { enabled ->
+            scope.launch {
+                com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore
+                    .setDarkBgAdaptiveStroke(context, enabled)
+            }
+        },
+        colors = colors,
+        fullscreenStyle = fullscreenStyle,
+        showDivider = false,
     )
 }
 
