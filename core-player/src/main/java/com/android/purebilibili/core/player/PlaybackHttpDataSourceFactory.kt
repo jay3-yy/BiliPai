@@ -4,6 +4,7 @@ package com.android.purebilibili.core.player
 
 import android.content.Context
 import android.net.ConnectivityManager
+import androidx.media3.common.C
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.HttpDataSource
@@ -211,6 +212,15 @@ internal fun cronetOpenFallbackReason(failure: IOException): String? {
     }
 }
 
+/**
+ * Cronet/OkHttp 读到响应体提前结束时只返回 END_OF_INPUT；CacheDataSource 会把这个位置当成文件总长
+ * 永久写进缓存，之后同一轨（缓存键不含 host）在任何线路上都读不过这里。
+ */
+internal fun playbackEndOfInput(bytesRemaining: Long): Int {
+    if (bytesRemaining > 0) throw IOException("Playback response ended $bytesRemaining bytes early")
+    return C.RESULT_END_OF_INPUT
+}
+
 private class PlaybackTransport(
     val source: DataSource,
     val details: () -> PlaybackTransportInfo,
@@ -223,6 +233,7 @@ private class PlaybackTransportDataSource(
 ) : DataSource {
     private val listeners = LinkedHashSet<TransferListener>()
     private var upstream: PlaybackTransport? = null
+    private var bytesRemaining = C.LENGTH_UNSET.toLong()
 
     override fun addTransferListener(transferListener: TransferListener) {
         if (listeners.add(transferListener)) upstream?.source?.addTransferListener(transferListener)
@@ -276,12 +287,19 @@ private class PlaybackTransportDataSource(
     private fun openTransport(transport: PlaybackTransport, dataSpec: DataSpec): Long {
         listeners.forEach(transport.source::addTransferListener)
         upstream = transport
-        return withTransportDetails(transport) { transport.source.open(dataSpec) }
+        return withTransportDetails(transport) { transport.source.open(dataSpec) }.also { bytesRemaining = it }
     }
 
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
         val transport = checkNotNull(upstream)
-        return withTransportDetails(transport) { transport.source.read(buffer, offset, length) }
+        return withTransportDetails(transport) {
+            val read = transport.source.read(buffer, offset, length)
+            when {
+                read == C.RESULT_END_OF_INPUT -> playbackEndOfInput(bytesRemaining)
+                bytesRemaining != C.LENGTH_UNSET.toLong() -> read.also { bytesRemaining -= it }
+                else -> read
+            }
+        }
     }
 
     private inline fun <T> withTransportDetails(transport: PlaybackTransport, read: () -> T): T = try {
@@ -298,6 +316,7 @@ private class PlaybackTransportDataSource(
     override fun close() {
         val source = upstream
         upstream = null
+        bytesRemaining = C.LENGTH_UNSET.toLong()
         source?.source?.close()
     }
 }
