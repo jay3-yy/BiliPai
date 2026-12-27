@@ -5,11 +5,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -65,35 +62,31 @@ fun AppAnimatedCounterText(
         )
     }
 
-    var settledText by remember(identity) { mutableStateOf(text) }
-    var activeDiff by remember(identity) {
-        mutableStateOf(
+    val settledTextRef = remember(identity) { arrayOf(text) }
+    val activeDiff = remember(identity, text, countDelta, animate, reducedMotion) {
+        val previous = settledTextRef[0]
+        if (text == previous) {
             AppAnimatedCounterDiff(
                 commonPrefix = text,
                 oldChanging = "",
                 newChanging = "",
                 commonSuffix = "",
                 direction = 0,
-            ),
-        )
+            )
+        } else {
+            resolveAnimatedCounterDiff(
+                previous = previous,
+                current = text,
+                countDelta = countDelta,
+                animate = animate,
+                reducedMotion = reducedMotion,
+            )
+        }
     }
-    var animationGeneration by remember(identity) { mutableIntStateOf(0) }
+    SideEffect { settledTextRef[0] = text }
     val progress = remember(identity) { Animatable(1f) }
 
-    if (text != settledText) {
-        val nextDiff = resolveAnimatedCounterDiff(
-            previous = settledText,
-            current = text,
-            countDelta = countDelta,
-            animate = animate,
-            reducedMotion = reducedMotion,
-        )
-        settledText = text
-        activeDiff = nextDiff
-        animationGeneration += 1
-    }
-
-    LaunchedEffect(identity, animationGeneration) {
+    LaunchedEffect(identity, text, activeDiff) {
         if (!activeDiff.hasChange) {
             progress.snapTo(1f)
             return@LaunchedEffect
@@ -139,7 +132,7 @@ fun AppAnimatedCounterText(
         }
     }
 
-    var constrainedStaticLayout by remember(text, resolvedStyle) { mutableStateOf<TextLayoutResult?>(null) }
+    val constrainedStaticLayoutRef = remember(text, resolvedStyle) { arrayOfNulls<TextLayoutResult>(1) }
 
     Spacer(
         modifier = modifier
@@ -164,9 +157,9 @@ fun AppAnimatedCounterText(
                 val targetWidth = rawWidth.coerceIn(constraints.minWidth, constraints.maxWidth)
                 val targetHeight = rawHeight.coerceIn(constraints.minHeight, constraints.maxHeight)
                 if (!animActive && staticLayout.size.width > targetWidth && targetWidth > 0) {
-                    val cached = constrainedStaticLayout
+                    val cached = constrainedStaticLayoutRef[0]
                     if (cached == null || cached.layoutInput.constraints.maxWidth != targetWidth) {
-                        constrainedStaticLayout = textMeasurer.measure(
+                        constrainedStaticLayoutRef[0] = textMeasurer.measure(
                             text = text,
                             style = resolvedStyle,
                             maxLines = 1,
@@ -175,8 +168,8 @@ fun AppAnimatedCounterText(
                             constraints = Constraints(maxWidth = targetWidth),
                         )
                     }
-                } else if (constrainedStaticLayout != null) {
-                    constrainedStaticLayout = null
+                } else if (constrainedStaticLayoutRef[0] != null) {
+                    constrainedStaticLayoutRef[0] = null
                 }
                 val placeable = measurable.measure(Constraints.fixed(targetWidth, targetHeight))
                 layout(targetWidth, targetHeight) {
@@ -187,7 +180,7 @@ fun AppAnimatedCounterText(
                 val p = progress.value
                 val diff = activeDiff
                 if (!diff.hasChange || p >= 1f) {
-                    val layoutToDraw = constrainedStaticLayout ?: staticLayout
+                    val layoutToDraw = constrainedStaticLayoutRef[0] ?: staticLayout
                     val topY = ((size.height - layoutToDraw.size.height) * 0.5f).coerceAtLeast(0f)
                     drawText(
                         textLayoutResult = layoutToDraw,

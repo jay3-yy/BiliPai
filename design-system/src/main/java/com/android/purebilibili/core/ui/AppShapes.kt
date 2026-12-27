@@ -17,14 +17,19 @@ import com.android.purebilibili.core.theme.LocalAppUiStyle
 import com.android.purebilibili.core.theme.resolveAndroidNativeChromeTokens
 import com.android.purebilibili.core.theme.resolveCornerRadiusScale
 import com.android.purebilibili.core.ui.liquidglass.primitives.GlassContour
+import com.android.purebilibili.core.ui.liquidglass.primitives.MAX_GENERIC_OUTLINE_EXTENT_PX
 import top.yukonga.miuix.kmp.squircle.addSquircleRect
 
 /** Uses the same upstream path geometry as native Miuix controls. */
 internal data class MiuixContainerShape(val radius: Dp) : Shape {
-    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
-        Outline.Generic(Path().apply {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        if (maxOf(size.width, size.height) > MAX_GENERIC_OUTLINE_EXTENT_PX) {
+            return RoundedCornerShape(radius).createOutline(size, layoutDirection, density)
+        }
+        return Outline.Generic(Path().apply {
             addSquircleRect(size.width, size.height, with(density) { radius.toPx() })
         })
+    }
 }
 
 /**

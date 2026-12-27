@@ -18,6 +18,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -120,6 +121,7 @@ fun GlassTrackControl(
     backdrop: Backdrop? = null,
     backdropSource: BackdropGraphSource? = null,
     shellColor: Color,
+    shellColorProvider: (() -> Color)? = null,
     indicatorSurfaceColor: Color,
     selectedTextColor: Color,
     unselectedTextColor: Color,
@@ -189,12 +191,14 @@ fun GlassTrackControl(
 
     AcquireBackdropConsumer(source = backdropSource, active = backdrop == null || backdrop === backdropSource?.backdrop)
     val resolvedBackdrop = backdrop ?: backdropSource?.backdrop
-    val reactedShellAlpha = rememberGlassFeedScrollReactionAlpha(
+    val reactedShellAlphaState = rememberGlassFeedScrollReactionAlphaState(
         isFeedScrolling = isFeedScrolling,
         baseAlpha = shellColor.alpha,
         motionEnabled = decision.motionEnabled,
     )
-    val effectiveShellColor = shellColor.copy(alpha = reactedShellAlpha)
+    val shellColorProvider = remember(shellColor, reactedShellAlphaState) {
+        { shellColor.copy(alpha = reactedShellAlphaState.value) }
+    }
 
     BoxWithConstraints(modifier = modifier.height(height)) {
         val availableWidthPx = if (constraints.hasBoundedWidth) {
@@ -249,7 +253,8 @@ fun GlassTrackControl(
             pressedScale = matchedGeometry.pressedScale.coerceAtMost(BottomBarReferencePressedScale),
             labelStyle = labelStyle,
             backdrop = resolvedBackdrop,
-            shellColor = effectiveShellColor,
+            shellColor = shellColor,
+            shellColorProvider = shellColorProvider,
             indicatorSurfaceColor = indicatorSurfaceColor,
             selectedTextColor = selectedTextColor,
             unselectedTextColor = unselectedTextColor,
@@ -279,6 +284,7 @@ private fun GlassTrackBody(
     labelStyle: TextStyle,
     backdrop: Backdrop?,
     shellColor: Color,
+    shellColorProvider: (() -> Color)? = null,
     indicatorSurfaceColor: Color,
     selectedTextColor: Color,
     unselectedTextColor: Color,
@@ -521,6 +527,7 @@ private fun GlassTrackBody(
                     backdrop = backdrop,
                     shape = GlassCapsuleShape,
                     containerColor = shellColor,
+                    containerColorProvider = shellColorProvider,
                     blurRadius = blurRadius,
                     nestingRole = GlassNestingRole.SHELL,
                 ) {}

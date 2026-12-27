@@ -244,11 +244,13 @@ fun AdaptiveScaffold(
     // 页面渐进模糊与玻璃图标复用同一份内容录制；未就绪时也不另建临时背景源。
     // 默认仍由 scaffold 录制，关闭玻璃时不改变 MD3 / Miuix 的原生路径。
     val lowBlurBudgetForced = com.android.purebilibili.core.ui.blur.LocalAppLowBlurBudgetForced.current.value
-    val iconBackdropEnabled = contentBackdropEnabled &&
-        LocalAppThemeConfig.current.liquidGlassEnabled &&
-        !lowBlurBudgetForced
-    val localIconBackdropSource = if (iconBackdropEnabled && topBarIconBackdropSource == null) {
-        com.android.purebilibili.core.ui.blur.rememberChromeBackdropSource()
+    val iconBackdropSlotEnabled = contentBackdropEnabled &&
+        LocalAppThemeConfig.current.liquidGlassEnabled
+    val iconBackdropEnabled = iconBackdropSlotEnabled && !lowBlurBudgetForced
+    val localIconBackdropSource = if (iconBackdropSlotEnabled && topBarIconBackdropSource == null) {
+        com.android.purebilibili.core.ui.blur.rememberChromeBackdropSource(
+            recordingEnabled = if (lowBlurBudgetForced) false else null,
+        )
     } else null
     val iconBackdropSource = if (iconBackdropEnabled) {
         topBarIconBackdropSource ?: localIconBackdropSource
@@ -273,24 +275,16 @@ fun AdaptiveScaffold(
         } else {
             Modifier
         }
-        if (localIconBackdropSource != null || sharedWallpaper) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .then(hazeSourceModifier)
-                    .then(localIconBackdropSource?.modifier ?: Modifier)
-                    .then(
-                        if (sharedWallpaper) Modifier.sharedGlobalWallpaperBackground(containerColor)
-                        else Modifier
-                    ),
-            ) { content(padding) }
-        } else if (scaffoldHaze != null) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .then(hazeSourceModifier),
-            ) { content(padding) }
-        } else content(padding)
+        Box(
+            Modifier
+                .fillMaxSize()
+                .then(hazeSourceModifier)
+                .then(localIconBackdropSource?.modifier ?: Modifier)
+                .then(
+                    if (sharedWallpaper) Modifier.sharedGlobalWallpaperBackground(containerColor)
+                    else Modifier
+                ),
+        ) { content(padding) }
     }
     when (scaffoldRenderer) {
         AdaptiveScaffoldRenderer.MIUIX_SCAFFOLD_WITH_POPUP_HOST -> {

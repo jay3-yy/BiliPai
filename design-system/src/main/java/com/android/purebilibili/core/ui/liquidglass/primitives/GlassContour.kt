@@ -14,6 +14,15 @@ import androidx.compose.ui.unit.LayoutDirection
 
 val GlassCapsuleShape: CornerBasedShape = GlassContour(CircleShape)
 
+/**
+ * Compose hit-tests `Outline.Generic` by intersecting a 0.01px box with the clip path via Skia
+ * PathOps. Once container coordinates reach a few thousand pixels, 0.01px falls within Skia's
+ * Float32 ULP coincidence tolerance and pointer events beyond that offset are silently rejected.
+ * Oversized containers (e.g., long settings groups) fall back to `Outline.Rounded` so hit-testing
+ * stays analytic at any height.
+ */
+internal const val MAX_GENERIC_OUTLINE_EXTENT_PX = 2048f
+
 /** Keep nominal radii available to the lens and rim shaders. Preserve custom silhouettes. */
 fun Shape.withGlassCorners(enabled: Boolean = true): Shape = if (!enabled) this else when (this) {
     CircleShape -> GlassCapsuleShape
@@ -45,6 +54,9 @@ internal data class GlassContour(val source: RoundedCornerShape) : CornerBasedSh
         }
         // A square capsule is an exact circle. Keep the platform round-rect fast path.
         if (size.width == size.height && minOf(topStart, topEnd, bottomEnd, bottomStart) >= size.width / 2f) {
+            return source.createOutline(size, topStart, topEnd, bottomEnd, bottomStart, layoutDirection)
+        }
+        if (maxOf(size.width, size.height) > MAX_GENERIC_OUTLINE_EXTENT_PX) {
             return source.createOutline(size, topStart, topEnd, bottomEnd, bottomStart, layoutDirection)
         }
         val ltr = layoutDirection == LayoutDirection.Ltr

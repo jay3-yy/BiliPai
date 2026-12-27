@@ -19,6 +19,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -65,25 +66,38 @@ const val GLASS_FEED_SCROLL_ENTER_MILLIS = 140
 const val GLASS_FEED_SCROLL_EXIT_MILLIS = 420
 
 @Composable
-fun rememberGlassFeedScrollReactionAlpha(
+fun rememberGlassFeedScrollReactionAlphaState(
     isFeedScrolling: Boolean,
     baseAlpha: Float,
     motionEnabled: Boolean,
     scrolledAlphaDelta: Float = 0.08f,
-): Float {
+): State<Float> {
     val target = if (isFeedScrolling) {
         (baseAlpha + scrolledAlphaDelta).coerceIn(0f, 1f)
     } else {
         baseAlpha.coerceIn(0f, 1f)
     }
-    if (!motionEnabled) return target
+    if (!motionEnabled) return rememberUpdatedState(target)
     val duration = if (isFeedScrolling) GLASS_FEED_SCROLL_ENTER_MILLIS else GLASS_FEED_SCROLL_EXIT_MILLIS
     return animateFloatAsState(
         targetValue = target,
         animationSpec = tween(durationMillis = duration),
         label = "glassFeedScrollReaction",
-    ).value
+    )
 }
+
+@Composable
+fun rememberGlassFeedScrollReactionAlpha(
+    isFeedScrolling: Boolean,
+    baseAlpha: Float,
+    motionEnabled: Boolean,
+    scrolledAlphaDelta: Float = 0.08f,
+): Float = rememberGlassFeedScrollReactionAlphaState(
+    isFeedScrolling = isFeedScrolling,
+    baseAlpha = baseAlpha,
+    motionEnabled = motionEnabled,
+    scrolledAlphaDelta = scrolledAlphaDelta,
+).value
 
 /**
  * 纵向液态玻璃轨道控件（供分区纵向侧栏与手机左右侧悬浮 Dock 复用）：
@@ -157,11 +171,14 @@ fun GlassVerticalTrackControl(
 
     AcquireBackdropConsumer(source = backdropSource, active = backdrop == null || backdrop === backdropSource?.backdrop)
     val resolvedBackdrop = backdrop ?: backdropSource?.backdrop
-    val reactedShellAlpha = rememberGlassFeedScrollReactionAlpha(
+    val reactedShellAlphaState = rememberGlassFeedScrollReactionAlphaState(
         isFeedScrolling = isFeedScrolling,
         baseAlpha = shellColor.alpha,
         motionEnabled = decision.motionEnabled,
     )
+    val shellColorProvider = remember(shellColor, reactedShellAlphaState) {
+        { shellColor.copy(alpha = reactedShellAlphaState.value) }
+    }
     val totalHeightDp = with(density) { geometry.totalTrackWidthPx.toDp() }
     val dockShape = GlassCapsuleShape
     val indicatorWidthPx = with(density) { indicatorWidth.toPx() }
@@ -243,7 +260,8 @@ fun GlassVerticalTrackControl(
         modifier = modifier.width(dockWidth),
         backdrop = resolvedBackdrop,
         shape = dockShape,
-        containerColor = shellColor.copy(alpha = reactedShellAlpha),
+        containerColor = shellColor,
+        containerColorProvider = shellColorProvider,
         blurRadius = blurRadius,
         nestingRole = GlassNestingRole.SHELL,
     ) {

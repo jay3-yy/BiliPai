@@ -13,6 +13,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshState
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
@@ -207,9 +208,12 @@ fun AdaptivePullToRefreshBox(
                     contentAlignment = contentAlignment,
                     enabled = enabled,
                     indicator = {
+                        val isPulled by remember(state) {
+                            derivedStateOf { state.distanceFraction > 0f }
+                        }
                         if (shouldRenderMaterialPullToRefreshIndicator(
                                 gateActive = refreshGate.active,
-                                distanceFraction = state.distanceFraction,
+                                distanceFraction = if (isPulled) 1f else 0f,
                                 isRefreshing = isRefreshing,
                                 inViewport = refreshGate.inViewport,
                                 resumed = refreshGate.resumed,

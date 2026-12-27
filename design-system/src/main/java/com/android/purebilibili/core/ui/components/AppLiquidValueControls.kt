@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.Density
 import com.android.purebilibili.core.ui.AppSurfaceTokens
@@ -767,7 +768,18 @@ internal fun AppLiquidSlider(
         contentAlignment = Alignment.CenterStart,
     ) {
         Box(Modifier.fillMaxWidth()
-            .padding(horizontal = with(density) { sliderInsetPx(sliderWidthPx).toDp() })
+            .layout { measurable, constraints ->
+                val inset = sliderInsetPx(constraints.maxWidth.toFloat())
+                    .roundToInt()
+                    .coerceIn(0, (constraints.maxWidth / 2).coerceAtLeast(0))
+                val trackWidth = (constraints.maxWidth - inset * 2).coerceAtLeast(0)
+                val placeable = measurable.measure(
+                    constraints.copy(minWidth = trackWidth, maxWidth = trackWidth),
+                )
+                layout(constraints.maxWidth, placeable.height) {
+                    placeable.placeRelative(inset, 0)
+                }
+            }
             .height(trackHeight).then(trackSource.modifier).clip(GlassCapsuleShape).background(inactive)) {
             Box(Modifier.fillMaxSize().drawBehind {
                 val progress = motion.position.coerceIn(0f, 1f)

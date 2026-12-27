@@ -30,6 +30,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -143,17 +145,6 @@ fun <T> AppTonalPillTabRow(
         label = "tonalPillTabPosition",
     )
 
-    fun pillBounds(lefts: List<Dp>, widths: List<Dp>): ElasticTabIndicatorBounds {
-        val bounds = resolveElasticTabIndicatorBounds(
-            position = indicatorPositionProvider?.invoke() ?: animatedPosition.value,
-            tabLeftsDp = lefts.map { it.value },
-            tabWidthsDp = widths.map { it.value },
-            contentWidthsDp = widths.map { it.value },
-            matchContentSize = false,
-        )
-        return bounds
-    }
-
     val pillColor = selectedContainerColor ?: selection?.backgroundColor ?: scheme.secondaryContainer
     val pillShape = RoundedCornerShape(resolveTonalPillTabCornerRadius())
     val motionEnabled = com.android.purebilibili.core.ui.LocalComponentMotionEnabled.current
@@ -175,27 +166,33 @@ fun <T> AppTonalPillTabRow(
             )
             val effectiveScrollable = layout.scrollable
             val padding = minOf(containerHorizontalPadding, maxWidth / 2)
-            val widths = List(options.size) { layout.itemWidth }
+            val widths = remember(options.size, layout.itemWidth) { List(options.size) { layout.itemWidth } }
             val lefts = remember(widths, padding) {
                 var left = padding
                 widths.map { width -> left.also { left += width } }
             }
+            val indicatorLeftsDp = remember(lefts) { lefts.map { it.value } }
+            val indicatorWidthsDp = remember(widths) { widths.map { it.value } }
             val contentWidth = layout.contentWidth
             val viewportWidth = minOf(contentWidth, maxWidth)
-            LaunchedEffect(selectedIndex, widths, viewportWidth, rowScrollState.maxValue, motionEnabled, density, effectiveScrollable, centerSelectedTab) {
+            LaunchedEffect(selectedIndex, lefts, widths, viewportWidth, motionEnabled, density, effectiveScrollable, centerSelectedTab) {
                 if (effectiveScrollable) {
-                    val left = with(density) { lefts[selectedIndex].roundToPx() }
-                    val right = left + with(density) { widths[selectedIndex].roundToPx() }
-                    val viewport = with(density) { viewportWidth.roundToPx() }
-                    val target = when {
-                        centerSelectedTab -> left + (right - left) / 2 - viewport / 2
-                        left < rowScrollState.value -> left
-                        right > rowScrollState.value + viewport -> right - viewport
-                        else -> rowScrollState.value
-                    }.coerceIn(0, rowScrollState.maxValue)
-                    if (motionEnabled) {
-                        rowScrollState.animateScrollTo(target)
-                    } else rowScrollState.scrollTo(target)
+                    snapshotFlow { rowScrollState.maxValue }
+                        .distinctUntilChanged()
+                        .collect { maxScroll ->
+                            val left = with(density) { lefts[selectedIndex].roundToPx() }
+                            val right = left + with(density) { widths[selectedIndex].roundToPx() }
+                            val viewport = with(density) { viewportWidth.roundToPx() }
+                            val target = when {
+                                centerSelectedTab -> left + (right - left) / 2 - viewport / 2
+                                left < rowScrollState.value -> left
+                                right > rowScrollState.value + viewport -> right - viewport
+                                else -> rowScrollState.value
+                            }.coerceIn(0, maxScroll)
+                            if (motionEnabled) {
+                                rowScrollState.animateScrollTo(target)
+                            } else rowScrollState.scrollTo(target)
+                        }
                 }
             }
             Box(
@@ -205,7 +202,15 @@ fun <T> AppTonalPillTabRow(
                     .semantics { collectionInfo = CollectionInfo(rowCount = 1, columnCount = options.size) },
             ) {
                 Box(
-                    modifier = Modifier.tabIndicatorBounds { pillBounds(lefts, widths) }.fillMaxHeight()
+                    modifier = Modifier.tabIndicatorBounds {
+                        resolveElasticTabIndicatorBounds(
+                            position = indicatorPositionProvider?.invoke() ?: animatedPosition.value,
+                            tabLeftsDp = indicatorLeftsDp,
+                            tabWidthsDp = indicatorWidthsDp,
+                            contentWidthsDp = indicatorWidthsDp,
+                            matchContentSize = false,
+                        )
+                    }.fillMaxHeight()
                         .clip(pillShape).background(pillColor),
                 )
                 Row(modifier = Modifier.height(effectiveHeight).padding(horizontal = padding)) {

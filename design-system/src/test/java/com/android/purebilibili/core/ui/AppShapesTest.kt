@@ -1,8 +1,13 @@
 package com.android.purebilibili.core.ui
 
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.android.purebilibili.core.theme.AppUiStyle
+import com.android.purebilibili.core.ui.liquidglass.primitives.withGlassCorners
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -223,5 +228,31 @@ class AppShapesTest {
                 progressiveBlurActive = false,
             ) > 0f,
         )
+    }
+
+    @Test
+    fun oversizedGlassAndMiuixContainerShapes_fallBackToAnalyticRoundedOutline() {
+        val density = Density(3f)
+        val tallCardSize = Size(1080f, 5200f)
+        val wideSize = Size(3000f, 120f)
+        val glassShape = RoundedCornerShape(20.dp).withGlassCorners()
+        val miuixShape = MiuixContainerShape(16.dp)
+
+        val glassTall = assertIs<Outline.Rounded>(
+            glassShape.createOutline(tallCardSize, LayoutDirection.Ltr, density)
+        )
+        assertEquals(60f, glassTall.roundRect.topLeftCornerRadius.x, 0.001f)
+        assertEquals(5200f, glassTall.roundRect.height, 0.001f)
+
+        val glassWide = assertIs<Outline.Rounded>(
+            glassShape.createOutline(wideSize, LayoutDirection.Ltr, density)
+        )
+        assertEquals(60f, glassWide.roundRect.topLeftCornerRadius.x, 0.001f)
+
+        val miuixTall = assertIs<Outline.Rounded>(
+            miuixShape.createOutline(tallCardSize, LayoutDirection.Ltr, density)
+        )
+        assertEquals(48f, miuixTall.roundRect.topLeftCornerRadius.x, 0.001f)
+        assertEquals(5200f, miuixTall.roundRect.height, 0.001f)
     }
 }

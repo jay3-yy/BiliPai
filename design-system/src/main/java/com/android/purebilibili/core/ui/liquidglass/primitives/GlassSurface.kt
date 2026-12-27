@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -53,7 +54,8 @@ fun GlassSurface(
     backdrop: Backdrop? = null,
     backdropSource: BackdropGraphSource? = null,
     shape: Shape = RoundedCornerShape(24.dp),
-    containerColor: Color,
+    containerColor: Color = Color.Unspecified,
+    containerColorProvider: (() -> Color)? = null,
     blurRadius: Dp = 18.dp,
     shellLensHeight: Dp = 0.dp,
     shellLensAmount: Dp = 0.dp,
@@ -75,11 +77,18 @@ fun GlassSurface(
     )
 
     val surfaceModifier = if (inheritedSubSurface || resolvedBackdrop == null) {
-        val fallbackAlpha = (containerColor.alpha + 0.16f).coerceIn(0.62f, 0.92f)
-        modifier
-            .clip(contour)
-            .background(containerColor.copy(alpha = fallbackAlpha), contour)
-            .border(0.5.dp, Color.White.copy(alpha = rimHighlightAlpha * 0.65f), contour)
+        val baseModifier = modifier.clip(contour)
+        val coloredModifier = if (containerColorProvider != null) {
+            baseModifier.drawBehind {
+                val resolved = containerColorProvider()
+                val fallbackAlpha = (resolved.alpha + 0.16f).coerceIn(0.62f, 0.92f)
+                drawRect(resolved.copy(alpha = fallbackAlpha))
+            }
+        } else {
+            val fallbackAlpha = (containerColor.alpha + 0.16f).coerceIn(0.62f, 0.92f)
+            baseModifier.background(containerColor.copy(alpha = fallbackAlpha), contour)
+        }
+        coloredModifier.border(0.5.dp, Color.White.copy(alpha = rimHighlightAlpha * 0.65f), contour)
     } else {
         modifier.drawBackdrop(
             backdrop = resolvedBackdrop,
@@ -116,12 +125,13 @@ fun GlassSurface(
             },
             onDrawSurface = {
                 val tier = qualityTierState.value
+                val resolvedColor = containerColorProvider?.invoke() ?: containerColor
                 val alpha = if (tier.allowsRealtimeBackdrop) {
-                    containerColor.alpha
+                    resolvedColor.alpha
                 } else {
-                    (containerColor.alpha + 0.24f).coerceIn(0.72f, 0.94f)
+                    (resolvedColor.alpha + 0.24f).coerceIn(0.72f, 0.94f)
                 }
-                drawRect(containerColor.copy(alpha = alpha))
+                drawRect(resolvedColor.copy(alpha = alpha))
             },
         ).drawGlassFrontRim(
             if (rimHighlightAlpha > 0.001f) {
