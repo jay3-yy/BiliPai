@@ -2,6 +2,7 @@ package com.android.purebilibili.core.util
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 class IdUtilsTest {
 
@@ -36,5 +37,20 @@ class IdUtilsTest {
         assertEquals(0L, IdUtils.bv2av(""))
         assertEquals(0L, IdUtils.bv2av("invalid"))
         assertEquals(0L, IdUtils.bv2av("BV1short"))
+    }
+
+    @Test
+    fun resolveCanonicalBvid_normalizesBvAvAndFallbackAid() {
+        assertEquals("BV17x411w7KC", IdUtils.resolveCanonicalBvid("BV17x411w7KC"))
+        assertEquals("BV17x411w7KC", IdUtils.resolveCanonicalBvid("  bv17x411w7KC  "))
+        assertEquals("BV17x411w7KC", IdUtils.resolveCanonicalBvid("av170001"))
+        assertEquals("BV17x411w7KC", IdUtils.resolveCanonicalBvid("AV170001"))
+        assertEquals("BV17x411w7KC", IdUtils.resolveCanonicalBvid("170001"))
+        assertEquals("BV17x411w7KC", IdUtils.resolveCanonicalBvid("", fallbackAid = 170001L))
+        assertNull(IdUtils.resolveCanonicalBvid("bangumi:12345", fallbackAid = 170001L))
+        assertNull(IdUtils.resolveCanonicalBvid("dynamic:98765"))
+        assertNull(IdUtils.resolveCanonicalBvid("av0"))
+        assertNull(IdUtils.resolveCanonicalBvid("BV1short"))
+        assertNull(IdUtils.resolveCanonicalBvid(""))
     }
 }

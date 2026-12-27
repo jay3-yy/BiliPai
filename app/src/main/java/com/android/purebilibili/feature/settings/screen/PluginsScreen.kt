@@ -333,20 +333,24 @@ private fun BuiltinPluginSectionCard(
             entries.forEachIndexed { index, pluginInfo ->
                 key(pluginInfo.plugin.id) {
                     val pluginId = pluginInfo.plugin.id
-                    SettingsNavigationContainerOrigin(
-                        target = BiliPaiNavKey.BuiltinPluginSettings(pluginId),
-                        first = index == 0,
-                        last = index == entries.lastIndex,
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        onClick = { onOpenBuiltInPlugin(pluginId) },
-                    ) { contentModifier, open ->
-                        PluginItem(
-                            pluginInfo = pluginInfo,
-                            iconTint = rememberPluginEntryIconTint(allPlugins.indexOf(pluginInfo)),
-                            onToggle = { enabled -> onTogglePlugin(pluginId, enabled) },
-                            onOpen = open,
-                            contentModifier = contentModifier,
-                        )
+                    com.android.purebilibili.feature.settings.SettingsItemAnchor(
+                        settingId = "plugins.$pluginId",
+                    ) {
+                        SettingsNavigationContainerOrigin(
+                            target = BiliPaiNavKey.BuiltinPluginSettings(pluginId),
+                            first = index == 0,
+                            last = index == entries.lastIndex,
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            onClick = { onOpenBuiltInPlugin(pluginId) },
+                        ) { contentModifier, open ->
+                            PluginItem(
+                                pluginInfo = pluginInfo,
+                                iconTint = rememberPluginEntryIconTint(allPlugins.indexOf(pluginInfo)),
+                                onToggle = { enabled -> onTogglePlugin(pluginId, enabled) },
+                                onOpen = open,
+                                contentModifier = contentModifier,
+                            )
+                        }
                     }
                 }
                 if (index < entries.lastIndex) AppPreferenceDivider()

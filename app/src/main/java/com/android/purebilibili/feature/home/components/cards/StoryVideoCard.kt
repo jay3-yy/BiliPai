@@ -281,8 +281,16 @@ internal fun StoryVideoCard(
             showInfoGlassBadges = showInfoGlassBadges
         )
     }
-    val premiumBadgeLabel = remember(video.rights) {
-        resolveVideoPremiumBadgeLabel(video.rights)
+    val premiumBadgeLabel = remember(
+        video.rights,
+        video.isChargingArc,
+        video.isUpowerExclusive,
+        video.isUpowerExclusiveWithQa,
+        video.elecArcType,
+        video.chargingPay,
+        video.badges,
+    ) {
+        resolveVideoPremiumBadgeLabel(video)
     }
     val cardVisibility = rememberVideoCardVisibility(video.bvid, video.cid)
     val imageWorkAllowed = rememberCardImageWorkAllowed(cardVisibility)

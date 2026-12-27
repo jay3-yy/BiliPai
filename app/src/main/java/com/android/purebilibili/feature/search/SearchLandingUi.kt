@@ -63,6 +63,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -324,10 +325,27 @@ fun SearchLandingContent(
         )
     }
 
+    val searchLandingContext = androidx.compose.ui.platform.LocalContext.current
+    val searchHistoryVisibleLimit by remember(searchLandingContext) {
+        com.android.purebilibili.core.store.home.HomeSettingsStore
+            .observeSearchHistoryVisibleLimit(searchLandingContext)
+    }.collectAsStateWithLifecycle(
+        initialValue = com.android.purebilibili.core.store.home.HomeSettingsStore.DEFAULT_SEARCH_HISTORY_VISIBLE_LIMIT,
+    )
     val historyColumns = resolveSearchKeywordSectionColumns(
         layoutPolicy.hotSearchColumns,
         showTrendingAction = false,
     )
+    val historyMaxVisibleRows = if (searchHistoryVisibleLimit > 0) {
+        ((searchHistoryVisibleLimit + historyColumns - 1) / historyColumns).coerceAtLeast(1)
+    } else {
+        Int.MAX_VALUE
+    }
+    val historyMaxBoxHeight = if (searchHistoryVisibleLimit > 0) {
+        SEARCH_HISTORY_ROW_HEIGHT * historyMaxVisibleRows
+    } else {
+        Dp.Unspecified
+    }
     val historyRows = remember(historyList, historyColumns) { historyList.chunked(historyColumns) }
     var historyExpanded by rememberSaveable { mutableStateOf(true) }
     var showClearHistoryConfirmation by rememberSaveable { mutableStateOf(false) }
@@ -386,7 +404,26 @@ fun SearchLandingContent(
                         animationSpec = com.android.purebilibili.core.ui.motion.AppMotionTokens.standardSpec(),
                     ),
                 ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
+                    val scrollableHistoryBox = !useSplitLayout &&
+                        searchHistoryVisibleLimit > 0 &&
+                        historyRows.size > historyMaxVisibleRows
+                    val historyScrollState = rememberScrollState()
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (scrollableHistoryBox) {
+                                    Modifier
+                                        .clip(AppShapes.container(ContainerLevel.Card))
+                                        .background(MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.6f))
+                                        .heightIn(max = historyMaxBoxHeight)
+                                        .verticalScroll(historyScrollState)
+                                        .padding(horizontal = 6.dp, vertical = 4.dp)
+                                } else {
+                                    Modifier
+                                }
+                            ),
+                    ) {
                         historyRows.forEach { row ->
                             key("history:${row.first().keyword}") {
                                 SearchHistoryRow(
@@ -1170,6 +1207,8 @@ internal fun SearchKeywordBadge(
 }
 
 @OptIn(ExperimentalLayoutApi::class)
+private val SEARCH_HISTORY_ROW_HEIGHT = 44.dp
+
 @Composable
 private fun SearchHistoryHeader(
     hasHistory: Boolean,

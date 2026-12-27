@@ -5,13 +5,18 @@ import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,6 +24,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -29,20 +35,29 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.zIndex
+import coil3.compose.AsyncImage
+import kotlin.math.roundToInt
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.purebilibili.core.store.AccountSessionSnapshot
 import com.android.purebilibili.core.store.AccountSessionStore
@@ -649,6 +664,12 @@ internal fun AppNavigationIndependentAudioNowPlayingHost(
                 },
             ),
     ) {
+        var edgeDockedSide by rememberSaveable { mutableIntStateOf(0) } // 0=展开, -1=吸左, 1=吸右
+        var edgeDockedOffsetYDp by rememberSaveable { mutableFloatStateOf(0f) }
+        val localDensity = LocalDensity.current
+        val screenWidthPxForDock = with(localDensity) { LocalConfiguration.current.screenWidthDp.dp.toPx() }
+        val maxLiftDp = (LocalConfiguration.current.screenHeightDp * 0.55f).coerceAtLeast(160f)
+
         if (immersiveBarEnabled && immersiveBarHidden) {
             // 沉浸态把柄：低调的居中小胶囊，点击唤回标题横条。
             Box(
@@ -669,6 +690,64 @@ internal fun AppNavigationIndependentAudioNowPlayingHost(
                         .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)),
                 )
             }
+        } else if (edgeDockedSide != 0) {
+            // 靠边缩小收纳球：零实时模糊与常驻动画；点击展开回完整播放条，拖动可上下移动并左右吸边。
+            var draggingOffsetX by remember { mutableFloatStateOf(0f) }
+            val coverUrl = audioNowPlayingItem.cover
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
+                    .padding(horizontal = 12.dp, vertical = 16.dp),
+                contentAlignment = if (edgeDockedSide < 0) Alignment.BottomStart else Alignment.BottomEnd,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .offset {
+                            IntOffset(
+                                x = draggingOffsetX.roundToInt(),
+                                y = with(localDensity) { edgeDockedOffsetYDp.dp.roundToPx() },
+                            )
+                        }
+                        .size(48.dp)
+                        .shadow(6.dp, CircleShape)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .border(
+                            width = 1.5.dp,
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = if (playbackManager.isPlaying) 0.75f else 0.35f),
+                            shape = CircleShape,
+                        )
+                        .pointerInput(screenWidthPxForDock, maxLiftDp, edgeDockedSide) {
+                            detectDragGestures(
+                                onDragEnd = {
+                                    val threshold = screenWidthPxForDock * 0.25f
+                                    if (edgeDockedSide > 0 && draggingOffsetX < -threshold) {
+                                        edgeDockedSide = -1
+                                    } else if (edgeDockedSide < 0 && draggingOffsetX > threshold) {
+                                        edgeDockedSide = 1
+                                    }
+                                    draggingOffsetX = 0f
+                                },
+                                onDragCancel = { draggingOffsetX = 0f },
+                            ) { change, dragAmount ->
+                                change.consume()
+                                draggingOffsetX += dragAmount.x
+                                val nextY = edgeDockedOffsetYDp + dragAmount.y / localDensity.density
+                                edgeDockedOffsetYDp = nextY.coerceIn(-maxLiftDp, 0f)
+                            }
+                        }
+                        .clickable { edgeDockedSide = 0 },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    AsyncImage(
+                        model = com.android.purebilibili.core.util.FormatUtils.fixImageUrl(coverUrl),
+                        contentDescription = audioNowPlayingItem.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(48.dp).clip(CircleShape),
+                    )
+                }
+            }
         } else {
             // 独立横条退场仍需要玻璃；到本体退出组合才释放背景采样。
             if (nowPlayingGlassEnabled && bottomBarBackdrop != null) {
@@ -677,6 +756,25 @@ internal fun AppNavigationIndependentAudioNowPlayingHost(
                     floatingBackdropDemand.acquire(token)
                     onDispose { floatingBackdropDemand.release(token) }
                 }
+            }
+            val collapseOnSwipeDownModifier = if (!centerBelowSideDock) {
+                Modifier.pointerInput(Unit) {
+                    var totalVerticalDrag = 0f
+                    detectVerticalDragGestures(
+                        onDragStart = { totalVerticalDrag = 0f },
+                        onDragEnd = {
+                            if (totalVerticalDrag > 48.dp.toPx()) {
+                                edgeDockedSide = 1
+                            }
+                            totalVerticalDrag = 0f
+                        },
+                        onDragCancel = { totalVerticalDrag = 0f },
+                    ) { _, dragAmount ->
+                        if (dragAmount > 0f) totalVerticalDrag += dragAmount
+                    }
+                }
+            } else {
+                Modifier
             }
             AudioNowPlayingBar(
                 state = AudioNowPlayingBarState(
@@ -779,7 +877,7 @@ internal fun AppNavigationIndependentAudioNowPlayingHost(
                             bar.place(left, 0)
                         }
                     }
-                } else Modifier,
+                } else collapseOnSwipeDownModifier,
             )
         }
     }

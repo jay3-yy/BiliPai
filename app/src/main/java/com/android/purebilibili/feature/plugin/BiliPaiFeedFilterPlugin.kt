@@ -75,9 +75,11 @@ class BiliPaiFeedFilterPlugin : BuiltinPlugin, FeedPlugin<VideoItem> {
     private var tagKeywords: List<String> = emptyList()
 
     private val videoTagFilter = VideoTagFilter(
-        loadTags = { bvid ->
+        loadTags = { rawId ->
+            val canonicalBvid = com.android.purebilibili.core.util.IdUtils.resolveCanonicalBvid(rawId)
+                ?: return@VideoTagFilter emptyList()
             val response = try {
-                com.android.purebilibili.core.network.NetworkModule.api.getVideoTags(bvid)
+                com.android.purebilibili.core.network.NetworkModule.api.getVideoTags(canonicalBvid)
             } catch (http: retrofit2.HttpException) {
                 throw VideoTagLookupException(
                     code = http.code(),
@@ -115,7 +117,9 @@ class BiliPaiFeedFilterPlugin : BuiltinPlugin, FeedPlugin<VideoItem> {
         val keywords = tagKeywords
         if (items.isEmpty() || keywords.isEmpty()) return items
         return videoTagFilter.filter(items, keywords, bvid = { item ->
-            if (isExemptFromTagFilter(asVideoItem(item))) "" else bvid(item)
+            val video = asVideoItem(item)
+            if (isExemptFromTagFilter(video)) ""
+            else com.android.purebilibili.core.util.IdUtils.resolveCanonicalBvid(bvid(item), video.aid).orEmpty()
         }) { item, keyword ->
             recordFilteredVideo(asVideoItem(item), ContentFilterReason.TAG, matchedRule = keyword)
         }
@@ -129,7 +133,9 @@ class BiliPaiFeedFilterPlugin : BuiltinPlugin, FeedPlugin<VideoItem> {
         val keywords = tagKeywords
         if (items.isEmpty() || keywords.isEmpty()) return items
         return videoTagFilter.filterCached(items, keywords, bvid = { item ->
-            if (isExemptFromTagFilter(asVideoItem(item))) "" else bvid(item)
+            val video = asVideoItem(item)
+            if (isExemptFromTagFilter(video)) ""
+            else com.android.purebilibili.core.util.IdUtils.resolveCanonicalBvid(bvid(item), video.aid).orEmpty()
         }) { item, keyword ->
             recordFilteredVideo(asVideoItem(item), ContentFilterReason.TAG, matchedRule = keyword)
         }
@@ -143,7 +149,9 @@ class BiliPaiFeedFilterPlugin : BuiltinPlugin, FeedPlugin<VideoItem> {
         val keywords = tagKeywords
         if (items.isEmpty() || keywords.isEmpty()) return items
         return videoTagFilter.filterCachedAndPrefetch(items, keywords, bvid = { item ->
-            if (isExemptFromTagFilter(asVideoItem(item))) "" else bvid(item)
+            val video = asVideoItem(item)
+            if (isExemptFromTagFilter(video)) ""
+            else com.android.purebilibili.core.util.IdUtils.resolveCanonicalBvid(bvid(item), video.aid).orEmpty()
         }) { item, keyword ->
             recordFilteredVideo(asVideoItem(item), ContentFilterReason.TAG, matchedRule = keyword)
         }

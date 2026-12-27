@@ -1234,15 +1234,15 @@ class DynamicScreenStatePolicyTest {
     }
 
     @Test
-    fun `missing latest post keeps the server flag until the timeline is restored`() {
-        // 冷启动时时间线/作者页尚未恢复，最新帖是未知而不是“没有更新”，不能直接吞掉服务端提示。
+    fun `missing latest post keeps persisted seen author suppressed`() {
+        // 冷启动时时间线/作者页尚未恢复，已读作者不应因 latestPosts 为空重新亮红点；未读作者不受影响。
         val (visible, retained) = reconcileDynamicUplistUpdateMids(
             serverUpdates = mapOf(11L to true, 22L to true),
             dismissedMids = emptySet(),
             seenPosts = mapOf(11L to DynamicPostMark("100", 100L)),
             latestPosts = emptyMap(),
         )
-        assertEquals(setOf(11L, 22L), visible)
+        assertEquals(setOf(22L), visible)
         assertTrue(retained.isEmpty())
     }
 

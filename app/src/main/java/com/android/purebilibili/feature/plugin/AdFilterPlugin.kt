@@ -217,9 +217,11 @@ class AdFilterPlugin : BuiltinPlugin, FeedPlugin<VideoItem> {
     )
     internal val tagLookupUpdates: Flow<Unit> = _tagLookupUpdates
     private val videoTagFilter = VideoTagFilter(
-        loadTags = { bvid ->
+        loadTags = { rawId ->
+            val canonicalBvid = com.android.purebilibili.core.util.IdUtils.resolveCanonicalBvid(rawId)
+                ?: return@VideoTagFilter emptyList()
             val response = try {
-                NetworkModule.api.getVideoTags(bvid)
+                NetworkModule.api.getVideoTags(canonicalBvid)
             } catch (http: retrofit2.HttpException) {
                 throw VideoTagLookupException(
                     code = http.code(),
@@ -249,7 +251,13 @@ class AdFilterPlugin : BuiltinPlugin, FeedPlugin<VideoItem> {
         items: List<T>,
         bvid: (T) -> String,
         asVideoItem: (T) -> VideoItem,
-    ): List<T> = videoTagFilter.filter(items, config.blockedTagKeywords, bvid) { item, keyword ->
+    ): List<T> = videoTagFilter.filter(
+        items,
+        config.blockedTagKeywords,
+        bvid = { item ->
+            com.android.purebilibili.core.util.IdUtils.resolveCanonicalBvid(bvid(item), asVideoItem(item).aid).orEmpty()
+        },
+    ) { item, keyword ->
         filteredCount.incrementAndGet()
         recordFilteredItem(asVideoItem(item), AdFilterReasonType.TAG_KEYWORD, keyword)
     }
@@ -258,7 +266,13 @@ class AdFilterPlugin : BuiltinPlugin, FeedPlugin<VideoItem> {
         items: List<T>,
         bvid: (T) -> String,
         asVideoItem: (T) -> VideoItem,
-    ): List<T> = videoTagFilter.filterCached(items, config.blockedTagKeywords, bvid) { item, keyword ->
+    ): List<T> = videoTagFilter.filterCached(
+        items,
+        config.blockedTagKeywords,
+        bvid = { item ->
+            com.android.purebilibili.core.util.IdUtils.resolveCanonicalBvid(bvid(item), asVideoItem(item).aid).orEmpty()
+        },
+    ) { item, keyword ->
         filteredCount.incrementAndGet()
         recordFilteredItem(asVideoItem(item), AdFilterReasonType.TAG_KEYWORD, keyword)
     }
@@ -270,7 +284,9 @@ class AdFilterPlugin : BuiltinPlugin, FeedPlugin<VideoItem> {
     ): List<T> = videoTagFilter.filterCachedAndPrefetch(
         items,
         config.blockedTagKeywords,
-        bvid,
+        bvid = { item ->
+            com.android.purebilibili.core.util.IdUtils.resolveCanonicalBvid(bvid(item), asVideoItem(item).aid).orEmpty()
+        },
     ) { item, keyword ->
         filteredCount.incrementAndGet()
         recordFilteredItem(asVideoItem(item), AdFilterReasonType.TAG_KEYWORD, keyword)

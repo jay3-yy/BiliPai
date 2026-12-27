@@ -276,6 +276,7 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
 
     private var visibleUplistUpdateMids: Set<Long> = emptySet()
     private var sortAnchorUpdateMids: Set<Long> = emptySet()
+    private var lastServerUplistUpdates: Map<Long, Boolean> = emptyMap()
     private var dismissedUplistUpdateMids: Set<Long> = emptySet()
     private val seenUplistPosts = mutableMapOf<Long, DynamicPostMark>()
     private var uplistUpdatesJob: Job? = null
@@ -405,6 +406,7 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
                 cachedFollowings = emptyList()
                 visibleUplistUpdateMids = emptySet()
                 sortAnchorUpdateMids = emptySet()
+                lastServerUplistUpdates = emptyMap()
                 dismissedUplistUpdateMids = emptySet()
                 seenUplistPosts.clear()
                 uplistUpdatesJob = null
@@ -1463,6 +1465,7 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
                 if (csrf.isNullOrEmpty()) return@launchAccount
                 val updates = fetchDynamicUplistUpdates() ?: return@launchAccount
                 currentCoroutineContext().ensureActive()
+                lastServerUplistUpdates = updates
                 val (visibleMids, retainedDismissed) = reconcileDynamicUplistUpdateMids(
                     serverUpdates = updates,
                     dismissedMids = dismissedUplistUpdateMids,
@@ -1527,9 +1530,10 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
         return legacyUpdates ?: portalUpdates
     }
 
-    //  加载完 UP 动态后清除该用户红点，并记录最新已读动态 ID 避免下拉刷新复现，同时在发新动态时可重新触发
+    //  加载完 UP 动态后清除该用户红点，并记录最新已读动态 ID 避免下拉刷新复现，同时通知服务端清零 has_update
     fun clearUplistUpdate(mid: Long) {
         if (mid <= 0L) return
+        val shouldAckServer = mid in visibleUplistUpdateMids || lastServerUplistUpdates[mid] == true
         dismissedUplistUpdateMids = dismissedUplistUpdateMids + mid
         val latest = _uiState.value.latestDynamicPosts(setOf(mid))[mid]
         val seen = seenUplistPosts[mid]
@@ -1538,6 +1542,18 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
             persistUplistSeenPosts()
         }
         visibleUplistUpdateMids = visibleUplistUpdateMids - mid
+        if (shouldAckServer && !TokenManager.csrfCache.isNullOrEmpty()) {
+            lastServerUplistUpdates = lastServerUplistUpdates + (mid to false)
+            launchAccount {
+                try {
+                    NetworkModule.dynamicApi.ackDynamicAuthorUpdate(hostMid = mid)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // 服务端已读回执为尽力而为，本地 seenUplistPosts 兜底防复活
+                }
+            }
+        }
         val nextSortAnchors = resolveSortAnchorUpdateMidsAfterClear(
             currentAnchors = sortAnchorUpdateMids,
             clearedMid = mid,

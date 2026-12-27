@@ -2,8 +2,10 @@ package com.android.purebilibili.feature.settings
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.purebilibili.core.store.SettingsManager
@@ -89,6 +91,104 @@ internal fun DynamicUpListVisibilityPreference() {
             icon = rememberSettingsSemanticIcon(SettingsIconRole.DYNAMIC_UP_LIST),
             checked = visible,
             onCheckedChange = { value -> scope.launch { DynamicSettingsStore.setUpListVisible(context, value) } },
+        )
+    }
+}
+
+@Composable
+internal fun LiveTabUnifiedSearchPreference() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val enabled by remember(context) {
+        com.android.purebilibili.core.store.home.HomeSettingsStore.observeLiveTabUnifiedSearch(context)
+    }.collectAsStateWithLifecycle(initialValue = false)
+    SettingsItemAnchor("home.live_tab_unified_search") {
+        com.android.purebilibili.core.ui.components.AppSwitchPreference(
+            title = "直播区使用统一搜索",
+            subtitle = "开启后，在首页直播分页点击顶部搜索栏将进入全站通用搜索，不再限定为只搜直播间与主播",
+            icon = rememberSettingsSemanticIcon(SettingsIconRole.KEEP_TOP_SEARCH),
+            checked = enabled,
+            onCheckedChange = { value ->
+                scope.launch {
+                    com.android.purebilibili.core.store.home.HomeSettingsStore.setLiveTabUnifiedSearch(context, value)
+                }
+            },
+        )
+    }
+}
+
+@Composable
+internal fun SearchHistoryVisibleLimitPreference() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val limit by remember(context) {
+        com.android.purebilibili.core.store.home.HomeSettingsStore.observeSearchHistoryVisibleLimit(context)
+    }.collectAsStateWithLifecycle(
+        initialValue = com.android.purebilibili.core.store.home.HomeSettingsStore.DEFAULT_SEARCH_HISTORY_VISIBLE_LIMIT,
+    )
+    var editing by remember { mutableStateOf(false) }
+    var inputText by remember(limit) { mutableStateOf(limit.toString()) }
+
+    SettingsItemAnchor("home.search_history_visible_limit") {
+        com.android.purebilibili.core.ui.components.AppPreference(
+            title = "搜索历史默认展示条数",
+            subtitle = "超过该条数后，搜索历史会收进固定高度的可滑动盒子内；设为 0 表示不限制",
+            icon = rememberSettingsSemanticIcon(SettingsIconRole.KEEP_TOP_SEARCH),
+            value = if (limit == 0) "不限制" else "$limit 条",
+            onClick = {
+                inputText = limit.toString()
+                editing = true
+            },
+        )
+    }
+
+    if (editing) {
+        val parsed = inputText.trim().toIntOrNull()
+        val valid = parsed != null && parsed >= 0
+        com.android.purebilibili.core.ui.AppAlertDialog(
+            onDismissRequest = { editing = false },
+            title = { com.android.purebilibili.core.ui.components.AppText("搜索历史默认展示条数") },
+            text = {
+                com.android.purebilibili.core.ui.components.AppTextField(
+                    value = inputText,
+                    onValueChange = { next ->
+                        if (next.length <= 6 && next.all(Char::isDigit)) {
+                            inputText = next
+                        }
+                    },
+                    singleLine = true,
+                    label = "展示条数（0 为不限制）",
+                    isError = inputText.isNotEmpty() && !valid,
+                    supportingText = {
+                        com.android.purebilibili.core.ui.components.AppText(
+                            "默认 0（不限制，全部展开）；填任意正整数（如 20）则超出后在盒子里上下滑动"
+                        )
+                    },
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Number,
+                    ),
+                )
+            },
+            confirmButton = {
+                com.android.purebilibili.core.ui.AppDialogAction(
+                    enabled = valid,
+                    onClick = {
+                        val target = parsed ?: return@AppDialogAction
+                        editing = false
+                        scope.launch {
+                            com.android.purebilibili.core.store.home.HomeSettingsStore
+                                .setSearchHistoryVisibleLimit(context, target)
+                        }
+                    },
+                ) {
+                    com.android.purebilibili.core.ui.components.AppText(stringResource(R.string.w15_save))
+                }
+            },
+            dismissButton = {
+                com.android.purebilibili.core.ui.AppDialogAction(onClick = { editing = false }) {
+                    com.android.purebilibili.core.ui.components.AppText(stringResource(R.string.common_cancel))
+                }
+            },
         )
     }
 }

@@ -19,7 +19,8 @@ internal fun resolveVideoPremiumBadgeLabel(
         video.isUpowerExclusive ||
         video.isUpowerExclusiveWithQa ||
         video.elecArcType == 1 ||
-        video.chargingPay?.level != null
+        video.chargingPay?.level != null ||
+        video.badges.any { it.text.contains("充电") }
     ) {
         return com.android.purebilibili.feature.home.w11HomeStr(com.android.purebilibili.R.string.w11_badge_charge_exclusive, "充电专属")
     }

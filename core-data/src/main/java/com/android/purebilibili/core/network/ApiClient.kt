@@ -2050,6 +2050,16 @@ interface DynamicApi {
         @Query("platform") platform: String = "web",
         @Query("web_location") webLocation: String = "333.1365"
     ): DynamicFeedResponse
+
+    // 通知 B 站服务端清除指定 UP 的动态侧栏红点（feed/space 不会清零 has_update，仅 feed/all?host_mid=... 会清零）
+    @GET("x/polymer/web-dynamic/v1/feed/all")
+    suspend fun ackDynamicAuthorUpdate(
+        @Query("host_mid") hostMid: Long,
+        @Query("type") type: String = "all",
+        @Query("timezone_offset") timezoneOffset: Int = -480,
+        @Query("platform") platform: String = "web",
+        @Query("web_location") webLocation: String = "333.1365"
+    ): DynamicFeedResponse
     
     // 用户空间动态。不要用 feed/all + host_mid 代替：本接口才保证返回该 UP 的
     // 完整视频、图文/Opus、专栏等内容与空间分页语义。

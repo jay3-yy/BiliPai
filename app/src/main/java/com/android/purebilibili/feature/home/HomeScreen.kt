@@ -1757,10 +1757,22 @@ internal fun HomeScreen(
                         val category = entry.category
                         if (shouldEmbedLivePageInHomeTopTab(category)) {
                             HomeEmbeddedPageContent(embeddedPageTopPadding) { topPadding ->
+                                val liveTabUnifiedSearch by remember(context) {
+                                    com.android.purebilibili.core.store.home.HomeSettingsStore.observeLiveTabUnifiedSearch(context)
+                                }.collectAsStateWithLifecycle(initialValue = false)
                                 LiveListScreen(
                                     onBack = {},
                                     onLiveClick = onLiveClick,
-                                    onSearchClick = onLiveSearchClick,
+                                    onSearchClick = if (liveTabUnifiedSearch) {
+                                        {
+                                            onHeaderNavigate(
+                                                com.android.purebilibili.navigation3.BiliPaiNavKey.Search(),
+                                                HomeHeaderControl.SEARCH,
+                                            ) { true }
+                                        }
+                                    } else {
+                                        onLiveSearchClick
+                                    },
                                     onMatchClick = onLiveMatchClick,
                                     matchTarget = liveMatchTarget,
                                     onAreaListClick = onLiveAreaClick,
@@ -3102,8 +3114,15 @@ private fun BoxScope.HomeChromeOverlayHost(
                     HomeAvatarAction.OPEN_PROFILE -> com.android.purebilibili.navigation3.BiliPaiNavKey.Profile
                     HomeAvatarAction.OPEN_LOGIN -> com.android.purebilibili.navigation3.BiliPaiNavKey.Login
                 }
+                val headerContext = LocalContext.current
+                val liveTabUnifiedSearch by remember(headerContext) {
+                    com.android.purebilibili.core.store.home.HomeSettingsStore.observeLiveTabUnifiedSearch(headerContext)
+                }.collectAsStateWithLifecycle(initialValue = false)
                 val searchEntry = resolveHomeTopTabEntryOrNull(topTabEntries, pagerState.currentPage)
-                val searchTarget = if (searchEntry is HomeTopTabEntry.Category && shouldEmbedLivePageInHomeTopTab(searchEntry.category)) {
+                val searchTarget = if (!liveTabUnifiedSearch &&
+                    searchEntry is HomeTopTabEntry.Category &&
+                    shouldEmbedLivePageInHomeTopTab(searchEntry.category)
+                ) {
                     com.android.purebilibili.navigation3.BiliPaiNavKey.LiveSearch
                 } else {
                     com.android.purebilibili.navigation3.BiliPaiNavKey.Search()

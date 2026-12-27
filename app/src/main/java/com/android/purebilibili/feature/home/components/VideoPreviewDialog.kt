@@ -477,11 +477,15 @@ fun VideoPreviewDialog(
                                     Unit
                                 }
                             }
+                            val canonicalVideoBvid = com.android.purebilibili.core.util.IdUtils.resolveCanonicalBvid(
+                                rawBvid = video.bvid,
+                                fallbackAid = video.aid,
+                            )
                             val canBlockZone = onZoneBlock != null && (
                                 com.android.purebilibili.feature.plugin.zoneNamesForVideo(video).isNotEmpty() ||
-                                    video.bvid.isNotBlank() || video.aid > 0L
+                                    canonicalVideoBvid != null
                             )
-                            val canBlockTag = onTagBlock != null && video.bvid.isNotBlank()
+                            val canBlockTag = onTagBlock != null && canonicalVideoBvid != null
                             if (onRecommendationBlock != null || canBlockZone || canBlockTag) {
                                 val fields = remember(video.title, video.owner.name, onRecommendationBlock) {
                                     if (onRecommendationBlock == null) emptyList()

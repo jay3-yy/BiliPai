@@ -14,6 +14,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.purebilibili.R
 import com.android.purebilibili.core.coroutines.AppScope
+import com.android.purebilibili.core.store.COMMENT_BLOCK_LEVEL_MAX
+import com.android.purebilibili.core.store.COMMENT_BLOCK_LEVEL_MIN
+import com.android.purebilibili.core.store.COMMENT_BLOCK_LEVEL_OFF
 import com.android.purebilibili.core.store.CommentBlockMentionMode
 import com.android.purebilibili.core.store.CommentBlockRuleType
 import com.android.purebilibili.core.store.ContentFilterRules
@@ -82,6 +85,30 @@ internal fun CommentBlockPreference() {
         presentation = AppSingleChoicePresentation.WINDOW_POPUP,
         enabled = rules != null,
         onValueChange = { mode -> scope.launchCommentWrite(context) { ContentFilterRules.setCommentBlockMentionMode(context, mode) } },
+    )
+    AppPreferenceDivider()
+    AppSingleChoicePreference(
+        title = stringResource(R.string.comment_block_level_title),
+        subtitle = stringResource(R.string.comment_block_level_summary),
+        selectedValue = rules?.maxBlockedLevel,
+        options = listOf(
+            AppChoiceOption(
+                value = COMMENT_BLOCK_LEVEL_OFF,
+                label = stringResource(R.string.comment_block_level_off),
+            )
+        ) + (COMMENT_BLOCK_LEVEL_MIN..COMMENT_BLOCK_LEVEL_MAX).map { level ->
+            AppChoiceOption(
+                value = level,
+                label = if (level == 0) {
+                    stringResource(R.string.comment_block_level_zero)
+                } else {
+                    stringResource(R.string.comment_block_level_up_to, level)
+                },
+            )
+        },
+        presentation = AppSingleChoicePresentation.WINDOW_POPUP,
+        enabled = rules != null,
+        onValueChange = { level -> scope.launchCommentWrite(context) { ContentFilterRules.setCommentBlockMaxLevel(context, level) } },
     )
     AppPreferenceDivider()
     AppSwitchPreference(
