@@ -1854,7 +1854,6 @@ fun ReplyItemView(
     val copyToClipboard = rememberClipboardCopyHandler()
     val blockedUpRepository = remember { BlockedUpRepository.getInstance(context) }
     var showActionSheet by remember(item.rpid) { mutableStateOf(false) }
-    // 入口不同决定菜单项集合：长按正文走精简白名单，三点按钮保留完整菜单。
     var actionSheetFromLongPress by remember(item.rpid) { mutableStateOf(false) }
     val glassActionsAvailable = com.android.purebilibili.core.ui.components.appGlassMenuAvailable()
     val actionButtonSource = if (glassActionsAvailable) {
@@ -2462,7 +2461,7 @@ fun ReplyItemView(
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 8.dp, vertical = 4.dp)
+                                modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 6.dp, vertical = 4.dp)
                             ) {
                                 AppIcon(
                                     imageVector = Icons.Outlined.Translate,
@@ -2478,16 +2477,15 @@ fun ReplyItemView(
                                 )
                             }
                         }
-                        Spacer(modifier = Modifier.width(8.dp))
                     }
 
                     if (!specialLabelText.isNullOrEmpty()) {
-                        Spacer(modifier = Modifier.width(10.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
                         ReplySpecialLabelChip(text = specialLabelText)
                     }
 
                     if (onConversationClick != null) {
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
                         AppText(
                             text = stringResource(R.string.vp_cmt_view_thread),
                             fontSize = VideoCommentTypographyTokens.action,
@@ -2513,29 +2511,28 @@ fun ReplyItemView(
                                 )
                             }
                         }
-                        Spacer(modifier = Modifier.width(8.dp))
                     }
 
-                    ReplyLikeAction(
-                        replyId = item.rpid,
-                        effectiveIsLiked = effectiveIsLiked,
-                        displayLikeCount = displayLikeCount,
-                        likeTint = if (effectiveIsLiked) appearance.accentColor else appearance.actionTint,
-                        effectiveOnLikeClick = effectiveOnLikeClick,
-                    )
-
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Box(modifier = Modifier.size(48.dp)) {
-                        AppIconButton(
-                            onClick = { effectiveOnHateClick?.invoke() },
-                            enabled = effectiveOnHateClick != null
-                        ) {
-                            AppIcon(
-                                imageVector = if (effectiveIsHated) Icons.Filled.ThumbDown else Icons.Outlined.ThumbDown,
-                                contentDescription = stringResource(if (effectiveIsHated) R.string.vp_cmt_cancel_dislike else R.string.vp_cmt_dislike),
-                                tint = if (effectiveIsHated) AppContentColors.error() else appearance.actionTint,
-                                modifier = Modifier.size(16.dp)
-                            )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        ReplyLikeAction(
+                            replyId = item.rpid,
+                            effectiveIsLiked = effectiveIsLiked,
+                            displayLikeCount = displayLikeCount,
+                            likeTint = if (effectiveIsLiked) appearance.accentColor else appearance.actionTint,
+                            effectiveOnLikeClick = effectiveOnLikeClick,
+                        )
+                        Box(modifier = Modifier.size(48.dp)) {
+                            AppIconButton(
+                                onClick = { effectiveOnHateClick?.invoke() },
+                                enabled = effectiveOnHateClick != null
+                            ) {
+                                AppIcon(
+                                    imageVector = if (effectiveIsHated) Icons.Filled.ThumbDown else Icons.Outlined.ThumbDown,
+                                    contentDescription = stringResource(if (effectiveIsHated) R.string.vp_cmt_cancel_dislike else R.string.vp_cmt_dislike),
+                                    tint = if (effectiveIsHated) AppContentColors.error() else appearance.actionTint,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
                         }
                     }
 
@@ -3775,8 +3772,8 @@ internal fun ReplyTextAction(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .appActionClickable { onClick() }
-            .heightIn(min = 48.dp)
-            .padding(end = 8.dp)
+            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+            .padding(end = 4.dp)
     ) {
         AppIcon(
             imageVector = icon,
@@ -3828,7 +3825,7 @@ internal fun ReplyActionSheet(
     val canQueryAuthorHistory = queryAicu != null && queryAuthorUid > 0
     val sheetContext = LocalContext.current
     val sheetScope = rememberCoroutineScope()
-    //  [评论时间样式] 长按菜单直达开关：相对时间（默认，PiliPlus 规则）⇄ 绝对时间
+    //  [评论时间样式] 操作菜单直达开关：相对时间（默认，PiliPlus 规则）⇄ 绝对时间
     //  （yyyy-MM-dd HH:mm:ss）。设置项全局持久化，评论区经 CompositionLocal 即时刷新。
     val detailedTimeEnabled by SettingsManager
         .getDetailedCommentTimeEnabled(sheetContext)
