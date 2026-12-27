@@ -4217,6 +4217,17 @@ private fun VideoPageItem(
                 isPlaying = isPlaying && !portraitDanmakuPaused,
                 videoSurfaceView = playerViewRef?.videoSurfaceView,
             )
+        val portraitAdaptiveLightBackground = com.android.purebilibili.feature.video.danmaku
+            .rememberDanmakuAdaptiveLightBackground(
+                enabled = portraitDanmakuVisible &&
+                    !portraitDanmakuPaused &&
+                    com.android.purebilibili.feature.video.danmaku.isDanmakuAutoContrastColor(portraitDanmakuSettings.textColor),
+                videoSurfaceView = playerViewRef?.videoSurfaceView,
+                displayAreaRatio = portraitDanmakuSettings.displayArea,
+            )
+        androidx.compose.runtime.SideEffect {
+            danmakuManager.updateAdaptiveLightBackground(portraitAdaptiveLightBackground)
+        }
         val useIndependentPortraitDanmakuSurface = com.android.purebilibili.feature.video.danmaku
             .shouldUseIndependentDanmakuSurface(
                 useTextureVideoSurface = preferTexture,

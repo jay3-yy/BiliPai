@@ -299,6 +299,10 @@ class DanmakuSettingsMappingPolicyTest {
             floatPreferencesKey("danmaku_landscape_opacity") to 0.72f,
             floatPreferencesKey("danmaku_portrait_stroke_width") to 1.2f,
             floatPreferencesKey("danmaku_landscape_stroke_width") to 3.8f,
+            intPreferencesKey("danmaku_portrait_font_weight") to 3,
+            intPreferencesKey("danmaku_landscape_font_weight") to 7,
+            intPreferencesKey("danmaku_portrait_text_color") to 0xFF00FF00.toInt(),
+            intPreferencesKey("danmaku_landscape_text_color") to 0xFFFF6699.toInt(),
             stringPreferencesKey("danmaku_portrait_block_rules") to "竖屏",
             stringPreferencesKey("danmaku_landscape_block_rules") to "横屏"
         )
@@ -316,8 +320,12 @@ class DanmakuSettingsMappingPolicyTest {
         assertEquals(0.75f, landscape.displayArea)
         assertEquals(0.55f, portrait.opacity)
         assertEquals(0.72f, landscape.opacity)
-        assertEquals(1.2f, propertyValue<Float>(portrait, "strokeWidth"))
+        assertEquals(3.8f, propertyValue<Float>(portrait, "strokeWidth"))
         assertEquals(3.8f, propertyValue<Float>(landscape, "strokeWidth"))
+        assertEquals(7, propertyValue<Int>(portrait, "fontWeight"))
+        assertEquals(7, propertyValue<Int>(landscape, "fontWeight"))
+        assertEquals(0xFFFF6699.toInt(), propertyValue<Int>(portrait, "textColor"))
+        assertEquals(0xFFFF6699.toInt(), propertyValue<Int>(landscape, "textColor"))
         assertEquals(listOf("竖屏"), portrait.blockRules)
         assertEquals(listOf("横屏"), landscape.blockRules)
     }

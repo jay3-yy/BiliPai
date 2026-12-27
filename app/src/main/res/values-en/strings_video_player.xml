@@ -145,6 +145,9 @@
     <string name="vp_dm_text_color">Text Color</string>
     <string name="vp_dm_color_original_full">Original (with color)</string>
     <string name="vp_dm_color_original_short">Original</string>
+    <string name="vp_dm_color_auto_contrast_short">Auto contrast</string>
+    <string name="vp_dm_color_auto_contrast_full">Auto invert by background</string>
+    <string name="vp_dm_color_auto_contrast_hint">Automatically switches text and stroke contrast by video brightness across video and live</string>
     <string name="vp_dm_color_unified_hex">Uniform · #%1$s</string>
     <string name="vp_dm_color_custom_hex">Custom #%1$s</string>
     <string name="vp_dm_color_custom_picker">Custom Color</string>

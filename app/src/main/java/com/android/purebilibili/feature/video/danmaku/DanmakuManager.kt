@@ -1321,6 +1321,12 @@ class DanmakuManager private constructor(
         applyConfigToController("hot_bar_slot")
     }
 
+    fun updateAdaptiveLightBackground(lightBackground: Boolean) {
+        if (config.adaptiveLightBackground == lightBackground) return
+        config.adaptiveLightBackground = lightBackground
+        applyConfigToController("adaptive_contrast")
+    }
+
     /** Hides only the rendered copies that the counted bar already shows; layout is untouched. */
     fun updateHotDanmakuPresentation(items: List<DanmakuItem>) {
         val idsChanged = items.size != hotDanmakuIds.size || items.any { it.danmakuId !in hotDanmakuIds }
@@ -1924,24 +1930,43 @@ class DanmakuManager private constructor(
                 newPosition: Player.PositionInfo,
                 reason: Int
             ) {
+                val isSameMediaItemRepeatLoop =
+                    reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION &&
+                        exoPlayer.repeatMode == Player.REPEAT_MODE_ONE &&
+                        oldPosition.mediaItemIndex == newPosition.mediaItemIndex
                 if (
                     resolveDanmakuActionForPositionDiscontinuity(
                         reason = reason,
-                        hasData = cachedDanmakuList != null
+                        hasData = cachedDanmakuList != null,
+                        isSameMediaItemRepeatLoop = isSameMediaItemRepeatLoop,
                     ) == DanmakuSyncAction.HardResync
                 ) {
                     if (isSeekScrubbing) return
+                    val discontinuityTag = if (isSameMediaItemRepeatLoop) "repeat_loop" else "seek_discontinuity"
                     val danmakuPositionMs = applyDanmakuTimeOffsetMs(newPosition.positionMs, timeOffsetMs)
                     cancelObsoleteWindowRequest(danmakuPositionMs)
-                    requestSpecialDanmakuWindow(danmakuPositionMs, "seek_discontinuity")
+                    requestSpecialDanmakuWindow(danmakuPositionMs, discontinuityTag)
                     requestWebMaskWindow(newPosition.positionMs)
-                    requestSegmentWindow(danmakuPositionMs, "seek_discontinuity", refreshSource = true)
-                    Log.w(TAG, " Seek detected: ${oldPosition.positionMs}ms -> ${newPosition.positionMs}ms")
-                    if (shouldSuppressFollowupHardResync(newPosition.positionMs)) {
-                        Log.w(TAG, " Skip duplicate danmaku hard resync after explicit seek at ${newPosition.positionMs}ms (seek_discontinuity)")
+                    requestSegmentWindow(danmakuPositionMs, discontinuityTag, refreshSource = true)
+                    Log.w(TAG, " Discontinuity ($discontinuityTag): ${oldPosition.positionMs}ms -> ${newPosition.positionMs}ms")
+                    if (!isSameMediaItemRepeatLoop && shouldSuppressFollowupHardResync(newPosition.positionMs)) {
+                        Log.w(TAG, " Skip duplicate danmaku hard resync after explicit seek at ${newPosition.positionMs}ms ($discontinuityTag)")
                     } else if (shouldReplaceDanmakuWindow(activeSegmentIndices, danmakuPositionMs, totalSegmentCount)) {
                         controller?.pause()
                         controller?.clear()
+                    } else if (isSameMediaItemRepeatLoop) {
+                        val shouldPlay = exoPlayer.isPlaying || exoPlayer.playWhenReady
+                        cachedDanmakuList?.let { list ->
+                            resyncDanmakuTimeline(
+                                list = list,
+                                positionMs = newPosition.positionMs,
+                                shouldPlay = shouldPlay,
+                                reason = discontinuityTag,
+                            )
+                            if (shouldPlay && isRenderingEnabled) {
+                                startDriftSync()
+                            }
+                        }
                     } else {
                         controller?.seekTo(newPosition.positionMs)
                         if (!exoPlayer.isPlaying) controller?.pause()

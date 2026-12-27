@@ -186,13 +186,21 @@ internal fun resolveDanmakuActionForPlaybackState(
 
 internal fun resolveDanmakuActionForPositionDiscontinuity(
     reason: Int,
-    hasData: Boolean
+    hasData: Boolean,
+    isSameMediaItemRepeatLoop: Boolean = false,
 ): DanmakuSyncAction {
     if (!hasData) return DanmakuSyncAction.None
     val isSeekDiscontinuity =
         reason == androidx.media3.common.Player.DISCONTINUITY_REASON_SEEK ||
             reason == androidx.media3.common.Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT
-    return if (isSeekDiscontinuity) DanmakuSyncAction.HardResync else DanmakuSyncAction.None
+    val isLoopDiscontinuity =
+        reason == androidx.media3.common.Player.DISCONTINUITY_REASON_AUTO_TRANSITION &&
+            isSameMediaItemRepeatLoop
+    return if (isSeekDiscontinuity || isLoopDiscontinuity) {
+        DanmakuSyncAction.HardResync
+    } else {
+        DanmakuSyncAction.None
+    }
 }
 
 internal fun resolveDanmakuActionForForegroundRecovery(

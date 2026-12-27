@@ -41,7 +41,8 @@ class DanmakuConfig {
     // [问题9修复] 描边设置
     var strokeEnabled = true  // 默认开启描边
     var strokeWidth = DANMAKU_DEFAULT_STROKE_WIDTH  // 描边宽度（dp），与字号使用同一系统密度
-    var textColor = 0 // 0=保持原色；非 0=统一覆盖弹幕颜色
+    var textColor = 0 // 0=保持原色；1=随背景自动反色；其他非 0=统一覆盖弹幕颜色
+    var adaptiveLightBackground = false
 
     // 静态弹幕停留时长（秒）
     var staticDurationSeconds = DANMAKU_DEFAULT_STATIC_DURATION_SECONDS
@@ -124,12 +125,17 @@ class DanmakuConfig {
         val pinnedDuration = resolveDanmakuPinnedDurationMillis(staticDurationSeconds)
         topMarginPx = topMargin.toInt()
 
+        val resolvedPalette = resolveDanmakuTextPalette(
+            configuredTextColor = textColor,
+            lightBackground = adaptiveLightBackground,
+        )
+
         return DanmakuRenderConfig(
             alpha = (opacity * 255).toInt(),
             textSizePx = resolvedTextSize,
             typeface = resolveDanmakuTypeface(fontWeight),
             strokeWidthPx = resolvedStrokeWidth,
-            strokeColor = android.graphics.Color.BLACK,
+            strokeColor = resolvedPalette.strokeColor,
             scrollDurationMs = scrollDuration,
             lineHeightPx = layerLineHeightPx,
             lineMarginPx = 0f,
@@ -137,7 +143,7 @@ class DanmakuConfig {
             topMarginPx = topMargin,
             bottomMarginPx = bottomInset,
             pinnedDurationMs = pinnedDuration,
-            textColorOverride = textColor,
+            textColorOverride = resolvedPalette.textColorOverride,
         )
     }
 

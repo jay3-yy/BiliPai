@@ -1118,11 +1118,11 @@ private fun LiveRoomScreen(
         ) {
             androidx.compose.foundation.layout.Box(
                 modifier = Modifier
-                    .graphicsLayer(
-                        scaleX = burstScale.value,
-                        scaleY = burstScale.value,
-                        alpha = burstAlpha.value,
-                    )
+                    .graphicsLayer {
+                        scaleX = burstScale.value
+                        scaleY = burstScale.value
+                        alpha = burstAlpha.value
+                    }
                     .background(
                         roomColorTokens.baseBackgroundColor.copy(alpha = 0.42f),
                         androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
@@ -3271,6 +3271,7 @@ private fun LiveRoomDanmakuLayer(
             danmakuSettings = preferences.danmaku,
             useIndependentSurface = useIndependentLiveDanmakuSurface,
             surfaceVisible = showLiveDanmakuOverlay,
+            videoSurfaceView = playerViewRefState.value?.videoSurfaceView,
             targetFrameRate = { view ->
                 rememberPlayerDanmakuTargetFrameRateHz(
                     player = exoPlayer,

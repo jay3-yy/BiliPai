@@ -145,6 +145,9 @@
     <string name="vp_dm_text_color">字体颜色</string>
     <string name="vp_dm_color_original_full">原色（含彩色）</string>
     <string name="vp_dm_color_original_short">原色</string>
+    <string name="vp_dm_color_auto_contrast_short">随背景反色</string>
+    <string name="vp_dm_color_auto_contrast_full">随画面明暗自动反色</string>
+    <string name="vp_dm_color_auto_contrast_hint">按弹幕区画面明暗自动切换深浅文字与描边，视频与直播统一生效</string>
     <string name="vp_dm_color_unified_hex">统一 · #%1$s</string>
     <string name="vp_dm_color_custom_hex">自定义 #%1$s</string>
     <string name="vp_dm_color_custom_picker">自定义色盘</string>

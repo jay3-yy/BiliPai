@@ -39,6 +39,8 @@ import kotlinx.coroutines.launch
  * 弹幕设置独立领域存储：承接分作用域（竖屏/横屏）弹幕键、默认值规范化与全部读写流。
  * [com.android.purebilibili.core.store.SettingsManager] 仅保留薄委托入口与导出键引用。
  */
+const val DANMAKU_TEXT_COLOR_AUTO_CONTRAST = 1
+
 object DanmakuSettingsStore {
     // ==========  弹幕设置 ==========
     private val cachedSettings = ConcurrentHashMap<DanmakuSettingsScope, DanmakuSettings>()
@@ -99,8 +101,10 @@ object DanmakuSettingsStore {
         return raw.coerceIn(0f, 5f)
     }
 
-    private fun normalizeDanmakuTextColor(value: Int?): Int {
-        return if (value == null || value == 0) 0 else (value or 0xFF000000.toInt())
+    private fun normalizeDanmakuTextColor(value: Int?): Int = when {
+        value == null || value == 0 -> 0
+        value == DANMAKU_TEXT_COLOR_AUTO_CONTRAST -> DANMAKU_TEXT_COLOR_AUTO_CONTRAST
+        else -> value or 0xFF000000.toInt()
     }
 
     private fun normalizeDanmakuLineHeight(value: Float?): Float {
@@ -137,7 +141,8 @@ object DanmakuSettingsStore {
     ): String {
         // Keep the existing fullscreen values authoritative across playback modes.
         val shared = suffix == "enabled" ||
-            suffix == "line_height" || suffix == "area"
+            suffix == "line_height" || suffix == "area" ||
+            suffix == "text_color" || suffix == "font_weight" || suffix == "stroke_width"
         val prefix = if (shared) DanmakuSettingsScope.LANDSCAPE.keyPrefix else scope.keyPrefix
         return "danmaku_${prefix}_$suffix"
     }
@@ -199,10 +204,16 @@ object DanmakuSettingsStore {
         )
     private fun keyDanmakuFontWeight(scope: DanmakuSettingsScope) =
         intPreferencesKey(buildScopedDanmakuKeyName(scope, "font_weight"))
+    private fun keyDanmakuLegacyPortraitFontWeight() =
+        intPreferencesKey("danmaku_${DanmakuSettingsScope.PORTRAIT.keyPrefix}_font_weight")
     private fun keyDanmakuStrokeWidth(scope: DanmakuSettingsScope) =
         floatPreferencesKey(buildScopedDanmakuKeyName(scope, "stroke_width"))
+    private fun keyDanmakuLegacyPortraitStrokeWidth() =
+        floatPreferencesKey("danmaku_${DanmakuSettingsScope.PORTRAIT.keyPrefix}_stroke_width")
     private fun keyDanmakuTextColor(scope: DanmakuSettingsScope) =
         intPreferencesKey(buildScopedDanmakuKeyName(scope, "text_color"))
+    private fun keyDanmakuLegacyPortraitTextColor() =
+        intPreferencesKey("danmaku_${DanmakuSettingsScope.PORTRAIT.keyPrefix}_text_color")
     private fun keyDanmakuLineHeight(scope: DanmakuSettingsScope) =
         floatPreferencesKey(buildScopedDanmakuKeyName(scope, "line_height"))
     private fun keyDanmakuScrollDurationSeconds(scope: DanmakuSettingsScope) =
@@ -339,25 +350,28 @@ object DanmakuSettingsStore {
                 )
             ),
             fontWeight = normalizeDanmakuFontWeight(
-                readScopedDanmakuPreference(
+                readSharedDanmakuPreference(
                     preferences = preferences,
                     scopeKey = keyDanmakuFontWeight(scope),
+                    legacyPortraitKey = keyDanmakuLegacyPortraitFontWeight(),
                     legacyKey = KEY_DANMAKU_FONT_WEIGHT,
                     defaultValue = DEFAULT_DANMAKU_FONT_WEIGHT
                 )
             ),
             strokeWidth = normalizeDanmakuStrokeWidth(
-                readScopedDanmakuPreference(
+                readSharedDanmakuPreference(
                     preferences = preferences,
                     scopeKey = keyDanmakuStrokeWidth(scope),
+                    legacyPortraitKey = keyDanmakuLegacyPortraitStrokeWidth(),
                     legacyKey = KEY_DANMAKU_STROKE_WIDTH,
                     defaultValue = DEFAULT_DANMAKU_STROKE_WIDTH
                 )
             ),
             textColor = normalizeDanmakuTextColor(
-                readScopedDanmakuPreference(
+                readSharedDanmakuPreference(
                     preferences = preferences,
                     scopeKey = keyDanmakuTextColor(scope),
+                    legacyPortraitKey = keyDanmakuLegacyPortraitTextColor(),
                     legacyKey = KEY_DANMAKU_TEXT_COLOR,
                     defaultValue = 0
                 )
@@ -626,9 +640,10 @@ object DanmakuSettingsStore {
     ): Flow<Int> = context.settingsDataStore.data
         .map { preferences ->
             normalizeDanmakuFontWeight(
-                readScopedDanmakuPreference(
+                readSharedDanmakuPreference(
                     preferences = preferences,
                     scopeKey = keyDanmakuFontWeight(scope),
+                    legacyPortraitKey = keyDanmakuLegacyPortraitFontWeight(),
                     legacyKey = KEY_DANMAKU_FONT_WEIGHT,
                     defaultValue = DEFAULT_DANMAKU_FONT_WEIGHT
                 )
@@ -651,9 +666,10 @@ object DanmakuSettingsStore {
     ): Flow<Float> = context.settingsDataStore.data
         .map { preferences ->
             normalizeDanmakuStrokeWidth(
-                readScopedDanmakuPreference(
+                readSharedDanmakuPreference(
                     preferences = preferences,
                     scopeKey = keyDanmakuStrokeWidth(scope),
+                    legacyPortraitKey = keyDanmakuLegacyPortraitStrokeWidth(),
                     legacyKey = KEY_DANMAKU_STROKE_WIDTH,
                     defaultValue = DEFAULT_DANMAKU_STROKE_WIDTH
                 )
@@ -676,9 +692,10 @@ object DanmakuSettingsStore {
     ): Flow<Int> = context.settingsDataStore.data
         .map { preferences ->
             normalizeDanmakuTextColor(
-                readScopedDanmakuPreference(
+                readSharedDanmakuPreference(
                     preferences = preferences,
                     scopeKey = keyDanmakuTextColor(scope),
+                    legacyPortraitKey = keyDanmakuLegacyPortraitTextColor(),
                     legacyKey = KEY_DANMAKU_TEXT_COLOR,
                     defaultValue = 0
                 )

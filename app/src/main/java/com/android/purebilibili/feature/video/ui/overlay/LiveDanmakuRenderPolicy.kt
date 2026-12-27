@@ -40,6 +40,7 @@ internal fun resolveLiveDanmakuRenderConfig(
     density: Float,
     viewportWidthPx: Int,
     viewportHeightPx: Int,
+    adaptiveLightBackground: Boolean = false,
 ): DanmakuRenderConfig {
     val safeDisplayArea = resolveSafeLiveDanmakuDisplayArea(displayArea)
     val textSize = resolveDanmakuTextSizePx(
@@ -58,11 +59,16 @@ internal fun resolveLiveDanmakuRenderConfig(
     } else {
         0f
     }
+    val resolvedPalette = com.android.purebilibili.feature.video.danmaku.resolveDanmakuTextPalette(
+        configuredTextColor = danmakuSettings.textColor,
+        lightBackground = adaptiveLightBackground,
+    )
     return DanmakuRenderConfig(
         alpha = (danmakuSettings.opacity.coerceIn(0f, 1f) * 255).toInt(),
         textSizePx = textSize,
         typeface = resolveDanmakuTypeface(danmakuSettings.fontWeight),
         strokeWidthPx = strokeWidth,
+        strokeColor = resolvedPalette.strokeColor,
         scrollDurationMs = resolveDanmakuScrollDurationMillis(
             scrollDurationSeconds = danmakuSettings.scrollDurationSeconds,
             speedFactor = danmakuSettings.speed,
@@ -83,7 +89,7 @@ internal fun resolveLiveDanmakuRenderConfig(
         pinnedDurationMs = resolveDanmakuPinnedDurationMillis(
             danmakuSettings.staticDurationSeconds,
         ),
-        textColorOverride = danmakuSettings.textColor,
+        textColorOverride = resolvedPalette.textColorOverride,
     )
 }
 
