@@ -1503,7 +1503,7 @@ internal val updateHighlightCatalog: List<UpdateHighlight>
     release0145Highlights(686) + release0146Highlights(687) + release0147Highlights(688) +
         release0149Highlights(690) + release0150Highlights(692) + release0151Highlights(693) +
         release0152Highlights(694) + release0153Highlights(696) + release0154Highlights(697) +
-        release0155Highlights(700)
+        release0155Highlights(700) + release0156Highlights(701)
 
 private fun supportAuthorHighlight(versionCode: Int): UpdateHighlight = UpdateHighlight(
     id = "support_author_polish_$versionCode",
@@ -1870,6 +1870,75 @@ private fun release0153Highlights(versionCode: Int): List<UpdateHighlight> = lis
         ),
         action = UpdateHighlightAction.OPEN_HOME_SETTINGS,
         badge = localizedString(R.string.w16a_hl_home_settings_btn, "首页设置"),
+        actionLabel = localizedString(R.string.w16a_hl_home_settings_btn, "首页设置"),
+        icon = UpdateHighlightIcon.HOME,
+    ),
+)
+
+private fun release0156Highlights(versionCode: Int): List<UpdateHighlight> = listOf(
+    supportAuthorHighlight(versionCode),
+    UpdateHighlight(
+        id = "ai_assistant_companion_notes_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release701_hl_ai_t, "AI 助手与视频伴读笔记升级"),
+        description = localizedString(
+            R.string.release701_hl_ai_d,
+            "完善多厂商 AI 模型与工具链支持，新增 BPX 托管 AI 扩展；视频详情页新增 AI 伴读与笔记草稿增强，结合播放画面与时间戳整理笔记更方便。",
+        ),
+        action = UpdateHighlightAction.OPEN_PLUGINS_SETTINGS,
+        badge = localizedString(R.string.release701_hl_ai_badge, "AI 伴读"),
+        actionLabel = localizedString(R.string.settings_category_plugins_title, "插件中心"),
+        icon = UpdateHighlightIcon.VIDEO_COMPANION,
+    ),
+    UpdateHighlight(
+        id = "danmaku_adaptive_contrast_stroke_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release701_hl_danmaku_t, "自适应明暗弹幕与深色自动白描边"),
+        description = localizedString(
+            R.string.release701_hl_danmaku_d,
+            "新增「自适应明暗对比度」弹幕与跨横竖屏模式样式共享，并支持深色弹幕自动切换白描边及单曲循环弹幕自动刷新。",
+        ),
+        action = UpdateHighlightAction.OPEN_PLAYBACK_SETTINGS,
+        badge = localizedString(R.string.release701_hl_danmaku_badge, "弹幕体验"),
+        actionLabel = localizedString(R.string.release653_hl_player_action, "播放设置"),
+        icon = UpdateHighlightIcon.AUTO_FIX_HIGH,
+    ),
+    UpdateHighlight(
+        id = "global_zero_frame_recomposition_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release701_hl_perf_t, "全局导航、歌词与播放器流畅度优化"),
+        description = localizedString(
+            R.string.release701_hl_perf_d,
+            "消除底栏、顶栏、歌词页、听视频与媒体覆盖层中的逐帧重组，优化封面迷你歌词、悬浮播放条手势收纳与二级设置页底部避让。",
+        ),
+        action = UpdateHighlightAction.OPEN_APPEARANCE_SETTINGS,
+        badge = localizedString(R.string.release701_hl_perf_badge, "性能提速"),
+        actionLabel = localizedString(R.string.settings_category_appearance_title, "界面外观"),
+        icon = UpdateHighlightIcon.SPEED,
+    ),
+    UpdateHighlight(
+        id = "player_cache_repair_and_anime4k_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release701_hl_playback_t, "播放缓存截断自愈与超分着色器修复"),
+        description = localizedString(
+            R.string.release701_hl_playback_d,
+            "响应提前结束时不再写坏缓存总长并自动清理重试，同时修复部分机型 Anime4K / FSR1 着色器因首行空行导致的编译失败。",
+        ),
+        action = UpdateHighlightAction.OPEN_DECODER_SETTINGS,
+        badge = localizedString(R.string.release701_hl_playback_badge, "播放稳定"),
+        actionLabel = localizedString(R.string.w16a_hl_dec_settings_btn, "解码设置"),
+        icon = UpdateHighlightIcon.PLAY_CIRCLE,
+    ),
+    UpdateHighlight(
+        id = "home_dedupe_filter_dynamic_fixes_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release701_hl_feed_t, "首页推荐去重计数、屏蔽与动态红点修复"),
+        description = localizedString(
+            R.string.release701_hl_feed_d,
+            "新增推荐去重计数冷却与角标、评论等级屏蔽和充电专属角标，修复移动端标签/分区屏蔽失效与动态侧栏红点复活问题。",
+        ),
+        action = UpdateHighlightAction.OPEN_HOME_SETTINGS,
+        badge = localizedString(R.string.release701_hl_feed_badge, "首页与过滤"),
         actionLabel = localizedString(R.string.w16a_hl_home_settings_btn, "首页设置"),
         icon = UpdateHighlightIcon.HOME,
     ),
@@ -3137,6 +3206,34 @@ internal fun resolveReleaseEditionLabel(displayVersionName: String): String? = w
     "0.15.4" -> localizedString(R.string.release697_edition_label, "圣诞节特别更新")
     else -> null
 }
+
+internal const val AUTOMATIC_UPDATE_HIGHLIGHTS_IDLE_DELAY_MS = 1_800L
+
+internal fun shouldTriggerAutomaticUpdateHighlights(
+    allowAutomatic: Boolean,
+    isResumed: Boolean,
+    isWindowFocused: Boolean,
+    isFeedScrolling: Boolean = false,
+    isCompanionActive: Boolean = false,
+    isOverlayOrSearchActive: Boolean = false,
+): Boolean =
+    allowAutomatic &&
+        isResumed &&
+        isWindowFocused &&
+        !isFeedScrolling &&
+        !isCompanionActive &&
+        !isOverlayOrSearchActive
+
+internal fun shouldKeepAutomaticUpdateHighlightsVisible(
+    allowAutomatic: Boolean,
+    isResumed: Boolean,
+    isCompanionActive: Boolean = false,
+    isOverlayOrSearchActive: Boolean = false,
+): Boolean =
+    allowAutomatic &&
+        isResumed &&
+        !isCompanionActive &&
+        !isOverlayOrSearchActive
 
 internal fun isHomeRouteForAutomaticHighlights(
     isMainHostTop: Boolean,

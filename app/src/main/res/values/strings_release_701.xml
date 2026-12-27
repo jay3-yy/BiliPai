@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release701_hl_ai_badge">AI 伴读</string>
+    <string name="release701_hl_ai_t">AI 助手与视频伴读笔记升级</string>
+    <string name="release701_hl_ai_d">完善多厂商 AI 模型与工具链支持，新增 BPX 托管 AI 扩展；视频详情页新增 AI 伴读与笔记草稿增强，结合播放画面与时间戳整理笔记更方便。</string>
+    <string name="release701_hl_danmaku_badge">弹幕体验</string>
+    <string name="release701_hl_danmaku_t">自适应明暗弹幕与深色自动白描边</string>
+    <string name="release701_hl_danmaku_d">新增「自适应明暗对比度」弹幕与跨横竖屏模式样式共享，并支持深色弹幕自动切换白描边及单曲循环弹幕自动刷新。</string>
+    <string name="release701_hl_perf_badge">性能提速</string>
+    <string name="release701_hl_perf_t">全局导航、歌词与播放器流畅度优化</string>
+    <string name="release701_hl_perf_d">消除底栏、顶栏、歌词页、听视频与媒体覆盖层中的逐帧重组，优化封面迷你歌词、悬浮播放条手势收纳与二级设置页底部避让。</string>
+    <string name="release701_hl_playback_badge">播放稳定</string>
+    <string name="release701_hl_playback_t">播放缓存截断自愈与超分着色器修复</string>
+    <string name="release701_hl_playback_d">响应提前结束时不再写坏缓存总长并自动清理重试，同时修复部分机型 Anime4K / FSR1 着色器因首行空行导致的编译失败。</string>
+    <string name="release701_hl_feed_badge">首页与过滤</string>
+    <string name="release701_hl_feed_t">首页推荐去重计数、屏蔽与动态红点修复</string>
+    <string name="release701_hl_feed_d">新增推荐去重计数冷却与角标、评论等级屏蔽和充电专属角标，修复移动端标签/分区屏蔽失效与动态侧栏红点复活问题。</string>
+</resources>

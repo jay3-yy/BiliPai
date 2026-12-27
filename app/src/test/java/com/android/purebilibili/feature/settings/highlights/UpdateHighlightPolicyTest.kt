@@ -12,6 +12,96 @@ import kotlin.test.assertTrue
 
 class UpdateHighlightPolicyTest {
     @Test
+    fun upgradeFrom700ShowsSupportFirstAndHighlightsFor0156() {
+        val upgraded = prepareUpdateHighlights(
+            history = UpdateHighlightHistory(
+                lastVersionCode = 700,
+                pendingIds = emptySet(),
+            ),
+            currentVersionCode = 701,
+            isExistingInstall = true,
+        )
+        val entries = latestReleaseHighlights(701)
+        assertEquals(6, entries.size)
+        assertEquals(entries.size, entries.map { it.id }.distinct().size)
+        assertTrue(entries.all { it.introducedVersionCode == 701 })
+        assertEquals(UpdateHighlightAction.OPEN_DONATE, entries.first().action)
+        assertTrue(entries.drop(1).none { it.action == UpdateHighlightAction.OPEN_DONATE })
+        assertTrue(entries.any { it.id.startsWith("ai_assistant_companion_notes_") })
+        assertTrue(entries.any { it.id.startsWith("danmaku_adaptive_contrast_stroke_") })
+        assertTrue(entries.any { it.id.startsWith("global_zero_frame_recomposition_") })
+        assertTrue(entries.any { it.id.startsWith("player_cache_repair_and_anime4k_") })
+        assertTrue(entries.any { it.id.startsWith("home_dedupe_filter_dynamic_fixes_") })
+        assertEquals(entries, resolveAutomaticReleaseHighlights(701, upgraded.pendingIds, AppThemeSettings()))
+    }
+
+    @Test
+    fun automaticUpdateHighlightsTimingGatesTriggerAndVisibilitySeparately() {
+        assertTrue(
+            shouldTriggerAutomaticUpdateHighlights(
+                allowAutomatic = true,
+                isResumed = true,
+                isWindowFocused = true,
+                isFeedScrolling = false,
+                isCompanionActive = false,
+                isOverlayOrSearchActive = false,
+            )
+        )
+        assertFalse(
+            shouldTriggerAutomaticUpdateHighlights(
+                allowAutomatic = true,
+                isResumed = true,
+                isWindowFocused = false,
+            )
+        )
+        assertFalse(
+            shouldTriggerAutomaticUpdateHighlights(
+                allowAutomatic = true,
+                isResumed = true,
+                isWindowFocused = true,
+                isFeedScrolling = true,
+            )
+        )
+        assertFalse(
+            shouldTriggerAutomaticUpdateHighlights(
+                allowAutomatic = true,
+                isResumed = true,
+                isWindowFocused = true,
+                isCompanionActive = true,
+            )
+        )
+        assertFalse(
+            shouldTriggerAutomaticUpdateHighlights(
+                allowAutomatic = true,
+                isResumed = true,
+                isWindowFocused = true,
+                isOverlayOrSearchActive = true,
+            )
+        )
+        assertTrue(
+            shouldKeepAutomaticUpdateHighlightsVisible(
+                allowAutomatic = true,
+                isResumed = true,
+                isCompanionActive = false,
+                isOverlayOrSearchActive = false,
+            )
+        )
+        assertFalse(
+            shouldKeepAutomaticUpdateHighlightsVisible(
+                allowAutomatic = true,
+                isResumed = true,
+                isCompanionActive = true,
+            )
+        )
+        assertFalse(
+            shouldKeepAutomaticUpdateHighlightsVisible(
+                allowAutomatic = false,
+                isResumed = true,
+            )
+        )
+    }
+
+    @Test
     fun upgradeFrom697ShowsSupportFirstAndHighlightsFor0155() {
         val upgraded = prepareUpdateHighlights(
             history = UpdateHighlightHistory(

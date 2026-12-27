@@ -6240,6 +6240,7 @@ fun AppNavigation(
                 // 必须画在内容之上：挂在内容之前会被首页不透明内容整块盖住，只在侧栏下方的透明缝隙露出。
                 AppUpdateHighlightsBridge(
                     mainBottomPagerState = mainBottomPagerState,
+                    homeFeedScrollInProgressState = homeFeedScrollInProgressState,
                     allowAutomaticBase = !entryDialogsBlocked &&
                         com.android.purebilibili.feature.settings.highlights.isHomeRouteForAutomaticHighlights(
                             isMainHostTop = currentNavigation3Key == BiliPaiNavKey.MainHost,
@@ -6248,6 +6249,8 @@ fun AppNavigation(
                             homeRoute = ScreenRoutes.Home.route,
                         ) &&
                         !foregroundSettling && !deferGlobalWallpaperPalette &&
+                        !companionSessionVisible && !sidebarAccountSwitcherVisible &&
+                        !isBottomBarSearchSelected &&
                         !isInPipMode && miniPlayerManager?.isPlaying != true &&
                         miniPlayerManager?.isMiniMode != true &&
                         !hasPendingExternalNavigation,
@@ -7903,11 +7906,13 @@ private fun RegisterBottomPagerFairMemoryState(
 @Composable
 private fun AppUpdateHighlightsBridge(
     mainBottomPagerState: MainBottomPagerState,
+    homeFeedScrollInProgressState: State<Boolean>,
     allowAutomaticBase: Boolean,
     onAnnualReport: (BiliPaiNavKey) -> Unit,
 ) {
     com.android.purebilibili.feature.settings.highlights.UpdateHighlightsHost(
         onAnnualReport = onAnnualReport,
+        isFeedScrolling = homeFeedScrollInProgressState.value,
         allowAutomatic = allowAutomaticBase && !mainBottomPagerState.isNavigating,
     )
 }

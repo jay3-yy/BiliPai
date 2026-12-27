@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release701_hl_ai_badge">AI Companion</string>
+    <string name="release701_hl_ai_t">Upgraded AI assistant &amp; video note companion</string>
+    <string name="release701_hl_ai_d">Expanded multi-provider AI model tooling and BPX managed AI support, plus enhanced video AI companion and draft notes with playback frames and timestamps.</string>
+    <string name="release701_hl_danmaku_badge">Danmaku</string>
+    <string name="release701_hl_danmaku_t">Adaptive contrast &amp; dark-text white stroke</string>
+    <string name="release701_hl_danmaku_d">Added adaptive light/dark contrast danmaku with cross-mode style sharing, automatic white stroke for dark text, and danmaku refresh on repeat-one loops.</string>
+    <string name="release701_hl_perf_badge">Performance</string>
+    <string name="release701_hl_perf_t">Smoother navigation, lyrics &amp; overlays</string>
+    <string name="release701_hl_perf_d">Eliminated per-frame recompositions across navigation chrome, lyrics, audio player, and overlays; polished mini lyrics, floating dock gestures, and settings insets.</string>
+    <string name="release701_hl_playback_badge">Playback</string>
+    <string name="release701_hl_playback_t">Cache truncation self-heal &amp; shader fix</string>
+    <string name="release701_hl_playback_d">Stopped truncated responses from poisoning cached content length with automatic repair retries, and fixed Anime4K / FSR1 GLSL #version compile errors.</string>
+    <string name="release701_hl_feed_badge">Feed &amp; Filters</string>
+    <string name="release701_hl_feed_t">Feed dedupe counts, filters &amp; dynamic badge fixes</string>
+    <string name="release701_hl_feed_d">Added home recommendation dedupe cooldown badges, comment level filtering, and charging badges; fixed mobile tag/zone filters and dynamic red-dot persistence.</string>
+</resources>

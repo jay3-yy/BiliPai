@@ -125,6 +125,7 @@ private fun isExistingInstallation(context: Context): Boolean {
 @Composable
 internal fun UpdateHighlightsHost(
     allowAutomatic: Boolean = false,
+    isFeedScrolling: Boolean = false,
     manualOpen: Boolean = false,
     onManualDismiss: () -> Unit = {},
     onAnnualReport: ((BiliPaiNavKey.Web) -> Unit)? = null,
@@ -136,7 +137,18 @@ internal fun UpdateHighlightsHost(
     val navigateToHighlight = onNavigateToHighlight ?: defaultNavigator
     // Observe lifecycle transitions even below STARTED, so a background pause cancels the invite delay.
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
-    val canShowAutomatically = allowAutomatic && lifecycleState == Lifecycle.State.RESUMED
+    val isWindowFocused = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
+    val isResumed = lifecycleState == Lifecycle.State.RESUMED
+    val canTriggerAutomatically = shouldTriggerAutomaticUpdateHighlights(
+        allowAutomatic = allowAutomatic,
+        isResumed = isResumed,
+        isWindowFocused = isWindowFocused,
+        isFeedScrolling = isFeedScrolling,
+    )
+    val canKeepAutomaticSheetVisible = shouldKeepAutomaticUpdateHighlightsVisible(
+        allowAutomatic = allowAutomatic,
+        isResumed = isResumed,
+    )
     val settings by remember(context) { SettingsManager.getAppThemeSettings(context) }
         .collectAsStateWithLifecycle(initialValue = null)
     val history by remember(context) { UpdateHighlightsStore.history(context) }
@@ -181,7 +193,7 @@ internal fun UpdateHighlightsHost(
     val invite = !manualOpen && onAnnualReport != null && !reportHandled &&
         ANNUAL_REPORT_INVITE in history.pendingIds && (account.mid ?: 0L) > 0L &&
         annualReportAvailable()
-    if (initialized && canShowAutomatically && invite && automaticIds.isEmpty() && !showDonateDialog) {
+    if (initialized && canTriggerAutomatically && invite && automaticIds.isEmpty() && !showDonateDialog) {
         val invitedAccount = account
         AnnualReportInvitation { report ->
             if (!reportHandled && invitedAccount == TokenManager.accountIdentity.value) {
@@ -197,16 +209,24 @@ internal fun UpdateHighlightsHost(
             }
         }
     }
-    LaunchedEffect(initialized, canShowAutomatically, pending, manualOpen, invite) {
+    LaunchedEffect(initialized, canTriggerAutomatically, pending, manualOpen, invite) {
         if (invite) return@LaunchedEffect
-        if (!initialized || !canShowAutomatically || manualOpen || automaticIds.isNotEmpty() || pending.isEmpty()) {
+        if (!initialized || !canTriggerAutomatically || manualOpen || automaticIds.isNotEmpty() || pending.isEmpty()) {
             return@LaunchedEffect
         }
-        delay(1_200)
+        delay(AUTOMATIC_UPDATE_HIGHLIGHTS_IDLE_DELAY_MS)
+        androidx.compose.runtime.withFrameNanos { }
         // Only record the pending batch locally until the user actually dismisses or acts on the sheet,
         // so a transient pause/route jitter right after reveal cannot permanently swallow the highlights.
         pendingBatchIds = history.pendingIds - ANNUAL_REPORT_INVITE
         automaticIds = pending.joinToString(",") { it.id }
+    }
+    LaunchedEffect(manualOpen, canKeepAutomaticSheetVisible, showDonateDialog) {
+        if (!manualOpen && !canKeepAutomaticSheetVisible && !showDonateDialog &&
+            automaticIds.isNotEmpty() && previewSnapshot == null && !applied
+        ) {
+            automaticIds = ""
+        }
     }
     // Already enabled features need no invitation if the user later switches away again.
     LaunchedEffect(currentSettings, history.pendingIds) {
@@ -246,7 +266,7 @@ internal fun UpdateHighlightsHost(
             onManualDismiss()
         },
     )
-    if ((!manualOpen && (!canShowAutomatically || automaticIds.isEmpty())) || currentSettings == null || showDonateDialog) return
+    if ((!manualOpen && (!canKeepAutomaticSheetVisible || automaticIds.isEmpty())) || currentSettings == null || showDonateDialog) return
 
     val snapshot = previewSnapshot
     fun markAutomaticBatchConsumed() {
