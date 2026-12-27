@@ -103,6 +103,7 @@ data class DanmakuRenderConfig(
     val typeface: Typeface? = Typeface.DEFAULT,
     val strokeWidthPx: Float = 2.75f,
     val strokeColor: Int = 0x61000000,
+    val adaptiveStrokeColor: Boolean = false,
     val scrollDurationMs: Long = 7_000L,
     val lineHeightPx: Float = 64f,
     val lineMarginPx: Float = 0f,

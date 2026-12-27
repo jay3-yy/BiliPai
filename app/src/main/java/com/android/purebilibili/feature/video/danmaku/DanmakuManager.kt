@@ -1176,6 +1176,7 @@ class DanmakuManager private constructor(
             scrollDurationSeconds = settings.scrollDurationSeconds,
             displayArea = settings.displayArea,
             strokeWidth = settings.strokeWidth,
+            darkBgAdaptiveStroke = settings.darkBgAdaptiveStroke,
             textColor = settings.textColor,
             lineHeight = settings.lineHeight,
             staticDurationSeconds = settings.staticDurationSeconds,
@@ -1205,6 +1206,7 @@ class DanmakuManager private constructor(
         scrollDurationSeconds: Float = this.scrollDurationSeconds,
         displayArea: Float = this.displayArea,
         strokeWidth: Float = this.strokeWidth,
+        darkBgAdaptiveStroke: Boolean = config.darkBgAdaptiveStroke,
         textColor: Int = this.textColor,
         lineHeight: Float = this.lineHeight,
         staticDurationSeconds: Float = this.staticDurationSeconds,
@@ -1249,6 +1251,7 @@ class DanmakuManager private constructor(
         config.scrollDurationSeconds = scrollDurationSeconds
         config.displayAreaRatio = displayArea
         config.strokeWidth = strokeWidth
+        config.darkBgAdaptiveStroke = darkBgAdaptiveStroke
         config.textColor = textColor
         config.lineHeight = lineHeight
         config.staticDurationSeconds = staticDurationSeconds

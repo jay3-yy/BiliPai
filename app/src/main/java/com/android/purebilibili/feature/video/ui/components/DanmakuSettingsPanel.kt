@@ -427,6 +427,23 @@ fun DanmakuSettingsPanel(
                             titleColor = panelColors.titleColor,
                             supportingColor = panelColors.supportingColor,
                         )
+                        val darkBgAdaptiveStroke by remember(settingsContext) {
+                            com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore
+                                .observeDarkBgAdaptiveStroke(settingsContext)
+                        }.collectAsStateWithLifecycle(initialValue = false)
+                        DanmakuFilterSwitchRow(
+                            label = "深色背景弹幕优化",
+                            checked = darkBgAdaptiveStroke,
+                            onCheckedChange = { enabled ->
+                                settingsScopeCoroutine.launch {
+                                    com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore
+                                        .setDarkBgAdaptiveStroke(settingsContext, enabled)
+                                }
+                            },
+                            colors = panelColors,
+                            fullscreenStyle = false,
+                            showDivider = false,
+                        )
                         DanmakuSliderItem(stringResource(R.string.vp_dm_font_size), inlineFontScale, 0.5f..2.5f, displayValue = { "${(it * 100).roundToInt()}%" }, onValueChange = onInlineFontScaleChange ?: onFontScaleChange, colors = panelColors, resetValue = com.android.purebilibili.feature.video.danmaku.DANMAKU_DEFAULT_FONT_SCALE,
                             onValuePreview = if (onInlineFontScaleChange == null) onSliderPreview?.let { preview -> { next -> preview(DanmakuSliderParameter.FONT_SCALE, next) } } else null)
                         onFullscreenFontScaleChange?.let { change ->
@@ -775,6 +792,23 @@ fun DanmakuSettingsPanel(
                                     onColorSelected = onTextColorChange,
                                     titleColor = panelColors.titleColor,
                                     supportingColor = panelColors.supportingColor,
+                                )
+                                val darkBgAdaptiveStroke by remember(settingsContext) {
+                                    com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore
+                                        .observeDarkBgAdaptiveStroke(settingsContext)
+                                }.collectAsStateWithLifecycle(initialValue = false)
+                                DanmakuFilterSwitchRow(
+                                    label = "深色背景弹幕优化",
+                                    checked = darkBgAdaptiveStroke,
+                                    onCheckedChange = { enabled ->
+                                        settingsScopeCoroutine.launch {
+                                            com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore
+                                                .setDarkBgAdaptiveStroke(settingsContext, enabled)
+                                        }
+                                    },
+                                    colors = panelColors,
+                                    fullscreenStyle = isFullscreenStyle,
+                                    showDivider = false,
                                 )
                                 if (!isFullscreenStyle) {
                                     DanmakuSliderItem(

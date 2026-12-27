@@ -149,6 +149,7 @@ object DanmakuSettingsStore {
     internal val KEY_DANMAKU_AREA = floatPreferencesKey("danmaku_area")
     internal val KEY_DANMAKU_FONT_WEIGHT = intPreferencesKey("danmaku_font_weight")
     internal val KEY_DANMAKU_STROKE_WIDTH = floatPreferencesKey("danmaku_stroke_width")
+    internal val KEY_DANMAKU_DARK_BG_ADAPTIVE_STROKE = booleanPreferencesKey("danmaku_dark_bg_adaptive_stroke")
     internal val KEY_DANMAKU_TEXT_COLOR = intPreferencesKey("danmaku_text_color")
     internal val KEY_DANMAKU_LINE_HEIGHT = floatPreferencesKey("danmaku_line_height")
     internal val KEY_DANMAKU_SCROLL_DURATION_SECONDS =
@@ -354,6 +355,7 @@ object DanmakuSettingsStore {
                     defaultValue = DEFAULT_DANMAKU_STROKE_WIDTH
                 )
             ),
+            darkBgAdaptiveStroke = preferences[KEY_DANMAKU_DARK_BG_ADAPTIVE_STROKE] ?: false,
             textColor = normalizeDanmakuTextColor(
                 readScopedDanmakuPreference(
                     preferences = preferences,
@@ -1253,6 +1255,17 @@ object DanmakuSettingsStore {
     suspend fun setDanmakuDuplicateSuppressThreshold(context: Context, threshold: Int) {
         context.settingsDataStore.edit { preferences ->
             preferences[KEY_DANMAKU_DUPLICATE_SUPPRESS_THRESHOLD] = threshold.coerceIn(0, 20)
+        }
+    }
+
+    fun observeDarkBgAdaptiveStroke(context: Context): Flow<Boolean> =
+        context.settingsDataStore.data
+            .map { preferences -> preferences[KEY_DANMAKU_DARK_BG_ADAPTIVE_STROKE] ?: false }
+            .distinctUntilChanged()
+
+    suspend fun setDarkBgAdaptiveStroke(context: Context, enabled: Boolean) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[KEY_DANMAKU_DARK_BG_ADAPTIVE_STROKE] = enabled
         }
     }
 }

@@ -163,7 +163,12 @@ open class TextDrawItem: DrawItem<TextData>() {
         val typeface = data?.typeface ?: config.text.typeface
         val fillColor = data?.textColor ?: config.text.color
         val strokeWidth = data?.textStrokeWidth ?: config.text.strokeWidth
-        val strokeColor = data?.textStrokeColor ?: config.text.strokeColor
+        val strokeColor = resolveAdaptiveDanmakuStrokeColor(
+            fillColor = fillColor,
+            explicitStrokeColor = data?.textStrokeColor,
+            defaultStrokeColor = config.text.strokeColor,
+            adaptiveEnabled = config.text.adaptiveStrokeColor,
+        )
         val includeFontPadding = data?.includeFontPadding ?: config.text.includeFontPadding
         val isUpOwner = upBadgeAdvance > 0f
         val isVipGradual = data?.isVipGradualColor == true
@@ -171,7 +176,12 @@ open class TextDrawItem: DrawItem<TextData>() {
         val underlineWidth = config.underline.width
         val underlineColor = data?.textColor ?: config.underline.color
         val underlineStrokeWidth = config.underline.strokeWidth
-        val underlineStrokeColor = config.underline.strokeColor
+        val underlineStrokeColor = resolveAdaptiveDanmakuStrokeColor(
+            fillColor = underlineColor,
+            explicitStrokeColor = null,
+            defaultStrokeColor = config.underline.strokeColor,
+            adaptiveEnabled = config.text.adaptiveStrokeColor,
+        )
         val underlineMarginTop = config.underline.marginTop
 
         val node = (cachedRenderNode as? RenderNode)
@@ -344,9 +354,16 @@ open class TextDrawItem: DrawItem<TextData>() {
             paint.shader = null
             val includeFontPadding = data?.includeFontPadding ?: config.text.includeFontPadding
             // draw stroke
+            val fillColor = data?.textColor ?: config.text.color
             (data?.textStrokeWidth ?: config.text.strokeWidth).takeIf { it > 0 }?.let { width ->
                 paint.style = Paint.Style.STROKE
-                paint.color = scaleDanmakuColorRgb(data?.textStrokeColor ?: config.text.strokeColor, brightness)
+                val effectiveStrokeColor = resolveAdaptiveDanmakuStrokeColor(
+                    fillColor = fillColor,
+                    explicitStrokeColor = data?.textStrokeColor,
+                    defaultStrokeColor = config.text.strokeColor,
+                    adaptiveEnabled = config.text.adaptiveStrokeColor,
+                )
+                paint.color = scaleDanmakuColorRgb(effectiveStrokeColor, brightness)
                 paint.typeface = data?.typeface ?: config.text.typeface
                 paint.textSize = data?.textSize ?: config.text.size
                 paint.strokeWidth = width
@@ -355,7 +372,7 @@ open class TextDrawItem: DrawItem<TextData>() {
             }
             // draw drawText
             paint.style = Paint.Style.FILL
-            paint.color = scaleDanmakuColorRgb(data?.textColor ?: config.text.color, brightness)
+            paint.color = scaleDanmakuColorRgb(fillColor, brightness)
             paint.typeface = data?.typeface ?: config.text.typeface
             paint.textSize = data?.textSize ?: config.text.size
             paint.strokeWidth = 0f
@@ -398,16 +415,23 @@ open class TextDrawItem: DrawItem<TextData>() {
         takeIf { data?.hasUnderline == true }?.let {
             val includeFontPadding = data?.includeFontPadding ?: config.text.includeFontPadding
             val underlineY = originY + getFontHeight(includeFontPadding, textPaint) + config.underline.marginTop
+            val underlineColor = data?.textColor ?: config.underline.color
             // draw underline stroke
             takeIf {config.underline.strokeWidth > 0 }?.let {
                 underlinePaint.style = Paint.Style.STROKE
-                underlinePaint.color = scaleDanmakuColorRgb(config.underline.strokeColor, brightness)
+                val effectiveUnderlineStroke = resolveAdaptiveDanmakuStrokeColor(
+                    fillColor = underlineColor,
+                    explicitStrokeColor = null,
+                    defaultStrokeColor = config.underline.strokeColor,
+                    adaptiveEnabled = config.text.adaptiveStrokeColor,
+                )
+                underlinePaint.color = scaleDanmakuColorRgb(effectiveUnderlineStroke, brightness)
                 underlinePaint.strokeWidth = config.underline.strokeWidth
                 canvas.drawRect(originX, underlineY, originX + width, underlineY + config.underline.width, underlinePaint)
             }
             // draw underline
             underlinePaint.style = Paint.Style.FILL
-            underlinePaint.color = scaleDanmakuColorRgb(data?.textColor ?: config.underline.color, brightness)
+            underlinePaint.color = scaleDanmakuColorRgb(underlineColor, brightness)
             underlinePaint.strokeWidth = 0f
             canvas.drawRect(originX, underlineY, originX + width, underlineY + config.underline.width, underlinePaint)
         }
@@ -440,4 +464,29 @@ open class TextDrawItem: DrawItem<TextData>() {
         return if (includeFontPadding) top - metrics.top else top - metrics.ascent
     }
 
+}
+
+/**
+ * 深色背景弹幕优化：开启后按弹幕文字自身感知亮度自动选择高对比度描边色。
+ * 浅色字及常规正红（亮度 >= 0.24）沿用默认暗描边，深色字（亮度 < 0.24，如纯黑/深灰/深蓝/深紫/暗红）
+ * 自动切换为白描边（保留原描边透明度）；若单条弹幕（如插件/BAS）显式指定了描边色则优先尊重。
+ */
+internal fun resolveAdaptiveDanmakuStrokeColor(
+    fillColor: Int,
+    explicitStrokeColor: Int?,
+    defaultStrokeColor: Int,
+    adaptiveEnabled: Boolean,
+): Int {
+    if (explicitStrokeColor != null) return explicitStrokeColor
+    if (!adaptiveEnabled) return defaultStrokeColor
+    val r = (fillColor ushr 16) and 0xFF
+    val g = (fillColor ushr 8) and 0xFF
+    val b = fillColor and 0xFF
+    // 0.299R + 0.587G + 0.114B < 0.24 * 255 (= 61.2)
+    val lumaScaled = 299 * r + 587 * g + 114 * b
+    return if (lumaScaled < 61_200) {
+        (defaultStrokeColor and 0xFF000000.toInt()) or 0x00FFFFFF
+    } else {
+        defaultStrokeColor
+    }
 }

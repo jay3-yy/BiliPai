@@ -291,6 +291,15 @@ class DanmakuConfig : AbsConfig() {
             }
 
         /**
+         * 深色背景弹幕优化：开启后深色文字（感知亮度 < 0.24）自动切换为高对比白描边。
+         */
+        var adaptiveStrokeColor = false
+            set(value) {
+                field = value
+                config.notifyConfigChanged(TYPE_TEXT_STROKE_COLOR)
+            }
+
+        /**
          * Set whether the TextDrawItem includes extra top and bottom padding to make
          * room for accents that go above the normal ascent and descent.
          * The default is true.
