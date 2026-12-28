@@ -437,6 +437,7 @@ private fun AttentionCommandCard(
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState())
                         .padding(horizontal = ATTENTION_HORIZONTAL_PADDING_DP.dp),
+                    horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (showTriple) {
@@ -610,7 +611,7 @@ private fun AttentionCommandFollowButton(
                 stateDescription = if (!followStatusKnown && !isSubmitting) followPendingState else label
             }
             .padding(horizontal = 10.dp, vertical = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (actionable) {
