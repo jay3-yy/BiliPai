@@ -5,6 +5,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 import okhttp3.Authenticator
 import okhttp3.CookieJar
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -218,5 +219,30 @@ class PublicContentNetworkTest {
             sanitizePublicContentRequest(Request.Builder().url("https://i0.hdslb.com/a.jpg").build()),
         )
         assertEquals("https://www.bilibili.com/", bilibili.header("Referer"))
+    }
+
+    @Test
+    fun `negative preview cache suppresses repeated failing requests until ttl expires`() = kotlinx.coroutines.runBlocking {
+        var now = 1_000L
+        val negativeCache = PreviewNegativeCache(ttlMs = 60_000L, nowMs = { now })
+        val key = "https://example.com/negative-cache-test".toHttpUrl()
+        publicLinkPreviewCache.invalidate(key)
+        var attempts = 0
+
+        assertNull(loadPublicLinkPreviewCached(key, negativeCache) { attempts += 1; null })
+        assertEquals(1, attempts)
+        assertTrue(negativeCache.isSuppressed(key))
+
+        now += 30_000L
+        assertNull(loadPublicLinkPreviewCached(key, negativeCache) { attempts += 1; null })
+        assertEquals(1, attempts)
+
+        now += 31_000L
+        assertFalse(negativeCache.isSuppressed(key))
+        val recovered = PublicLinkPreview("Recovered", "", null)
+        assertEquals(recovered, loadPublicLinkPreviewCached(key, negativeCache) { attempts += 1; recovered })
+        assertEquals(2, attempts)
+        assertFalse(negativeCache.isSuppressed(key))
+        publicLinkPreviewCache.invalidate(key)
     }
 }

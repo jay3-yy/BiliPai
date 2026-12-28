@@ -11,6 +11,7 @@ import com.android.purebilibili.core.network.NetworkModule
 
 internal const val MESSAGE_PROCESS_SUFFIX = ":message"
 internal const val WEB_PROCESS_SUFFIX = ":web"
+internal const val PUBLIC_WEB_PROCESS_SUFFIX = ":web_public"
 
 internal fun isMessageNotificationProcess(context: Context): Boolean =
     isPrivateAppProcess(context, MESSAGE_PROCESS_SUFFIX)
@@ -20,11 +21,15 @@ internal fun isPluginProcess(context: Context): Boolean = isPrivateAppProcess(co
 internal fun isWebProcess(context: Context): Boolean =
     isPrivateAppProcess(context, WEB_PROCESS_SUFFIX)
 
+internal fun isPublicWebProcess(context: Context): Boolean =
+    isPrivateAppProcess(context, PUBLIC_WEB_PROCESS_SUFFIX)
+
 internal fun isLightweightServiceProcess(context: Context): Boolean =
     isMessageNotificationProcess(context) ||
         isPrivateAppProcess(context, ":playback") ||
         isPluginProcess(context) ||
-        isWebProcess(context)
+        isWebProcess(context) ||
+        isPublicWebProcess(context)
 
 private fun isPrivateAppProcess(context: Context, suffix: String): Boolean {
     val name = if (Build.VERSION.SDK_INT >= 28) Application.getProcessName() else {

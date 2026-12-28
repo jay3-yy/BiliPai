@@ -70,6 +70,9 @@
             <category android:name="android.intent.category.APP_BROWSER" />
         </intent>
         <intent>
+            <action android:name="android.support.customtabs.action.CustomTabsService" />
+        </intent>
+        <intent>
             <action android:name="org.unifiedpush.android.distributor.REGISTER" />
         </intent>
     </queries>
@@ -189,6 +192,13 @@
             android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
             android:theme="@style/Theme.BiliPai.Web.Sheet" />
+
+        <activity
+            android:name=".feature.web.PublicWebFallbackActivity"
+            android:process=":web_public"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
 
         <!-- Explicit component entry for gesture tools, regardless of their launch action. -->
         <activity

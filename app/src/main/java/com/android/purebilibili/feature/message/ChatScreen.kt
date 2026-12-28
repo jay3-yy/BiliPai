@@ -1798,44 +1798,65 @@ fun RichMessageText(
         return
     }
 
-    // 构建 AnnotatedString
-    val annotatedString = buildAnnotatedString {
-        var lastEnd = 0
-
-        allMatches.forEach { match ->
-            // 添加前面的普通文本
-            if (match.range.first > lastEnd) {
-                append(text.substring(lastEnd, match.range.first))
-            }
-
-            when (match.type) {
-                "emote" -> {
-                    val emote = emoteMap[match.value]
-                    if (emote != null && emote.url.isNotEmpty()) {
-                        appendInlineContent(match.value, match.value)
-                    } else {
-                        append(match.value)
-                    }
-                }
-                "url" -> {
-                    // 添加链接样式和注解
-                    pushStringAnnotation(tag = "URL", annotation = match.value)
-                    withStyle(SpanStyle(
-                        color = linkColor,
-                        textDecoration = TextDecoration.Underline
-                    )) {
-                        append(match.value)
-                    }
-                    pop()
+    val openMessageUrl: (String) -> Unit = remember(onLinkClick, context) {
+        { url ->
+            if (onLinkClick != null) {
+                onLinkClick(url)
+            } else {
+                try {
+                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                    context.startActivity(intent)
+                } catch (e: Exception) {
+                    android.util.Log.e("RichMessageText", "Failed to open URL: $url", e)
                 }
             }
-
-            lastEnd = match.range.last + 1
         }
+    }
 
-        // 添加剩余文本
-        if (lastEnd < text.length) {
-            append(text.substring(lastEnd))
+    // 构建 AnnotatedString
+    val annotatedString = remember(text, emoteMap, linkColor, openMessageUrl) {
+        buildAnnotatedString {
+            var lastEnd = 0
+
+            allMatches.forEach { match ->
+                // 添加前面的普通文本
+                if (match.range.first > lastEnd) {
+                    append(text.substring(lastEnd, match.range.first))
+                }
+
+                when (match.type) {
+                    "emote" -> {
+                        val emote = emoteMap[match.value]
+                        if (emote != null && emote.url.isNotEmpty()) {
+                            appendInlineContent(match.value, match.value)
+                        } else {
+                            append(match.value)
+                        }
+                    }
+                    "url" -> {
+                        val linkAnnotation = androidx.compose.ui.text.LinkAnnotation.Clickable(
+                            tag = match.value,
+                            styles = androidx.compose.ui.text.TextLinkStyles(
+                                style = SpanStyle(
+                                    color = linkColor,
+                                    textDecoration = TextDecoration.Underline,
+                                ),
+                            ),
+                            linkInteractionListener = { openMessageUrl(match.value) },
+                        )
+                        pushLink(linkAnnotation)
+                        append(match.value)
+                        pop()
+                    }
+                }
+
+                lastEnd = match.range.last + 1
+            }
+
+            // 添加剩余文本
+            if (lastEnd < text.length) {
+                append(text.substring(lastEnd))
+            }
         }
     }
 
@@ -1859,42 +1880,23 @@ fun RichMessageText(
         }
     }
 
-    // 用于检测点击位置
-    var layoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
-
-    AppText(
+    // 私信链接强制按需点按加载预览，避免自动发包泄露已读回执。
+    com.android.purebilibili.feature.web.PublicWebLinkText(
         text = annotatedString,
-        color = color,
-        style = style,
-        fontSize = fontSize,
-        inlineContent = inlineContentMap,
-        onTextLayout = { layoutResult = it },
-        modifier = Modifier.pointerInput(Unit) {
-            detectTapGestures { offset ->
-                layoutResult?.let { layout ->
-                    val position = layout.getOffsetForPosition(offset)
-                    annotatedString.getStringAnnotations(
-                        tag = "URL",
-                        start = position,
-                        end = position
-                    ).firstOrNull()?.let { annotation ->
-                        val url = annotation.item
-                        if (onLinkClick != null) {
-                            onLinkClick(url)
-                        } else {
-                            // 默认: 用浏览器打开
-                            try {
-                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
-                                context.startActivity(intent)
-                            } catch (e: Exception) {
-                                android.util.Log.e("RichMessageText", "Failed to open URL: $url", e)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    )
+        density = com.android.purebilibili.feature.web.LinkPreviewDensity.COMPACT,
+        forceManualLoad = true,
+        resolveUrl = { it.tag },
+    ) { previewModifier, onPreviewTextLayout ->
+        AppText(
+            text = annotatedString,
+            color = color,
+            style = style,
+            fontSize = fontSize,
+            inlineContent = inlineContentMap,
+            onTextLayout = onPreviewTextLayout,
+            modifier = previewModifier,
+        )
+    }
 }
 
 // 保留旧函数名的兼容性别名

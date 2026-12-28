@@ -894,4 +894,95 @@ class DynamicCardClickPolicyTest {
         assertEquals(22L, resolveDynamicAuthorClickMid(forward))
         assertNull(resolveDynamicAuthorClickMid(original))
     }
+
+    @Test
+    fun resolveDynamicArchiveVideoMenuConfig_populatesWatchLaterQueueDownloadAndCopy() {
+        val archive = ArchiveMajor(
+            aid = "123456",
+            bvid = "BV1xx411c7mD",
+            title = "测试视频标题",
+            cover = "//i0.hdslb.com/cover.jpg",
+        )
+        val author = DynamicAuthorModule(
+            mid = 99L,
+            name = "测试UP主",
+            face = "https://i0.hdslb.com/face.jpg",
+        )
+
+        val config = resolveDynamicArchiveVideoMenuConfig(
+            archive = archive,
+            author = author,
+            fallbackTitle = "动态视频",
+            onWatchLaterClick = {},
+            onDownloadVideo = { _, _ -> },
+        )
+
+        assertTrue(config.hasAnyAction)
+        assertEquals(123456L, config.watchLaterAid)
+        assertEquals("BV1xx411c7mD", config.copyableBvid)
+        assertEquals("BV1xx411c7mD", config.downloadBvid)
+        assertEquals("测试视频标题", config.downloadTitle)
+        assertEquals("BV1xx411c7mD", config.queueItem?.bvid)
+        assertEquals("https://i0.hdslb.com/cover.jpg", config.queueItem?.cover)
+        assertEquals("测试UP主", config.queueItem?.owner)
+    }
+
+    @Test
+    fun resolveDynamicArchiveVideoMenuConfig_reportsNoActionsWhenCallbacksAndBvidMissing() {
+        val archive = ArchiveMajor(
+            aid = "123456",
+            bvid = "",
+            title = "无BV视频",
+        )
+
+        val withoutWatchLaterCallback = resolveDynamicArchiveVideoMenuConfig(
+            archive = archive,
+            author = null,
+            fallbackTitle = "动态视频",
+            onWatchLaterClick = null,
+            onDownloadVideo = { _, _ -> },
+        )
+        assertFalse(withoutWatchLaterCallback.hasAnyAction)
+        assertNull(withoutWatchLaterCallback.copyableBvid)
+        assertNull(withoutWatchLaterCallback.downloadBvid)
+        assertNull(withoutWatchLaterCallback.queueItem)
+
+        val withWatchLaterCallback = resolveDynamicArchiveVideoMenuConfig(
+            archive = archive,
+            author = null,
+            fallbackTitle = "动态视频",
+            onWatchLaterClick = {},
+            onDownloadVideo = null,
+        )
+        assertTrue(withWatchLaterCallback.hasAnyAction)
+        assertEquals(123456L, withWatchLaterCallback.watchLaterAid)
+    }
+
+    @Test
+    fun resolveDynamicUgcSeasonVideoMenuConfig_fallsBackToSeasonAidTitleAndCover() {
+        val season = UgcSeasonMajor(
+            id = 77L,
+            aid = 654321L,
+            title = "合集标题",
+            cover = "http://i0.hdslb.com/season.jpg",
+            jump_url = "https://www.bilibili.com/video/BV1ab411c7mD",
+        )
+        val fallbackArchive = requireNotNull(resolveUgcSeasonArchiveFallback(season))
+
+        val config = resolveDynamicUgcSeasonVideoMenuConfig(
+            season = season,
+            seasonArchive = fallbackArchive,
+            author = DynamicAuthorModule(name = "合集UP"),
+            fallbackTitle = "动态视频",
+            onWatchLaterClick = {},
+            onDownloadVideo = { _, _ -> },
+        )
+
+        assertTrue(config.hasAnyAction)
+        assertEquals(654321L, config.watchLaterAid)
+        assertEquals("BV1ab411c7mD", config.copyableBvid)
+        assertEquals("合集标题", config.downloadTitle)
+        assertEquals("https://i0.hdslb.com/season.jpg", config.queueItem?.cover)
+        assertEquals("合集UP", config.queueItem?.owner)
+    }
 }

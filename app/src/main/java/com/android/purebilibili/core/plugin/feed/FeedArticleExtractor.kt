@@ -1,8 +1,15 @@
 package com.android.purebilibili.core.plugin.feed
 
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import net.dankito.readability4j.Readability4J
 import net.dankito.readability4j.model.ReadabilityOptions
 import org.jsoup.Jsoup
+import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
 
 private val readMoreText = Regex(
@@ -56,6 +63,7 @@ fun extractReadableArticle(pageHtml: String, baseUrl: String): ReadableArticle? 
     if (pageHtml.isBlank() || pageHtml.length > 2 * 1024 * 1024) return null
     val document = Jsoup.parse(pageHtml, baseUrl)
     if (document.getAllElements().size > 20_000) return null
+    val jsonLdArticle = extractJsonLdArticleFallback(document, baseUrl)
     document.select("script, style, noscript, nav, header, footer, aside, form, " +
         "[hidden], [aria-hidden=true], [role=navigation], [role=banner], [role=contentinfo]").remove()
     document.getAllElements().filter { element ->
@@ -96,7 +104,7 @@ fun extractReadableArticle(pageHtml: String, baseUrl: String): ReadableArticle? 
     } else {
         document.select(articleContainers).firstOrNull { isReadableArticle(it, minimumText = 20) }
             ?: document.body().takeIf { isReadableArticle(it, minimumText = 30, minimumParagraphs = 2) }
-    } ?: return null
+    } ?: return jsonLdArticle
 
     return ReadableArticle(
         url = baseUrl,
@@ -129,4 +137,74 @@ private fun isReadableArticle(
     val linkLength = element.select("a").sumOf { it.text().length }
     if (linkLength.toDouble() / textLength > 0.5) return false
     return element.select("p, pre, blockquote").count { it.text().isNotBlank() } >= minimumParagraphs
+}
+
+/**
+ * Detects client-side SPA / interactive app shells (e.g. Vue/React/Vite `#app` / `#root`)
+ * that contain no static article body and must be opened in a full browser instead of retrying.
+ */
+internal fun detectClientRenderedSpaTitle(pageHtml: String): String? {
+    if (pageHtml.isBlank() || pageHtml.length > 2 * 1024 * 1024) return null
+    val document = Jsoup.parse(pageHtml)
+    val hasScript = document.selectFirst("script[src], script[type=module]") != null
+    if (!hasScript) return null
+    val hasSpaRoot = document.selectFirst("#app, #root, #__next, #__nuxt, [data-reactroot]") != null
+    val bodyClone = document.body().clone()
+    bodyClone.select("script, style, noscript, aside, [hidden], [aria-hidden=true]").remove()
+    val visibleText = bodyClone.text().trim()
+    if (!hasSpaRoot && visibleText.length >= 60) return null
+    if (visibleText.length >= 120) return null
+    return document.selectFirst("meta[property=og:title]")?.attr("content")?.trim()?.takeIf(String::isNotBlank)
+        ?: document.title().trim()
+}
+
+private fun extractJsonLdArticleFallback(document: Document, baseUrl: String): ReadableArticle? {
+    val scripts = document.select("script[type=application/ld+json]")
+    if (scripts.isEmpty()) return null
+    for (script in scripts) {
+        val raw = script.data().trim()
+        if (raw.isEmpty() || raw.length > 512 * 1024) continue
+        val root = runCatching { Json.parseToJsonElement(raw) }.getOrNull() ?: continue
+        val candidate = findJsonLdArticleObject(root) ?: continue
+        val body = (candidate["articleBody"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+        if (body.length < 60) continue
+        val title = (candidate["headline"] as? JsonPrimitive)?.contentOrNull?.trim()
+            ?.takeIf(String::isNotBlank)
+            ?: (candidate["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf(String::isNotBlank)
+            ?: document.selectFirst("meta[property=og:title]")?.attr("content")?.trim()?.takeIf(String::isNotBlank)
+            ?: document.title().trim()
+        val author = extractJsonLdAuthor(candidate["author"])
+        val paragraphs = body.split(Regex("\\r?\\n+")).map(String::trim).filter(String::isNotBlank)
+        if (paragraphs.isEmpty()) continue
+        val articleElement = Element("article").apply {
+            paragraphs.forEach { line -> appendElement("p").text(line) }
+        }
+        return ReadableArticle(
+            url = baseUrl,
+            title = title,
+            author = author,
+            content = articleElement,
+        )
+    }
+    return null
+}
+
+private fun findJsonLdArticleObject(element: JsonElement): JsonObject? = when (element) {
+    is JsonObject -> {
+        val body = (element["articleBody"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+        if (body.length >= 60) {
+            element
+        } else {
+            (element["@graph"] as? JsonArray)?.firstNotNullOfOrNull(::findJsonLdArticleObject)
+        }
+    }
+    is JsonArray -> element.firstNotNullOfOrNull(::findJsonLdArticleObject)
+    else -> null
+}
+
+private fun extractJsonLdAuthor(element: JsonElement?): String = when (element) {
+    is JsonPrimitive -> element.contentOrNull.orEmpty().trim()
+    is JsonObject -> (element["name"] as? JsonPrimitive)?.contentOrNull.orEmpty().trim()
+    is JsonArray -> element.firstNotNullOfOrNull { item -> extractJsonLdAuthor(item).takeIf(String::isNotBlank) }.orEmpty()
+    else -> ""
 }

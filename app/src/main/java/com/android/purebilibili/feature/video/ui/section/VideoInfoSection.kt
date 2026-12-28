@@ -958,6 +958,7 @@ internal fun VideoDescriptionAndTags(
                     PublicWebLinkText(
                         text = descriptionText,
                         enabled = expanded || !showCollapsedPreview,
+                        density = com.android.purebilibili.feature.web.LinkPreviewDensity.COMPACT,
                         resolveUrl = { it.tag },
                     ) { previewModifier, onPreviewTextLayout ->
                         AppText(

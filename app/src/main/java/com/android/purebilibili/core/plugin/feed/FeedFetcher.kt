@@ -23,6 +23,7 @@ private const val FEED_REQUEST_TIMEOUT_MS = 10_000L
 internal class NativeArticleRedirect(val targetUrl: String) : java.io.IOException(localizedString(R.string.w17_art_use_native_bili, "此链接应由 B 站原生页面打开"))
 internal class ArticleHttpFailure(val statusCode: Int) : java.io.IOException(localizedString(R.string.w17_art_http_err_fmt, "原文请求失败 $statusCode", statusCode))
 internal class ArticleContentUnavailable(val userMessage: String) : java.io.IOException(userMessage)
+internal class InteractiveWebPageUnavailable(val finalUrl: String, val pageTitle: String) : java.io.IOException("Interactive web page")
 
 suspend fun fetchArticleHtml(url: String): Result<String> = fetchReadableArticle(url).map { it.html }
 
@@ -69,6 +70,9 @@ suspend fun fetchReadableArticle(url: String): Result<ReadableArticle> = withCon
                             val charset = response.body.contentType()?.charset(Charsets.UTF_8) ?: Charsets.UTF_8
                             val page = output.toString(charset.name())
                             extractReadableArticle(page, finalUrl.toString())
+                                ?: detectClientRenderedSpaTitle(page)?.let { spaTitle ->
+                                    throw InteractiveWebPageUnavailable(finalUrl.toString(), spaTitle)
+                                }
                                 ?: throw ArticleContentUnavailable(localizedString(R.string.w17_art_extract_fail, "暂时无法提取原文正文"))
                         }
                     }

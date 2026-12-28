@@ -85,6 +85,8 @@ fun ForwardedContent(
     onArticleClick: ((Long, String) -> Unit)? = null,
     onLiveClick: ((Long, String, String) -> Unit)? = null,
     onMusicClick: ((Long) -> Unit)? = null,
+    onWatchLaterClick: ((Long) -> Unit)? = null,
+    onDownloadVideo: ((bvid: String, title: String) -> Unit)? = null,
     gifImageLoader: ImageLoader,
     defaultPreviewTextVisible: Boolean = true,
     collapseWebLinks: Boolean = false,
@@ -291,11 +293,28 @@ fun ForwardedContent(
         // 原视频
         content?.major?.archive?.let { archive ->
             val playableBvid = resolveArchivePlayableBvid(archive)
+            val fallbackTitle = stringResource(R.string.w11_dynamic_video_fallback)
+            val videoMenuConfig = remember(
+                archive,
+                author,
+                fallbackTitle,
+                onWatchLaterClick,
+                onDownloadVideo,
+            ) {
+                resolveDynamicArchiveVideoMenuConfig(
+                    archive = archive,
+                    author = author,
+                    fallbackTitle = fallbackTitle,
+                    onWatchLaterClick = onWatchLaterClick,
+                    onDownloadVideo = onDownloadVideo,
+                )
+            }
             VideoCardLarge(
                 archive = archive,
                 sourceIdentity = playableBvid ?: archive.bvid,
                 publishTs = author?.pub_ts ?: 0L,
-                onClick = { playableBvid?.let(onVideoClick) }
+                onClick = { playableBvid?.let(onVideoClick) },
+                menuConfig = videoMenuConfig,
             )
             Spacer(modifier = Modifier.height(AppSpacingTokens.Small))
         }
@@ -357,13 +376,32 @@ fun ForwardedContent(
             val seasonArchive = resolveUgcSeasonArchiveFallback(season)
             val playableBvid = resolveUgcSeasonPlayableBvid(season)
             if (seasonArchive != null) {
+                val fallbackTitle = stringResource(R.string.w11_dynamic_video_fallback)
+                val seasonMenuConfig = remember(
+                    season,
+                    seasonArchive,
+                    author,
+                    fallbackTitle,
+                    onWatchLaterClick,
+                    onDownloadVideo,
+                ) {
+                    resolveDynamicUgcSeasonVideoMenuConfig(
+                        season = season,
+                        seasonArchive = seasonArchive,
+                        author = author,
+                        fallbackTitle = fallbackTitle,
+                        onWatchLaterClick = onWatchLaterClick,
+                        onDownloadVideo = onDownloadVideo,
+                    )
+                }
                 VideoCardLarge(
                     archive = seasonArchive,
                     sourceIdentity = playableBvid ?: seasonArchive.bvid,
                     publishTs = author?.pub_ts ?: 0L,
                     isCollection = true,
                     collectionTitle = season.title,
-                    onClick = { playableBvid?.let(onVideoClick) }
+                    onClick = { playableBvid?.let(onVideoClick) },
+                    menuConfig = seasonMenuConfig,
                 )
             }
         }

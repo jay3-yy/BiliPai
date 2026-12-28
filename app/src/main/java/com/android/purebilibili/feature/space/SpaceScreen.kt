@@ -1020,6 +1020,7 @@ fun SpaceScreen(
                             onBangumiClick = onBangumiClick,
                             onCheeseClick = onCheeseClick,
                             onWebClick = onWebClick,
+                            onOpenLink = onCommentLinkClick,
                             onLiveClick = onLiveClick,
                             onUserClick = onUserClick,
                             onTopicClick = onTopicClick,
@@ -1571,6 +1572,7 @@ private fun SpaceContent(
     onBangumiClick: (Long) -> Unit,
     onCheeseClick: (Long) -> Unit = onBangumiClick,
     onWebClick: (String, String) -> Unit,
+    onOpenLink: (String) -> Unit = { url -> onWebClick(url, "") },
     onLiveClick: (Long, String, String) -> Unit,
     onUserClick: (Long) -> Unit,
     onTopicClick: (Long) -> Unit,
@@ -2370,6 +2372,7 @@ private fun SpaceContent(
                     chargeGroup = state.chargeGroup,
                     guardGroup = state.guardGroup,
                     onWebClick = onWebClick,
+                    onOpenLink = onOpenLink,
                     onUpowerRankClick = onUpowerRankClick,
                     onMemberGuardClick = onMemberGuardClick,
                     onFollowClick = onFollowClick,
@@ -3814,6 +3817,7 @@ private fun SpaceHeader(
     chargeGroup: SpaceSupporterGroup? = null,
     guardGroup: SpaceSupporterGroup? = null,
     onWebClick: (String, String) -> Unit = { _, _ -> },
+    onOpenLink: (String) -> Unit = { url -> onWebClick(url, "") },
     onFollowClick: () -> Unit,
     onMessageClick: () -> Unit,
     onFollowingClick: () -> Unit,
@@ -4243,6 +4247,7 @@ private fun SpaceHeader(
                         userInfo = userInfo,
                         officialBadge = officialBadge,
                         onFollowedUsersClick = onFollowedUsersClick,
+                        onOpenLink = onOpenLink,
                         collapseFractionProvider = collapseFractionProvider,
                         modifier = Modifier
                             .weight(1f)
@@ -4318,6 +4323,7 @@ private fun SpaceHeader(
                 userInfo = userInfo,
                 officialBadge = officialBadge,
                 onFollowedUsersClick = onFollowedUsersClick,
+                onOpenLink = onOpenLink,
                 collapseFractionProvider = collapseFractionProvider,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -4360,6 +4366,7 @@ private fun SpaceHeaderIdentityInfo(
     userInfo: SpaceUserInfo,
     officialBadge: OfficialVerifyBadgeSpec?,
     onFollowedUsersClick: () -> Unit,
+    onOpenLink: (String) -> Unit = {},
     collapseFractionProvider: () -> Float = { 0f },
     modifier: Modifier = Modifier,
 ) {
@@ -4409,14 +4416,67 @@ private fun SpaceHeaderIdentityInfo(
 
             if (userInfo.sign.isNotBlank()) {
                 Spacer(modifier = Modifier.height(8.dp))
-                AppText(
-                    text = userInfo.sign.trim(),
-                    modifier = Modifier.copyOnLongPress(userInfo.sign, stringResource(R.string.pm_spc_up_bio)),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = AppContentColors.primaryText(),
-                    maxLines = 4,
-                    overflow = TextOverflow.Ellipsis
-                )
+                val trimmedSign = userInfo.sign.trim()
+                val bioUrlMatches = remember(trimmedSign) {
+                    com.android.purebilibili.feature.web.extractPlainTextWebUrls(trimmedSign)
+                }
+                if (bioUrlMatches.isEmpty()) {
+                    AppText(
+                        text = trimmedSign,
+                        modifier = Modifier.copyOnLongPress(userInfo.sign, stringResource(R.string.pm_spc_up_bio)),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = AppContentColors.primaryText(),
+                        maxLines = 4,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                } else {
+                    val linkColor = AppContentColors.link()
+                    val bioAnnotated = remember(trimmedSign, bioUrlMatches, linkColor, onOpenLink) {
+                        androidx.compose.ui.text.buildAnnotatedString {
+                            var cursor = 0
+                            bioUrlMatches.forEach { (range, url) ->
+                                if (range.first > cursor) {
+                                    append(trimmedSign.substring(cursor, range.first))
+                                }
+                                pushLink(
+                                    androidx.compose.ui.text.LinkAnnotation.Clickable(
+                                        tag = url,
+                                        styles = androidx.compose.ui.text.TextLinkStyles(
+                                            style = androidx.compose.ui.text.SpanStyle(
+                                                color = linkColor,
+                                                textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
+                                            ),
+                                        ),
+                                        linkInteractionListener = { onOpenLink(url) },
+                                    ),
+                                )
+                                append(url)
+                                pop()
+                                cursor = range.last + 1
+                            }
+                            if (cursor < trimmedSign.length) {
+                                append(trimmedSign.substring(cursor))
+                            }
+                        }
+                    }
+                    com.android.purebilibili.feature.web.PublicWebLinkText(
+                        text = bioAnnotated,
+                        density = com.android.purebilibili.feature.web.LinkPreviewDensity.COMPACT,
+                        resolveUrl = { it.tag },
+                    ) { previewModifier, onPreviewTextLayout ->
+                        AppText(
+                            text = bioAnnotated,
+                            modifier = Modifier
+                                .copyOnLongPress(userInfo.sign, stringResource(R.string.pm_spc_up_bio))
+                                .then(previewModifier),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = AppContentColors.primaryText(),
+                            maxLines = 4,
+                            overflow = TextOverflow.Ellipsis,
+                            onTextLayout = onPreviewTextLayout,
+                        )
+                    }
+                }
             }
 
             val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current

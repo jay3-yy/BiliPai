@@ -337,10 +337,16 @@ class PureApplication :
     
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(base)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
-            !com.android.purebilibili.feature.message.notification.isWebProcess(this)
-        ) {
-            android.webkit.WebView.disableWebView()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            when {
+                com.android.purebilibili.feature.message.notification.isPublicWebProcess(this) -> {
+                    // 匿名外链进程使用完全独立的数据目录，与 B 站登录态 :web 进程物理隔离。
+                    android.webkit.WebView.setDataDirectorySuffix("web_public")
+                }
+                !com.android.purebilibili.feature.message.notification.isWebProcess(this) -> {
+                    android.webkit.WebView.disableWebView()
+                }
+            }
         }
     }
 

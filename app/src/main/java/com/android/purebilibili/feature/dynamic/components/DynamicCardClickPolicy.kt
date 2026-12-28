@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.dynamic.components
 
+import androidx.compose.runtime.Immutable
 import com.android.purebilibili.core.store.SettingsManager.DynamicDetailImageLayout
 import com.android.purebilibili.core.util.BilibiliUrlParser
 import com.android.purebilibili.core.util.BilibiliNavigationTarget
@@ -8,6 +9,7 @@ import com.android.purebilibili.core.util.hasCommentLocation
 import com.android.purebilibili.data.model.response.ArchiveMajor
 import com.android.purebilibili.data.model.response.ArticleMajor
 import com.android.purebilibili.data.model.response.DrawItem
+import com.android.purebilibili.data.model.response.DynamicAuthorModule
 import com.android.purebilibili.data.model.response.DynamicItem
 import com.android.purebilibili.data.model.response.LiveRcmdMajor
 import com.android.purebilibili.data.model.response.OpusContentBlock
@@ -17,6 +19,7 @@ import com.android.purebilibili.data.model.response.OpusPic
 import com.android.purebilibili.data.model.response.UgcSeasonMajor
 import com.android.purebilibili.data.repository.DynamicRepository
 import com.android.purebilibili.feature.dynamic.model.LiveContentInfo
+import com.android.purebilibili.feature.video.player.PlaylistItem
 import kotlinx.serialization.json.Json
 
 internal sealed interface DynamicCardPrimaryAction {
@@ -110,6 +113,88 @@ internal fun resolveDynamicWatchLaterAid(item: DynamicItem): Long? {
         ?.takeIf { it > 0L }
         ?.let { return it }
     return major.ugc_season?.aid?.takeIf { it > 0L }
+}
+
+@Immutable
+data class DynamicVideoCardMenuConfig(
+    val watchLaterAid: Long? = null,
+    val onWatchLaterClick: ((Long) -> Unit)? = null,
+    val downloadBvid: String? = null,
+    val downloadTitle: String? = null,
+    val onDownloadVideo: ((bvid: String, title: String) -> Unit)? = null,
+    val copyableBvid: String? = null,
+    val queueItem: PlaylistItem? = null,
+) {
+    val hasAnyAction: Boolean
+        get() = (watchLaterAid != null && onWatchLaterClick != null) ||
+            (!downloadBvid.isNullOrBlank() && onDownloadVideo != null) ||
+            !copyableBvid.isNullOrBlank() ||
+            queueItem != null
+}
+
+internal fun resolveDynamicArchiveVideoMenuConfig(
+    archive: ArchiveMajor,
+    author: DynamicAuthorModule?,
+    fallbackTitle: String,
+    onWatchLaterClick: ((Long) -> Unit)? = null,
+    onDownloadVideo: ((bvid: String, title: String) -> Unit)? = null,
+): DynamicVideoCardMenuConfig {
+    val playableBvid = resolveArchivePlayableBvid(archive)
+    val bvid = playableBvid?.takeIf { it.startsWith("BV", ignoreCase = true) }
+    val watchLaterAid = archive.aid.trim().toLongOrNull()?.takeIf { it > 0L }
+    val resolvedTitle = archive.title.trim().ifBlank { fallbackTitle }
+    return DynamicVideoCardMenuConfig(
+        watchLaterAid = watchLaterAid,
+        onWatchLaterClick = onWatchLaterClick,
+        downloadBvid = bvid,
+        downloadTitle = bvid?.let { resolvedTitle },
+        onDownloadVideo = onDownloadVideo,
+        copyableBvid = bvid,
+        queueItem = bvid?.let {
+            PlaylistItem(
+                bvid = it,
+                title = resolvedTitle,
+                cover = normalizeDynamicCoverUrl(archive.cover),
+                owner = author?.name.orEmpty(),
+                ownerFace = author?.face.orEmpty(),
+            )
+        },
+    )
+}
+
+internal fun resolveDynamicUgcSeasonVideoMenuConfig(
+    season: UgcSeasonMajor,
+    seasonArchive: ArchiveMajor,
+    author: DynamicAuthorModule?,
+    fallbackTitle: String,
+    onWatchLaterClick: ((Long) -> Unit)? = null,
+    onDownloadVideo: ((bvid: String, title: String) -> Unit)? = null,
+): DynamicVideoCardMenuConfig {
+    val playableBvid = resolveUgcSeasonPlayableBvid(season)
+    val bvid = playableBvid?.takeIf { it.startsWith("BV", ignoreCase = true) }
+    val watchLaterAid = season.archive?.aid?.trim()?.toLongOrNull()?.takeIf { it > 0L }
+        ?: season.aid.takeIf { it > 0L }
+        ?: seasonArchive.aid.trim().toLongOrNull()?.takeIf { it > 0L }
+    val resolvedTitle = seasonArchive.title.trim()
+        .ifBlank { season.title.trim() }
+        .ifBlank { fallbackTitle }
+    return DynamicVideoCardMenuConfig(
+        watchLaterAid = watchLaterAid,
+        onWatchLaterClick = onWatchLaterClick,
+        downloadBvid = bvid,
+        downloadTitle = bvid?.let { resolvedTitle },
+        onDownloadVideo = onDownloadVideo,
+        copyableBvid = bvid,
+        queueItem = bvid?.let {
+            PlaylistItem(
+                bvid = it,
+                title = resolvedTitle,
+                cover = normalizeDynamicCoverUrl(seasonArchive.cover.ifBlank { season.cover }),
+                owner = author?.name.orEmpty(),
+                ownerFace = author?.face.orEmpty(),
+            )
+        },
+    )
 }
 
 internal fun resolveUgcSeasonArchiveFallback(season: UgcSeasonMajor): ArchiveMajor? {

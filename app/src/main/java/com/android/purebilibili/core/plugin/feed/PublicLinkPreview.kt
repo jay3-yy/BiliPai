@@ -1,5 +1,6 @@
 package com.android.purebilibili.core.plugin.feed
 
+import androidx.collection.LruCache
 import com.android.purebilibili.data.repository.OnDemandRequestCache
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Semaphore
@@ -22,17 +23,85 @@ import kotlin.coroutines.resume
 import com.android.purebilibili.R
 import com.android.purebilibili.core.util.localizedString
 
+internal enum class PublicLinkPreviewKind {
+    WEB,
+    VIDEO,
+    LIVE,
+    BANGUMI,
+    SPACE,
+    ARTICLE,
+    ARTICLE_COLLECTION,
+    FAVORITE_FOLDER,
+    TOY,
+}
+
 internal data class PublicLinkPreview(
     val title: String,
     val description: String,
     val imageUrl: HttpUrl?,
+    val kind: PublicLinkPreviewKind = PublicLinkPreviewKind.WEB,
+    val resolvedHost: String? = null,
+    val metaLine: String? = null,
+    val videoAid: Long? = null,
+    val canonicalUrl: HttpUrl? = null,
+    val isLiveActive: Boolean = false,
+    val isAvatarImage: Boolean = false,
 )
+
+internal class PreviewNegativeCache(
+    private val maxEntries: Int = 128,
+    private val ttlMs: Long = 60_000L,
+    private val nowMs: () -> Long = { System.nanoTime() / 1_000_000L },
+) {
+    private val lock = Any()
+    private val failures = LruCache<HttpUrl, Long>(maxEntries)
+
+    fun isSuppressed(key: HttpUrl): Boolean = synchronized(lock) {
+        val expiresAt = failures.get(key) ?: return@synchronized false
+        if (nowMs() >= expiresAt) {
+            failures.remove(key)
+            false
+        } else {
+            true
+        }
+    }
+
+    fun markFailed(key: HttpUrl) {
+        synchronized(lock) {
+            failures.put(key, nowMs() + ttlMs)
+        }
+    }
+
+    fun clear(key: HttpUrl? = null) {
+        synchronized(lock) {
+            if (key == null) failures.evictAll() else failures.remove(key)
+        }
+    }
+}
 
 internal val publicLinkPreviewCache = OnDemandRequestCache<HttpUrl, PublicLinkPreview?>(
     maxEntries = 128,
     maxAgeMs = 5 * 60_000L,
     canCache = { it != null },
 )
+
+internal val publicLinkPreviewNegativeCache = PreviewNegativeCache()
+
+internal suspend fun loadPublicLinkPreviewCached(
+    key: HttpUrl,
+    negativeCache: PreviewNegativeCache = publicLinkPreviewNegativeCache,
+    load: suspend () -> PublicLinkPreview?,
+): PublicLinkPreview? {
+    publicLinkPreviewCache.peek(key)?.let { return it }
+    if (negativeCache.isSuppressed(key)) return null
+    val result = publicLinkPreviewCache.getOrLoad(key, load)
+    if (result == null) {
+        negativeCache.markFailed(key)
+    } else {
+        negativeCache.clear(key)
+    }
+    return result
+}
 
 private val publicPreviewRequests = Semaphore(4)
 
@@ -83,7 +152,7 @@ private fun isPublicPreviewAddress(address: InetAddress): Boolean {
 }
 
 internal suspend fun fetchPublicLinkPreview(url: HttpUrl): PublicLinkPreview? =
-    publicLinkPreviewCache.getOrLoad(url) {
+    loadPublicLinkPreviewCached(url) {
         var page = url
         // Revalidate each hop and retain the original site boundary for automatic previews.
         repeat(3) { hop ->
@@ -102,8 +171,12 @@ internal suspend fun fetchPublicLinkPreview(url: HttpUrl): PublicLinkPreview? =
             }
             when (response) {
                 is PublicPagePreviewResponse.Redirect -> page = response.url
-                is PublicPagePreviewResponse.Preview -> return@getOrLoad response.preview
-                null -> return@getOrLoad null
+                is PublicPagePreviewResponse.Preview -> return@loadPublicLinkPreviewCached response.preview.copy(
+                    kind = if (isPublicBilibiliToyPage(page)) PublicLinkPreviewKind.TOY else PublicLinkPreviewKind.WEB,
+                    resolvedHost = page.host,
+                    canonicalUrl = page,
+                )
+                null -> return@loadPublicLinkPreviewCached null
             }
         }
         null

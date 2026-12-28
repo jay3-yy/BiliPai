@@ -55,4 +55,29 @@ class InstantArticlePolicyTest {
             "https://name:password@example.com/article",
         ).forEach { assertFalse(shouldAttemptInstantArticle(it), it) }
     }
+
+    @Test
+    fun `link preview allows external video platforms while keeping interactive and resource guards`() {
+        listOf(
+            "https://www.youtube.com/watch?v=123",
+            "https://youtu.be/123",
+            "https://vimeo.com/456",
+            "https://sv.socpk.com/s/ai-os-experience-2026",
+            "https://example.com/posts/one",
+        ).forEach { assertTrue(shouldAttemptLinkPreview(it), it) }
+
+        listOf(
+            "https://sv.socpk.com/s/ai-os-experience-2026",
+            "https://example.com/survey/2026",
+            "https://wjx.cn/vm/abc123.aspx",
+        ).forEach { assertFalse(shouldAttemptInstantArticle(it), it) }
+
+        listOf(
+            "https://www.bilibili.com/video/BV1xx411c7mD",
+            "https://example.com/login?next=/article",
+            "https://cdn.example.com/clip.mp4",
+            "https://name:password@example.com/article",
+            "javascript:alert(1)",
+        ).forEach { assertFalse(shouldAttemptLinkPreview(it), it) }
+    }
 }
