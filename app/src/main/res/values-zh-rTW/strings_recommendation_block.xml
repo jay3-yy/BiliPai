@@ -21,7 +21,7 @@
     <string name="rec_block_local_and_remote">封鎖帳號 (本地+拉黑)</string>
     <string name="rec_block_local_only_done">已僅本地封鎖該 UP 主</string>
     <string name="rec_block_zone">封鎖分區</string>
-    <string name="rec_block_zone_hint">選擇要加入「內容過濾 → 分區關鍵字」的分區，支援多選。</string>
+    <string name="rec_block_zone_hint">選擇要加入「內容過濾 → 分區關鍵字」的分區，支援多選。注意：B 站推薦介面大多不直接回傳分區，需背景限速補拉，存在明顯延遲與漏網（效果較差），建議優先使用標題/UP主/標籤屏蔽。</string>
     <string name="rec_block_zone_already_blocked">%1$s（已封鎖）</string>
     <string name="rec_block_zone_added">已新增分區封鎖</string>
     <string name="rec_block_zone_added_plugin_off">已新增分區封鎖，開啟內容過濾插件後生效</string>

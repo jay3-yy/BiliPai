@@ -21,7 +21,7 @@
     <string name="rec_block_local_and_remote">Block account (local + Bilibili)</string>
     <string name="rec_block_local_only_done">Creator blocked locally</string>
     <string name="rec_block_zone">Block by zone</string>
-    <string name="rec_block_zone_hint">Select one or more zones to add to Content Filter zone keywords.</string>
+    <string name="rec_block_zone_hint">Select one or more zones to add to Content Filter zone keywords. Note: Bilibili feed APIs rarely include zone info directly, so zone filtering relies on rate-limited background lookups with noticeable delay and misses (limited effectiveness); prefer title, creator, or tag filters.</string>
     <string name="rec_block_zone_already_blocked">%1$s (blocked)</string>
     <string name="rec_block_zone_added">Zone blocked</string>
     <string name="rec_block_zone_added_plugin_off">Zone saved; enable the Content Filter plugin to apply</string>

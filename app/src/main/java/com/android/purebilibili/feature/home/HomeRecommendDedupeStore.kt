@@ -167,7 +167,8 @@ internal class HomeRecommendDedupeEngine(
 
     companion object {
         const val SECONDS_PER_DAY = 86_400L
-        const val MAX_ENTRIES = 50_000
+        // 控制全内存 LinkedHashMap 与全量二进制快照的堆占用与落盘延迟（10 万条约 1.6 MB 磁盘）。
+        const val MAX_ENTRIES = 100_000
         private const val COUNT_BADGE_PREFIX = "×"
 
         fun resolveVideoDedupeAid(video: VideoItem): Long {
@@ -217,6 +218,7 @@ internal object HomeRecommendDedupeStore {
     private val lock = Any()
     private var loadedAccountKey: String? = null
     private val engine = HomeRecommendDedupeEngine()
+    private var lastDisplayedBatchAids: Set<Long> = emptySet()
     private val _recordedCountFlow = MutableStateFlow(0)
     val recordedCountFlow: StateFlow<Int> = _recordedCountFlow.asStateFlow()
 
@@ -230,6 +232,11 @@ internal object HomeRecommendDedupeStore {
         return File(dir, "acc_${normalizeAccountKey(accountKey)}.bin")
     }
 
+    private fun lastBatchFile(context: Context, accountKey: String): File {
+        val dir = File(context.applicationContext.filesDir, DIR_NAME)
+        return File(dir, "acc_${normalizeAccountKey(accountKey)}.last.bin")
+    }
+
     private fun nowSec(): Long = System.currentTimeMillis() / 1000L
 
     private fun ensureLoadedLocked(context: Context, accountKey: String, cooldownDays: Int) {
@@ -239,6 +246,7 @@ internal object HomeRecommendDedupeStore {
         val file = storageFile(context, key)
         val loaded = readBinaryFile(file)
         engine.loadEntries(loaded, cooldownDays = cooldownDays, nowSec = nowSec())
+        lastDisplayedBatchAids = readLastBatchFile(lastBatchFile(context, key))
         _recordedCountFlow.value = engine.size
     }
 
@@ -289,6 +297,8 @@ internal object HomeRecommendDedupeStore {
         accountKey: String,
         videos: List<VideoItem>,
         config: HomeRecommendDedupeConfig,
+        allowCountAlreadyDisplayedInLastBatch: Boolean = true,
+        alreadyOnScreenAids: Set<Long> = emptySet(),
     ): List<VideoItem> {
         if (videos.isEmpty()) return videos
         if (!config.trackingEnabled) {
@@ -296,25 +306,52 @@ internal object HomeRecommendDedupeStore {
         }
         val appContext = context.applicationContext
         val key = normalizeAccountKey(accountKey)
-        val snapshotToSave: Map<Long, HomeRecommendDedupeEntry>
-        val updatedCounts: Map<Long, Int>
+        val now = nowSec()
+        val snapshotToSave: Map<Long, HomeRecommendDedupeEntry>?
+        val batchToSave: Set<Long>
+        val resolvedCounts = HashMap<Long, Int>(videos.size)
         synchronized(lock) {
             ensureLoadedLocked(appContext, key, config.cooldownDays)
-            updatedCounts = engine.recordImpressions(
-                videos = videos,
-                maxImpressions = config.maxImpressions,
-                cooldownDays = config.cooldownDays,
-                nowSec = nowSec(),
-            )
+            val skipAids = if (allowCountAlreadyDisplayedInLastBatch) {
+                alreadyOnScreenAids
+            } else {
+                alreadyOnScreenAids + lastDisplayedBatchAids
+            }
+            val videosToIncrement = ArrayList<VideoItem>(videos.size)
+            val nextBatchAids = LinkedHashSet<Long>(videos.size)
+            for (video in videos) {
+                val aid = HomeRecommendDedupeEngine.resolveVideoDedupeAid(video)
+                if (aid <= 0L) continue
+                nextBatchAids += aid
+                if (aid !in skipAids) {
+                    videosToIncrement += video
+                }
+            }
+            val incremented = if (videosToIncrement.isNotEmpty()) {
+                engine.recordImpressions(
+                    videos = videosToIncrement,
+                    maxImpressions = config.maxImpressions,
+                    cooldownDays = config.cooldownDays,
+                    nowSec = now,
+                )
+            } else {
+                emptyMap()
+            }
+            for (aid in nextBatchAids) {
+                resolvedCounts[aid] = incremented[aid] ?: engine.currentCount(aid, config.cooldownDays, now)
+            }
+            lastDisplayedBatchAids = nextBatchAids
+            batchToSave = nextBatchAids
             _recordedCountFlow.value = engine.size
-            snapshotToSave = engine.snapshot()
+            snapshotToSave = if (videosToIncrement.isNotEmpty()) engine.snapshot() else null
         }
         ioScope.launch {
-            writeBinaryFile(storageFile(appContext, key), snapshotToSave)
+            snapshotToSave?.let { writeBinaryFile(storageFile(appContext, key), it) }
+            writeLastBatchFile(lastBatchFile(appContext, key), batchToSave)
         }
         return videos.map { video ->
             val aid = HomeRecommendDedupeEngine.resolveVideoDedupeAid(video)
-            val count = updatedCounts[aid] ?: 0
+            val count = resolvedCounts[aid] ?: 0
             HomeRecommendDedupeEngine.applyCountBadge(video, count, showBadge = config.showCountBadge)
         }
     }
@@ -344,12 +381,47 @@ internal object HomeRecommendDedupeStore {
         val appContext = context.applicationContext
         synchronized(lock) {
             engine.clear()
+            lastDisplayedBatchAids = emptySet()
             loadedAccountKey = null
             _recordedCountFlow.value = 0
         }
         ioScope.launch {
             runCatching {
                 File(appContext.filesDir, DIR_NAME).deleteRecursively()
+            }
+        }
+    }
+
+    private fun readLastBatchFile(file: File): Set<Long> {
+        if (!file.isFile) return emptySet()
+        return runCatching {
+            DataInputStream(BufferedInputStream(file.inputStream())).use { input ->
+                val count = input.readInt().coerceIn(0, 512)
+                val set = LinkedHashSet<Long>(count)
+                repeat(count) {
+                    val aid = input.readLong()
+                    if (aid > 0L) set += aid
+                }
+                set
+            }
+        }.getOrDefault(emptySet())
+    }
+
+    private fun writeLastBatchFile(file: File, aids: Set<Long>) {
+        runCatching {
+            file.parentFile?.mkdirs()
+            val tmp = File(file.parentFile, "${file.name}.tmp")
+            DataOutputStream(BufferedOutputStream(tmp.outputStream())).use { output ->
+                val bounded = aids.take(512)
+                output.writeInt(bounded.size)
+                for (aid in bounded) {
+                    output.writeLong(aid)
+                }
+                output.flush()
+            }
+            if (!tmp.renameTo(file)) {
+                tmp.copyTo(file, overwrite = true)
+                tmp.delete()
             }
         }
     }

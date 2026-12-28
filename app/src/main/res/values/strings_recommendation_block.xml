@@ -21,7 +21,7 @@
     <string name="rec_block_local_and_remote">屏蔽账号 (本地+拉黑)</string>
     <string name="rec_block_local_only_done">已仅本地屏蔽该 UP 主</string>
     <string name="rec_block_zone">屏蔽分区</string>
-    <string name="rec_block_zone_hint">选择要加入“内容过滤 → 分区关键词”的分区，支持多选。</string>
+    <string name="rec_block_zone_hint">选择要加入“内容过滤 → 分区关键词”的分区，支持多选。注意：B 站推荐接口大多不直接返回分区，需后台限速补拉，存在明显延迟与漏网（效果较差），建议优先使用标题/UP主/标签屏蔽。</string>
     <string name="rec_block_zone_already_blocked">%1$s（已屏蔽）</string>
     <string name="rec_block_zone_added">已添加分区屏蔽</string>
     <string name="rec_block_zone_added_plugin_off">已添加分区屏蔽，开启内容过滤插件后生效</string>
