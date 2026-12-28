@@ -3423,13 +3423,11 @@ class DanmakuManager private constructor(
         val view = danmakuView ?: return null
         val listener = danmakuClickListener ?: return null
         if (source == null || !source.isAttached || !view.isShown || !isRenderingEnabled) return null
-        // captureClick runs synchronously on the input thread. Dense long-video windows can
-        // contain tens of thousands of items, making a single tap scan exceed the ANR budget.
-        // Playback and ordinary player gestures remain available when click hit testing is
-        // skipped for that pathological window.
-        val visibleItemCount = (cachedDanmakuList?.size ?: 0) +
-            _advancedDanmakuFlow.value.size + _basDanmakuFlow.value.size
-        if (!shouldPerformDanmakuClickHitTest(visibleItemCount)) return null
+        // captureClick scans only currently active on-screen items, not the whole cached
+        // six-minute timeline window. Gate on active render count so dense long videos keep
+        // click interaction responsive without risking an ANR on pathological bursts.
+        val activeItemCount = controller?.activeRenderItemCount ?: 0
+        if (!shouldPerformDanmakuClickHitTest(activeItemCount)) return null
         // 优先在同棵 Compose 布局树内做相对坐标转换，避免横屏沉浸切换期间
         // AndroidComposeView 缓存的窗口偏移与 View.getLocationInWindow 短暂失步。
         val targetCoordinates = viewCoordinates[view]?.takeIf { it.isAttached }
@@ -3508,15 +3506,18 @@ class DanmakuManager private constructor(
                     val anchor = view?.let {
                         val location = IntArray(2)
                         it.getLocationInWindow(location)
-                        DanmakuTapAnchor(
-                            left = rect.left + location[0], top = rect.top + location[1],
-                            right = rect.right + location[0], bottom = rect.bottom + location[1],
-                            tapX = point.x + location[0],
-                            owner = tapSelectionOwner,
+                        createClampedDanmakuTapAnchor(
+                            itemLeftLocal = rect.left,
+                            itemTopLocal = rect.top,
+                            itemRightLocal = rect.right,
+                            itemBottomLocal = rect.bottom,
+                            tapXLocal = point.x,
+                            viewportOriginX = location[0].toFloat(),
+                            viewportOriginY = location[1].toFloat(),
+                            viewportWidth = it.width.toFloat(),
+                            viewportHeight = it.height.toFloat(),
                             likeCount = danmaku.likeCount.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
-                            viewportLeft = location[0].toFloat(), viewportTop = location[1].toFloat(),
-                            viewportRight = (location[0] + it.width).toFloat(),
-                            viewportBottom = (location[1] + it.height).toFloat(),
+                            owner = tapSelectionOwner,
                         )
                     }
                     callback(text, dmid, userHash, isSelf, anchor)

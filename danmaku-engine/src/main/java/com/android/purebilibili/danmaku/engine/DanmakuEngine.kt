@@ -7,6 +7,8 @@ import java.util.function.LongSupplier
 interface DanmakuEngine : AutoCloseable {
     val playbackState: DanmakuPlaybackState
     val diagnostics: DanmakuEngineDiagnostics
+    /** Currently active on-screen danmaku items scanned by hit testing. */
+    val activeRenderItemCount: Int get() = 0
 
     /**
      * UP 主身份标识（owner.mid 的 crc32 hex）。命中该标识的弹幕渲染时附带 UP 徽章。

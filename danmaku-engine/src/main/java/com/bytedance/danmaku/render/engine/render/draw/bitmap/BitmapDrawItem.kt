@@ -52,7 +52,13 @@ open class BitmapDrawItem: DrawItem<BitmapData>() {
         }
     }
 
+    override fun supportsDirectAlpha(canvas: Canvas): Boolean = true
+
     override fun onDraw(canvas: Canvas, config: DanmakuConfig) {
+        onDraw(canvas, config, itemAlpha = 255)
+    }
+
+    override fun onDraw(canvas: Canvas, config: DanmakuConfig, itemAlpha: Int) {
         data?.bitmap?.let { bitmap ->
             // A caller can release externally owned bitmap data while a previously prepared
             // draw item is still buffered by the renderer. Never pass that stale bitmap to Canvas.
@@ -76,6 +82,7 @@ open class BitmapDrawItem: DrawItem<BitmapData>() {
                 }
             }
             mBitmapPaint.colorFilter = mCachedColorFilter
+            mBitmapPaint.alpha = itemAlpha.coerceIn(0, 255)
             canvas.drawBitmap(bitmap, null, mRectF, mBitmapPaint)
         }
     }

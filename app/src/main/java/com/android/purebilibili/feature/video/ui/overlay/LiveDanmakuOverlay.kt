@@ -9,6 +9,7 @@ import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.unit.IntSize
 import com.android.purebilibili.danmaku.engine.DanmakuClickCapture
 import com.android.purebilibili.feature.video.danmaku.DanmakuTapAnchor
+import com.android.purebilibili.feature.video.danmaku.createClampedDanmakuTapAnchor
 import com.android.purebilibili.feature.video.danmaku.configureAsPassiveDanmakuOverlay
 import com.android.purebilibili.feature.live.components.LiveDanmakuActionToolbar
 import java.util.IdentityHashMap
@@ -263,14 +264,21 @@ fun LiveDanmakuOverlay(
                 } else {
                     val location = IntArray(2)
                     view.getLocationInWindow(location)
-                    selection = LiveOverlaySelection(rendered, source, DanmakuTapAnchor(
-                        left = rect.left + location[0], top = rect.top + location[1],
-                        right = rect.right + location[0], bottom = rect.bottom + location[1],
-                        tapX = point.x + location[0],
-                        viewportLeft = location[0].toFloat(), viewportTop = location[1].toFloat(),
-                        viewportRight = (location[0] + view.width).toFloat(),
-                        viewportBottom = (location[1] + view.height).toFloat(),
-                    ))
+                    selection = LiveOverlaySelection(
+                        rendered,
+                        source,
+                        createClampedDanmakuTapAnchor(
+                            itemLeftLocal = rect.left,
+                            itemTopLocal = rect.top,
+                            itemRightLocal = rect.right,
+                            itemBottomLocal = rect.bottom,
+                            tapXLocal = point.x,
+                            viewportOriginX = location[0].toFloat(),
+                            viewportOriginY = location[1].toFloat(),
+                            viewportWidth = view.width.toFloat(),
+                            viewportHeight = view.height.toFloat(),
+                        ),
+                    )
                 }
             }
             latestCaptureReady { windowPoint ->

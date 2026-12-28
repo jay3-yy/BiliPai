@@ -63,6 +63,13 @@ class DataManager(
     private var mMaskIndex = 0
     private val timeOrder = compareBy(DanmakuData::showAtTime)
 
+    private data class PlaybackAnchor(
+        val playTimeMs: Long,
+        val wallTimeMs: Long,
+        val epoch: Long,
+    )
+
+    @Volatile
     private var mIsPlaying = false
     private var mCurrentIndex = 0
     private var mStartPlayTime = 0L
@@ -71,21 +78,27 @@ class DataManager(
     private var mPlaySpeed = mConfig.common.playSpeed
     @Volatile
     private var mPositionProvider: LongSupplier? = null
+    @Volatile
+    private var mAnchorEpoch: Long = 0L
+    @Volatile
+    private var mPendingAnchor: PlaybackAnchor? = null
 
     fun hasPlaybackPositionProvider(): Boolean = mPositionProvider != null
 
     /**
-     * 仅在主线程触发：从外部播放器同步最新播放位置锚点，供后台弹幕渲染线程安全外推时间轴，
-     * 避免渲染线程跨线程访问 ExoPlayer 实例。
+     * 仅在主线程触发：无锁采样外部播放器位置锚点，供后台弹幕渲染线程在下一帧
+     * 消费并平滑外推时间轴，避免渲染线程持锁绘制时阻塞主线程。
      */
     @UiThread
     fun refreshPlaybackAnchorFromProvider() {
         val provider = mPositionProvider ?: return
         if (!mIsPlaying || !canQueryPositionProviderOnCurrentThread()) return
+        val epoch = mAnchorEpoch
         val anchored = provider.asLong.coerceAtLeast(0L)
-        mCurrentPlayTime = anchored
-        mStartPlayTime = anchored
-        mStartTimestamp = clockMs()
+        val sampledAt = clockMs()
+        if (mIsPlaying && mAnchorEpoch == epoch) {
+            mPendingAnchor = PlaybackAnchor(anchored, sampledAt, epoch)
+        }
     }
 
     @UiThread
@@ -93,6 +106,8 @@ class DataManager(
         if (mPositionProvider === provider) return
         // Preserve the last authoritative position when an owner detaches.
         queryPlayTime()
+        mAnchorEpoch++
+        mPendingAnchor = null
         mPositionProvider = provider
         mStartPlayTime = mCurrentPlayTime
         mStartTimestamp = clockMs()
@@ -154,6 +169,8 @@ class DataManager(
     /** Explicit seeks reset both cursors; soft sync never replays consumed ordinary items. */
     @UiThread
     fun seekTo(playTime: Long) {
+        mAnchorEpoch++
+        mPendingAnchor = null
         mStartPlayTime = max(0, playTime)
         mCurrentPlayTime = mStartPlayTime
         mStartTimestamp = clockMs()
@@ -204,6 +221,8 @@ class DataManager(
      */
     @UiThread
     fun synchronizePlayTime(playTime: Long) {
+        mAnchorEpoch++
+        mPendingAnchor = null
         val safePlayTime = max(0, playTime)
         mStartPlayTime = safePlayTime
         mStartTimestamp = clockMs()
@@ -237,12 +256,21 @@ class DataManager(
         val now = clockMs()
         val provider = mPositionProvider
         mCurrentPlayTime = if (provider != null && canQueryPositionProviderOnCurrentThread()) {
+            mPendingAnchor = null
             val anchored = provider.asLong.coerceAtLeast(0L)
             // 主线程每次读取播放器位置时同步刷新锚点，后台渲染线程则基于该锚点平滑外推。
             mStartPlayTime = anchored
             mStartTimestamp = now
             anchored
         } else {
+            val anchor = mPendingAnchor
+            if (anchor != null) {
+                mPendingAnchor = null
+                if (anchor.epoch == mAnchorEpoch) {
+                    mStartPlayTime = anchor.playTimeMs
+                    mStartTimestamp = anchor.wallTimeMs
+                }
+            }
             playTimeAt(now)
         }
         return mCurrentPlayTime
@@ -303,11 +331,15 @@ class DataManager(
     @UiThread
     fun onPause() {
         queryPlayTime()
+        mAnchorEpoch++
+        mPendingAnchor = null
         mIsPlaying = false
     }
 
     @UiThread
     fun onStop() {
+        mAnchorEpoch++
+        mPendingAnchor = null
         mIsPlaying = false
         mList.clear()
         mMasks.clear()

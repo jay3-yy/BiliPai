@@ -92,17 +92,24 @@ abstract class DrawItem<T: DanmakuData> {
     abstract fun onMeasure(config: DanmakuConfig)
 
     /**
-     * Actually do the drawing work in main thread.
+     * Whether this item can apply group alpha [0..255] directly on [canvas] without
+     * requiring an offscreen `canvas.saveLayerAlpha` pass (e.g., via hardware `RenderNode.alpha`
+     * or single-pass `Paint.alpha`).
      */
-    fun draw(canvas: Canvas, config: DanmakuConfig) {
-        if (!isVisible) return
+    open fun supportsDirectAlpha(canvas: Canvas): Boolean = false
+
+    /**
+     * Actually do the drawing work on the active render thread.
+     */
+    fun draw(canvas: Canvas, config: DanmakuConfig, itemAlpha: Int = 255) {
+        if (!isVisible || itemAlpha <= 0) return
         if (rotate != 0F) {
             canvas.save()
             canvas.rotate(rotate, x, y)
-            onDraw(canvas, config)
+            onDraw(canvas, config, itemAlpha)
             canvas.restore()
         } else {
-            onDraw(canvas, config)
+            onDraw(canvas, config, itemAlpha)
         }
     }
 
@@ -116,9 +123,14 @@ abstract class DrawItem<T: DanmakuData> {
     }
 
     /**
-     * Do the custom drawing work in main thread.
+     * Do the custom drawing work on the active render thread.
      */
     abstract fun onDraw(canvas: Canvas, config: DanmakuConfig)
+
+    /** Override when [supportsDirectAlpha] returns true to consume [itemAlpha] directly. */
+    protected open fun onDraw(canvas: Canvas, config: DanmakuConfig, itemAlpha: Int) {
+        onDraw(canvas, config)
+    }
 
     /**
      * If you define extra fields in subclass,

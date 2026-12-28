@@ -3,6 +3,7 @@ package com.android.purebilibili.feature.video.ui.components
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import com.android.purebilibili.feature.video.danmaku.DanmakuTapAnchor
+import com.android.purebilibili.feature.video.danmaku.createClampedDanmakuTapAnchor
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -36,5 +37,37 @@ class DanmakuActionToolbarPolicyTest {
         assertTrue(position.x + 150 <= 174)
         assertTrue(position.y >= 46)
         assertTrue(position.y + 48 <= 214)
+    }
+
+    @Test
+    fun partiallyOffscreenItem_clampsAnchorAndSlopTapIntoVisibleViewport() {
+        val leftExiting = createClampedDanmakuTapAnchor(
+            itemLeftLocal = -80f,
+            itemTopLocal = 20f,
+            itemRightLocal = 60f,
+            itemBottomLocal = 60f,
+            tapXLocal = -5f,
+            viewportOriginX = 100f,
+            viewportOriginY = 50f,
+            viewportWidth = 400f,
+            viewportHeight = 220f,
+        )
+        assertEquals(100f, leftExiting.left)
+        assertEquals(160f, leftExiting.right)
+        assertEquals(100f, leftExiting.tapX)
+
+        val rightSlopHit = createClampedDanmakuTapAnchor(
+            itemLeftLocal = 200f,
+            itemTopLocal = 20f,
+            itemRightLocal = 300f,
+            itemBottomLocal = 60f,
+            tapXLocal = 312f,
+            viewportOriginX = 100f,
+            viewportOriginY = 50f,
+            viewportWidth = 400f,
+            viewportHeight = 220f,
+        )
+        assertEquals(400f, rightSlopHit.right)
+        assertEquals(400f, rightSlopHit.tapX)
     }
 }

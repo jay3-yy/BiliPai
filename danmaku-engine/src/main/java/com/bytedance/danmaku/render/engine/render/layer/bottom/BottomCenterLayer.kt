@@ -46,7 +46,7 @@ class BottomCenterLayer : IRenderLayer, ITouchDelegate, ConfigChangeListener {
     /**
      * The last line is align the bottom of layer
      */
-    private val mLines = LinkedList<BottomCenterLine>()
+    private val mLines = ArrayList<BottomCenterLine>()
     private val mPreDrawItems = ArrayList<DrawItem<DanmakuData>>()
     private var mTotalDanmakuCountInLayer = 0
     private var mWidth = 0
@@ -86,7 +86,7 @@ class BottomCenterLayer : IRenderLayer, ITouchDelegate, ConfigChangeListener {
     ) = mBuffer.addData(playTime, list, createItem)
 
     override fun releaseItem(item: DrawItem<DanmakuData>) {
-        mController.notifyEvent(Events.obtainEvent(EVENT_DANMAKU_DISMISS, item.data))
+        mController.dispatchEventIfObserved(EVENT_DANMAKU_DISMISS, item.data)
         mCachePool.release(item)
     }
 
@@ -95,8 +95,8 @@ class BottomCenterLayer : IRenderLayer, ITouchDelegate, ConfigChangeListener {
             distributeItemToLines(playTime, it)
         }
         mTotalDanmakuCountInLayer = 0
-        mLines.forEach { line ->
-            mTotalDanmakuCountInLayer += line.typesetting(playTime, isPlaying, configChanged)
+        for (index in 0 until mLines.size) {
+            mTotalDanmakuCountInLayer += mLines[index].typesetting(playTime, isPlaying, configChanged)
         }
         if (configChanged) {
             mBuffer.measureItems()
@@ -118,6 +118,15 @@ class BottomCenterLayer : IRenderLayer, ITouchDelegate, ConfigChangeListener {
         return mPreDrawItems
     }
 
+    override fun forEachDrawingItem(action: (DrawItem<DanmakuData>) -> Unit) {
+        for (line in mLines) {
+            val items = line.getPreDrawItems()
+            for (index in 0 until items.size) {
+                action(items[index])
+            }
+        }
+    }
+
     override fun forEachActiveData(action: (DanmakuData) -> Unit) {
         mBuffer.forEachItem { it.data?.let(action) }
         mLines.forEach { line ->
@@ -133,16 +142,19 @@ class BottomCenterLayer : IRenderLayer, ITouchDelegate, ConfigChangeListener {
     }
 
     override fun findTouchTarget(event: MotionEvent): ITouchTarget? {
-        mLines.forEach { line ->
-            if (event.y > line.y + line.height) {
-                return@forEach
+        var bestLine: BottomCenterLine? = null
+        var bestDistSq = Float.POSITIVE_INFINITY
+        for (line in mLines) {
+            val hit = line.findBestHitItem(event.x, event.y) ?: continue
+            if (hit.second == 0f) {
+                if (line.onTouchEvent(event)) return line
+            } else if (hit.second < bestDistSq) {
+                bestDistSq = hit.second
+                bestLine = line
             }
-            if (event.y >= line.y && line.onTouchEvent(event)) {
-                return line
-            }
-            return null
         }
-        return null
+        val target = bestLine ?: return null
+        return if (target.onTouchEvent(event)) target else null
     }
 
     override fun onConfigChanged(type: Int) {
@@ -163,11 +175,19 @@ class BottomCenterLayer : IRenderLayer, ITouchDelegate, ConfigChangeListener {
      * Return true if find a line to add, return false otherwise.
      */
     private fun distributeItemToLines(playTime: Long, item: DrawItem<DanmakuData>): Boolean {
-        mLines.asReversed().maxByOrNull { it.getCurrentItemShowDuration() }?.let { line ->
-            if (line.addItem(playTime, item)) {
-                mController.notifyEvent(Events.obtainEvent(EVENT_DANMAKU_SHOW, item.data))
-                return true
+        var bestLine: BottomCenterLine? = null
+        var bestDuration = Long.MIN_VALUE
+        for (index in mLines.size - 1 downTo 0) {
+            val line = mLines[index]
+            val duration = line.getCurrentItemShowDuration()
+            if (duration > bestDuration) {
+                bestDuration = duration
+                bestLine = line
             }
+        }
+        if (bestLine != null && bestLine.addItem(playTime, item)) {
+            mController.dispatchEventIfObserved(EVENT_DANMAKU_SHOW, item.data)
+            return true
         }
         return false
     }

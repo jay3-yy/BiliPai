@@ -98,6 +98,7 @@ open class TextDrawItem: DrawItem<TextData>() {
     private var nodeUnderlineMarginTop = 0f
     private var nodeWidth = 0f
     private var nodeHeight = 0f
+    private var nodeAlpha = 255
 
     private fun fontMetrics(paint: Paint): Paint.FontMetrics {
         if (!mMetricsValid || mMetricsTextSize != paint.textSize || mMetricsTypeface != paint.typeface) {
@@ -146,17 +147,29 @@ open class TextDrawItem: DrawItem<TextData>() {
         }
     }
 
+    override fun supportsDirectAlpha(canvas: Canvas): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && canvas.isHardwareAccelerated
+
     override fun onDraw(canvas: Canvas, config: DanmakuConfig) {
+        onDraw(canvas, config, itemAlpha = 255)
+    }
+
+    override fun onDraw(canvas: Canvas, config: DanmakuConfig, itemAlpha: Int) {
         val brightness = config.common.brightnessFactor
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && canvas.isHardwareAccelerated) {
-            drawWithRenderNodeApi29(canvas, config, brightness)
+            drawWithRenderNodeApi29(canvas, config, brightness, itemAlpha.coerceIn(0, 255))
             return
         }
         drawItemAt(canvas, config, brightness, originX = x, originY = y)
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)
-    private fun drawWithRenderNodeApi29(canvas: Canvas, config: DanmakuConfig, brightness: Float) {
+    private fun drawWithRenderNodeApi29(
+        canvas: Canvas,
+        config: DanmakuConfig,
+        brightness: Float,
+        itemAlpha: Int,
+    ) {
         val text = data?.text
         if (TextUtils.isEmpty(text) || width <= 0f || height <= 0f) return
         val textSize = data?.textSize ?: config.text.size
@@ -261,6 +274,10 @@ open class TextDrawItem: DrawItem<TextData>() {
             nodeValid = true
         }
 
+        if (nodeAlpha != itemAlpha) {
+            node.alpha = itemAlpha / 255f
+            nodeAlpha = itemAlpha
+        }
         val saveCount = canvas.save()
         canvas.translate(x - nodePadPx, y - nodePadPx)
         canvas.drawRenderNode(node)
@@ -319,8 +336,12 @@ open class TextDrawItem: DrawItem<TextData>() {
         nodeValid = false
         nodeText = null
         nodeTypeface = null
+        nodeAlpha = 255
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            (cachedRenderNode as? RenderNode)?.discardDisplayList()
+            (cachedRenderNode as? RenderNode)?.let { node ->
+                node.alpha = 1f
+                node.discardDisplayList()
+            }
         }
         vipGradient = null
         vipGradientWidth = 0f

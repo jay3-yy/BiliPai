@@ -27,7 +27,7 @@ internal class ReverseScrollLayer : IRenderLayer, ITouchDelegate, ConfigChangeLi
     private lateinit var cachePool: IDrawCachePool
     private lateinit var buffer: LayerBuffer
     private lateinit var config: DanmakuConfig
-    private val lines = LinkedList<ReverseScrollLine>()
+    private val lines = ArrayList<ReverseScrollLine>()
     private val preDrawItems = ArrayList<DrawItem<DanmakuData>>()
     private var width = 0
     private var height = 0
@@ -62,20 +62,28 @@ internal class ReverseScrollLayer : IRenderLayer, ITouchDelegate, ConfigChangeLi
     ) = buffer.addData(playTime, list, createItem)
 
     override fun releaseItem(item: DrawItem<DanmakuData>) {
-        controller.notifyEvent(Events.obtainEvent(EVENT_DANMAKU_DISMISS, item.data))
+        controller.dispatchEventIfObserved(EVENT_DANMAKU_DISMISS, item.data)
         cachePool.release(item)
     }
 
     override fun typesetting(playTime: Long, isPlaying: Boolean, configChanged: Boolean): Int {
         buffer.forEach { item ->
-            val accepted = lines.any { it.addItem(playTime, item) }
-            if (accepted) {
-                controller.notifyEvent(Events.obtainEvent(EVENT_DANMAKU_SHOW, item.data))
+            var accepted = false
+            for (index in 0 until lines.size) {
+                if (lines[index].addItem(playTime, item)) {
+                    controller.dispatchEventIfObserved(EVENT_DANMAKU_SHOW, item.data)
+                    accepted = true
+                    break
+                }
             }
             accepted
         }
         if (configChanged) buffer.measureItems()
-        return lines.sumOf { it.typesetting(playTime, isPlaying, configChanged) }
+        var total = 0
+        for (index in 0 until lines.size) {
+            total += lines[index].typesetting(playTime, isPlaying, configChanged)
+        }
+        return total
     }
 
     override fun drawBounds(canvas: Canvas) = lines.forEach { it.drawBounds(canvas) }
@@ -84,6 +92,15 @@ internal class ReverseScrollLayer : IRenderLayer, ITouchDelegate, ConfigChangeLi
         preDrawItems.clear()
         lines.forEach { preDrawItems.addAll(it.getPreDrawItems()) }
         return preDrawItems
+    }
+
+    override fun forEachDrawingItem(action: (DrawItem<DanmakuData>) -> Unit) {
+        for (line in lines) {
+            val items = line.getPreDrawItems()
+            for (index in 0 until items.size) {
+                action(items[index])
+            }
+        }
     }
 
     override fun forEachActiveData(action: (DanmakuData) -> Unit) {
@@ -99,10 +116,19 @@ internal class ReverseScrollLayer : IRenderLayer, ITouchDelegate, ConfigChangeLi
     }
 
     override fun findTouchTarget(event: MotionEvent): ITouchTarget? {
-        lines.forEach { line ->
-            if (event.y in line.y..(line.y + line.height) && line.onTouchEvent(event)) return line
+        var bestLine: ReverseScrollLine? = null
+        var bestDistSq = Float.POSITIVE_INFINITY
+        for (line in lines) {
+            val hit = line.findBestHitItem(event.x, event.y) ?: continue
+            if (hit.second == 0f) {
+                if (line.onTouchEvent(event)) return line
+            } else if (hit.second < bestDistSq) {
+                bestDistSq = hit.second
+                bestLine = line
+            }
         }
-        return null
+        val target = bestLine ?: return null
+        return if (target.onTouchEvent(event)) target else null
     }
 
     override fun onConfigChanged(type: Int) {
@@ -149,9 +175,17 @@ private class ReverseScrollLine(
     }
 
     override fun addItem(playTime: Long, item: DrawItem<DanmakuData>): Boolean {
-        mDrawingItems.minByOrNull(DrawItem<DanmakuData>::x)
-            ?.takeUnless { hasEnoughSpace(it, item) }
-            ?.let { return false }
+        var leftmost: DrawItem<DanmakuData>? = null
+        var leftmostX = Float.POSITIVE_INFINITY
+        for (index in 0 until mDrawingItems.size) {
+            val existing = mDrawingItems[index]
+            if (existing.isPaused) return false
+            if (existing.x < leftmostX) {
+                leftmostX = existing.x
+                leftmost = existing
+            }
+        }
+        if (leftmost != null && !hasEnoughSpace(leftmost, item)) return false
         item.x = -item.width
         item.y = y
         item.showTime = playTime
@@ -162,18 +196,22 @@ private class ReverseScrollLine(
 
     override fun typesetting(playTime: Long, isPlaying: Boolean, configChanged: Boolean): Int {
         if (isPlaying) {
-            mDrawingItems.forEach { item ->
+            val size = mDrawingItems.size
+            var write = 0
+            for (read in 0 until size) {
+                val item = mDrawingItems[read]
                 val elapsedMs = itemElapsedTimeMs(item)
                 item.x += itemSpeed(item) * elapsedMs
                 item.showDuration += elapsedMs
-            }
-            val iterator = mDrawingItems.iterator()
-            while (iterator.hasNext()) {
-                val item = iterator.next()
                 if (item.x >= width) {
                     super.clearRenderItem(item)
-                    iterator.remove()
+                } else {
+                    if (write != read) mDrawingItems[write] = item
+                    write++
                 }
+            }
+            if (write < size) {
+                mDrawingItems.subList(write, size).clear()
             }
         }
         if (configChanged) measureAndLayout()

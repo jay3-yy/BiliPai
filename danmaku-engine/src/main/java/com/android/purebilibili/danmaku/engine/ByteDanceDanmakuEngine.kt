@@ -46,6 +46,9 @@ internal class ByteDanceDanmakuEngine(
             residentItemCount = currentItems.size
         )
 
+    override val activeRenderItemCount: Int
+        get() = if (closed) 0 else controller.activeRenderItemCount
+
     init {
         controller.addRenderLayer(ReverseScrollLayer())
     }

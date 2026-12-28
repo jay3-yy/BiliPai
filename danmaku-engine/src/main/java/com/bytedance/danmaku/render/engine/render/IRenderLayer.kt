@@ -62,6 +62,11 @@ interface IRenderLayer {
 
     fun getPreDrawItems(): List<DrawItem<DanmakuData>>
 
+    /** Visits active on-screen items without mutating [getPreDrawItems] scratch lists. */
+    fun forEachDrawingItem(action: (DrawItem<DanmakuData>) -> Unit) {
+        getPreDrawItems().forEach(action)
+    }
+
     fun forEachActiveData(action: (DanmakuData) -> Unit) {}
 
     fun clear()

@@ -23,7 +23,7 @@ internal data class DanmakuToolbarBubbleShape(
         val position = resolveDanmakuToolbarPosition(
             anchor, window, IntSize(size.width.roundToInt(), size.height.roundToInt()), gap,
         )
-        val pointsUp = position.y >= anchor.bottom.roundToInt()
+        val pointsUp = position.y + size.height * 0.5f >= (anchor.top + anchor.bottom) * 0.5f
         val arrow = with(density) { 6.dp.toPx() }.coerceAtMost(size.height / 4f)
         val top = if (pointsUp) arrow else 0f
         val bottom = if (pointsUp) size.height else size.height - arrow

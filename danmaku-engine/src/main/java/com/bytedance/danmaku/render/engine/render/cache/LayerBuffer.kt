@@ -29,7 +29,7 @@ class LayerBuffer(private val mConfig: DanmakuConfig,
                   private var mBufferSize: Int,
                   private var mBufferMaxTime: Long) {
 
-    private val mBufferItems = LinkedList<DrawItem<DanmakuData>>()
+    private val mBufferItems = ArrayList<DrawItem<DanmakuData>>()
 
     fun addItems(list: List<DrawItem<DanmakuData>>) {
         mBufferItems.addAll(list)
@@ -40,12 +40,18 @@ class LayerBuffer(private val mConfig: DanmakuConfig,
      * action: return true if you have processed the item successfully and want to remove it from buffer.
      */
     fun forEach(action: (DrawItem<DanmakuData>) -> Boolean) {
-        val iterator = mBufferItems.iterator()
-        while (iterator.hasNext()) {
-            val next = iterator.next()
-            if (action(next)) {
-                iterator.remove()
+        val size = mBufferItems.size
+        if (size == 0) return
+        var write = 0
+        for (read in 0 until size) {
+            val item = mBufferItems[read]
+            if (!action(item)) {
+                if (write != read) mBufferItems[write] = item
+                write++
             }
+        }
+        if (write < size) {
+            mBufferItems.subList(write, size).clear()
         }
     }
 
@@ -54,21 +60,25 @@ class LayerBuffer(private val mConfig: DanmakuConfig,
      * Using [DanmakuConfig.CommonConfig.bufferDiscardRule] to discard items.
      */
     fun trimBuffer(playTime: Long) {
-        if (mBufferItems.isEmpty() || mBufferItems.size <= mBufferSize) {
+        val size = mBufferItems.size
+        if (size == 0 || size <= mBufferSize) {
             return
         }
-        val retained = mBufferItems.toList()
-        val decisions = admissions(playTime, retained.size) { retained[it].data }
-        val iterator = mBufferItems.iterator()
-        var index = 0
-        while (iterator.hasNext()) {
-            val item = iterator.next()
-            val reason = decisions[index++]
+        val decisions = admissions(playTime, size) { mBufferItems[it].data }
+        var write = 0
+        for (read in 0 until size) {
+            val item = mBufferItems[read]
+            val reason = decisions[read]
             if (reason != 0) {
                 mConfig.common.discardListener?.invoke(item.data, reason)
-                iterator.remove()
                 mCachePool.release(item)
+            } else {
+                if (write != read) mBufferItems[write] = item
+                write++
             }
+        }
+        if (write < size) {
+            mBufferItems.subList(write, size).clear()
         }
     }
 
@@ -78,23 +88,35 @@ class LayerBuffer(private val mConfig: DanmakuConfig,
         list: List<DanmakuData>,
         createItem: (DanmakuData) -> DrawItem<DanmakuData>,
     ) {
-        val previous = mBufferItems.toList()
-        val decisions = admissions(playTime, previous.size + list.size) { index ->
-            if (index < previous.size) previous[index].data else list[index - previous.size]
+        if (list.isEmpty()) return
+        val existingSize = mBufferItems.size
+        if (existingSize + list.size <= mBufferSize) {
+            for (index in 0 until list.size) {
+                mBufferItems.add(createItem(list[index]))
+            }
+            return
         }
-        val iterator = mBufferItems.iterator()
-        var index = 0
-        while (iterator.hasNext()) {
-            val item = iterator.next()
-            val reason = decisions[index++]
+        val decisions = admissions(playTime, existingSize + list.size) { index ->
+            if (index < existingSize) mBufferItems[index].data else list[index - existingSize]
+        }
+        var write = 0
+        for (read in 0 until existingSize) {
+            val item = mBufferItems[read]
+            val reason = decisions[read]
             if (reason != 0) {
                 mConfig.common.discardListener?.invoke(item.data, reason)
-                iterator.remove()
                 mCachePool.release(item)
+            } else {
+                if (write != read) mBufferItems[write] = item
+                write++
             }
         }
-        list.forEachIndexed { incomingIndex, data ->
-            val reason = decisions[previous.size + incomingIndex]
+        if (write < existingSize) {
+            mBufferItems.subList(write, existingSize).clear()
+        }
+        for (incomingIndex in 0 until list.size) {
+            val data = list[incomingIndex]
+            val reason = decisions[existingSize + incomingIndex]
             if (reason == 0) mBufferItems.add(createItem(data))
             else mConfig.common.discardListener?.invoke(data, reason)
         }

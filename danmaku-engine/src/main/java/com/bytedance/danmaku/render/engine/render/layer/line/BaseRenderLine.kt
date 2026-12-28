@@ -25,6 +25,7 @@ import com.bytedance.danmaku.render.engine.data.DanmakuData
 import com.bytedance.danmaku.render.engine.render.IRenderLayer
 import com.bytedance.danmaku.render.engine.render.draw.DrawItem
 import com.bytedance.danmaku.render.engine.touch.ITouchTarget
+import com.bytedance.danmaku.render.engine.touch.drawItemHitDistanceSquared
 import com.bytedance.danmaku.render.engine.utils.CMD_PAUSE_ITEM
 import com.bytedance.danmaku.render.engine.utils.CMD_REMEASURE_ITEM
 import com.bytedance.danmaku.render.engine.utils.CMD_RESUME_ITEM
@@ -38,7 +39,7 @@ abstract class BaseRenderLine(private val mController: DanmakuController,
                               private val mLayer: IRenderLayer): IRenderLine, ITouchTarget, ICommandMonitor {
 
     protected val mConfig = mController.config
-    protected val mDrawingItems = LinkedList<DrawItem<DanmakuData>>()
+    protected val mDrawingItems = ArrayList<DrawItem<DanmakuData>>()
 
     protected fun beginItemTiming(item: DrawItem<DanmakuData>) {
         item.lastRenderTimeMs = mController.renderTimeMs
@@ -98,16 +99,28 @@ abstract class BaseRenderLine(private val mController: DanmakuController,
         canvas.drawRect(x, y, x + width, y + height, mBoundsPaint)
     }
 
+    internal fun findBestHitItem(pointX: Float, pointY: Float): Pair<DrawItem<DanmakuData>, Float>? {
+        var bestItem: DrawItem<DanmakuData>? = null
+        var bestDistSq = Float.POSITIVE_INFINITY
+        for (index in mDrawingItems.size - 1 downTo 0) {
+            val item = mDrawingItems[index]
+            val distSq = drawItemHitDistanceSquared(item, pointX, pointY)
+            if (distSq == 0f) {
+                return item to 0f
+            }
+            if (distSq < bestDistSq) {
+                bestDistSq = distSq
+                bestItem = item
+            }
+        }
+        return bestItem?.let { it to bestDistSq }
+    }
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.action) {
             MotionEvent.ACTION_DOWN -> {
-                mCurrentTouchItem = null
-                mDrawingItems.asReversed().forEach { item ->
-                    if (item.containsX(event.x) && event.y >= item.y && event.y <= item.y + item.height) {
-                        mCurrentTouchItem = item
-                        return true
-                    }
-                }
+                mCurrentTouchItem = findBestHitItem(event.x, event.y)?.first
+                return mCurrentTouchItem != null
             }
             MotionEvent.ACTION_UP -> {
                 val item = mCurrentTouchItem
@@ -120,6 +133,10 @@ abstract class BaseRenderLine(private val mController: DanmakuController,
                     return true
                 }
             }
+            MotionEvent.ACTION_CANCEL -> {
+                mCurrentTouchItem = null
+                return false
+            }
         }
         return false
     }
@@ -128,7 +145,7 @@ abstract class BaseRenderLine(private val mController: DanmakuController,
      * Do not handle click if touch event is out of item area
      */
     private fun touchValidate(event: MotionEvent, item: DrawItem<DanmakuData>): Boolean {
-        return item.containsX(event.x)
+        return drawItemHitDistanceSquared(item, event.x, event.y).isFinite()
     }
 
     open fun handleItemClick(item: DrawItem<DanmakuData>, upX: Float, upY: Float) {
@@ -157,7 +174,8 @@ abstract class BaseRenderLine(private val mController: DanmakuController,
     }
 
     private fun pauseItem(data: DanmakuData) {
-        mDrawingItems.forEach { item ->
+        for (index in 0 until mDrawingItems.size) {
+            val item = mDrawingItems[index]
             if (item.data == data) {
                 item.lastRenderTimeMs = mController.renderTimeMs
                 item.isPaused = true
@@ -166,7 +184,8 @@ abstract class BaseRenderLine(private val mController: DanmakuController,
     }
 
     private fun resumeItem(data: DanmakuData) {
-        mDrawingItems.forEach { item ->
+        for (index in 0 until mDrawingItems.size) {
+            val item = mDrawingItems[index]
             if (item.data == data) {
                 item.lastRenderTimeMs = mController.renderTimeMs
                 item.isPaused = false
@@ -175,16 +194,21 @@ abstract class BaseRenderLine(private val mController: DanmakuController,
     }
 
     private fun measureItem(data: DanmakuData) {
-        mDrawingItems.forEach { item ->
+        for (index in 0 until mDrawingItems.size) {
+            val item = mDrawingItems[index]
             if (item.data == data) {
                 item.bindData(data)
                 item.measure(mConfig)
-                mController.notifyEvent(Events.obtainEvent(EVENT_DANMAKU_REMEASURE, data, mClickPositionRect.apply {
-                    left = item.x
-                    top = item.y
-                    right = item.x + item.width
-                    bottom = item.y + item.height
-                }))
+                mController.dispatchEventIfObserved(
+                    EVENT_DANMAKU_REMEASURE,
+                    data,
+                    mClickPositionRect.apply {
+                        left = item.x
+                        top = item.y
+                        right = item.x + item.width
+                        bottom = item.y + item.height
+                    },
+                )
             }
         }
     }

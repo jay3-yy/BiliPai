@@ -53,6 +53,8 @@ class DanmakuController(private var mDanmakuView: View): ConfigChangeListener, I
 
     private val mCmdMonitors = mutableListOf<ICommandMonitor>()
     private val mEventListeners = mutableListOf<IEventListener>()
+    @Volatile
+    private var hasEventListeners = false
     private val mRenderEngine: RenderEngine = RenderEngine(this)
     private val mDataManager: DataManager = DataManager(this)
     private val mTouchHelper: TouchHelper = TouchHelper()
@@ -225,9 +227,9 @@ class DanmakuController(private var mDanmakuView: View): ConfigChangeListener, I
         mDataManager.hasPlaybackPositionProvider()
 
     internal fun refreshPlaybackAnchorFromMainThread() {
-        synchronized(renderLock) {
-            mDataManager.refreshPlaybackAnchorFromProvider()
-        }
+        // Lock-free publish onto DataManager's volatile anchor so the main thread never
+        // blocks on a background SurfaceView frame holding renderLock.
+        mDataManager.refreshPlaybackAnchorFromProvider()
     }
 
     /**
@@ -299,6 +301,7 @@ class DanmakuController(private var mDanmakuView: View): ConfigChangeListener, I
     fun addEventListener(listener: IEventListener) {
         synchronized(renderLock) {
             mEventListeners.add(listener)
+            hasEventListeners = mEventListeners.isNotEmpty()
         }
     }
 
@@ -310,6 +313,7 @@ class DanmakuController(private var mDanmakuView: View): ConfigChangeListener, I
     fun removeEventListener(listener: IEventListener) {
         synchronized(renderLock) {
             mEventListeners.remove(listener)
+            hasEventListeners = mEventListeners.isNotEmpty()
         }
     }
 
@@ -425,43 +429,36 @@ class DanmakuController(private var mDanmakuView: View): ConfigChangeListener, I
         }
     }
 
-    /** Capture the touched item before Compose waits to distinguish single and double taps. */
+    internal val activeRenderItemCount: Int get() = mRenderEngine.activeItemCount
+
+    /** Capture the touched item atomically under [renderLock] before single/double-tap confirmation. */
     fun captureDanmakuClick(x: Float, y: Float): Pair<() -> Unit, () -> Unit>? {
         val captured: Pair<() -> Unit, DanmakuData>? = synchronized(renderLock) {
             val listener = itemClickListener ?: return null
-            var click: (() -> Unit)? = null
-            var capturedData: com.bytedance.danmaku.render.engine.data.DanmakuData? = null
-            itemClickListener = object : IItemClickListener {
-                override fun onDanmakuClick(
-                    data: com.bytedance.danmaku.render.engine.data.DanmakuData,
-                    itemRect: android.graphics.RectF,
-                    clickPoint: android.graphics.PointF
-                ) {
-                    // Renderer reuses these geometry objects between frames.
-                    val rect = android.graphics.RectF(itemRect)
-                    val point = android.graphics.PointF(clickPoint.x, clickPoint.y)
-                    capturedData = data
-                    click = { listener.onDanmakuClick(data, rect, point) }
-                }
-            }
-            val now = android.os.SystemClock.uptimeMillis()
-            val event = MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, x, y, 0)
-            try {
-                val target = mRenderEngine.findTouchTarget(event) ?: return null
-                event.action = MotionEvent.ACTION_UP
-                target.onTouchEvent(event)
-                val action = click ?: return null
-                val data = capturedData ?: return null
-                action to data
-            } finally {
-                event.recycle()
-                itemClickListener = listener
-            }
+            val hitItem = mRenderEngine.findHitItem(x, y) ?: return null
+            val data = hitItem.data ?: return null
+            val rect = android.graphics.RectF(
+                hitItem.x,
+                hitItem.y,
+                hitItem.x + hitItem.width,
+                hitItem.y + hitItem.height,
+            )
+            val point = android.graphics.PointF(x, y)
+            mRenderEngine.selectedData = data
+            dispatchCommandLocked(DanmakuCommand(CMD_PAUSE_ITEM, data, null))
+            val action: () -> Unit = { listener.onDanmakuClick(data, rect, point) }
+            action to data
         }
         val (action, data) = captured ?: return null
-        executeCommand(com.bytedance.danmaku.render.engine.utils.CMD_PAUSE_ITEM, data = data)
+        mDanmakuView.postInvalidateCompat()
         return action to {
-            executeCommand(com.bytedance.danmaku.render.engine.utils.CMD_RESUME_ITEM, data = data)
+            synchronized(renderLock) {
+                if (mRenderEngine.selectedData === data) {
+                    mRenderEngine.selectedData = null
+                }
+                dispatchCommandLocked(DanmakuCommand(CMD_RESUME_ITEM, data, null))
+            }
+            mDanmakuView.postInvalidateCompat()
         }
     }
 
@@ -486,10 +483,15 @@ class DanmakuController(private var mDanmakuView: View): ConfigChangeListener, I
         }
     }
 
+    internal fun dispatchEventIfObserved(what: Int, data: DanmakuData? = null, param: Any? = null) {
+        if (!hasEventListeners) return
+        notifyEvent(Events.obtainEvent(what, data, param))
+    }
+
     fun notifyEvent(event: DanmakuEvent) {
         synchronized(renderLock) {
-            mEventListeners.forEach {
-                it.onEvent(event)
+            for (index in 0 until mEventListeners.size) {
+                mEventListeners[index].onEvent(event)
             }
             Events.recycleEvent(event)
         }
@@ -499,11 +501,15 @@ class DanmakuController(private var mDanmakuView: View): ConfigChangeListener, I
     //                 Private Methods                  //
     //////////////////////////////////////////////////////
 
+    private fun dispatchCommandLocked(cmd: DanmakuCommand) {
+        for (index in 0 until mCmdMonitors.size) {
+            mCmdMonitors[index].onCommand(cmd)
+        }
+    }
+
     private fun executeCommand(cmd: DanmakuCommand) {
         val shouldInvalidate = synchronized(renderLock) {
-            mCmdMonitors.forEach {
-                it.onCommand(cmd)
-            }
+            dispatchCommandLocked(cmd)
             cmd.what == CMD_PAUSE_ITEM || cmd.what == CMD_RESUME_ITEM
         }
         if (shouldInvalidate) {

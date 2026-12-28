@@ -274,7 +274,7 @@ internal class DanmakuSurfaceView @JvmOverloads constructor(
         }
         appliedSurfaceFrameRateHz = target
         appliedSurfaceFrameRateCompatibility = compatibility
-        runCatching {
+        try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 val changeStrategy = if (shouldForceDanmakuRefreshSwitch(target)) {
                     Surface.CHANGE_FRAME_RATE_ALWAYS
@@ -285,6 +285,8 @@ internal class DanmakuSurfaceView @JvmOverloads constructor(
             } else {
                 surface.setFrameRate(target, compatibility)
             }
+        } catch (_: Throwable) {
+            // Surface may become invalid concurrently during teardown.
         }
     }
 
@@ -323,7 +325,11 @@ internal class DanmakuSurfaceView @JvmOverloads constructor(
                 controller.draw(this, canvas, contentAlpha = currentAlpha)
                 didDrawFrame = true
             } finally {
-                runCatching { holder.unlockCanvasAndPost(canvas) }
+                try {
+                    holder.unlockCanvasAndPost(canvas)
+                } catch (_: Throwable) {
+                    // Surface torn down concurrently.
+                }
             }
         }
         if (didDrawFrame) {

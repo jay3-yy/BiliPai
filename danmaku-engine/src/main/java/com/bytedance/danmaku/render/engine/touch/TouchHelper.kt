@@ -41,6 +41,11 @@ class TouchHelper {
                 mCurrentTarget = null
                 return handled
             }
+            MotionEvent.ACTION_CANCEL -> {
+                val handled = mCurrentTarget?.onTouchEvent(event) ?: false
+                mCurrentTarget = null
+                return handled
+            }
         }
         return false
     }

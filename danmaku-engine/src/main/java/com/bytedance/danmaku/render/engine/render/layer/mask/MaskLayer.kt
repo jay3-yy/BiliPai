@@ -108,6 +108,10 @@ class MaskLayer: IRenderLayer {
         return mPreDrawItemList
     }
 
+    override fun forEachDrawingItem(action: (DrawItem<DanmakuData>) -> Unit) {
+        mCurrentItem?.let(action)
+    }
+
     private val mReusableDrawPath = android.graphics.Path()
 
     /**

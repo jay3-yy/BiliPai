@@ -33,11 +33,21 @@ class ScrollLine(controller: DanmakuController,
     }
 
     override fun addItem(playTime: Long, item: DrawItem<DanmakuData>): Boolean {
-        mDrawingItems.maxByOrNull { it.x + it.width }
-                ?.takeUnless { hasEnoughSpace(it, item) }
-                ?.let {
-                    return false
-                }
+        // Single pass: block tracks with a paused/selected item and find the rightmost item.
+        var rightmost: DrawItem<DanmakuData>? = null
+        var rightmostEdge = Float.NEGATIVE_INFINITY
+        for (index in 0 until mDrawingItems.size) {
+            val existing = mDrawingItems[index]
+            if (existing.isPaused) return false
+            val edge = existing.x + existing.width
+            if (edge > rightmostEdge) {
+                rightmostEdge = edge
+                rightmost = existing
+            }
+        }
+        if (rightmost != null && !hasEnoughSpace(rightmost, item)) {
+            return false
+        }
         item.x = this.width
         item.y = this.y
         item.showTime = playTime
@@ -53,17 +63,23 @@ class ScrollLine(controller: DanmakuController,
      */
     override fun typesetting(playTime: Long, isPlaying: Boolean, configChanged: Boolean): Int {
         if (isPlaying) {
-            // Single pass: advance drawing items and evict offscreen items without a second traversal/iterator.
-            val iterator = mDrawingItems.iterator()
-            while (iterator.hasNext()) {
-                val item = iterator.next()
+            // Single-pass in-place compaction: advance items and evict offscreen ones with zero iterator allocations.
+            val size = mDrawingItems.size
+            var write = 0
+            for (read in 0 until size) {
+                val item = mDrawingItems[read]
                 val elapsedMs = itemElapsedTimeMs(item)
                 item.x -= getItemSpeed(item) * elapsedMs
                 item.showDuration += elapsedMs
-                if (item.x + item.width <= 0) {
+                if (item.x + item.width <= 0f) {
                     mLayer.releaseItem(item)
-                    iterator.remove()
+                } else {
+                    if (write != read) mDrawingItems[write] = item
+                    write++
                 }
+            }
+            if (write < size) {
+                mDrawingItems.subList(write, size).clear()
             }
         }
 
@@ -95,12 +111,14 @@ class ScrollLine(controller: DanmakuController,
     private fun measureAndLayout() {
         var lastItem: DrawItem<DanmakuData>? = null
         var lastWidthDiff = 0F
-        mDrawingItems.forEach { item ->
+        for (index in 0 until mDrawingItems.size) {
+            val item = mDrawingItems[index]
             item.y = y
             val oldWidth = item.width
             item.measure(mConfig)
+            val prev = lastItem
             // if width of the last item increased, check whether there is enough space
-            if (lastWidthDiff > 0 && lastItem != null && !hasEnoughSpace(lastItem!!, item)) {
+            if (lastWidthDiff > 0 && prev != null && !hasEnoughSpace(prev, item)) {
                 item.x += lastWidthDiff
             }
             lastItem = item
