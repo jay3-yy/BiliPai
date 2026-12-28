@@ -61,6 +61,7 @@ import com.android.purebilibili.core.ui.components.AppTextField
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 import com.android.purebilibili.core.util.localizedString
 import com.android.purebilibili.core.ui.AppDialogAction
 
@@ -353,7 +354,7 @@ private fun AiReplyDualEngineSettings(
         onValueChange = onThresholdChange,
         valueRange = DualEngineFilterConfig.MIN_AI_THRESHOLD..DualEngineFilterConfig.MAX_AI_THRESHOLD,
         steps = 44,
-        valueFormatter = { value -> "${(DualEngineFilterConfig.clampAiThreshold(value) * 100).toInt()}%" },
+        valueFormatter = { value -> "${(DualEngineFilterConfig.clampAiThreshold(value) * 100f).roundToInt()}%" },
     )
     AppPreferenceDivider()
     SettingsSingleChoicePreference(

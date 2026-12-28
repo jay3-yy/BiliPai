@@ -573,12 +573,13 @@ fun AppSliderDialog(
     var draftValue by remember(value, valueRange, steps) {
         mutableFloatStateOf(resolveAppSliderDialogValue(value, valueRange, steps))
     }
+    val resolvedDraftValue = resolveAppSliderDialogValue(draftValue, valueRange, steps)
     val layoutPolicy = remember { resolveAppContentDialogLayoutPolicy() }
-    val confirm = { onConfirm(resolveAppSliderDialogValue(draftValue, valueRange, steps)) }
+    val confirm = { onConfirm(resolvedDraftValue) }
     val slider: @Composable () -> Unit = {
         Column {
             AppText(
-                text = valueFormatter(draftValue),
+                text = valueFormatter(resolvedDraftValue),
                 style = MaterialTheme.typography.titleMedium,
                 color = AppContentColors.link(),
                 modifier = Modifier.align(Alignment.CenterHorizontally),
@@ -706,6 +707,14 @@ fun resolveAppSliderDialogValue(
     val intervalCount = steps.coerceAtLeast(0) + 1
     if (intervalCount <= 1) return clamped
 
-    val interval = (end - start) / intervalCount
-    return (start + round((clamped - start) / interval) * interval).coerceIn(start, end)
+    val startDouble = start.toDouble()
+    val spanDouble = end.toDouble() - startDouble
+    val tickIndex = round(((clamped.toDouble() - startDouble) / spanDouble) * intervalCount)
+        .toInt()
+        .coerceIn(0, intervalCount)
+    if (tickIndex == 0) return start
+    if (tickIndex == intervalCount) return end
+    return (startDouble + (spanDouble * tickIndex) / intervalCount)
+        .toFloat()
+        .coerceIn(start, end)
 }

@@ -1,5 +1,6 @@
 package com.android.purebilibili.core.ui.components
 
+import kotlin.math.roundToInt
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -25,6 +26,19 @@ class AppSelectionPreferencePolicyTest {
     fun `stepped slider snaps to the nearest tick`() {
         assertEquals(5f, resolveAppSliderDialogValue(4.6f, 0f..10f, steps = 3))
         assertEquals(7.5f, resolveAppSliderDialogValue(7.1f, 0f..10f, steps = 3))
+    }
+
+    @Test
+    fun `stepped percentage slider preserves exact ticks without rounding drift`() {
+        val range = 0.50f..0.95f
+        for (percent in 50..95) {
+            val expected = percent / 100f
+            val resolved = resolveAppSliderDialogValue(expected, range, steps = 44)
+            assertEquals(expected, resolved, absoluteTolerance = 1e-6f)
+            assertEquals(percent, (resolved * 100f).roundToInt())
+        }
+        assertEquals(0.80f, resolveAppSliderDialogValue(0.802f, range, steps = 44))
+        assertEquals(80, (resolveAppSliderDialogValue(0.802f, range, steps = 44) * 100f).roundToInt())
     }
 
     @Test

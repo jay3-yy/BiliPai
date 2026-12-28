@@ -3023,7 +3023,7 @@ private fun LazyListScope.playbackFullscreenGestureSettings(
             steps = 5,
             icon = rememberSettingsVector(R.drawable.ph_scribble_loop_24, R.drawable.ms_gesture_24),
             iconTint = AppContentColors.warning(),
-            valueFormatter = { value -> "${(value * 100).toInt()}%" },
+            valueFormatter = { value -> "${(value * 100f).roundToInt()}%" },
         )
         AppPreferenceDivider()
         Column(
