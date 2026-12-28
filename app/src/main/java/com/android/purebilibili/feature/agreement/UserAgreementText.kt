@@ -9,7 +9,7 @@ data class UserAgreementSection(
     @StringRes val bodyLines: List<Int>,
 )
 
-const val USER_AGREEMENT_VERSION = 1
+const val USER_AGREEMENT_VERSION = 2
 
 object UserAgreementText {
     @StringRes
@@ -29,6 +29,14 @@ object UserAgreementText {
                 R.string.user_agreement_privacy_4,
                 R.string.user_agreement_privacy_5,
                 R.string.user_agreement_privacy_6,
+            ),
+        ),
+        UserAgreementSection(
+            title = R.string.user_agreement_section_ai_assistant,
+            bodyLines = listOf(
+                R.string.user_agreement_ai_assistant_1,
+                R.string.user_agreement_ai_assistant_2,
+                R.string.user_agreement_ai_assistant_3,
             ),
         ),
         UserAgreementSection(
