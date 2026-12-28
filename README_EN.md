@@ -12,27 +12,54 @@
 <img src="https://img.shields.io/badge/Android-8.0%2B-34C759?style=flat-square" alt="Android 8.0+" />
 <img src="https://img.shields.io/badge/License-GPLv3-FF3B30?style=flat-square" alt="GPLv3" />
 
-[Download](#download) · [Wiki](https://github.com/jay3-yy/BiliPai/wiki) · [Telegram channel](https://t.me/bilipai666) · [Telegram group](https://t.me/bilipai888/1)
+[Features](#features) · [Download](#download) · [Wiki](https://github.com/jay3-yy/BiliPai/wiki) · [Telegram channel](https://t.me/bilipai666) · [Telegram group](https://t.me/bilipai888/1)
 
 </div>
 
-Built with Kotlin and Jetpack Compose, BiliPai supports videos, bangumi, live streams, feeds, messages and offline downloads, adapting to phones, tablets and foldables.
+Built with Kotlin and Jetpack Compose, BiliPai covers video playback, audio mode & local music, bangumi, live streams, feeds, comments, direct messages, offline downloads and AI assistance—adapting across phones, tablets and foldables, with companion TV and Wear remote modules.
 
 ## Features
 
-| Feature | Details |
-| --- | --- |
-| Playback | DASH, HD quality, danmaku, gestures, speed controls, resume, background play and picture-in-picture |
-| Audio mode | Immersive and vinyl layouts, lyrics, queues, sleep timer, system media controls and Android Auto |
-| Home screen widget | Current title, playback controls, audio resumption, and Watch later / Search shortcuts |
-| Subtitles and notes | Local subtitle import/export, styling and timing; private notes, timestamps and AI-summary drafts |
-| Bangumi and live | Following, adaptive episode grids, large-screen panes and landscape layouts; live categories and danmaku |
-| Feeds and messages | Followed creators, comments, replies, image previews and direct messages |
-| Search and downloads | Video, creator and bangumi search; resumable downloads and local playback |
-| Appearance | Google Material 3, Miuix, optional Liquid Glass with elastic motion, dynamic colors, regular home grids and large-screen layouts |
-| Extensions | Plugins, DLNA / Google Cast and WebDAV settings backup |
+### Video Playback & Fullscreen Controls
+- **Quality & decoding**: DASH, HD / 4K / HDR, HEVC / AV1, FFmpeg Dolby audio decoding, independent audio quality selection, hardware decoding toggle and automatic/manual CDN node selection.
+- **Shaders & visual enhancement**: Built-in Anime4K / FSR1 GLSL upscaling, aspect ratio & flip controls, pinch-to-zoom and dynamic ambient lighting.
+- **Seamless fullscreen & gestures**: In-window fullscreen transitions for both landscape and portrait videos; two-finger speed gestures, long-press speed lock, brightness/volume/seek gestures, sprite filmstrip seek previews, and vertical swipe episode switching for collections/multi-part videos.
+- **Landscape creator bar & side drawer**: Shows creator avatar, name and Follow/Following button in the landscape fullscreen top bar; tapping the avatar opens the creator's video list in the right-side drawer alongside Recommended, Collection and AI Summary tabs.
+- **Continuity & multitasking**: Floating in-app mini-player (with 2D inertial edge-snap & tuck), system Picture-in-Picture (PiP), background audio playback, resume history, A-B loop, sleep timer, interactive videos, official `.ahap` / RichTap haptic tracks and resumable offline downloads.
 
-Some quality tiers require login or account privileges. Appearance, playback, danmaku and background behavior are configurable in Settings. See the [widget and Android Auto guide (Chinese)](docs/wiki/SYSTEM_MEDIA.md) for system media entry points.
+### Danmaku & Subtitles
+- **Full danmaku rendering**: Scroll, top, bottom, reverse, advanced and BAS danmaku with official portrait mask occlusion.
+- **Readability & interaction**: Adaptive light/dark contrast danmaku, automatic white stroke for dark danmaku on dark backgrounds, tap-to-act danmaku (like/copy/block) and interactive poll/rating/follow-triple popups.
+- **Subtitles**: Multi-language subtitle switching, local subtitle import/export, and style/timing offset adjustments.
+
+### Audio Mode & Local Music
+- **Audio-first playback**: Album, vinyl, podcast and immersive layouts with high-refresh frame-interpolated classic & immersive lyrics, translations and romanization.
+- **Local music & mixed playlists**: Scan local audio files with tag and artwork extraction, browse by track/folder/album/artist, and mix local tracks with BiliBili audio in the same playlist.
+- **Audio controls & system integration**: Hardware audio effect presets, loudness normalization, sleep timer fade-out & one-tap repeat, floating bottom audio bar, lock-screen media controls, home screen widgets and Android Auto support.
+
+### AI Assistance & Notes
+- **Video AI companion & notes**: Official AI summary with timestamp jumps, video AI companion and private timestamped note drafts tied to the playback frame.
+- **Built-in AI Settings Assistant**: Presets for 10 popular model providers plus custom OpenAI-compatible endpoints, offline quick-reference directory, direct navigation to settings and previewable/undoable playback setting changes.
+- **Comment filtering & translation**: On-demand ONNX Runtime + local model dual-engine AI bot detection for comments, plus automatic foreign-language comment translation.
+
+### Feeds, Bangumi, Live & Social
+- **Home & discovery**: Web/App recommendation feeds, regular grids with official 4:3 covers, pinch-to-resize grid columns, long-press quick preview, recommendation deduplication cooldown & count badges, undoable "Not interested" feedback, Popular, Ranking, Categories, Watch Later, History, two-pane Favorites on wide screens and Creator Spaces.
+- **Vertical immersive feed**: Swipe through vertical recommendations and collection parts with creator preview sheets and inline comments.
+- **Bangumi & live**: Series following, adaptive episode lists and wide-screen panes; live rooms with same-category quick switching, live danmaku, resizable/translucent landscape chat windows and live filtering by title, streamer or category.
+- **Dynamics, comments & messages**: Followed creator feeds with update window filters, gesture image viewer, instant article reader, rich link previews with an isolated anonymous web process; comments with one-tap Tree/Classic sub-reply switching, `@` mention preservation & draft recovery, compact IP/gender tags, level/keyword/user blocking and full direct messaging.
+
+### Content Filtering
+- **Multi-dimensional rules**: Filter by title, creator, actual video tags, official categories, duration, view count and like ratio, plus toggles to hide course/classroom videos and charging-exclusive videos.
+- **Scoped rules & exemptions**: Independent toggles for Recommendations, Popular, Ranking and Search, with creator whitelist and followed-creator exemption; batched tag/category lookups with rate-limit backoff.
+- **SponsorBlock**: Automatically skip sponsored segments, intros, outros and interaction reminders, with community segment submission.
+
+### Appearance, Multi-Device & System Integration
+- **Dual design systems & Liquid Glass**: Google Material 3 and Miuix component suites, optional Android 13+ Liquid Glass with elastic motion, MaterialKolor dynamic colors, separate light/dark wallpapers with blur/dimming sliders.
+- **Theme & skin center**: One-tap sync of your BiliBili account's equipped official theme/garb, or import static `.bpskin` skin packs.
+- **Multi-device support**: Optimized for phones, tablets and foldables (companion split-pane playback, tabletop posture, keyboard shortcuts, mouse wheel and gamepad support), plus companion TV (`app-tv`) and Wear OS remote (`app-wear`) modules.
+- **System features & backup**: Free-drag predictive back gestures, multi-account & purpose-account isolation, home screen widgets, Quick Settings tiles, DLNA / Google Cast, nearby device handoff, and WebDAV / local settings backup.
+
+Some quality tiers and APIs require login or account privileges. See the [widget and Android Auto guide (Chinese)](docs/wiki/SYSTEM_MEDIA.md) for system media entry points.
 
 ## Preview
 
@@ -49,9 +76,7 @@ Screenshots show Liquid Glass in a few parts of the app.
 
 </div>
 
-Appearance varies by version, theme and screen size.
-
-Beyond the screenshots: tap-to-act danmaku, swipe-up fullscreen with ambient light in portrait playback, audio mode, AI note summaries, subtitle import/export, plugins, DLNA / Google Cast casting, WebDAV settings backup and more; some features vary with the Android version.
+Appearance varies by version, theme and screen size; the app includes many features beyond the screenshots.
 
 ## Download
 
@@ -61,29 +86,26 @@ Get APKs and release notes from the [Telegram channel](https://t.me/bilipai666).
 - Sign in with a TV QR code, password, SMS code or imported cookies
 - Allow installation from the source used to open the APK
 
-## Plugins
+## Plugins & Extensions
 
-Built-in plugins cover sponsor skipping, ad filtering, Anime4K, danmaku, eye care, recommendations and casting. Additional extension formats include:
+Built-in plugins cover sponsor skipping, ad filtering, content filtering, Anime4K, danmaku, eye care, recommendations and casting. Additional extension formats include:
 
-- JSON / `.bp` rules: import by URL for content filtering, danmaku processing and more.
-- `.bpx.js` / `.bpx.json` extensions (BPX v2): run in an isolated QuickJS process (cookie-free HTTP, exact domain allowlist, automatic circuit breaker) across eight host slots (`detail.companion`, `action.menu`, `player.track`, `home.lens`, `community.craft`, `comment.composer`, `feed.pipe`, `theme.skin`), installable via signed registries, local files, local `.zip` sticker packs, or pasted source / preview links.
-- `.bilipai.js` plugins: add content sources such as live streams, video catalogs and scraped web content inside QuickJS.
-- `.bpskin` skin packs: import backgrounds, colors and selected motion assets without executing code.
-
-Enable **去广告增强** (ad filtering) in the plugin center and edit **视频标签屏蔽词** to block keywords in actual video tags across home recommendations, search results and related videos. Refresh the list after changing rules. With no tag keywords, no extra tag requests are made. Tag lookups coalesce requests for the same video, cap concurrency and back off after failures or rate limits; completed lookups backfill active home and related lists, while failed or timed-out lookups keep videos whose tags could not be checked.
+- **BPX v2 extensions (`.bpx.js` / `.bpx.json`)**: Run in an isolated QuickJS process (cookie-free HTTP, exact domain allowlist, automatic circuit breaker) across eight host slots (`detail.companion`, `action.menu`, `player.track`, `home.lens`, `community.craft`, `comment.composer`, `feed.pipe`, `theme.skin`), installable via signed registries, local files, local `.zip` sticker packs, or pasted source / preview links.
+- **Legacy JS plugins (`.bilipai.js`)**: Add content sources such as live streams, video catalogs and scraped web content inside QuickJS.
+- **JSON / `.bp` rules**: Import by URL for content filtering, danmaku processing and more.
+- **`.bpskin` skin packs**: Import backgrounds, colors and selected motion assets without executing code.
 
 Review the source and declared permissions before importing third-party extensions. The official plugin marketplace and developer documentation live in [BiliPai-Plugins](https://github.com/jay3-yy/BiliPai-Plugins) (default signed registry: `https://jay3-yy.github.io/BiliPai-Plugins/registry.json`). In-repo references: [extension development guide](docs-site/reference/spec.md), [official cookbook](plugins/bpx-cookbook/), [standalone community registry template](plugins/community-registry/README.md), and [legacy JS plugin generator](plugins/tools/create-plugin.js).
 
-## Recent updates
+## Recent Updates (v0.15.7)
 
-- Ad filtering supports blocked video-tag keywords; video cards show a "竖屏" (vertical) badge by playback size; the dynamic page can hide its top uploader avatar bar.
-- Tablet embedded and fullscreen players share landscape danmaku styling; the player gains standalone loading and buffering indicators.
-- Returning to the story feed resumes unseen content; history is only written after real playback, and returning to details no longer sticks to the cover.
-- Comment translation handles Chinese reply prefixes and mixed-language text, while Chinese-dominant comments no longer show the translate action; sub-reply details keep scroll position and like states no longer revert.
-- Search input syncs one-way into the query, fixing cursors, selections and IME composition being reset by async writes.
-- Fullscreen-to-mini-player transitions release the orientation lock; watch-later cards gain a remove action and the Miuix floating dock uses frosted backgrounds in both materials.
+- **Landscape creator bar & uploads drawer**: Added creator avatar, name and Follow/Following button to the landscape fullscreen top bar; tapping the avatar opens the creator's video list in the right-side drawer.
+- **Audio mode & local music**: Added local music scanning (browse by track/folder/album/artist) and mixed local + BiliBili playlists; added high-refresh frame interpolation with lifecycle gating for classic lyrics; fixed background audio pausing shortly after screen-off.
+- **Content filtering & recommendation dedupe**: Added toggles to block course/classroom videos, charging-exclusive videos and category keywords; streamlined keyword editors into count dialogs with batched lookups; fixed duplicate recommendation counting after background resume.
+- **Comments & danmaku**: Styled comment IP location and gender as compact rounded pills on the timestamp row, preserved `@` mentions and drafts, and compacted narrow-screen action rows; fixed `ArrayList.removeLast()` crash on Android 14 and below and improved dense danmaku hit testing.
+- **Live, web links & playback**: Added same-category live switching and resizable landscape chat windows; improved rich link previews with an isolated anonymous web process; fixed portrait feed auto-advancing into unactivated collections.
 
-See [CHANGELOG.md](CHANGELOG.md) for details.
+See [CHANGELOG.md](CHANGELOG.md) for the full history.
 
 ## Build
 
