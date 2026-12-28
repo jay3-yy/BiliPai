@@ -18,6 +18,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import com.android.purebilibili.core.ui.AppThemeConfig
 import com.android.purebilibili.core.ui.LocalAppThemeConfig
+import com.android.purebilibili.data.model.response.MentionSearchUser
+import com.android.purebilibili.feature.video.viewmodel.CommentMention
 import com.android.purebilibili.data.model.response.EmoteItem
 import com.android.purebilibili.data.model.response.EmotePackage
 import com.android.purebilibili.feature.video.viewmodel.CommentComposerDraft
@@ -103,6 +105,31 @@ class CommentInputDialogUiRegressionTest {
     }
 
     @Test
+    fun selectingUser_keepsUidUntilMentionIsEdited() {
+        var mentions = emptyList<CommentMention>()
+        composeRule.setContent {
+            MaterialTheme {
+                CommentInputDialog(
+                    visible = true,
+                    draftKey = "mention",
+                    onDismiss = {},
+                    onSend = { _, _, _ -> },
+                    mentionUsers = listOf(MentionSearchUser(uid = 42L, name = "小明")),
+                    onDraftChange = { _, _, _, selected -> mentions = selected },
+                )
+            }
+        }
+        val input = composeRule.onNodeWithTag("comment_composer_input")
+        input.performTextReplacement("@小")
+        composeRule.onNodeWithText("小明").performClick()
+        composeRule.onNodeWithText("插入 @（1）").performClick()
+        input.assertTextEquals("@小明 ")
+        composeRule.runOnIdle { assertEquals(listOf(CommentMention(0, "小明", 42L)), mentions) }
+        input.performTextReplacement("@小明同学 ")
+        composeRule.runOnIdle { assertTrue(mentions.isEmpty()) }
+    }
+
+    @Test
     fun replySessions_restoreTheirOwnDraftAndClearOnlyThePublishedReply() {
         val drafts = mutableStateOf(CommentComposerDraftState().open())
         val target = mutableStateOf(20L)
@@ -115,11 +142,12 @@ class CommentInputDialogUiRegressionTest {
                     visible = true,
                     draftKey = "$replyRpid:${session.sessionId}",
                     initialText = draft.text,
+                    initialMentions = draft.mentions,
                     initialImageUris = draft.imageUris,
                     initialSyncToDynamic = draft.syncToDynamic,
-                    onDraftChange = { text, images, sync ->
+                    onDraftChange = { text, images, sync, mentions ->
                         drafts.value = drafts.value.update(
-                            session.sessionId, replyRpid, CommentComposerDraft(text, images, sync)
+                            session.sessionId, replyRpid, CommentComposerDraft(text, images, sync, mentions)
                         )
                     },
                     onDismiss = {},

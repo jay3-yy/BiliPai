@@ -249,7 +249,7 @@
     <string name="w10v_retry_sub_query">重试订阅查询</string>
     <string name="w10v_comment_clip_label">评论</string>
     <string name="w10v_fraud_ok_title">评论正常</string>
-    <string name="w10v_fraud_ok_desc">您的评论可以被其他用户正常看到。</string>
+    <string name="w10v_fraud_ok_desc">游客可以查到这条评论。</string>
     <string name="w10v_fraud_self_only_title">评论仅自己可见</string>
     <string name="w10v_fraud_self_only_desc">发表账号可以查到这条评论，游客无法查到。</string>
     <string name="w10v_fraud_invisible_title">评论已不可见</string>
@@ -258,8 +258,10 @@
     <string name="w10v_fraud_reviewing_desc">游客在最新评论列表里没有找到这条评论，但可以打开它的回复页。</string>
     <string name="w10v_fraud_hidden_title">评论被前端隐藏</string>
     <string name="w10v_fraud_hidden_desc">接口返回了这条评论，并标记为隐藏。</string>
-    <string name="w10v_fraud_unknown_title">检测结果未知</string>
-    <string name="w10v_fraud_unknown_desc">无法确定评论状态，可能是网络问题导致检测失败。</string>
+    <string name="comment_check_not_found">暂未找到评论</string>
+    <string name="comment_check_not_found_desc">发表账号和游客暂时都查不到这条评论。可以稍后重新检查。</string>
+    <string name="w10v_fraud_unknown_title">暂时无法确认可见性</string>
+    <string name="w10v_fraud_unknown_desc">暂时无法确认其他人能否看到这条评论。请稍后在「评论检查记录」中重新检查，避免重复发送。</string>
     <string name="w10v_fraud_body_fmt">%1$s\n\n评论内容：%2$s</string>
     <string name="w10v_delete_comment">删除评论</string>
     <string name="w10v_got_it">知道了</string>

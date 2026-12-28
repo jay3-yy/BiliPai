@@ -15,5 +15,7 @@ enum class CommentFraudStatus {
     /** 评论数据存在但前端隐藏（invisible，可能被 UP 拉黑） */
     INVISIBLE,
     /** 检测失败 / 未知 */
-    UNKNOWN
+    UNKNOWN,
+    /** 按编号查询时发表账号也暂时找不到，不能据此断定已删除。 */
+    NOT_FOUND
 }

@@ -227,6 +227,9 @@
     <string name="cd_cmt_sensitive">评论内容包含敏感信息</string>
     <string name="cd_cmt_too_long">评论字数过多</string>
     <string name="cd_blocked_by_up">您已被UP主拉黑</string>
+    <string name="cd_cmt_single_punctuation">不能只发送一个标点符号，请补充评论内容</string>
+    <string name="cd_cmt_session_changed">登录状态已变化，请确认账号后重新发送</string>
+    <string name="cd_cmt_unconfirmed">未收到评论编号，请先查看评论区，避免重复发送</string>
     <string name="cd_cmt_duplicate">重复评论，请勿刷屏</string>
     <string name="cd_send_fail_fmt">发送失败 (%1$d)</string>
     <string name="cd_img_read_fail">无法读取图片文件</string>

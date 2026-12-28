@@ -5190,7 +5190,8 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         replyRpid: Long?,
         text: String,
         imageUris: List<Uri>,
-        syncToDynamic: Boolean
+        syncToDynamic: Boolean,
+        mentions: List<CommentMention> = emptyList(),
     ) {
         val currentVideoId = (_uiState.value as? VideoPlaybackUiState.Success)?.info?.bvid.orEmpty()
         if (videoId.isBlank() || (currentVideoId.isNotBlank() && currentVideoId != videoId)) return
@@ -5205,7 +5206,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 comments = state.comments.update(
                     sessionId,
                     replyRpid,
-                    CommentComposerDraft(text, imageUris, syncToDynamic)
+                    CommentComposerDraft(text, imageUris, syncToDynamic, mentions)
                 )
             )
         }
@@ -5680,6 +5681,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                     replyRoot = replyTo?.root
                 )
                 val picturesResult = uploadCommentPictures(imageUris)
+                if (sendAccount != com.android.purebilibili.core.store.TokenManager.accountIdentity.value) return@launch
                 val pictures = picturesResult.getOrElse { uploadError ->
                     Logger.e(
                         "PlayerVM",
@@ -5693,6 +5695,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 com.android.purebilibili.data.repository.CommentRepository
                     .addComment(
                         aid = sendAid,
+                        atNameToMid = sentDraft.mentionIdsFor(message),
                         message = outgoingMessage,
                         root = root,
                         parent = parent,
@@ -5739,6 +5742,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                         ))
                     }
                     .onFailure { error ->
+                        if (sendAccount != com.android.purebilibili.core.store.TokenManager.accountIdentity.value) return@onFailure
                         Logger.e(
                             "PlayerVM",
                             "Comment send failed: aid=$sendAid, root=$root, parent=$parent, pictureCount=${pictures.size}, message=${error.message}",

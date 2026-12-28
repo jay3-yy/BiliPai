@@ -9,6 +9,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
+import com.android.purebilibili.feature.video.viewmodel.CommentMention
+import com.android.purebilibili.feature.video.viewmodel.editCommentMentions
 import com.android.purebilibili.core.network.DynamicRepostContentItem
 import com.android.purebilibili.core.ui.AppModalBottomSheet
 import com.android.purebilibili.core.ui.components.*
@@ -27,22 +29,28 @@ fun RepostDialog(
     onRepost: (String, Boolean, List<DynamicRepostContentItem>, DynamicCreateTopic?, (Boolean) -> Unit) -> Unit,
 ) {
     var text by remember(contentKey) { mutableStateOf("") }
-    var mentions by remember(contentKey) { mutableStateOf<Map<String, Long>>(emptyMap()) }
+    var mentions by remember(contentKey) { mutableStateOf<List<CommentMention>>(emptyList()) }
     var topic by remember(contentKey) { mutableStateOf<DynamicCreateTopic?>(null) }
     var alsoComment by remember(contentKey) { mutableStateOf(false) }
     var posting by remember(contentKey) { mutableStateOf(false) }
     AppModalBottomSheet(modifier = modifier, onDismissRequest = { if (!posting) onDismiss() }) {
         Column(Modifier.fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.85f).dp).verticalScroll(rememberScrollState()).imePadding().navigationBarsPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             AppText(stringResource(R.string.w11_repost_dynamic))
-            AppTextField(value = text, onValueChange = { if (!posting) text = it.take(2000) }, placeholder = stringResource(R.string.w11_repost_hint), singleLine = false, minLines = 3, maxLines = 5, modifier = Modifier.fillMaxWidth())
+            AppTextField(value = text, onValueChange = {
+                if (!posting) {
+                    val next = it.take(2000)
+                    mentions = editCommentMentions(mentions, text, next, next.length)
+                    text = next
+                }
+            }, placeholder = stringResource(R.string.w11_repost_hint), singleLine = false, minLines = 3, maxLines = 5, modifier = Modifier.fillMaxWidth())
             ShareRichTextTools(
                 contentKey = contentKey, enabled = !posting,
                 onAppend = { text = (text + it).take(2000) },
                 onMentions = { selected ->
                     val nextText = text + selected.joinToString(separator = "") { "@${it.name} " }
                     if (nextText.length <= 2000) {
+                        mentions = editCommentMentions(mentions, text, nextText, nextText.length, selected)
                         text = nextText
-                        mentions = mentions + selected.associate { it.name to it.uid }
                         true
                     } else false
                 },

@@ -71,6 +71,12 @@ fun CommentFraudResultDialog(
                 description = lfmtFraudCtx.getString(R.string.w10v_fraud_hidden_desc),
                 color = FraudStatusColor.ORANGE
             )
+            CommentFraudStatus.NOT_FOUND -> FraudDialogInfo(
+                icon = Icons.Outlined.Schedule,
+                title = lfmtFraudCtx.getString(R.string.comment_check_not_found),
+                description = lfmtFraudCtx.getString(R.string.comment_check_not_found_desc),
+                color = FraudStatusColor.ORANGE
+            )
             CommentFraudStatus.UNKNOWN -> FraudDialogInfo(
                 icon = Icons.Outlined.HelpOutline,
                 title = lfmtFraudCtx.getString(R.string.w10v_fraud_unknown_title),

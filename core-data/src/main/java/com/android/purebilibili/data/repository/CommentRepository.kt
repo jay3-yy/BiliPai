@@ -6,6 +6,8 @@ import android.provider.OpenableColumns
 import com.android.purebilibili.core.store.AccountSessionIdentity
 import com.android.purebilibili.core.store.ContentFilterRules
 import com.android.purebilibili.core.store.TokenManager
+import com.android.purebilibili.core.network.AccountCookieSession
+import com.android.purebilibili.core.network.AccountCookieStore
 import com.android.purebilibili.core.network.BilibiliApi
 import com.android.purebilibili.core.network.BuvidManager
 import com.android.purebilibili.core.network.NetworkModule
@@ -37,6 +39,7 @@ import java.util.TreeMap
 import com.android.purebilibili.data.core.R
 import com.android.purebilibili.core.util.coreDataLocalizedString
 
+private const val COMMENT_CHECK_CACHE_CONTROL = "no-cache, no-store"
 private val COMMENT_STANDARD_EMOTE_IDS = listOf(1L, 2L, 53L, 4L)
 
 internal fun mergeCommentEmotePackages(
@@ -98,6 +101,21 @@ internal suspend fun recoverUnavailableSubReplyTarget(
         throw e
     } catch (e: Exception) {
         Result.failure(e)
+    }
+}
+
+internal fun encodeCommentMentions(atNameToMid: Map<String, Long>): String? =
+    atNameToMid.takeIf { it.isNotEmpty() }?.let { Json.encodeToString(it) }
+
+internal fun AddReplyData.postedCommentReceipt(): ReplyItem? {
+    val id = reply?.rpid?.takeIf { it > 0L }
+        ?: rpid.takeIf { it > 0L }
+        ?: rpidStr.toLongOrNull()?.takeIf { it > 0L }
+        ?: return null
+    return when {
+        reply == null -> ReplyItem(rpid = id)
+        reply.rpid == id -> reply
+        else -> reply.copy(rpid = id)
     }
 }
 
@@ -1146,7 +1164,7 @@ object CommentRepository {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            CoreDataLog.e("CommentRepo", "searchMentionUsers exception: keyword=$keyword", e)
+            CoreDataLog.e("CommentRepo", "searchMentionUsers failed: ${e.javaClass.simpleName}")
             Result.failure(e)
         }
     }
@@ -1157,7 +1175,7 @@ object CommentRepository {
      * @param message 评论内容
      * @param root 根评论 rpid（回复时需要）
      * @param parent 父评论 rpid
-     * @return 新评论的 rpid
+     * @return 有完整回执时返回新评论，仅收到编号时返回 null
      */
     suspend fun addComment(
         aid: Long,
@@ -1165,8 +1183,9 @@ object CommentRepository {
         root: Long = 0,
         parent: Long = 0,
         pictures: List<ReplyPicture> = emptyList(),
-        syncToDynamic: Boolean = false
-    ): Result<ReplyItem?> = withContext(Dispatchers.IO) {
+        syncToDynamic: Boolean = false,
+        atNameToMid: Map<String, Long> = emptyMap(),
+    ): Result<ReplyItem?> =
         addCommentForSubject(
             oid = aid,
             type = 1,
@@ -1174,9 +1193,9 @@ object CommentRepository {
             root = root,
             parent = parent,
             pictures = pictures,
-            syncToDynamic = syncToDynamic
+            syncToDynamic = syncToDynamic,
+            atNameToMid = atNameToMid,
         )
-    }
 
     suspend fun addCommentForSubject(
         oid: Long,
@@ -1185,57 +1204,74 @@ object CommentRepository {
         root: Long = 0,
         parent: Long = 0,
         pictures: List<ReplyPicture> = emptyList(),
-        syncToDynamic: Boolean = false
-    ): Result<ReplyItem?> = withContext(Dispatchers.IO) {
-        try {
-            val postingAccount = TokenManager.accountIdentity.value
-            val csrf = com.android.purebilibili.core.store.TokenManager.csrfCache
-            if (csrf.isNullOrEmpty()) {
-                return@withContext Result.failure(Exception(coreDataLocalizedString(R.string.cd_login_req, "请先登录")))
-            }
-            val picturePayload = buildPicturesPayload(pictures)
-            
-            val response = api.addReply(
-                oid = oid,
-                type = type,
-                message = message,
-                root = root.takeIf { it > 0L },
-                parent = parent.takeIf { it > 0L },
-                pictures = picturePayload,
-                syncToDynamic = resolveSyncToDynamicField(syncToDynamic),
-                csrf = csrf
-            )
-            
-            if (response.code == 0) {
-                val reply = response.data?.reply
-                if (reply != null && reply.rpid > 0L) {
-                    // 宿主旁路（如手机端反诈存库）在注入方自己的作用域里执行，不阻塞发布主流程。
-                    onCommentPosted?.invoke(reply, oid, type, root, parent, message, postingAccount)
+        syncToDynamic: Boolean = false,
+        atNameToMid: Map<String, Long> = emptyMap(),
+    ): Result<ReplyItem?> {
+        val postingAccount = TokenManager.accountIdentity.value
+        return withContext(Dispatchers.IO) {
+            try {
+                val session = AccountCookieSession.main()
+                val cookies = AccountCookieStore.read(NetworkModule.appContext, session)
+                val csrf = cookies["bili_jct"]
+                if (session.sessData.isBlank() || cookies["SESSDATA"].isNullOrBlank() || csrf.isNullOrBlank()) {
+                    return@withContext Result.failure(Exception(coreDataLocalizedString(R.string.cd_login_req, "请先登录")))
                 }
-                // 立刻返回给 UI 渲染
-                Result.success(reply)
-            } else {
-                CoreDataLog.e(
-                    "CommentRepo",
-                    "addComment failed: oid=$oid, type=$type, root=$root, parent=$parent, pictureCount=${pictures.size}, code=${response.code}, message=${response.message}"
+                val picturePayload = buildPicturesPayload(pictures)
+                check(postingAccount == TokenManager.accountIdentity.value) {
+                    coreDataLocalizedString(R.string.cd_acct_switched_retry, "账号已切换，请重新操作")
+                }
+                val response = api.addReply(
+                    oid = oid,
+                    type = type,
+                    message = message,
+                    root = root.takeIf { it > 0L },
+                    parent = parent.takeIf { it > 0L },
+                    pictures = picturePayload,
+                    atNameToMid = encodeCommentMentions(atNameToMid),
+                    syncToDynamic = resolveSyncToDynamicField(syncToDynamic),
+                    csrf = csrf,
+                    session = session,
                 )
-                val errorMsg = when (response.code) {
-                    -101 -> coreDataLocalizedString(R.string.cd_login_req, "请先登录")
-                    -102 -> coreDataLocalizedString(R.string.cd_acct_banned, "账号被封禁")
-                    -509 -> coreDataLocalizedString(R.string.cd_err_too_frequent, "请求过于频繁")
-                    12002 -> coreDataLocalizedString(R.string.cd_cmt_closed, "评论区已关闭")
-                    12015 -> coreDataLocalizedString(R.string.cd_cmt_captcha_req, "需要评论验证码")
-                    12016 -> coreDataLocalizedString(R.string.cd_cmt_sensitive, "评论内容包含敏感信息")
-                    12025 -> coreDataLocalizedString(R.string.cd_cmt_too_long, "评论字数过多")
-                    12035 -> coreDataLocalizedString(R.string.cd_blocked_by_up, "您已被UP主拉黑")
-                    12051 -> coreDataLocalizedString(R.string.cd_cmt_duplicate, "重复评论，请勿刷屏")
-                    else -> response.message.ifEmpty { coreDataLocalizedString(R.string.cd_send_fail_fmt, "发送失败 (${response.code})", response.code) }
+                if (response.code == 0) {
+                    val receipt = response.data?.postedCommentReceipt()
+                    if (receipt == null) {
+                        CoreDataLog.w("CommentRepo", "addComment missing rpid: type=$type")
+                        val hint = coreDataLocalizedString(
+                            R.string.cd_cmt_unconfirmed, "未收到评论编号，请先查看评论区，避免重复发送"
+                        )
+                        return@withContext Result.failure(Exception(hint))
+                    }
+                    // 仅有编号时仍可做可见性检查，列表则等待完整评论，避免渲染空白卡片。
+                    if (postingAccount == TokenManager.accountIdentity.value) {
+                        onCommentPosted?.invoke(receipt, oid, type, root, parent, message, postingAccount)
+                    }
+                    Result.success(receipt.takeIf { response.data?.reply != null })
+                } else {
+                    CoreDataLog.e(
+                        "CommentRepo",
+                        "addComment failed: oid=$oid, type=$type, root=$root, parent=$parent, pictureCount=${pictures.size}, code=${response.code}, message=${response.message}"
+                    )
+                    val errorMsg = when (response.code) {
+                        -101 -> coreDataLocalizedString(R.string.cd_login_req, "请先登录")
+                        -102 -> coreDataLocalizedString(R.string.cd_acct_banned, "账号被封禁")
+                        -509 -> coreDataLocalizedString(R.string.cd_err_too_frequent, "请求过于频繁")
+                        12002 -> coreDataLocalizedString(R.string.cd_cmt_closed, "评论区已关闭")
+                        12015 -> coreDataLocalizedString(R.string.cd_cmt_captcha_req, "需要评论验证码")
+                        12016 -> coreDataLocalizedString(R.string.cd_cmt_sensitive, "评论内容包含敏感信息")
+                        12025 -> coreDataLocalizedString(R.string.cd_cmt_too_long, "评论字数过多")
+                        12035 -> coreDataLocalizedString(R.string.cd_blocked_by_up, "您已被UP主拉黑")
+                        12051 -> coreDataLocalizedString(R.string.cd_cmt_duplicate, "重复评论，请勿刷屏")
+                        12064 -> coreDataLocalizedString(R.string.cd_cmt_single_punctuation, "不能只发送一个标点符号，请补充评论内容")
+                        else -> response.message.ifEmpty { coreDataLocalizedString(R.string.cd_send_fail_fmt, "发送失败 (${response.code})", response.code) }
+                    }
+                    Result.failure(Exception(errorMsg))
                 }
-                Result.failure(Exception(errorMsg))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                CoreDataLog.e("CommentRepo", "addComment exception: oid=$oid, type=$type, root=$root, parent=$parent", e)
+                Result.failure(e)
             }
-        } catch (e: Exception) {
-            CoreDataLog.e("CommentRepo", "addComment exception: oid=$oid, type=$type, root=$root, parent=$parent", e)
-            Result.failure(e)
         }
     }
 
@@ -1659,6 +1695,10 @@ object CommentRepository {
         }
     }
 
+    private fun requireCommentAccount(account: AccountSessionIdentity) {
+        if (TokenManager.accountIdentity.value != account) throw CancellationException("Comment account changed")
+    }
+
     /** 按游客和作者视角检查一条已发布的评论。 */
     suspend fun checkCommentStatus(
         aid: Long,
@@ -1666,67 +1706,48 @@ object CommentRepository {
         rootId: Long = 0,
         type: Int = 1,
         manual: Boolean = true,
-    ): Result<CommentFraudStatus> = withContext(Dispatchers.IO) {
-        try {
-            val status = if (rootId == 0L) {
-                checkRootComment(aid, type, rpid, manual)
-            } else {
-                checkThreadReply(aid, type, rootId, rpid)
+    ): Result<CommentFraudStatus> {
+        val account = TokenManager.accountIdentity.value
+        return withContext(Dispatchers.IO) {
+            try {
+                requireCommentAccount(account)
+                val status = if (rootId == 0L) {
+                    checkRootVisibility(
+                        oid = aid, type = type, rpid = rpid, manual = manual,
+                        readLatest = {
+                            guestApi.getReplyListMain(
+                                mapOf("oid" to aid.toString(), "type" to type.toString(), "mode" to "2") +
+                                    resolveCommentMainListPaginationParameters(1, null),
+                                cacheControl = COMMENT_CHECK_CACHE_CONTROL,
+                            )
+                        },
+                        reportFailure = { CoreDataLog.w("CommentFraud", it) },
+                        readThread = { guest ->
+                            requireCommentAccount(account)
+                            val client = if (guest) guestApi else api
+                            client.getReplyReply(
+                                oid = aid, type = type, root = rpid, pn = 1, sort = 1,
+                                cacheControl = COMMENT_CHECK_CACHE_CONTROL,
+                            )
+                        },
+                    )
+                } else {
+                    val public = scanThreadForReply(guestApi, aid, type, rootId, rpid, account)
+                    requireCommentAccount(account)
+                    val author = if (public.requestSucceeded && !public.found) {
+                        scanThreadForReply(api, aid, type, rootId, rpid, account)
+                    } else CommentPresenceProbe(false, false)
+                    resolveReplyFraudStatus(public, author, confirmedNotFoundAfterRetry = false)
+                }
+                requireCommentAccount(account)
+                Result.success(status)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                CoreDataLog.w("CommentFraud", "评论可见性查询失败: ${error.javaClass.simpleName}")
+                Result.success(CommentFraudStatus.UNKNOWN)
             }
-            Result.success(status)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: Exception) {
-            CoreDataLog.w("CommentFraud", "评论可见性查询失败: ${error.message}")
-            Result.success(CommentFraudStatus.UNKNOWN)
         }
-    }
-
-    private fun ReplyItem.publicFraudStatus(): CommentFraudStatus =
-        if (invisible) CommentFraudStatus.INVISIBLE else CommentFraudStatus.NORMAL
-
-    private suspend fun checkRootComment(oid: Long, type: Int, rpid: Long, manual: Boolean): CommentFraudStatus {
-        val publicList = guestApi.getReplyListMain(
-            mapOf("oid" to oid.toString(), "type" to type.toString(), "mode" to "2", "pagination_str" to """{"offset":""}"""),
-        )
-        if (publicList.code != 0 || publicList.data == null) return CommentFraudStatus.UNKNOWN
-        val listedReply = (publicList.data.replies.orEmpty() + publicList.data.collectTopReplies())
-            .firstOrNull { it.rpid == rpid }
-        if (listedReply != null) return listedReply.publicFraudStatus()
-
-        val authorThread = api.getReplyReply(oid = oid, type = type, root = rpid, pn = 1)
-        val authorRoot = authorThread.data?.root?.takeIf { authorThread.code == 0 && it.rpid == rpid }
-        val authorProbe = CommentPresenceProbe(
-            requestSucceeded = authorThread.code == 0 || authorThread.code == 12022,
-            found = authorRoot != null,
-            deletedHint = authorThread.code == 12022,
-            invisible = authorRoot?.invisible == true,
-        )
-        val publicThread = if (authorRoot != null) {
-            guestApi.getReplyReply(oid = oid, type = type, root = rpid, pn = 1)
-        } else null
-        val publicRoot = publicThread?.takeIf { it.code == 0 }?.data?.root?.takeIf { it.rpid == rpid }
-        if (publicRoot?.invisible == true) return CommentFraudStatus.INVISIBLE
-        return resolveRootFraudStatus(
-            guestSeekProbe = CommentPresenceProbe(requestSucceeded = true, found = false),
-            authSeekProbe = authorProbe,
-            guestReplyPageVisible = when {
-                publicRoot != null -> true
-                publicThread?.code == 12022 -> false
-                else -> null
-            },
-            confirmedNotFoundAfterRetry = false,
-            manual = manual,
-        )
-    }
-
-    private suspend fun checkThreadReply(oid: Long, type: Int, root: Long, rpid: Long): CommentFraudStatus {
-        val public = scanThreadForReply(guestApi, oid, type, root, rpid)
-        if (!public.requestSucceeded) return CommentFraudStatus.UNKNOWN
-        if (public.found) return resolveReplyFraudStatus(public, public, confirmedNotFoundAfterRetry = false)
-
-        val author = scanThreadForReply(api, oid, type, root, rpid)
-        return resolveReplyFraudStatus(public, author, confirmedNotFoundAfterRetry = false)
     }
 
     private suspend fun scanThreadForReply(
@@ -1735,10 +1756,21 @@ object CommentRepository {
         type: Int,
         root: Long,
         rpid: Long,
+        account: AccountSessionIdentity,
     ): CommentPresenceProbe {
         var page = 1
         while (true) {
-            val response = client.getReplyReply(oid = oid, type = type, root = root, pn = page, sort = 1)
+            requireCommentAccount(account)
+            val response = client.getReplyReply(
+                oid = oid, type = type, root = root, pn = page, sort = 1,
+                cacheControl = COMMENT_CHECK_CACHE_CONTROL,
+            )
+            // 楼层不可用时子回复仍可能单独可读，按子回复自己的编号确认。
+            if (response.code == 12006) {
+                requireCommentAccount(account)
+                return client.getReplyDetail(oid, type, rpid, cacheControl = COMMENT_CHECK_CACHE_CONTROL)
+                    .targetProbe(oid, type, root, rpid)
+            }
             if (response.code == 12022) return CommentPresenceProbe(true, false, deletedHint = true)
             val data = response.data
             if (response.code != 0 || data == null) return CommentPresenceProbe(false, false)
@@ -1746,6 +1778,11 @@ object CommentRepository {
             val match = replies.firstOrNull { it.rpid == rpid }
             if (match != null) return CommentPresenceProbe(true, true, invisible = match.invisible)
             if (replies.isEmpty()) return CommentPresenceProbe(true, false)
+            val paging = data.page
+            if (paging.num != page || paging.size <= 0) return CommentPresenceProbe(false, false)
+            if (paging.count > 0 && page.toLong() * paging.size >= paging.count) {
+                return CommentPresenceProbe(true, false)
+            }
             page++
         }
     }

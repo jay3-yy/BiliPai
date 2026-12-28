@@ -1117,7 +1117,6 @@ fun VideoCommentSheetHost(
                     latest.replyTarget?.rpid == composerReplyRpid &&
                     !latest.isSending
                 ) {
-                    commentViewModel.updateCommentDraft(composerSessionId, composerReplyRpid, text, images, sync)
                     commentViewModel.sendComment(text, images, sync)
                 }
             },
@@ -1127,10 +1126,11 @@ fun VideoCommentSheetHost(
             canInputComment = commentState.canInputComment,
             emotePackages = builtInEmotePackages,
             initialText = composerDraft?.text.orEmpty(),
+            initialMentions = composerDraft?.mentions.orEmpty(),
             initialImageUris = composerDraft?.imageUris.orEmpty(),
             initialSyncToDynamic = composerDraft?.syncToDynamic ?: false,
-            onDraftChange = { text, images, sync ->
-                commentViewModel.updateCommentDraft(composerSessionId, composerReplyRpid, text, images, sync)
+            onDraftChange = { text, images, sync, mentions ->
+                commentViewModel.updateCommentDraft(composerSessionId, composerReplyRpid, text, images, sync, mentions)
             },
             bpxVideoContextProvider = bpxVideoContextProvider,
         )

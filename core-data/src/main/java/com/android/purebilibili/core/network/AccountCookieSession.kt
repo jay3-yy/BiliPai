@@ -6,11 +6,15 @@ import com.android.purebilibili.core.network.policy.resolveHomeFeedCookieAnonymi
 import com.android.purebilibili.core.store.SessionStorageCipher
 import com.android.purebilibili.core.store.StoredAccountSession
 import com.android.purebilibili.core.store.TokenManager
+import com.android.purebilibili.core.util.coreDataLocalizedString
+import com.android.purebilibili.data.core.R
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import okhttp3.Cookie
+import okhttp3.FormBody
 import okhttp3.Interceptor
 import okhttp3.Response
+import java.net.ProtocolException
 import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -167,7 +171,8 @@ class AccountCookieInterceptor : Interceptor {
             return chain.proceed(request.newBuilder().removeHeader("Cookie").build())
         }
         val cookies = AccountCookieStore.read(NetworkModule.appContext, session)
-        val boundRequest = applyWebPlaybackHeaders(
+        if (request.isCommentPost()) validateCommentSession(request, session, cookies)
+        val boundRequest = applyAccountApiHeaders(
             request.newBuilder()
                 .header("Cookie", cookies.entries.joinToString("; ") { "${it.key}=${it.value}" })
                 .build(),
@@ -225,9 +230,33 @@ internal fun bindPlaybackAccountCookieSession(
         .build()
 }
 
-/** 播放与设备激活使用同一请求身份，账号头跟随最终发送的 Cookie。 */
-internal fun applyWebPlaybackHeaders(request: okhttp3.Request, cookies: Map<String, String>): okhttp3.Request {
-    if (request.url.encodedPath !in setOf("/x/player/wbi/playurl", "/x/internal/gaia-gateway/ExClimbWuzhi")) return request
+private fun okhttp3.Request.isCommentPost(): Boolean =
+    method == "POST" && url.host == "api.bilibili.com" && url.encodedPath == "/x/v2/reply/add"
+
+/** 排队期间 Cookie 可能轮换。禁止带着旧表单和新凭据写入，也不自动重发评论。 */
+private fun validateCommentSession(
+    request: okhttp3.Request,
+    session: AccountCookieSession,
+    cookies: Map<String, String>,
+) {
+    val form = request.body as? FormBody
+    val csrf = form?.let { body ->
+        (0 until body.size).firstOrNull { body.name(it) == "csrf" }?.let { body.value(it) }
+    }
+    val expectedMid = session.seed["DedeUserID"]
+    if (cookies["SESSDATA"].isNullOrBlank() || csrf.isNullOrBlank() || csrf != cookies["bili_jct"] ||
+        (expectedMid != null && expectedMid != cookies["DedeUserID"])
+    ) {
+        throw ProtocolException(coreDataLocalizedString(R.string.cd_cmt_session_changed, "登录状态已变化，请确认账号后重新发送"))
+    }
+}
+
+/** 播放、设备激活和发评的账号头均取自本次请求最终发送的 Cookie。 */
+internal fun applyAccountApiHeaders(request: okhttp3.Request, cookies: Map<String, String>): okhttp3.Request {
+    when (request.url.encodedPath) {
+        "/x/player/wbi/playurl", "/x/internal/gaia-gateway/ExClimbWuzhi" -> Unit
+        else -> if (!request.isCommentPost()) return request
+    }
     val builder = request.newBuilder()
         .header("User-Agent", "Dart/3.6 (dart:io)")
         .header("Referer", "https://www.bilibili.com")

@@ -272,6 +272,7 @@ fun CommentDetailScreen(
             }
             CommentInputDialog(
                 visible = showCommentInput,
+                allowImageAttachment = false,
                 draftKey = composerKey,
                 onDismiss = {
                     if (viewModel.composerDrafts.value.sessionId == composerSessionId) {
@@ -284,7 +285,6 @@ fun CommentDetailScreen(
                         viewModel.composerDrafts.value.completedSessionId != composerSessionId &&
                         viewModel.replyingTo.value?.rpid == composerReplyRpid && !viewModel.isSending.value
                     ) {
-                        viewModel.updateCommentDraft(composerSessionId, composerReplyRpid, text, uris, sync)
                         viewModel.sendReply(text, uris, sync)
                     }
                 },
@@ -292,10 +292,11 @@ fun CommentDetailScreen(
                 replyToName = replyingTo?.member?.uname,
                 emotePackages = emotePackages,
                 initialText = composerDraft?.text.orEmpty(),
+                initialMentions = composerDraft?.mentions.orEmpty(),
                 initialImageUris = composerDraft?.imageUris.orEmpty(),
                 initialSyncToDynamic = composerDraft?.syncToDynamic ?: false,
-                onDraftChange = { text, images, sync ->
-                    viewModel.updateCommentDraft(composerSessionId, composerReplyRpid, text, images, sync)
+                onDraftChange = { text, images, sync, mentions ->
+                    viewModel.updateCommentDraft(composerSessionId, composerReplyRpid, text, images, sync, mentions)
                 }
             )
         }

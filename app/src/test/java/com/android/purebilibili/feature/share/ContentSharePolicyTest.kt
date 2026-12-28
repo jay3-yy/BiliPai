@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.share
 
+import com.android.purebilibili.feature.video.viewmodel.CommentMention
 import com.android.purebilibili.core.network.grpc.ProtoWire
 import com.android.purebilibili.data.model.response.*
 import com.android.purebilibili.data.repository.buildDynamicShareSendRequest
@@ -59,8 +60,9 @@ class ContentSharePolicyTest {
 
     @Test
     fun mentionIdentitySurvivesEditingAndNamesDoNotMatchPrefixes() {
-        val content = buildShareRichContents("你好 @小明 同学 @小明同学 ", mapOf("小明" to 42L))
+        val content = buildShareRichContents("你好 @小明 同学 @小明同学 ", listOf(CommentMention(3, "小明", 42L), CommentMention(10, "小明", 42L)))
         assertEquals("你好 @小明 同学 @小明同学 ", content.joinToString("") { it.raw_text })
+        assertEquals(mapOf("小明" to 42L), content.commentMentionIds())
         assertEquals(listOf("42"), content.filter { it.type == 2 }.map { it.biz_id })
     }
 
@@ -78,7 +80,7 @@ class ContentSharePolicyTest {
 
     @Test
     fun repostKeepsMentionAndTopicResourceIdentity() {
-        val contents = buildShareRichContents("@作者 一起看", mapOf("作者" to 42L))
+        val contents = buildShareRichContents("@作者 一起看", listOf(CommentMention(0, "作者", 42L)))
         val request = com.android.purebilibili.core.network.buildDynamicRepostRequest(
             dynamicId = "123", content = "@作者 一起看", richContents = contents,
             topic = DynamicCreateTopic(99L, "讨论"),
@@ -86,7 +88,7 @@ class ContentSharePolicyTest {
         assertEquals("123", request.web_repost_src.dyn_id_str)
         assertEquals(99L, request.dyn_req.topic?.id)
         assertEquals("42", request.dyn_req.content.contents.first { it.type == 2 }.biz_id)
-        assertTrue(buildShareRichContents("", emptyMap()).isEmpty())
+        assertTrue(buildShareRichContents("", emptyList()).isEmpty())
     }
 
     @Test

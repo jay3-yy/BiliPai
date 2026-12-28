@@ -74,10 +74,11 @@ internal fun DynamicCommentInputHost(
         mentionSearchError = mentionState.errorMessage,
         onMentionSearchQueryChange = viewModel::searchCommentMentionUsers,
         initialText = draft.text,
+        initialMentions = draft.mentions,
         initialImageUris = draft.imageUris,
         initialSyncToDynamic = false,
-        onDraftChange = { text, images, sync ->
-            viewModel.updateCommentDraft(draftSessionId, draftReplyRpid, text, images, sync)
+        onDraftChange = { text, images, sync, mentions ->
+            viewModel.updateCommentDraft(draftSessionId, draftReplyRpid, text, images, sync, mentions)
         },
         allowImageAttachment = replyTarget == null,
         showSyncToDynamic = false,

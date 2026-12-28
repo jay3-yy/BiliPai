@@ -88,6 +88,7 @@ data class CommentFraudRecord(
 
             return when {
                 // 0. 初检进行中
+                curr == CommentFraudStatus.NOT_FOUND -> localizedString(R.string.comment_check_not_found_desc, "发表账号和游客暂时都查不到这条评论。可以稍后重新检查。")
                 curr == CommentFraudStatus.UNKNOWN -> localizedString(R.string.w17_cmt_fraud_unchecked, "⚪ 尚未检查或状态暂未确认")
 
                 // 1. 状态健康公开
@@ -118,6 +119,7 @@ data class CommentFraudRecord(
             return when (raw.lowercase().replace("_", "").replace("-", "")) {
                 "normal", "ok" -> CommentFraudStatus.NORMAL
                 "shadowban", "shadowbanned" -> CommentFraudStatus.SHADOW_BANNED
+                "notfound" -> CommentFraudStatus.NOT_FOUND
                 "deleted", "del" -> CommentFraudStatus.DELETED
                 "invisible", "inv" -> CommentFraudStatus.INVISIBLE
                 "underreview", "review", "auditing" -> CommentFraudStatus.UNDER_REVIEW

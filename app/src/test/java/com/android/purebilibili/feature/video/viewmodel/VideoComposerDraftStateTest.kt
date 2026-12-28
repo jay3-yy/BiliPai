@@ -264,25 +264,25 @@ class VideoComposerDraftStateTest {
     fun `send failure keeps the draft and synchronous send flag blocks immediate duplicate clicks`() = runTest(dispatcher) {
         withVideoViewModel { viewModel ->
             coEvery {
-                CommentRepository.addComment(any(), any(), any(), any(), any(), any())
+                CommentRepository.addComment(any(), any(), any(), any(), any(), any(), any())
             } returns Result.failure(IllegalStateException("send failed"))
             val session = viewModel.composerDrafts.value.comments.sessionId
-            viewModel.updateCommentDraft("BV_A", session, null, "retry body", emptyList(), true)
+            viewModel.updateCommentDraft("BV_A", session, null, "@小明 retry body", emptyList(), true, listOf(CommentMention(0, "小明", 42L)))
             val draft = viewModel.composerDrafts.value.comments.drafts[0L]
 
-            viewModel.sendComment("retry body", syncToDynamic = true)
+            viewModel.sendComment("@小明 retry body", syncToDynamic = true)
             assertTrue(viewModel.isSendingComment.value)
             viewModel.sendComment("duplicate body", syncToDynamic = false)
             runCurrent()
 
             assertSame(draft, viewModel.composerDrafts.value.comments.drafts[0L])
-            assertEquals("retry body", draft?.text)
+            assertEquals("@小明 retry body", draft?.text)
             assertEquals(true, draft?.syncToDynamic)
             assertEquals(-1L, viewModel.composerDrafts.value.comments.completedSessionId)
             assertTrue(viewModel.showCommentDialog.value)
             assertFalse(viewModel.isSendingComment.value)
             coVerify(exactly = 1) {
-                CommentRepository.addComment(101L, "retry body", 0L, 0L, emptyList(), true)
+                CommentRepository.addComment(101L, "@小明 retry body", 0L, 0L, emptyList(), true, mapOf("小明" to 42L))
             }
         }
     }

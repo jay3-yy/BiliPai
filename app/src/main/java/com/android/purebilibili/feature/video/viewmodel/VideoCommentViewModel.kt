@@ -1306,10 +1306,12 @@ class VideoCommentViewModel : ViewModel() {
                 }
                 return@launch
             }
+            if (sendAccount != TokenManager.accountIdentity.value) return@launch
             val result = CommentRepository.addCommentForSubject(
+                atNameToMid = sentDraft.mentionIdsFor(message),
                 oid = sendSubject.oid,
                 type = sendSubject.type,
-                message = message,
+                message = resolveCommentReplyMessage(message, sendReplyTarget?.member?.uname, sendReplyTarget?.root),
                 root = root,
                 parent = parent,
                 pictures = pictures,
@@ -1447,13 +1449,14 @@ class VideoCommentViewModel : ViewModel() {
         replyRpid: Long?,
         text: String,
         imageUris: List<Uri>,
-        syncToDynamic: Boolean
+        syncToDynamic: Boolean,
+        mentions: List<CommentMention> = emptyList(),
     ) {
         val immutableUris = imageUris.toImmutableList()
         _commentState.update {
             it.copy(
                 composerDrafts = it.composerDrafts.update(
-                    sessionId, replyRpid, CommentComposerDraft(text, immutableUris, syncToDynamic)
+                    sessionId, replyRpid, CommentComposerDraft(text, immutableUris, syncToDynamic, mentions)
                 )
             )
         }

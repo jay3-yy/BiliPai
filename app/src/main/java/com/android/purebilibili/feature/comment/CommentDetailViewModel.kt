@@ -16,6 +16,9 @@ import com.android.purebilibili.data.model.response.ReplyControl
 import com.android.purebilibili.data.model.response.ReplyItem
 import com.android.purebilibili.data.repository.CommentRepository
 import com.android.purebilibili.feature.video.viewmodel.CommentComposerDraft
+import com.android.purebilibili.feature.video.viewmodel.CommentMention
+import com.android.purebilibili.feature.video.viewmodel.mentionIdsFor
+import com.android.purebilibili.feature.video.viewmodel.resolveCommentReplyMessage
 import com.android.purebilibili.feature.video.viewmodel.CommentComposerDraftState
 import com.android.purebilibili.feature.video.viewmodel.commentComposerDraftKey
 import com.android.purebilibili.feature.video.viewmodel.hasUnavailableFloor
@@ -519,11 +522,12 @@ class CommentDetailViewModel : ViewModel() {
         replyRpid: Long?,
         text: String,
         imageUris: List<Uri>,
-        syncToDynamic: Boolean
+        syncToDynamic: Boolean,
+        mentions: List<CommentMention> = emptyList(),
     ) {
         val immutableUris = imageUris.toImmutableList()
         _composerDrafts.update {
-            it.update(sessionId, replyRpid, CommentComposerDraft(text, immutableUris, syncToDynamic))
+            it.update(sessionId, replyRpid, CommentComposerDraft(text, immutableUris, syncToDynamic, mentions))
         }
     }
 
@@ -554,7 +558,9 @@ class CommentDetailViewModel : ViewModel() {
         viewModelScope.launch {
             // Bind the result to the thread that opened this composer, not the current destination.
             CommentRepository.addCommentForSubject(
-                oid = oid, type = type, message = message, root = rootId,
+                atNameToMid = sentDraft.mentionIdsFor(message),
+                oid = oid, type = type, root = rootId,
+                message = resolveCommentReplyMessage(message, replying.member.uname, replying.root),
                 parent = parentId, syncToDynamic = syncToDynamic
             ).onSuccess { newReply ->
                 if (currentOid == oid && currentType == type && currentRootId == rootId &&

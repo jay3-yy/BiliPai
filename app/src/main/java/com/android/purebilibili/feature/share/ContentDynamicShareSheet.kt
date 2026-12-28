@@ -17,6 +17,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.android.purebilibili.feature.video.viewmodel.CommentMention
+import com.android.purebilibili.feature.video.viewmodel.editCommentMentions
 import com.android.purebilibili.core.network.DynamicRepostContentItem
 import com.android.purebilibili.core.network.NetworkModule
 import com.android.purebilibili.core.store.TokenManager
@@ -24,33 +26,40 @@ import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.AppModalBottomSheet
 import com.android.purebilibili.core.ui.AppModalPresentation
 import com.android.purebilibili.core.ui.components.*
+import com.android.purebilibili.data.repository.CommentRepository
 import com.android.purebilibili.data.repository.VideoDynamicShareRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import com.android.purebilibili.R
 import androidx.compose.ui.res.stringResource
 
-internal fun buildShareRichContents(text: String, mentions: Map<String, Long>): List<DynamicRepostContentItem> {
-    if (text.isEmpty()) return emptyList()
-    val keys = mentions.keys.filter { it.isNotBlank() }.sortedByDescending { it.length }
-    if (keys.isEmpty()) return listOf(DynamicRepostContentItem(text, 1, ""))
-    val regex = Regex(keys.joinToString("|") { Regex.escape("@$it") + "(?=\\s|$)" })
-    return buildList {
+internal fun buildShareRichContents(text: String, mentions: List<CommentMention>): List<DynamicRepostContentItem> =
+    buildList {
         var offset = 0
-        regex.findAll(text).forEach { match ->
-            if (match.range.first > offset) add(DynamicRepostContentItem(text.substring(offset, match.range.first), 1, ""))
-            add(DynamicRepostContentItem(match.value, 2, mentions.getValue(match.value.drop(1)).toString()))
-            offset = match.range.last + 1
+        for (mention in mentions) {
+            if (mention.start < offset || !mention.matches(text)) continue
+            if (mention.start > offset) add(DynamicRepostContentItem(text.substring(offset, mention.start), 1, ""))
+            add(DynamicRepostContentItem(text.substring(mention.start, mention.end), 2, mention.uid.toString()))
+            offset = mention.end
         }
         if (offset < text.length) add(DynamicRepostContentItem(text.substring(offset), 1, ""))
+    }
+
+internal fun List<DynamicRepostContentItem>.commentMentionIds(): Map<String, Long> = buildMap {
+    for (item in this@commentMentionIds) {
+        if (item.type != 2 || !item.raw_text.startsWith("@")) continue
+        val name = item.raw_text.drop(1).trimEnd()
+        val uid = item.biz_id.toLongOrNull() ?: continue
+        if (name.isNotBlank() && uid > 0) putIfAbsent(name, uid)
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ContentDynamicShareSheet(payload: ContentSharePayload, onDismiss: () -> Unit, modifier: Modifier = Modifier, presentationOverride: com.android.purebilibili.core.ui.AppModalPresentation? = null, onSuccess: () -> Unit = {}) {
+    val shareAccount = remember(payload.key) { TokenManager.accountIdentity.value }
     var text by remember(payload.key) { mutableStateOf("") }
-    var mentions by remember(payload.key) { mutableStateOf<Map<String, Long>>(emptyMap()) }
+    var mentions by remember(payload.key) { mutableStateOf<List<CommentMention>>(emptyList()) }
     var alsoComment by remember(payload.key) { mutableStateOf(false) }
     var posting by remember(payload.key) { mutableStateOf(false) }
     var published by remember(payload.key) { mutableStateOf(false) }
@@ -130,15 +139,21 @@ internal fun ContentDynamicShareSheet(payload: ContentSharePayload, onDismiss: (
                         modifier = Modifier.weight(1f),
                     )
                 }
-                AppTextField(value = text, onValueChange = { if (!posting && !published) text = it.take(2000) }, placeholder = stringResource(R.string.w15_shr_say_something), singleLine = false, minLines = 2, maxLines = 5, modifier = Modifier.fillMaxWidth())
+                AppTextField(value = text, onValueChange = {
+                    if (!posting && !published) {
+                        val next = it.take(2000)
+                        mentions = editCommentMentions(mentions, text, next, next.length)
+                        text = next
+                    }
+                }, placeholder = stringResource(R.string.w15_shr_say_something), singleLine = false, minLines = 2, maxLines = 5, modifier = Modifier.fillMaxWidth())
                 if (!published) ShareRichTextTools(
                     contentKey = payload.key, enabled = !posting,
                     onAppend = { text = (text + it).take(2000) },
                     onMentions = { selected ->
                         val nextText = text + selected.joinToString(separator = "") { "@${it.name} " }
                         if (nextText.length <= 2000) {
+                            mentions = editCommentMentions(mentions, text, nextText, nextText.length, selected)
                             text = nextText
-                            mentions = mentions + selected.associate { it.name to it.uid }
                             true
                         } else false
                     },
@@ -169,21 +184,36 @@ internal fun ContentDynamicShareSheet(payload: ContentSharePayload, onDismiss: (
                     error = null
                     scope.launch {
                         try {
-                            val csrf = TokenManager.csrfCache.orEmpty()
-                            check(csrf.isNotBlank()) { context.getString(R.string.w15_shr_login_required) }
+                            fun checkAccount() {
+                                check(shareAccount == TokenManager.accountIdentity.value) { context.getString(R.string.w13_account_switched) }
+                            }
+                            checkAccount()
+                            check(!TokenManager.csrfCache.isNullOrBlank()) { context.getString(R.string.w15_shr_login_required) }
                             val resource = payload.resourceId.takeIf { it > 0 } ?: if (payload.bvid.isNotBlank()) {
                                 val response = NetworkModule.api.getVideoInfo(payload.bvid)
                                 check(response.code == 0) { response.message }
                                 response.data?.aid ?: kotlin.error(context.getString(R.string.w15_shr_vid_id_unavail))
                             } else kotlin.error(context.getString(R.string.w15_shr_res_id_unavail))
+                            checkAccount()
+                            val richContents = buildShareRichContents(text, mentions)
                             if (!published) {
-                                VideoDynamicShareRepository.shareResource(resource, payload.dynamicType ?: kotlin.error(context.getString(R.string.w15_shr_unsupported_dyn)), text, buildShareRichContents(text, mentions), selectedTopic?.takeIf { "#${it.name}#" in text }).getOrThrow()
+                                VideoDynamicShareRepository.shareResource(resource, payload.dynamicType ?: kotlin.error(context.getString(R.string.w15_shr_unsupported_dyn)), text, richContents, selectedTopic?.takeIf { "#${it.name}#" in text }).getOrThrow()
+                                checkAccount()
                                 published = true
                                 onSuccess()
                             }
                             if (alsoComment && text.isNotBlank()) {
-                                val response = NetworkModule.api.addReply(oid = payload.replyOid.takeIf { it > 0 } ?: resource, type = payload.replyType, message = text, csrf = csrf)
-                                check(response.code == 0) { context.getString(R.string.w15_shr_dyn_ok_cmt_err_fmt, response.message) }
+                                checkAccount()
+                                val result = CommentRepository.addCommentForSubject(
+                                    oid = payload.replyOid.takeIf { it > 0 } ?: resource,
+                                    type = payload.replyType,
+                                    atNameToMid = richContents.commentMentionIds(),
+                                    message = text,
+                                )
+                                checkAccount()
+                                result.exceptionOrNull()?.let {
+                                    kotlin.error(context.getString(R.string.w15_shr_dyn_ok_cmt_err_fmt, it.message.orEmpty()))
+                                }
                             }
                             bulletinController.showOrToast(
                                 context = context,

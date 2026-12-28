@@ -29,6 +29,14 @@ interface CommentFraudDao {
     @Query("SELECT * FROM comment_fraud_records WHERE rpid = :rpid LIMIT 1")
     suspend fun getRecordByRpid(rpid: Long): CommentFraudRecord?
 
+    // 复检只更新仍属于该账号的现有记录，无法确认时保留上次结果。
+    @Query("""
+        UPDATE comment_fraud_records
+        SET status = COALESCE(:newStatus, status), timestamp = :checkedAt
+        WHERE rpid = :rpid AND uid = :uid
+    """)
+    suspend fun updateCheckResult(rpid: Long, uid: Long, newStatus: String?, checkedAt: Long): Int
+
     @Query("DELETE FROM comment_fraud_records WHERE rpid = :rpid")
     suspend fun deleteByRpid(rpid: Long)
 

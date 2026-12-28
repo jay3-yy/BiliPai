@@ -66,6 +66,10 @@ import com.android.purebilibili.feature.video.ui.components.resolveReplyMemberMi
 import com.android.purebilibili.feature.video.viewmodel.mergeSentSubReplies
 import com.android.purebilibili.feature.video.viewmodel.withSentSubReply
 import com.android.purebilibili.feature.video.viewmodel.CommentComposerDraft
+import com.android.purebilibili.feature.video.viewmodel.CommentMention
+import com.android.purebilibili.feature.video.viewmodel.mentionIdsFor
+import com.android.purebilibili.feature.video.viewmodel.resolveCommentReplyMessage
+import com.android.purebilibili.feature.share.commentMentionIds
 import com.android.purebilibili.feature.video.viewmodel.CommentComposerDraftState
 import com.android.purebilibili.feature.video.viewmodel.CommentMentionSearchUiState
 import com.android.purebilibili.feature.video.viewmodel.commentComposerDraftKey
@@ -2898,6 +2902,7 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
         text: String,
         imageUris: List<Uri>,
         syncToDynamic: Boolean,
+        mentions: List<CommentMention> = emptyList(),
     ) {
         _commentComposerDrafts.update { state ->
             if (state.sessionId != sessionId || sessionId <= state.completedSessionId) {
@@ -2906,7 +2911,7 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
                 state.update(
                     sessionId = sessionId,
                     replyRpid = replyRpid,
-                    draft = CommentComposerDraft(text, imageUris, syncToDynamic),
+                    draft = CommentComposerDraft(text, imageUris, syncToDynamic, mentions),
                 )
             }
         }
@@ -3012,10 +3017,14 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
                     return@launchAccount
                 }
                 val pictures = uploadCommentPictures(imageUris)
+                if (accountIdentity != TokenManager.accountIdentity.value) return@launchAccount
                 val response = CommentRepository.addCommentForSubject(
+                    atNameToMid = sentDraft.mentionIdsFor(message),
                     oid = target.oid,
                     type = target.type,
-                    message = message,
+                    message = resolveCommentReplyMessage(
+                        message, replyTarget?.uname, replyTarget?.takeIf { it.rootRpid != it.parentRpid }?.rootRpid
+                    ),
                     root = replyTarget?.rootRpid ?: 0L,
                     parent = replyTarget?.parentRpid ?: 0L,
                     pictures = pictures,
@@ -3614,7 +3623,9 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
                     }
                     var message = w11DynStr(R.string.w11_repost_success, "转发成功")
                     if (syncComment) {
-                        val commentOk = commentTarget != null && postSourceDynamicComment(dynamicId, commentTarget, content)
+                        val commentOk = commentTarget != null && postSourceDynamicComment(
+                            dynamicId, commentTarget, content, richContents.commentMentionIds()
+                        )
                         message = if (commentOk) w11DynStr(R.string.w11_repost_with_comment_ok, "转发成功，已同步评论") else w11DynStr(R.string.w11_repost_comment_fail, "转发成功，评论同步失败")
                     }
                     if (identity != TokenManager.accountIdentity.value) return@launchAccount
@@ -3641,6 +3652,7 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
         dynamicId: String,
         target: DynamicCommentTarget,
         message: String,
+        atNameToMid: Map<String, Long>,
     ): Boolean {
         return try {
             val subjectSession = commentSubjectSession
@@ -3649,6 +3661,7 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
                 oid = target.oid,
                 type = target.type,
                 message = message,
+                atNameToMid = atNameToMid,
                 root = 0L,
                 parent = 0L
             )

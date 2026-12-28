@@ -260,12 +260,16 @@ fun CommentFraudHistoryScreen(
                                     isRechecking = recheckingRpid == record.rpid,
                                     onRecheck = {
                                         if (recheckingRpid != null) return@CommentFraudItemCard
+                                        val checkingAccount = identity
                                         scope.launch {
+                                            if (checkingAccount != TokenManager.accountIdentity.value) return@launch
                                             recheckingRpid = record.rpid
                                             try {
                                                 val res = CommentFraudRepository.recheckRecord(record)
+                                                if (checkingAccount != TokenManager.accountIdentity.value) return@launch
                                                 res.onSuccess { status ->
-                                                    AppStatusPillBus.showOrToast(context, context.getString(R.string.w8s_cf_check_done, status))
+                                                    val label = context.getString(status.labelRes())
+                                                    AppStatusPillBus.showOrToast(context, context.getString(R.string.w8s_cf_check_done, label))
                                                 }.onFailure {
                                                     AppStatusPillBus.showOrToast(context, context.getString(R.string.w8s_cf_check_failed, it.toUserFriendlyMessage(context.getString(R.string.w8s_cf_try_later))))
                                                 }
@@ -407,6 +411,16 @@ fun CommentFraudHistoryScreen(
     }
 }
 
+private fun CommentFraudStatus.labelRes(): Int = when (this) {
+    CommentFraudStatus.NORMAL -> R.string.w8s_cf_status_normal
+    CommentFraudStatus.SHADOW_BANNED -> R.string.w8s_cf_status_shadow
+    CommentFraudStatus.DELETED -> R.string.w8s_cf_status_deleted
+    CommentFraudStatus.INVISIBLE -> R.string.w8s_cf_status_invisible
+    CommentFraudStatus.UNDER_REVIEW -> R.string.w8s_cf_status_review
+    CommentFraudStatus.UNKNOWN -> R.string.w8s_cf_status_unknown
+    CommentFraudStatus.NOT_FOUND -> R.string.comment_check_not_found
+}
+
 /**
  * 终极手风琴式可展开全息卡片
  */
@@ -441,14 +455,7 @@ private fun CommentFraudItemCard(
     val rememberedErrorColor = AppContentColors.error()
     val rememberedSuccessColor = AppContentColors.success()
     val rememberedWarningColor = AppContentColors.warning()
-    val statusLabel = stringResource(when (status) {
-        CommentFraudStatus.NORMAL -> R.string.w8s_cf_status_normal
-        CommentFraudStatus.SHADOW_BANNED -> R.string.w8s_cf_status_shadow
-        CommentFraudStatus.DELETED -> R.string.w8s_cf_status_deleted
-        CommentFraudStatus.INVISIBLE -> R.string.w8s_cf_status_invisible
-        CommentFraudStatus.UNDER_REVIEW -> R.string.w8s_cf_status_review
-        CommentFraudStatus.UNKNOWN -> R.string.w8s_cf_status_unknown
-    })
+    val statusLabel = stringResource(status.labelRes())
     val statusColor = remember(status, rememberedSecondaryTextColor, rememberedErrorColor, rememberedSuccessColor, rememberedWarningColor) {
         when (status) {
             CommentFraudStatus.NORMAL -> rememberedSuccessColor
@@ -456,7 +463,7 @@ private fun CommentFraudItemCard(
             CommentFraudStatus.DELETED -> rememberedSecondaryTextColor
             CommentFraudStatus.INVISIBLE -> rememberedWarningColor
             CommentFraudStatus.UNDER_REVIEW -> rememberedWarningColor
-            CommentFraudStatus.UNKNOWN -> rememberedSecondaryTextColor
+            CommentFraudStatus.NOT_FOUND, CommentFraudStatus.UNKNOWN -> rememberedSecondaryTextColor
         }
     }
 
@@ -541,14 +548,7 @@ private fun CommentFraudItemCard(
 
                     record.initial_status?.let {
                         val initStatus = CommentFraudRecord.parseStatus(it)
-                        val initLabel = stringResource(when (initStatus) {
-                            CommentFraudStatus.NORMAL -> R.string.w8s_cf_status_normal
-                            CommentFraudStatus.SHADOW_BANNED -> R.string.w8s_cf_status_shadow
-                            CommentFraudStatus.DELETED -> R.string.w8s_cf_status_deleted
-                            CommentFraudStatus.INVISIBLE -> R.string.w8s_cf_status_invisible
-                            CommentFraudStatus.UNDER_REVIEW -> R.string.w8s_cf_status_review
-                            CommentFraudStatus.UNKNOWN -> R.string.w8s_cf_status_unknown
-                        })
+                        val initLabel = stringResource(initStatus.labelRes())
                         DetailRow(label = stringResource(R.string.w8s_cf_detail_init_status), value = initLabel)
                     }
 

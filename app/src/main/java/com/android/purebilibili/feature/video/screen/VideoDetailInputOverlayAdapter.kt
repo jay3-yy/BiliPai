@@ -32,6 +32,7 @@ import com.android.purebilibili.feature.video.ui.components.CommentInputDialog
 import com.android.purebilibili.feature.video.ui.components.DanmakuSendDialog
 import com.android.purebilibili.feature.video.ui.components.shouldUseInlineDanmakuComposer
 import com.android.purebilibili.feature.video.viewmodel.CommentComposerDraft
+import com.android.purebilibili.feature.video.viewmodel.CommentMention
 import com.android.purebilibili.feature.video.viewmodel.CommentUiState
 import com.android.purebilibili.feature.video.viewmodel.VideoPlaybackViewModel
 import com.android.purebilibili.feature.video.viewmodel.commentComposerDraftKey
@@ -82,7 +83,7 @@ private data class CommentInputSnapshot(
 private data class CommentInputActions(
     val dismiss: () -> Unit,
     val searchMentions: (String) -> Unit,
-    val updateDraft: (String, List<Uri>, Boolean) -> Unit,
+    val updateDraft: (String, List<Uri>, Boolean, List<CommentMention>) -> Unit,
     val send: (String, List<Uri>, Boolean) -> Unit,
 )
 
@@ -286,8 +287,8 @@ private fun DetailCommentInputHost(
                 }
             },
             searchMentions = viewModel::searchCommentMentionUsers,
-            updateDraft = { text, images, sync ->
-                viewModel.updateCommentDraft(draftVideoId, draftSessionId, draftReplyRpid, text, images, sync)
+            updateDraft = { text, images, sync, mentions ->
+                viewModel.updateCommentDraft(draftVideoId, draftSessionId, draftReplyRpid, text, images, sync, mentions)
             },
             send = { message, imageUris, syncToDynamic ->
                 val current = viewModel.composerDrafts.value
@@ -348,6 +349,7 @@ private fun VideoDetailCommentInputOverlayContent(
         mentionSearchError = snapshot.mentionSearchError,
         onMentionSearchQueryChange = actions.searchMentions,
         initialText = snapshot.draft.text,
+        initialMentions = snapshot.draft.mentions,
         initialImageUris = snapshot.draft.imageUris,
         initialSyncToDynamic = snapshot.draft.syncToDynamic,
         onDraftChange = actions.updateDraft,

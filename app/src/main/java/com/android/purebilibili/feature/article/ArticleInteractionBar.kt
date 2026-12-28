@@ -1,4 +1,5 @@
 package com.android.purebilibili.feature.article
+import com.android.purebilibili.feature.share.commentMentionIds
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -241,6 +242,7 @@ private fun ArticleInteractionSession(
                         scope.launch {
                             com.android.purebilibili.data.repository.CommentRepository.addCommentForSubject(
                                 oid = article.articleId, type = 12, message = text,
+                                atNameToMid = richContents.commentMentionIds(),
                             ).fold(
                                 onSuccess = { notify(context.getString(R.string.w15_repost_comment_ok)) },
                                 onFailure = { notify(context.getString(R.string.w15_repost_comment_fail)) },

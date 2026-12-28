@@ -1287,7 +1287,10 @@ interface BilibiliApi {
 
     // 评论主列表兼容链路
     @GET("x/v2/reply/main")
-    suspend fun getReplyListMain(@QueryMap params: Map<String, String>): ReplyResponse
+    suspend fun getReplyListMain(
+        @QueryMap params: Map<String, String>,
+        @Header("Cache-Control") cacheControl: String? = null,
+    ): ReplyResponse
     
     //  [新增] 旧版评论 API - 用于时间排序 (sort=0)
     // 此 API 不需要 WBI 签名，分页更稳定
@@ -1308,6 +1311,7 @@ interface BilibiliApi {
         @Query("pn") pn: Int,     // 页码
         @Query("ps") ps: Int = 20, // 每页数量
         @Query("sort") sort: Int? = null,
+        @Header("Cache-Control") cacheControl: String? = null,
     ): ReplyResponse
 
     // 单条评论；root 参数是待查询评论自身的 rpid，不一定是楼层根评论。
@@ -1316,6 +1320,7 @@ interface BilibiliApi {
         @Query("oid") oid: Long,
         @Query("type") type: Int,
         @Query("root") replyId: Long,
+        @Header("Cache-Control") cacheControl: String? = null,
     ): ReplyResponse
 
     @GET("x/v2/reply/count")
@@ -1326,7 +1331,8 @@ interface BilibiliApi {
 
     @GET("x/polymer/web-dynamic/v1/mention/search")
     suspend fun searchMentionUsers(
-        @Query("keyword") keyword: String? = null
+        @Query("keyword") keyword: String? = null,
+        @Query("web_location") location: String = "333.1365",
     ): MentionSearchResponse
 
     @GET("x/topic/pub/search")
@@ -1345,12 +1351,13 @@ interface BilibiliApi {
         @retrofit2.http.Field("oid") oid: Long,
         @retrofit2.http.Field("type") type: Int = 1,
         @retrofit2.http.Field("message") message: String,
-        @retrofit2.http.Field("plat") plat: Int = 1,
+        @retrofit2.http.Field("at_name_to_mid") atNameToMid: String? = null,
         @retrofit2.http.Field("root") root: Long? = null,
         @retrofit2.http.Field("parent") parent: Long? = null,
         @retrofit2.http.Field("pictures") pictures: String? = null,
         @retrofit2.http.Field("sync_to_dynamic") syncToDynamic: Int? = null,
-        @retrofit2.http.Field("csrf") csrf: String
+        @retrofit2.http.Field("csrf") csrf: String,
+        @retrofit2.http.Tag session: AccountCookieSession,
     ): AddReplyResponse
 
     // [新增] 评论图片上传（复用动态图片上传接口）

@@ -1264,9 +1264,6 @@ fun BangumiPlayerContent(
                 latest.composerDrafts.completedSessionId != composerSessionId &&
                 latest.replyTarget?.rpid == composerReplyRpid && !latest.isSending
             ) {
-                commentViewModel.updateCommentDraft(
-                    composerSessionId, composerReplyRpid, message, imageUris, syncToDynamic
-                )
                 commentViewModel.sendComment(message, imageUris, syncToDynamic)
             }
         },
@@ -1275,10 +1272,11 @@ fun BangumiPlayerContent(
         inputHint = if (commentState.replyTarget == null) commentState.rootInputHint else commentState.childInputHint,
         canInputComment = commentState.canInputComment,
         initialText = composerDraft?.text.orEmpty(),
+        initialMentions = composerDraft?.mentions.orEmpty(),
         initialImageUris = composerDraft?.imageUris.orEmpty(),
         initialSyncToDynamic = composerDraft?.syncToDynamic ?: false,
-        onDraftChange = { text, images, sync ->
-            commentViewModel.updateCommentDraft(composerSessionId, composerReplyRpid, text, images, sync)
+        onDraftChange = { text, images, sync, mentions ->
+            commentViewModel.updateCommentDraft(composerSessionId, composerReplyRpid, text, images, sync, mentions)
         },
         currentVideoPositionMsProvider = currentVideoPositionMsProvider,
         bpxVideoContextProvider = {

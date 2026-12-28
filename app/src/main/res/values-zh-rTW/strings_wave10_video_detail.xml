@@ -249,7 +249,7 @@
     <string name="w10v_retry_sub_query">重試訂閱查詢</string>
     <string name="w10v_comment_clip_label">評論</string>
     <string name="w10v_fraud_ok_title">評論正常</string>
-    <string name="w10v_fraud_ok_desc">您的評論可以被其他使用者正常看到。</string>
+    <string name="w10v_fraud_ok_desc">訪客可以查到這則評論。</string>
     <string name="w10v_fraud_self_only_title">評論僅自己可見</string>
     <string name="w10v_fraud_self_only_desc">發表帳號可查到此評論，訪客無法查到。</string>
     <string name="w10v_fraud_invisible_title">評論已不可見</string>
@@ -258,8 +258,10 @@
     <string name="w10v_fraud_reviewing_desc">訪客在最新評論清單中未找到此評論，但可開啟其回覆頁。</string>
     <string name="w10v_fraud_hidden_title">評論被前端隱藏</string>
     <string name="w10v_fraud_hidden_desc">介面返回了此評論，並標記為隱藏。</string>
-    <string name="w10v_fraud_unknown_title">檢測結果未知</string>
-    <string name="w10v_fraud_unknown_desc">無法確定評論狀態，可能是網路問題導致檢測失敗。</string>
+    <string name="comment_check_not_found">暫未找到評論</string>
+    <string name="comment_check_not_found_desc">發表帳號和訪客暫時都查不到這則評論。可以稍後重新檢查。</string>
+    <string name="w10v_fraud_unknown_title">暫時無法確認可見性</string>
+    <string name="w10v_fraud_unknown_desc">暫時無法確認其他人能否看到這則評論。請稍後在「評論檢查記錄」中重新檢查，避免重複傳送。</string>
     <string name="w10v_fraud_body_fmt">%1$s\n\n評論內容：%2$s</string>
     <string name="w10v_delete_comment">刪除評論</string>
     <string name="w10v_got_it">知道了</string>

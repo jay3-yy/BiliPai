@@ -227,6 +227,9 @@
     <string name="cd_cmt_sensitive">Comment contains restricted content</string>
     <string name="cd_cmt_too_long">Comment exceeds character limit</string>
     <string name="cd_blocked_by_up">You have been blocked by this creator</string>
+    <string name="cd_cmt_single_punctuation">A comment cannot consist of a single punctuation mark. Add some text.</string>
+    <string name="cd_cmt_session_changed">Your session changed. Check your account before posting again.</string>
+    <string name="cd_cmt_unconfirmed">No comment ID was returned. Check the comments before posting again.</string>
     <string name="cd_cmt_duplicate">Duplicate comment; avoid spamming</string>
     <string name="cd_send_fail_fmt">Failed to send (%1$d)</string>
     <string name="cd_img_read_fail">Cannot read image file</string>

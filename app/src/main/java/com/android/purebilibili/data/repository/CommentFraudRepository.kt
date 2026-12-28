@@ -4,6 +4,7 @@ import android.content.Context
 import com.android.purebilibili.app.PureApplication
 import com.android.purebilibili.core.database.AppDatabase
 import com.android.purebilibili.core.database.entity.CommentFraudRecord
+import com.android.purebilibili.core.store.TokenManager
 import com.android.purebilibili.core.util.Logger
 import com.android.purebilibili.data.model.CommentFraudStatus
 import kotlinx.coroutines.CancellationException
@@ -92,7 +93,8 @@ object CommentFraudRepository {
         context: Context = PureApplication.instance
     ): Result<CommentFraudStatus> = withContext(Dispatchers.IO) {
         try {
-            require(com.android.purebilibili.core.store.TokenManager.accountIdentity.value.mid == record.uid && record.uid > 0L) { "请切换到发布评论的账号" }
+            val account = TokenManager.accountIdentity.value
+            require(account.mid == record.uid && record.uid > 0L) { "请切换到发布评论的账号" }
             Logger.d("CommentFraudRepo", "🔄 开始复检历史评论: rpid=${record.rpid}, oid=${record.oid}")
             val result = CommentRepository.checkCommentStatus(
                 aid = record.oid,
@@ -102,11 +104,14 @@ object CommentFraudRepository {
             )
 
             val newStatus = result.getOrThrow()
-            val updatedRecord = record.copy(
-                status = if (newStatus == CommentFraudStatus.UNKNOWN) record.status else newStatus.name,
-                timestamp = System.currentTimeMillis()
+            if (account != TokenManager.accountIdentity.value) throw CancellationException("Comment account changed")
+            val updated = getDao(context).updateCheckResult(
+                rpid = record.rpid,
+                uid = record.uid,
+                newStatus = newStatus.takeUnless { it == CommentFraudStatus.UNKNOWN }?.name,
+                checkedAt = System.currentTimeMillis(),
             )
-            getDao(context).insertOrUpdate(updatedRecord)
+            if (updated == 0) throw CancellationException("Comment record no longer current")
             Logger.d("CommentFraudRepo", "✅ 历史评论复检完成: rpid=${record.rpid}, 新状态=$newStatus")
             Result.success(newStatus)
         } catch (e: CancellationException) {

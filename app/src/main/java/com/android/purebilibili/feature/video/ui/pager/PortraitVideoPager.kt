@@ -6084,10 +6084,11 @@ private fun PortraitCommentComposer(
         mentionSearchError = mentionSearchState.errorMessage,
         onMentionSearchQueryChange = viewModel::searchCommentMentionUsers,
         initialText = commentDraft.text,
+        initialMentions = commentDraft.mentions,
         initialImageUris = commentDraft.imageUris,
         initialSyncToDynamic = commentDraft.syncToDynamic,
-        onDraftChange = { text, images, sync ->
-            viewModel.updateCommentDraft(draftVideoId, draftSessionId, draftReplyRpid, text, images, sync)
+        onDraftChange = { text, images, sync, mentions ->
+            viewModel.updateCommentDraft(draftVideoId, draftSessionId, draftReplyRpid, text, images, sync, mentions)
         },
         currentVideoPositionMsProvider = { exoPlayer.currentPosition.coerceAtLeast(0L) },
         bpxVideoContextProvider = { portraitComposerContext(viewModel) },

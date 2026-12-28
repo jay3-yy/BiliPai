@@ -249,7 +249,7 @@
     <string name="w10v_retry_sub_query">Retry subscription check</string>
     <string name="w10v_comment_clip_label">Comment</string>
     <string name="w10v_fraud_ok_title">Comment visible</string>
-    <string name="w10v_fraud_ok_desc">Your comment is visible to other users.</string>
+    <string name="w10v_fraud_ok_desc">Guests can access this comment.</string>
     <string name="w10v_fraud_self_only_title">Shadowbanned (self-only)</string>
     <string name="w10v_fraud_self_only_desc">Visible to your account, but hidden from guests.</string>
     <string name="w10v_fraud_invisible_title">Comment unavailable</string>
@@ -258,8 +258,10 @@
     <string name="w10v_fraud_reviewing_desc">Not found in guests\' latest list, though its reply page opens.</string>
     <string name="w10v_fraud_hidden_title">Hidden by client filter</string>
     <string name="w10v_fraud_hidden_desc">API returned this comment marked as hidden.</string>
-    <string name="w10v_fraud_unknown_title">Check inconclusive</string>
-    <string name="w10v_fraud_unknown_desc">Could not determine status; network error may have occurred.</string>
+    <string name="comment_check_not_found">Comment not found</string>
+    <string name="comment_check_not_found_desc">Neither your account nor a guest can find this comment right now. Check again later.</string>
+    <string name="w10v_fraud_unknown_title">Visibility unconfirmed</string>
+    <string name="w10v_fraud_unknown_desc">We could not confirm whether others can see this comment. Recheck it later in Comment Visibility Checks before posting again.</string>
     <string name="w10v_fraud_body_fmt">%1$s\n\nComment: %2$s</string>
     <string name="w10v_delete_comment">Delete comment</string>
     <string name="w10v_got_it">Got it</string>

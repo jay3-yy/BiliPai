@@ -19,16 +19,19 @@ data class DanmakuComposerDraft(
 data class CommentComposerDraft(
     val text: String = "",
     val imageUris: ImmutableList<Uri> = persistentListOf(),
-    val syncToDynamic: Boolean = false
+    val syncToDynamic: Boolean = false,
+    val mentions: ImmutableList<CommentMention> = persistentListOf(),
 ) {
     constructor(
         text: String,
         imageUris: List<Uri>,
-        syncToDynamic: Boolean = false
+        syncToDynamic: Boolean = false,
+        mentions: List<CommentMention> = emptyList(),
     ) : this(
         text = text,
         imageUris = (imageUris as? ImmutableList<Uri>) ?: imageUris.toImmutableList(),
-        syncToDynamic = syncToDynamic
+        syncToDynamic = syncToDynamic,
+        mentions = mentions.toImmutableList(),
     )
 }
 

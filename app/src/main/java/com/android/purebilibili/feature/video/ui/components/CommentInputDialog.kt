@@ -42,6 +42,10 @@ import com.android.purebilibili.core.plugin.bpx.ResolvedBpxComposerTab
 import com.android.purebilibili.feature.plugin.bpx.BpxComposerPanelContent
 import com.android.purebilibili.feature.plugin.bpx.BpxComposerPendingChoices
 import com.android.purebilibili.feature.plugin.bpx.BpxComposerPendingPreview
+import com.android.purebilibili.feature.video.viewmodel.CommentMention
+import com.android.purebilibili.feature.video.viewmodel.CommentMentionSearchUiState
+import com.android.purebilibili.feature.video.viewmodel.editCommentMentions
+import com.android.purebilibili.data.repository.CommentRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonPrimitive
@@ -254,6 +258,28 @@ internal fun canPublishCommentDraft(
 ): Boolean = canInputComment && !isSending &&
     (text.isNotBlank() || selectedImageCount > 0)
 
+private val commentMentionSaver = listSaver<List<CommentMention>, Any>(
+    save = { mentions -> mentions.flatMap { listOf(it.start, it.name, it.uid) } },
+    restore = { values -> values.chunked(3).map { CommentMention(it[0] as Int, it[1] as String, it[2] as Long) } },
+)
+
+@Composable
+private fun rememberCommentMentionSearch(draftKey: String, query: String): CommentMentionSearchUiState {
+    val account = com.android.purebilibili.core.store.TokenManager.accountIdentity.collectAsStateWithLifecycle().value
+    var state by remember(draftKey, query, account) { mutableStateOf(CommentMentionSearchUiState(query, isLoading = true)) }
+    LaunchedEffect(draftKey, query, account) {
+        if (query.isNotBlank()) kotlinx.coroutines.delay(250L)
+        val result = CommentRepository.searchMentionUsers(query)
+        if (account != com.android.purebilibili.core.store.TokenManager.accountIdentity.value) return@LaunchedEffect
+        state = CommentMentionSearchUiState(
+            query = query,
+            users = result.getOrNull().orEmpty(),
+            errorMessage = result.exceptionOrNull()?.message,
+        )
+    }
+    return state
+}
+
 /**
  * 评论输入对话框
  *
@@ -275,11 +301,12 @@ fun CommentInputDialog(
     mentionUsers: List<MentionSearchUser> = emptyList(),
     isMentionSearching: Boolean = false,
     mentionSearchError: String? = null,
-    onMentionSearchQueryChange: (String) -> Unit = {},
+    onMentionSearchQueryChange: ((String) -> Unit)? = null,
     initialText: String = "",
     initialImageUris: List<Uri> = emptyList(),
     initialSyncToDynamic: Boolean = false,
-    onDraftChange: (String, List<Uri>, Boolean) -> Unit = { _, _, _ -> },
+    initialMentions: List<CommentMention> = emptyList(),
+    onDraftChange: (String, List<Uri>, Boolean, List<CommentMention>) -> Unit = { _, _, _, _ -> },
     emotePackages: List<com.android.purebilibili.data.model.response.EmotePackage> = emptyList(), // [新增] 表情包列表
     allowImageAttachment: Boolean = true,
     showSyncToDynamic: Boolean = true,
@@ -333,13 +360,16 @@ fun CommentInputDialog(
     var textFieldValue by rememberSaveable(draftKey, stateSaver = TextFieldValue.Saver) {
         mutableStateOf(commentDraftTextFieldValue(initialText))
     }
+    var mentions by rememberSaveable(draftKey, stateSaver = commentMentionSaver) {
+        mutableStateOf(initialMentions)
+    }
     var isForwardToDynamic by rememberSaveable(draftKey) { mutableStateOf(initialSyncToDynamic) } // 转发到动态
     var showEmojiPanel by remember { mutableStateOf(false) }    // 表情面板
     var showMentionPanel by remember { mutableStateOf(false) }
     var mentionSearchText by remember { mutableStateOf("") }
     var currentTab by remember { mutableLongStateOf(1L) }
     var selectedBpxComposerKey by remember { mutableStateOf<String?>(null) }
-    var composerUndoStack by remember { mutableStateOf<List<TextFieldValue>>(emptyList()) }
+    var composerUndoStack by remember(draftKey) { mutableStateOf<List<Pair<TextFieldValue, List<CommentMention>>>>(emptyList()) }
     var loadingStickerUrl by remember { mutableStateOf<String?>(null) }
     var runningScriptLabel by remember { mutableStateOf<String?>(null) }
     var composerStatusMessage by remember { mutableStateOf<String?>(null) }
@@ -397,15 +427,20 @@ fun CommentInputDialog(
             selectedImageUris = (selectedImageUris + uris)
                 .distinct()
                 .take(9)
-            onDraftChange(textFieldValue.text, selectedImageUris, isForwardToDynamic)
+            onDraftChange(textFieldValue.text, selectedImageUris, isForwardToDynamic, mentions)
         }
         imagePickerDraftKey = null
     }
 
-    fun updateTextFieldValue(nextValue: TextFieldValue) {
+    fun updateTextFieldValue(
+        nextValue: TextFieldValue,
+        selected: List<MentionSearchUser> = emptyList(),
+        restoredMentions: List<CommentMention>? = null,
+    ) {
         if (nextValue.text.length > 1000) return
+        mentions = restoredMentions ?: editCommentMentions(mentions, textFieldValue.text, nextValue.text, nextValue.selection.end, selected)
         textFieldValue = nextValue
-        onDraftChange(nextValue.text, selectedImageUris, isForwardToDynamic)
+        onDraftChange(nextValue.text, selectedImageUris, isForwardToDynamic, mentions)
         if (showEmojiPanel) return
         val mentionQuery = resolveActiveCommentMentionQuery(
             text = nextValue.text,
@@ -415,7 +450,7 @@ fun CommentInputDialog(
             showMentionPanel = true
             showEmojiPanel = false
             mentionSearchText = mentionQuery.query
-            onMentionSearchQueryChange(mentionQuery.query)
+            onMentionSearchQueryChange?.invoke(mentionQuery.query)
         } else {
             showMentionPanel = false
         }
@@ -514,7 +549,7 @@ fun CommentInputDialog(
                                 if (insertEdit == null) {
                                     stickerError = "插入内容超过 ${BpxComposerPolicy.MAX_COMMENT_LENGTH} 字上限"
                                 } else {
-                                    composerUndoStack = (composerUndoStack + textFieldValue)
+                                    composerUndoStack = (composerUndoStack + (textFieldValue to mentions))
                                         .takeLast(BpxComposerPolicy.MAX_UNDO_STEPS)
                                     updateTextFieldValue(
                                         TextFieldValue(
@@ -541,7 +576,7 @@ fun CommentInputDialog(
         if (key.action == "undo") {
             val previous = composerUndoStack.lastOrNull() ?: return
             composerUndoStack = composerUndoStack.dropLast(1)
-            updateTextFieldValue(previous)
+            updateTextFieldValue(previous.first, restoredMentions = previous.second)
             return
         }
         val edit = BpxComposerPolicy.applyKeyAction(
@@ -553,7 +588,7 @@ fun CommentInputDialog(
             replyToName = replyToName,
             videoContext = bpxVideoContextProvider?.invoke(),
         ) ?: return
-        composerUndoStack = (composerUndoStack + textFieldValue).takeLast(BpxComposerPolicy.MAX_UNDO_STEPS)
+        composerUndoStack = (composerUndoStack + (textFieldValue to mentions)).takeLast(BpxComposerPolicy.MAX_UNDO_STEPS)
         updateTextFieldValue(TextFieldValue(edit.text, TextRange(edit.selectionStart, edit.selectionEnd)))
     }
 
@@ -581,7 +616,7 @@ fun CommentInputDialog(
                         stickerError = "最多只能附加 9 张图片"
                     } else if (uri !in selectedImageUris) {
                         selectedImageUris = (selectedImageUris + uri).take(9)
-                        onDraftChange(textFieldValue.text, selectedImageUris, isForwardToDynamic)
+                        onDraftChange(textFieldValue.text, selectedImageUris, isForwardToDynamic, mentions)
                     }
                 }.onFailure { err ->
                     stickerError = err.message ?: "表情图片加载失败"
@@ -618,6 +653,7 @@ fun CommentInputDialog(
         inputExpanded = false
         // 正文回流不参与 effect key，避免每次输入都重置 IME 选区。
         textFieldValue = commentDraftTextFieldValue(initialText)
+        mentions = initialMentions
         isForwardToDynamic = initialSyncToDynamic
         showEmojiPanel = false
         imeHandoff.clearHandoff()
@@ -766,7 +802,7 @@ fun CommentInputDialog(
                                 key(draftKey) {
                                     CommentEmoteTextField(
                                         value = textFieldValue,
-                                        onValueChange = ::updateTextFieldValue,
+                                        onValueChange = { updateTextFieldValue(it) },
                                         emoteUrls = inputEmoteUrls,
                                         enabled = canInputComment && !isSending,
                                         readOnly = showEmojiPanel,
@@ -796,16 +832,19 @@ fun CommentInputDialog(
                                 enter = verticalContentRevealEnterTransition(resolveCommentVerticalContentRevealMotionSpec()),
                                 exit = verticalContentRevealExitTransition(resolveCommentVerticalContentRevealMotionSpec())
                             ) {
+                                val localSearch = if (onMentionSearchQueryChange == null && mentionUsers.isEmpty() &&
+                                    inputActive && showMentionPanel && canInputComment
+                                ) rememberCommentMentionSearch(draftKey, mentionSearchText) else null
                                 CommentMentionSearchPanel(
                                     selectionKey = draftKey,
                                     query = mentionSearchText,
                                     onQueryChange = { query ->
                                         mentionSearchText = query
-                                        onMentionSearchQueryChange(query)
+                                        onMentionSearchQueryChange?.invoke(query)
                                     },
-                                    users = mentionUsers,
-                                    isLoading = isMentionSearching,
-                                    errorMessage = mentionSearchError,
+                                    users = localSearch?.users ?: mentionUsers,
+                                    isLoading = localSearch?.isLoading ?: isMentionSearching,
+                                    errorMessage = localSearch?.errorMessage ?: mentionSearchError,
                                     onConfirm = { selected ->
                                         val cursor = textFieldValue.selection.end
                                         val (nextText, nextSelection) = insertCommentMentionsText(
@@ -814,7 +853,7 @@ fun CommentInputDialog(
                                             mentionNames = selected.map { it.name }
                                         )
                                         if (nextText.length <= 1000) {
-                                            updateTextFieldValue(TextFieldValue(nextText, nextSelection))
+                                            updateTextFieldValue(TextFieldValue(nextText, nextSelection), selected)
                                             showMentionPanel = false
                                             mentionSearchText = ""
                                             true
@@ -870,7 +909,7 @@ fun CommentInputDialog(
                                                         onDraftChange(
                                                             textFieldValue.text,
                                                             selectedImageUris,
-                                                            isForwardToDynamic
+                                                            isForwardToDynamic, mentions
                                                         )
                                                     }
                                             ) {
@@ -913,7 +952,7 @@ fun CommentInputDialog(
                                                     onDraftChange(
                                                         textFieldValue.text,
                                                         selectedImageUris,
-                                                        isForwardToDynamic
+                                                        isForwardToDynamic, mentions
                                                     )
                                                 }
                                                 .padding(horizontal = 4.dp, vertical = 4.dp)
@@ -976,7 +1015,7 @@ fun CommentInputDialog(
                                             closeEmojiPanelForKeyboard()
                                             showMentionPanel = true
                                             mentionSearchText = ""
-                                            onMentionSearchQueryChange("")
+                                            onMentionSearchQueryChange?.invoke("")
                                         },
                                         enabled = canInputComment && !isSending,
                                         modifier = Modifier.size(layoutPolicy.toolbarToolButtonSizeDp.dp)
@@ -1076,6 +1115,12 @@ fun CommentInputDialog(
                                             val sync = latestAllowSync && isForwardToDynamic
                                             keyboardController?.hide()
                                             focusManager.clearFocus(force = true)
+                                            // 恢复出的输入可能比宿主草稿更新。相同时保留原实例，供发送回执精确清理。
+                                            if (initialText != textFieldValue.text || initialMentions != mentions ||
+                                                initialImageUris != images || initialSyncToDynamic != sync
+                                            ) {
+                                                onDraftChange(textFieldValue.text, images, sync, mentions)
+                                            }
                                             latestSend(message, images, sync)
                                         }
                                     },
@@ -1236,7 +1281,7 @@ fun CommentInputDialog(
                                                     val pending = pendingScriptPreview ?: return@BpxComposerPanelContent
                                                     pendingScriptPreview = null
                                                     if (pending.replacementText.length <= BpxComposerPolicy.MAX_COMMENT_LENGTH) {
-                                                        composerUndoStack = (composerUndoStack + textFieldValue)
+                                                        composerUndoStack = (composerUndoStack + (textFieldValue to mentions))
                                                             .takeLast(BpxComposerPolicy.MAX_UNDO_STEPS)
                                                         updateTextFieldValue(commentDraftTextFieldValue(pending.replacementText))
                                                     }
@@ -1566,7 +1611,7 @@ private fun CommentMentionSearchPanel(
                             .fillMaxWidth()
                             .weight(1f, fill = false)
                     ) {
-                        items(users, key = { it.uid }) { user ->
+                        items(users, key = { it.uid }, contentType = { "mention_user" }) { user ->
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1610,7 +1655,7 @@ private fun CommentMentionSearchPanel(
                 }
             }
             if (selected.isNotEmpty()) LazyRow(Modifier.fillMaxWidth()) {
-                items(selected, key = { it.uid }) { user ->
+                items(selected, key = { it.uid }, contentType = { "selected_mention" }) { user ->
                     AppTextButton(onClick = { toggle(user) }) { AppText("${user.name} ×") }
                 }
             }

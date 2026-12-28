@@ -3,6 +3,7 @@ package com.android.purebilibili.core.network
 import com.android.purebilibili.core.store.StoredAccountSession
 import java.lang.reflect.Proxy
 import java.util.UUID
+import okhttp3.FormBody
 import okhttp3.Interceptor
 import okhttp3.Protocol
 import okhttp3.Request
@@ -115,14 +116,65 @@ class AccountCookieSessionTest {
     fun `web playback headers match the final cookie account and guests clear account headers`() {
         val request = Request.Builder().url("https://api.bilibili.com/x/player/wbi/playurl")
             .header("Origin", "https://old.example").header("x-bili-mid", "999").build()
-        val loggedIn = applyWebPlaybackHeaders(request, mapOf("DedeUserID" to "123"))
+        val loggedIn = applyAccountApiHeaders(request, mapOf("DedeUserID" to "123"))
         assertEquals("123", loggedIn.header("x-bili-mid"))
         assertEquals("Dart/3.6 (dart:io)", loggedIn.header("User-Agent"))
         assertEquals("https://www.bilibili.com", loggedIn.header("Referer"))
         assertEquals(null, loggedIn.header("Origin"))
-        val guest = applyWebPlaybackHeaders(loggedIn, emptyMap())
+        val guest = applyAccountApiHeaders(loggedIn, emptyMap())
         assertEquals(null, guest.header("x-bili-mid"))
         assertEquals(null, guest.header("x-bili-aurora-eid"))
+    }
+
+    private fun commentPost(account: AccountCookieSession, csrf: String) = Request.Builder()
+        .url("https://api.bilibili.com/x/v2/reply/add")
+        .post(FormBody.Builder().add("message", "hello").add("csrf", csrf).build())
+        .tag(AccountCookieSession::class.java, account)
+        .header("Origin", "https://www.bilibili.com")
+        .header("User-Agent", "browser")
+        .header("x-bili-mid", "999")
+        .build()
+
+    @Test
+    fun `comment post sends the complete bound cookie jar and matching account headers`() {
+        val account = session(123)
+        AccountCookieStore.update(null, account, mapOf("bili_jct" to "fresh", "sid" to "extra"))
+        val request = commentPost(account, "fresh")
+        intercept(request) { sent ->
+            val cookies = sent.header("Cookie")!!.split("; ").associate {
+                it.substringBefore('=') to it.substringAfter('=')
+            }
+            assertEquals(account.seed + mapOf("bili_jct" to "fresh", "sid" to "extra"), cookies)
+            assertEquals("123", sent.header("x-bili-mid"))
+            assertEquals(encodeBiliAuroraEid("123"), sent.header("x-bili-aurora-eid"))
+            assertEquals("Dart/3.6 (dart:io)", sent.header("User-Agent"))
+            assertEquals("prod", sent.header("env"))
+            assertEquals("android64", sent.header("app-key"))
+            assertEquals("sh001", sent.header("x-bili-aurora-zone"))
+            assertEquals("https://www.bilibili.com", sent.header("Referer"))
+            assertEquals(null, sent.header("Origin"))
+            response(sent)
+        }.close()
+        val like = request.newBuilder().url("https://api.bilibili.com/x/v2/reply/action").build()
+        intercept(like) { sent ->
+            assertEquals("browser", sent.header("User-Agent"))
+            assertEquals(null, sent.header("app-key"))
+            response(sent)
+        }.close()
+    }
+
+    @Test
+    fun `a queued comment never sends with changed csrf or another account`() {
+        val account = session(123)
+        val pending = commentPost(account, "csrf-123")
+        AccountCookieStore.update(null, account, mapOf("bili_jct" to "rotated"))
+        assertFailsWith<java.net.ProtocolException> {
+            intercept(pending) { error("stale form reached network") }
+        }
+        AccountCookieStore.update(null, account, mapOf("DedeUserID" to "456"))
+        assertFailsWith<java.net.ProtocolException> {
+            intercept(commentPost(account, "rotated")) { error("wrong account reached network") }
+        }
     }
 
     @Test

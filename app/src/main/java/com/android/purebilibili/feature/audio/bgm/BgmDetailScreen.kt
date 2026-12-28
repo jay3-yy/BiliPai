@@ -158,7 +158,6 @@ internal fun BgmDetailScreen(
                 latest.composerDrafts.completedSessionId != composerSessionId &&
                 latest.replyTarget?.rpid == composerReplyRpid && !latest.isSending
             ) {
-                commentViewModel.updateCommentDraft(composerSessionId, composerReplyRpid, text, images, sync)
                 commentViewModel.sendComment(text, images, sync)
             }
         },
@@ -166,10 +165,11 @@ internal fun BgmDetailScreen(
         inputHint = if (comments.replyTarget == null) comments.rootInputHint else comments.childInputHint,
         canInputComment = comments.canInputComment, emotePackages = emotePackages,
         initialText = composerDraft?.text.orEmpty(),
+        initialMentions = composerDraft?.mentions.orEmpty(),
         initialImageUris = composerDraft?.imageUris.orEmpty(),
         initialSyncToDynamic = composerDraft?.syncToDynamic ?: false,
-        onDraftChange = { text, images, sync ->
-            commentViewModel.updateCommentDraft(composerSessionId, composerReplyRpid, text, images, sync)
+        onDraftChange = { text, images, sync, mentions ->
+            commentViewModel.updateCommentDraft(composerSessionId, composerReplyRpid, text, images, sync, mentions)
         },
     )
 }

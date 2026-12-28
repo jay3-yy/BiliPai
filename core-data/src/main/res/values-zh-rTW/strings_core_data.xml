@@ -227,6 +227,9 @@
     <string name="cd_cmt_sensitive">評論內容包含敏感資訊</string>
     <string name="cd_cmt_too_long">評論字數過多</string>
     <string name="cd_blocked_by_up">您已被 UP 主封鎖</string>
+    <string name="cd_cmt_single_punctuation">不能只傳送一個標點符號，請補充評論內容</string>
+    <string name="cd_cmt_session_changed">登入狀態已變更，請確認帳號後重新傳送</string>
+    <string name="cd_cmt_unconfirmed">未收到評論編號，請先查看評論區，避免重複傳送</string>
     <string name="cd_cmt_duplicate">重複評論，請勿洗版</string>
     <string name="cd_send_fail_fmt">傳送失敗 (%1$d)</string>
     <string name="cd_img_read_fail">無法讀取圖片檔案</string>
