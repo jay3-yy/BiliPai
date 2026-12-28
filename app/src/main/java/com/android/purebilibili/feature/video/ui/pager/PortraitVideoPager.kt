@@ -1146,9 +1146,14 @@ fun PortraitVideoPager(
             PlaylistManager.playlist.value.any { it.bvid == currentPlayingBvid }
 
     fun currentSeasonPlaybackInfo(externalPlaylist: Boolean = hasActiveExternalPlaylist()): ViewInfo? =
-        lastLoadedCollectionInfo
-            ?.takeIf { !externalPlaylist && it.bvid == currentPlayingBvid && it.isSeasonEpisode() }
-            ?.copy(cid = currentPlayingCid)
+        resolvePortraitActiveSeasonPlaybackInfo(
+            lastLoadedCollectionInfo = lastLoadedCollectionInfo,
+            currentPlayingBvid = currentPlayingBvid,
+            currentPlayingCid = currentPlayingCid,
+            initialEntryBvid = initialInfo.bvid,
+            activatedSeasonIds = activatedCollectionSeasonIds,
+            isExternalPlaylist = externalPlaylist,
+        )
 
     fun resolvePortraitSeasonTarget(info: ViewInfo): NextWatchSuggestion? =
         resolveCollectionNextWatch(

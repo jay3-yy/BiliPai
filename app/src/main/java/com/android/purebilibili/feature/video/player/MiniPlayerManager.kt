@@ -153,6 +153,8 @@ internal fun shouldContinueBackgroundAudioByPolicy(
     // 临时开启仅允许当前内容切后台或锁屏播放，返回离开仍受全局停止设置约束。
     if (stopPlaybackOnExit && (isLeavingByNavigation || sessionOverride != true)) return false
     if (!isActive) return false
+    // 已开启后台播放且处于听视频/底栏听音会话时，即便离开播放页在后台音频模式（mode=OFF）下也应继续后台播音。
+    if (keepForAudioNowPlaying && (sessionOverride ?: backgroundPlaybackEnabled)) return true
     if (isLeavingByNavigation && mode == SettingsManager.MiniPlayerMode.OFF) return false
     if (keepForAudioNowPlaying) return true
     if (!(sessionOverride ?: backgroundPlaybackEnabled)) return false

@@ -363,4 +363,64 @@ class PortraitCollectionPolicyTest {
         assertEquals(-1, resolvePortraitCollectionPageIndex(pages, targetBvid = "BV1", targetCid = 3L))
         assertEquals(3, resolvePortraitCollectionPageIndex(pages, targetBvid = "BV2", targetCid = 10L))
     }
+
+    @Test
+    fun activeSeasonPlaybackInfo_ignoresIncidentalRecommendationSeasonAndKeepsActivatedSeason() {
+        val incidentalSeason = UgcSeason(
+            id = 200L,
+            title = "Incidental Season",
+            sections = listOf(
+                UgcSection(
+                    episodes = listOf(
+                        UgcEpisode(bvid = "BV_REC", cid = 10L, title = "Ep1"),
+                        UgcEpisode(bvid = "BV_REC_NEXT", cid = 20L, title = "Ep2"),
+                    )
+                )
+            )
+        )
+        val incidentalInfo = ViewInfo(
+            bvid = "BV_REC",
+            cid = 10L,
+            title = "Ep1",
+            ugc_season = incidentalSeason,
+        )
+
+        // 竖屏推荐流刷到未激活的合集视频：不应接管为合集下一集，交由推荐流继续下滑。
+        assertEquals(
+            null,
+            resolvePortraitActiveSeasonPlaybackInfo(
+                lastLoadedCollectionInfo = incidentalInfo,
+                currentPlayingBvid = "BV_REC",
+                currentPlayingCid = 10L,
+                initialEntryBvid = "BV_ENTRY",
+                activatedSeasonIds = setOf(99L),
+                isExternalPlaylist = false,
+            )
+        )
+
+        // 用户主动激活该合集（或作为入口视频进入）时，恢复合集连播。
+        val activated = resolvePortraitActiveSeasonPlaybackInfo(
+            lastLoadedCollectionInfo = incidentalInfo,
+            currentPlayingBvid = "BV_REC",
+            currentPlayingCid = 12L,
+            initialEntryBvid = "BV_ENTRY",
+            activatedSeasonIds = setOf(99L, 200L),
+            isExternalPlaylist = false,
+        )
+        assertEquals("BV_REC", activated?.bvid)
+        assertEquals(12L, activated?.cid)
+
+        // 外部播放列表接管时不走合集连播。
+        assertEquals(
+            null,
+            resolvePortraitActiveSeasonPlaybackInfo(
+                lastLoadedCollectionInfo = incidentalInfo,
+                currentPlayingBvid = "BV_REC",
+                currentPlayingCid = 10L,
+                initialEntryBvid = "BV_REC",
+                activatedSeasonIds = setOf(200L),
+                isExternalPlaylist = true,
+            )
+        )
+    }
 }

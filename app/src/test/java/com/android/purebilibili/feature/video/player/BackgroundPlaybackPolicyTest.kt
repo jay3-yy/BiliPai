@@ -236,6 +236,30 @@ class BackgroundPlaybackPolicyTest {
     }
 
     @Test
+    fun audioNowPlayingKeepsBackgroundAudioInBackgroundOnlyModeAfterNavigationExit() {
+        assertTrue(
+            shouldContinueBackgroundAudioByPolicy(
+                backgroundPlaybackEnabled = true,
+                mode = SettingsManager.MiniPlayerMode.OFF,
+                isActive = true,
+                isLeavingByNavigation = true,
+                stopPlaybackOnExit = false,
+                keepForAudioNowPlaying = true,
+            )
+        )
+        assertFalse(
+            shouldContinueBackgroundAudioByPolicy(
+                backgroundPlaybackEnabled = true,
+                mode = SettingsManager.MiniPlayerMode.OFF,
+                isActive = true,
+                isLeavingByNavigation = true,
+                stopPlaybackOnExit = true,
+                keepForAudioNowPlaying = true,
+            )
+        )
+    }
+
+    @Test
     fun inAppMiniModeCanFallbackToBackgroundAudioWhenAppLeavesForeground() {
         assertTrue(
             shouldContinueBackgroundAudioByPolicy(

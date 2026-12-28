@@ -8,6 +8,7 @@ import com.android.purebilibili.data.model.response.UgcEpisode
 import com.android.purebilibili.data.model.response.UgcSeason
 import com.android.purebilibili.data.model.response.ViewInfo
 import com.android.purebilibili.feature.video.playback.next.episodesInPublishOrder
+import com.android.purebilibili.feature.video.playback.next.isSeasonEpisode
 
 internal data class PortraitCollectionNeighbors(
     val previous: List<Any> = emptyList(),
@@ -35,6 +36,31 @@ internal fun shouldExpandPortraitSeasonQueue(
     }
     val validSeasonId = seasonId?.takeIf { it > 0L } ?: return false
     return validSeasonId in activatedSeasonIds
+}
+
+/**
+ * 仅在当前合集属于入口合集或用户主动选集激活的合集时，才允许竖屏自动续播与下一集卡片接管为合集连播；
+ * 推荐流中偶遇的普通合集视频应继续沿竖屏推荐流下滑切到下一条推荐视频。
+ */
+internal fun resolvePortraitActiveSeasonPlaybackInfo(
+    lastLoadedCollectionInfo: ViewInfo?,
+    currentPlayingBvid: String?,
+    currentPlayingCid: Long,
+    initialEntryBvid: String,
+    activatedSeasonIds: Set<Long>,
+    isExternalPlaylist: Boolean,
+): ViewInfo? {
+    if (isExternalPlaylist) return null
+    val info = lastLoadedCollectionInfo ?: return null
+    if (info.bvid != currentPlayingBvid || !info.isSeasonEpisode()) return null
+    val includeSeason = shouldExpandPortraitSeasonQueue(
+        currentBvid = info.bvid,
+        initialEntryBvid = initialEntryBvid,
+        seasonId = info.ugc_season?.id,
+        activatedSeasonIds = activatedSeasonIds,
+    )
+    if (!includeSeason) return null
+    return info.copy(cid = currentPlayingCid)
 }
 
 internal fun resolvePortraitCollectionNeighbors(

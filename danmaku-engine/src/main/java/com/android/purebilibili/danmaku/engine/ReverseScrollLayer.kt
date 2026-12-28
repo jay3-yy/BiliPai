@@ -149,7 +149,7 @@ internal class ReverseScrollLayer : IRenderLayer, ITouchDelegate, ConfigChangeLi
             lines += ReverseScrollLine(controller, this).also(controller::registerCmdMonitor)
         }
         while (lines.size > lineCount) {
-            lines.removeLast().also { line ->
+            lines.removeAt(lines.lastIndex).also { line ->
                 line.clearRender()
                 controller.unRegisterCmdMonitor(line)
             }

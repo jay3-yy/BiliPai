@@ -4529,6 +4529,9 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             preferences[KEY_BOTTOM_BAR_BLUR_ENABLED] = false
             preferences[KEY_HEADER_BLUR_ENABLED] = false
             preferences[KEY_HOME_HEADER_BLUR_MODE] = HomeHeaderBlurMode.ALWAYS_OFF.value
+            if (preferences[KEY_BOTTOM_BAR_FLOATING] != true) {
+                preferences[KEY_BOTTOM_BAR_FLOATING] = true
+            }
         }
     }
 
@@ -6234,7 +6237,30 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     private val KEY_PRIVACY_CONTENT_AUTHENTICATION_ENABLED =
         booleanPreferencesKey("privacy_content_authentication_enabled")
     
+    enum class LinkPreviewScope(val value: Int) {
+        ALL_PUBLIC(0),
+        BILIBILI_ONLY(1);
+
+        companion object {
+            fun fromValue(value: Int?): LinkPreviewScope =
+                entries.firstOrNull { it.value == value } ?: ALL_PUBLIC
+        }
+    }
+
+    enum class LinkPreviewLoadMode(val value: Int) {
+        AUTO(0),
+        WIFI_ONLY(1),
+        MANUAL(2);
+
+        companion object {
+            fun fromValue(value: Int?): LinkPreviewLoadMode =
+                entries.firstOrNull { it.value == value } ?: AUTO
+        }
+    }
+
     private val KEY_LINK_PREVIEW_ENABLED = booleanPreferencesKey("link_preview_enabled")
+    private val KEY_LINK_PREVIEW_SCOPE = intPreferencesKey("link_preview_scope")
+    private val KEY_LINK_PREVIEW_LOAD_MODE = intPreferencesKey("link_preview_load_mode")
     private val KEY_SEARCH_AUTOCOMPLETE_ENABLED = booleanPreferencesKey("search_autocomplete_enabled")
 
     fun getLinkPreviewEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
@@ -6243,6 +6269,28 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     suspend fun setLinkPreviewEnabled(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { it[KEY_LINK_PREVIEW_ENABLED] = enabled }
+    }
+
+    internal fun resolveLinkPreviewScope(preferences: Preferences): LinkPreviewScope =
+        LinkPreviewScope.fromValue(preferences[KEY_LINK_PREVIEW_SCOPE])
+
+    fun getLinkPreviewScope(context: Context): Flow<LinkPreviewScope> = context.settingsDataStore.data
+        .map(::resolveLinkPreviewScope)
+        .distinctUntilChanged()
+
+    suspend fun setLinkPreviewScope(context: Context, scope: LinkPreviewScope) {
+        context.settingsDataStore.edit { it[KEY_LINK_PREVIEW_SCOPE] = scope.value }
+    }
+
+    internal fun resolveLinkPreviewLoadMode(preferences: Preferences): LinkPreviewLoadMode =
+        LinkPreviewLoadMode.fromValue(preferences[KEY_LINK_PREVIEW_LOAD_MODE])
+
+    fun getLinkPreviewLoadMode(context: Context): Flow<LinkPreviewLoadMode> = context.settingsDataStore.data
+        .map(::resolveLinkPreviewLoadMode)
+        .distinctUntilChanged()
+
+    suspend fun setLinkPreviewLoadMode(context: Context, mode: LinkPreviewLoadMode) {
+        context.settingsDataStore.edit { it[KEY_LINK_PREVIEW_LOAD_MODE] = mode.value }
     }
 
     internal fun resolveSearchAutocompleteEnabled(preferences: Preferences): Boolean =
@@ -6402,9 +6450,20 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                 // 保留独立开关读取路径的缓存同步行为，供播放服务同步查询；仅在值变化时落盘。
                 val prefs = context.getSharedPreferences("mini_player", Context.MODE_PRIVATE)
                 val enabled = settings.audioNowPlayingBarEnabled
-                if (prefs.getBoolean("audio_now_playing_bar_enabled", !enabled) != enabled) {
+                val needsSync =
+                    prefs.getBoolean("audio_now_playing_bar_enabled", !enabled) != enabled ||
+                        !prefs.contains("stop_playback_on_exit") ||
+                        prefs.getBoolean("stop_playback_on_exit", !settings.stopPlaybackOnExit) != settings.stopPlaybackOnExit ||
+                        !prefs.contains("background_playback_enabled") ||
+                        prefs.getBoolean("background_playback_enabled", !settings.backgroundPlaybackEnabled) != settings.backgroundPlaybackEnabled ||
+                        !prefs.contains("mode") ||
+                        prefs.getInt("mode", -1) != settings.miniPlayerMode.value
+                if (needsSync) {
                     prefs.edit()
                         .putBoolean("audio_now_playing_bar_enabled", enabled)
+                        .putBoolean("stop_playback_on_exit", settings.stopPlaybackOnExit)
+                        .putBoolean("background_playback_enabled", settings.backgroundPlaybackEnabled)
+                        .putInt("mode", settings.miniPlayerMode.value)
                         .apply()
                 }
             }
