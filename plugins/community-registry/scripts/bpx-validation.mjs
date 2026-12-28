@@ -520,8 +520,9 @@ function inspect(rawSource, fileLabel, rawBytes) {
           issues.push({ severity: 'error', code: 'BPX_V2_REQUIRED', message: '自定义端点设置项（url）需要 BPX v2' })
         }
       }
-      if (!ALLOWED_SETTING_TYPES.has(s?.type) || typeof s?.key !== 'string' || !s.key.trim()) {
-        issues.push({ severity: 'error', code: 'INVALID_SETTING', message: `设置项 "${s?.key}" 类型 "${s?.type}" 无效`, hint: '使用标准 Schema 控件类型' })
+      const isDecorative = s?.type === 'header' || s?.type === 'divider'
+      if (!ALLOWED_SETTING_TYPES.has(s?.type) || (!isDecorative && (typeof s?.key !== 'string' || !s.key.trim()))) {
+        issues.push({ severity: 'error', code: 'INVALID_SETTING', message: `设置项 "${s?.key ?? ''}" 类型 "${s?.type}" 无效`, hint: '使用标准 Schema 控件类型，可编辑项必须提供非空 key' })
       }
       if (s?.type === 'slider' && ([s.min, s.max, s.step].some(v => v != null && !Number.isFinite(v)) ||
           (s.max ?? 100) <= (s.min ?? 0))) {

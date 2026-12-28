@@ -161,7 +161,7 @@ object BpxSettingsPolicy {
         savedValues: Map<String, String>,
     ): JsonObject {
         val effective = resolveEffectiveValues(fields, savedValues)
-        val fieldByKey = fields.associateBy { it.key }
+        val fieldByKey = fields.filter(::isEditableField).associateBy { it.key }
         return buildJsonObject {
             effective.forEach { (key, rawValue) ->
                 val field = fieldByKey[key]

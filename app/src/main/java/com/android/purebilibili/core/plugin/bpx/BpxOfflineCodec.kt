@@ -235,8 +235,8 @@ object BpxOfflineCodec {
             require(field.type in BpxSettingsPolicy.supportedFieldTypes) {
                 "不支持的设置控件类型: ${field.type}"
             }
-            require(field.key.isNotBlank()) { "设置项缺少 key" }
             if (BpxSettingsPolicy.isEditableField(field)) {
+                require(field.key.isNotBlank()) { "设置项（${field.title.ifBlank { field.type }}）缺少 key" }
                 require(seenKeys.add(field.key)) { "存在重复的设置项 key: ${field.key}" }
             }
             if (field.type == "slider") {

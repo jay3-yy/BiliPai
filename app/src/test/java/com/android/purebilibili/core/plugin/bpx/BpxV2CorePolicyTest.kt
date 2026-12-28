@@ -1199,4 +1199,49 @@ class BpxV2CorePolicyTest {
         val upgradePreview = preview.copy(signerFingerprint = "fp-1")
         assertFalse(upgradePreview.canInherit(oldInstalled))
     }
+
+    @Test
+    fun decorativeHeaderAndDividerSettingsAllowOmittedKeyWhileEditableRequireKey() {
+        val decorativeWithoutKey = """
+            globalThis.BPX = {
+              manifest: {
+                bpxVersion: 2,
+                id: "community.test.header_no_key",
+                name: "HeaderNoKey",
+                version: "1.0.0",
+                author: { name: "Tester" },
+                mounts: [{ slot: "detail.companion" }],
+                settings: [
+                  { type: "header", title: "基础选项" },
+                  { type: "divider" },
+                  { key: "enabled", type: "switch", title: "启用", default: true }
+                ]
+              },
+              handlers: { onOpenSheet() { return { blocks: [] }; } }
+            };
+        """.trimIndent()
+        val parsed = BpxOfflineCodec.parseBpxSource(decorativeWithoutKey).getOrThrow()
+        assertEquals(3, parsed.manifest.settings.size)
+        val typed = BpxSettingsPolicy.buildTypedSettingsJson(parsed.manifest.settings, emptyMap())
+        assertEquals("true", typed["enabled"].toString())
+
+        val editableWithoutKey = """
+            globalThis.BPX = {
+              manifest: {
+                bpxVersion: 2,
+                id: "community.test.editable_no_key",
+                name: "EditableNoKey",
+                version: "1.0.0",
+                author: { name: "Tester" },
+                mounts: [{ slot: "detail.companion" }],
+                settings: [
+                  { type: "switch", title: "漏写 key 的开关", default: true }
+                ]
+              },
+              handlers: { onOpenSheet() { return { blocks: [] }; } }
+            };
+        """.trimIndent()
+        val err = BpxOfflineCodec.parseBpxSource(editableWithoutKey).exceptionOrNull()
+        assertTrue(err != null && err.message.orEmpty().contains("缺少 key"))
+    }
 }

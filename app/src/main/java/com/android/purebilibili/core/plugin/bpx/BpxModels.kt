@@ -70,7 +70,7 @@ data class BpxSettingVisibility(
  */
 @Serializable
 data class BpxSettingField(
-    val key: String,
+    val key: String = "",
     val type: String,
     val title: String = "",
     val description: String? = null,

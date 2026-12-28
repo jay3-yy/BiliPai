@@ -257,7 +257,7 @@ interface BpxSettingFieldBase {
 }
 
 type BpxSettingField =
-  | (BpxSettingFieldBase & { type: 'header' | 'divider' })
+  | (Omit<BpxSettingFieldBase, 'key'> & { key?: string; type: 'header' | 'divider' })
   | (BpxSettingFieldBase & { type: 'switch'; default?: boolean })
   | (BpxSettingFieldBase & {
       type: 'segment' | 'select';
