@@ -185,12 +185,16 @@ class BackgroundAudioService : MediaLibraryService() {
                         null
                     } else {
                         val currentItem = snapshot?.current
-                        resolveMediaItemSuperIslandShareData(
-                            mediaItem = mediaSession.player.currentMediaItem,
-                            fallbackBvid = currentItem?.bvid,
-                            fallbackTitle = currentItem?.title.orEmpty(),
-                            fallbackOwner = currentItem?.owner.orEmpty(),
-                        )
+                        if (currentItem?.isLocalAudio == true) {
+                            null
+                        } else {
+                            resolveMediaItemSuperIslandShareData(
+                                mediaItem = mediaSession.player.currentMediaItem,
+                                fallbackBvid = currentItem?.bvid,
+                                fallbackTitle = currentItem?.title.orEmpty(),
+                                fallbackOwner = currentItem?.owner.orEmpty(),
+                            )
+                        }
                     }
                 },
                 smallIconResProvider = { resolveAppNotificationSmallIconRes(this) },
@@ -355,8 +359,15 @@ class BackgroundAudioService : MediaLibraryService() {
     }
 
     private suspend fun libraryChildren(parentId: String): List<MediaItem> {
-        if (parentId == AudioMediaLibrary.ROOT) return listOf(
-            library.folder(AudioMediaLibrary.QUEUE), library.folder(AudioMediaLibrary.LATER))
+        if (parentId == AudioMediaLibrary.ROOT) {
+            return buildList {
+                add(library.folder(AudioMediaLibrary.QUEUE))
+                if (library.hasLocalTracks()) {
+                    add(library.folder(AudioMediaLibrary.LOCAL))
+                }
+                add(library.folder(AudioMediaLibrary.LATER))
+            }
+        }
         val page = library.entries(parentId, currentSnapshot())
         return page.entries.map { library.item(parentId, it) } + listOfNotNull(page.nextParent?.let(library::folder))
     }
@@ -679,7 +690,9 @@ class BackgroundAudioService : MediaLibraryService() {
         committed = resume
         val item = request.current ?: error("Missing audio entry")
         updateSessionActivity(item.bvid)
-        val media = if (request.audioUrl.isNotBlank()) {
+        val media = if (item.isLocalAudio) {
+            buildLocalAudioMediaItem(request.index, item, request.audioUrl)
+        } else if (request.audioUrl.isNotBlank()) {
             mediaItem(request.index, item, request.audioUrl, AudioSource(
                 requestedQuality = request.preparedAudioQualityPreference ?: request.audioQuality,
                 selectedQuality = request.audioQuality,
@@ -871,6 +884,43 @@ class BackgroundAudioService : MediaLibraryService() {
         return LoadedAudioCatalog(catalog, loaded.info)
     }
 
+    private suspend fun buildLocalAudioMediaItem(
+        index: Int,
+        entry: PlaylistItem,
+        fallbackUri: String = "",
+    ): MediaItem {
+        val uri = entry.localAudioUri?.takeIf { it.isNotBlank() }
+            ?: fallbackUri.takeIf { com.android.purebilibili.core.store.isLocalAudioUri(it) }
+            ?: com.android.purebilibili.core.store.LocalAudioAutoMirror.read(this)
+                .firstOrNull { it.bvid == entry.bvid }
+                ?.localAudioUri
+                ?.takeIf { it.isNotBlank() }
+            ?: error("Local audio URI unavailable")
+        val artworkBytes = com.android.purebilibili.feature.audio.local.LocalAudioArtworkCache
+            .extractArtworkBytesForMediaSession(this, uri, entry.bvid)
+        val metadataBuilder = MediaMetadata.Builder()
+            .setTitle(entry.title)
+            .setArtist(entry.owner)
+            .setAlbumTitle(entry.localAlbum.takeIf { it.isNotBlank() })
+            .setIsBrowsable(false)
+            .setIsPlayable(true)
+            .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
+            .setExtras(Bundle().apply {
+                putInt("queue_index", index)
+                putString("bvid", entry.bvid)
+                putLong("cid", 0L)
+                putString("cover", entry.cover)
+            })
+        if (artworkBytes != null && artworkBytes.isNotEmpty()) {
+            metadataBuilder.setArtworkData(artworkBytes, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+        }
+        return MediaItem.Builder()
+            .setMediaId("${entry.bvid}:0")
+            .setUri(uri)
+            .setMediaMetadata(metadataBuilder.build())
+            .build()
+    }
+
     private suspend fun resolve(
         index: Int,
         request: BackgroundAudioSnapshot = checkNotNull(snapshot),
@@ -878,6 +928,9 @@ class BackgroundAudioService : MediaLibraryService() {
         failedSource: AudioSource? = null,
     ): MediaItem {
         val entry = request.queue[index]
+        if (entry.isLocalAudio) {
+            return buildLocalAudioMediaItem(index, entry)
+        }
         val initialRoute = if (headphoneHiResPolicyEnabled) {
             AudioOutputRouteMonitor.snapshot(this, player.audioSessionId)
         } else {
@@ -930,6 +983,7 @@ class BackgroundAudioService : MediaLibraryService() {
         if (route == AudioOutputDeviceInfo.UNKNOWN) return
         val request = snapshot ?: return
         val entry = request.current ?: return
+        if (entry.isLocalAudio) return
         val item = player.currentMediaItem ?: return
         if (item.mediaId != "${entry.bvid}:${entry.cid}") return
         val local = item.localConfiguration ?: return
@@ -1225,6 +1279,7 @@ class BackgroundAudioService : MediaLibraryService() {
     private suspend fun reportHistory() {
         val state = currentSnapshot() ?: return
         val item = state.current ?: return
+        if (item.isLocalAudio) return
         if (!SystemMediaPreferences.reportHistory(this)) return
         if (!state.reportHistory || !state.playing || state.accountMid == null) return
         TokenManager.refreshServiceSession(this)

@@ -76,8 +76,12 @@ private fun buildVideoDetailPlayerRaw(context: Context): BuiltVideoDetailPlayer 
     val upstreamFactory = PlaybackHttpDataSourceFactory.create(
         headers = headers,
     )
-    val dataSourceFactory: DataSource.Factory =
+    val cachedDataSourceFactory: DataSource.Factory =
         PlaybackMediaCache.buildCachedDataSourceFactory(context, upstreamFactory)
+    // 用 DefaultDataSource 包装缓存 HTTP 工厂，使 content:// 与 file:// 本地音频直接走本地 DataSource，
+    // HTTP/HTTPS 仍完整保留原有分片缓存与 CDN 监控链路。
+    val dataSourceFactory: DataSource.Factory =
+        androidx.media3.datasource.DefaultDataSource.Factory(context, cachedDataSourceFactory)
 
     val renderersFactory = com.android.purebilibili.core.player.createAppAudioRenderersFactory(context)
         .setExtensionRendererMode(androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)

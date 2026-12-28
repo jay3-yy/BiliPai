@@ -238,7 +238,8 @@ private fun providerPriority(source: LyricSource): Int = when (source) {
     LyricSource.QQ_MUSIC -> 1
     LyricSource.KUGOU -> 2
     LyricSource.BILIBILI -> 3
-    LyricSource.MANUAL -> 4
+    LyricSource.LOCAL -> 4
+    LyricSource.MANUAL -> 5
 }
 
 private fun normalizeLyricMatchText(

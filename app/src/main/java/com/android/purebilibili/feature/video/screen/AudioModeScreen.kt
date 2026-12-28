@@ -380,6 +380,7 @@ fun AudioModeScreen(
     LaunchedEffect(subjectSnapshot, uiState) {
         val subject = subjectSnapshot ?: return@LaunchedEffect
         val ready = uiState as? VideoPlaybackUiState.Success ?: return@LaunchedEffect
+        if (com.android.purebilibili.core.store.isLocalAudioId(subject.bvid)) return@LaunchedEffect
         engagementViewModel.bindSubject(
             subject,
             ready.toEngagementSeed()

@@ -8,6 +8,7 @@ internal const val LYRIC_OFFSET_LIMIT_MS = 10_000L
 @Serializable
 internal enum class LyricSource {
     BILIBILI,
+    LOCAL,
     NETEASE,
     QQ_MUSIC,
     KUGOU,

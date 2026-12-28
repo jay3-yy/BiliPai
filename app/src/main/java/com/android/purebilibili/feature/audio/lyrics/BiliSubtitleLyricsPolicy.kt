@@ -170,6 +170,7 @@ internal object BiliSubtitleLyricsPolicy {
         if (document == null) return ""
         return when (document.source) {
             LyricSource.BILIBILI -> document.metadata["label"] ?: localizedString(R.string.w13_aud_bili_sub, "B站字幕")
+            LyricSource.LOCAL -> localizedString(R.string.local_audio_badge, "本地")
             LyricSource.NETEASE -> localizedString(R.string.w13_aud_src_netease, "网易云音乐")
             LyricSource.QQ_MUSIC -> localizedString(R.string.w13_aud_src_qq, "QQ音乐")
             LyricSource.KUGOU -> localizedString(R.string.w13_aud_src_kugou, "酷狗音乐")

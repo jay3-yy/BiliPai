@@ -283,6 +283,7 @@ class PureApplication :
         return ImageLoader.Builder(this)
             .biliImagePlaceholders(context)
             .components {
+                add(com.android.purebilibili.feature.audio.local.LocalAudioCoverFetcher.Factory(applicationContext))
                 add(com.android.purebilibili.core.util.BiliImageQualityInterceptor())
                 // 共享网络客户端及 DNS 策略，保留 HTTP 缓存头语义。
                 add(

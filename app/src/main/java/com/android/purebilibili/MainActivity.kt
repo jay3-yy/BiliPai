@@ -344,7 +344,15 @@ internal fun resolveActivePlaybackReturnRoute(
     currentPositionMs: Long,
 ): String? {
     val safeBvid = bvid?.trim().orEmpty()
-    if (!isActive || safeBvid.isBlank() || cid <= 0L) return null
+    if (!isActive || safeBvid.isBlank()) return null
+    if (com.android.purebilibili.core.store.isLocalAudioId(safeBvid)) {
+        return com.android.purebilibili.navigation.ScreenRoutes.AudioMode.createRoute(
+            bvid = safeBvid,
+            cid = 0L,
+            resumePositionMs = currentPositionMs.coerceAtLeast(0L),
+        )
+    }
+    if (cid <= 0L) return null
     return resolveMainActivityVideoRoute(
         bvid = safeBvid,
         cid = cid,

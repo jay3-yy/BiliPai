@@ -52,5 +52,6 @@ internal data class ListenVideoPlaybackSelection(
 internal enum class ListenVideoSection {
     PLAYLISTS,
     ALBUMS,
-    ARTISTS
+    ARTISTS,
+    LOCAL
 }

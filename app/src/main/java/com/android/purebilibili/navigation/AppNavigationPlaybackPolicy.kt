@@ -82,7 +82,7 @@ internal fun resolveAudioNowPlayingBarExpandRoute(
     cid: Long,
     coverUrl: String,
     title: String,
-): String = if (opensAudioMode) {
+): String = if (opensAudioMode || com.android.purebilibili.core.store.isLocalAudioId(bvid)) {
     ScreenRoutes.AudioMode.createRoute(bvid = bvid, cid = cid)
 } else {
     VideoRoute.createRoute(bvid = bvid, cid = cid, coverUrl = coverUrl, title = title)

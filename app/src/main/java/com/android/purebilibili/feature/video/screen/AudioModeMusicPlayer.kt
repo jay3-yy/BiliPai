@@ -89,9 +89,13 @@ private fun minimizeAudioModeToBottomBar(
     info: com.android.purebilibili.data.model.response.ViewInfo,
     displayTitle: String,
     durationMs: Long,
+    localAudioUri: String? = null,
+    localAlbum: String = "",
     onMinimize: () -> Unit,
 ) {
-    if (info.bvid.isNotBlank() && info.cid > 0L) {
+    val isLocalAudio = com.android.purebilibili.core.store.isLocalAudioId(info.bvid)
+    if (info.bvid.isNotBlank() && (info.cid > 0L || isLocalAudio)) {
+        val existingQueueItem = PlaylistManager.playlist.value.firstOrNull { it.bvid == info.bvid }
         PlaylistManager.adoptCurrentPlayback(
             PlaylistItem(
                 bvid = info.bvid,
@@ -100,7 +104,11 @@ private fun minimizeAudioModeToBottomBar(
                 cover = info.pic,
                 owner = info.owner.name,
                 duration = durationMs.coerceAtLeast(0L) / 1000L,
-                ownerFace = FormatUtils.fixImageUrl(info.owner.face),
+                ownerFace = if (isLocalAudio) "" else FormatUtils.fixImageUrl(info.owner.face),
+                localAudioUri = localAudioUri ?: existingQueueItem?.localAudioUri,
+                localAlbum = localAlbum.ifBlank { existingQueueItem?.localAlbum.orEmpty() },
+                localLyricsUri = existingQueueItem?.localLyricsUri,
+                localFilePath = existingQueueItem?.localFilePath.orEmpty(),
             )
         )
     }
@@ -173,6 +181,7 @@ internal fun buildAudioModeDisplayQueue(
     info: com.android.purebilibili.data.model.response.ViewInfo,
     displayTitle: String,
     related: List<com.android.purebilibili.data.model.response.RelatedVideo>,
+    localBadgeText: String = "本地",
 ): AudioModeDisplayQueue {
     if (playlist.isEmpty()) {
         if (info.pages.size > 1) {
@@ -235,6 +244,9 @@ internal fun buildAudioModeDisplayQueue(
                     title = displayTitle,
                     artist = info.owner.name,
                     coverUrl = FormatUtils.fixImageUrl(info.pic),
+                    badgeText = localBadgeText.takeIf {
+                        com.android.purebilibili.core.store.isLocalAudioId(info.bvid)
+                    },
                 )
             ),
             entries = listOf(AudioModeDisplayQueueEntry(bvid = info.bvid, cid = info.cid)),
@@ -296,7 +308,11 @@ internal fun buildAudioModeDisplayQueue(
                 coverUrl = FormatUtils.fixImageUrl(
                     if (item.bvid == info.bvid) item.cover.ifBlank { info.pic } else item.cover
                 ),
-                badgeText = matchedPageNumber?.let { "P$it" },
+                badgeText = when {
+                    item.isLocalAudio -> localBadgeText
+                    matchedPageNumber != null -> "P$matchedPageNumber"
+                    else -> null
+                },
             )
             entries += AudioModeDisplayQueueEntry(
                 playlistIndex = idx,
@@ -356,6 +372,8 @@ internal fun AudioModeMusicPlayer(
 
     val context = LocalContext.current
     val info = successState.info
+    val isLocalAudio = com.android.purebilibili.core.store.isLocalAudioId(info.bvid)
+    val localBadgeLabel = stringResource(R.string.local_audio_badge)
     val displayTitle = resolveAudioModeTrackTitle(
         videoTitle = titleOverride?.takeIf { it.isNotBlank() } ?: info.title,
         currentCid = info.cid,
@@ -404,12 +422,13 @@ internal fun AudioModeMusicPlayer(
         info.cid,
         displayTitle,
         info.pic,
+        isLocalAudio,
         nearbyAudioQualityId,
         nearbyAudioQualityLabel,
         nearbyAvailableAudioQualities,
     ) {
         val activePlayer = player
-        if (activePlayer != null && info.bvid.isNotBlank() && info.cid > 0L) {
+        if (activePlayer != null && !isLocalAudio && info.bvid.isNotBlank() && info.cid > 0L) {
             com.android.purebilibili.feature.nearby.NearbyPlaybackBridge.bindAudioMode(
                 bvid = info.bvid,
                 cid = info.cid,
@@ -542,25 +561,54 @@ internal fun AudioModeMusicPlayer(
     LaunchedEffect(Unit) {
         lyricsViewModel.initPlayer(context)
     }
-    LaunchedEffect(info.bvid, info.cid, displayTitle, info.owner.name, lyricsDurationMs) {
-        lyricsViewModel.loadLyricsForVideo(
-            title = lyricMetadata.title,
-            artist = lyricMetadata.artist,
-            bvid = info.bvid,
-            cid = info.cid,
-            durationMs = lyricsDurationMs,
-            originalTitle = displayTitle,
-            artistIsUploader = lyricMetadata.artist == info.owner.name,
-        )
+    val currentLocalQueueItem = remember(playlist, info.bvid, isLocalAudio) {
+        if (isLocalAudio) playlist.firstOrNull { it.bvid == info.bvid } else null
+    }
+    LaunchedEffect(
+        info.bvid,
+        info.cid,
+        displayTitle,
+        info.owner.name,
+        lyricsDurationMs,
+        isLocalAudio,
+        successState.playUrl,
+        currentLocalQueueItem?.localLyricsUri,
+        currentLocalQueueItem?.localFilePath,
+    ) {
+        if (isLocalAudio) {
+            val storedTrack = com.android.purebilibili.feature.audio.local.LocalAudioRepository
+                .getTrackById(context, info.bvid)
+            lyricsViewModel.loadLyricsForLocalAudio(
+                context = context,
+                trackId = info.bvid,
+                audioUri = successState.playUrl.ifBlank { storedTrack?.contentUri.orEmpty() },
+                lyricsUri = currentLocalQueueItem?.localLyricsUri ?: storedTrack?.lyricsUri,
+                filePath = currentLocalQueueItem?.localFilePath?.ifBlank { null } ?: storedTrack?.filePath,
+                title = lyricMetadata.title,
+                artist = lyricMetadata.artist,
+                durationMs = lyricsDurationMs,
+            )
+        } else {
+            lyricsViewModel.loadLyricsForVideo(
+                title = lyricMetadata.title,
+                artist = lyricMetadata.artist,
+                bvid = info.bvid,
+                cid = info.cid,
+                durationMs = lyricsDurationMs,
+                originalTitle = displayTitle,
+                artistIsUploader = lyricMetadata.artist == info.owner.name,
+            )
+        }
     }
 
-    val displayQueue = remember(playlist, playlistIndex, info, displayTitle, successState.related) {
+    val displayQueue = remember(playlist, playlistIndex, info, displayTitle, successState.related, localBadgeLabel) {
         buildAudioModeDisplayQueue(
             playlist = playlist,
             playlistIndex = playlistIndex,
             info = info,
             displayTitle = displayTitle,
             related = successState.related,
+            localBadgeText = localBadgeLabel,
         )
     }
     val queue = displayQueue.items
@@ -739,7 +787,19 @@ internal fun AudioModeMusicPlayer(
         customizeMoreMenu = true,
         onBack = onBack,
         onMinimize = onMinimizeToBar?.let { minimize ->
-            { minimizeAudioModeToBottomBar(context, historyScope, sleepTimerMiniManager, info, displayTitle, playback.durationMs.takeIf { it > 0L } ?: metadataDurationMs, minimize) }
+            {
+                minimizeAudioModeToBottomBar(
+                    context = context,
+                    scope = historyScope,
+                    miniPlayerManager = sleepTimerMiniManager,
+                    info = info,
+                    displayTitle = displayTitle,
+                    durationMs = playback.durationMs.takeIf { it > 0L } ?: metadataDurationMs,
+                    localAudioUri = successState.playUrl.takeIf { isLocalAudio },
+                    localAlbum = currentLocalQueueItem?.localAlbum.orEmpty(),
+                    onMinimize = minimize,
+                )
+            }
         },
         onPlayPause = { player?.handleAudioModePlayPause() },
         onSeek = { positionMs ->
@@ -780,6 +840,37 @@ internal fun AudioModeMusicPlayer(
                     cid = first.cid,
                     autoPlay = resolveAudioModePageSwitchAutoPlay()
                 )
+            }
+        },
+        onAddLocalTracksToQueue = { localItems, playNext ->
+            // 确保当前正在播放的曲目位于队列中，再插入或追加本地曲目实现混播
+            if (PlaylistManager.playlist.value.isEmpty() && info.bvid.isNotBlank()) {
+                PlaylistManager.adoptCurrentPlayback(
+                    PlaylistItem(
+                        bvid = info.bvid,
+                        cid = info.cid,
+                        title = displayTitle,
+                        cover = coverUrl,
+                        owner = info.owner.name,
+                        duration = (playback.durationMs.takeIf { it > 0L } ?: metadataDurationMs) / 1_000L,
+                        localAudioUri = successState.playUrl.takeIf { isLocalAudio },
+                    )
+                )
+            }
+            var addedCount = 0
+            if (playNext) {
+                localItems.asReversed().forEach { item ->
+                    if (PlaylistManager.enqueuePlayNext(item)) addedCount += 1
+                }
+            } else {
+                localItems.forEach { item ->
+                    if (PlaylistManager.enqueueToEnd(item)) addedCount += 1
+                }
+            }
+            if (addedCount > 0) {
+                viewModel.toast(context.getString(R.string.local_audio_batch_added_queue_fmt, addedCount))
+            } else {
+                viewModel.toast(context.getString(R.string.local_audio_already_in_queue))
             }
         },
         onPlayFromHistory = { historyBvid, historyCid ->
@@ -869,68 +960,74 @@ internal fun AudioModeMusicPlayer(
             subtitleLanguageManuallySelected = false
             lyricsViewModel.selectLyricsCandidate(index)
         },
-        onVideoModeClick = {
-            AudioNowPlayingSession.dismiss()
-            onVideoModeClick(info.bvid, info.cid)
+        onVideoModeClick = if (isLocalAudio) null else {
+            {
+                AudioNowPlayingSession.dismiss()
+                onVideoModeClick(info.bvid, info.cid)
+            }
         },
-        onNearbyHandoffClick = nearbyHandoff
+        onNearbyHandoffClick = if (isLocalAudio) null else nearbyHandoff
             ?.takeIf { com.android.purebilibili.feature.nearby.NEARBY_HANDOFF_ENABLED }
             ?.openDevices,
-        onCollectionClick = when {
+        onCollectionClick = if (isLocalAudio) null else when {
             info.pages.size > 1 -> ({ showPageSelector = true })
             info.ugc_season != null -> ({ showCollectionSheet = true })
             else -> null
         },
         onSleepTimerClick = { showSleepTimerDialog = true },
         sleepTimerValue = if (sleepAfterCurrent) stringResource(R.string.w10v_sleep_stop_after_track) else formatPlayerMenuTimerValue(sleepTimerMinutes),
-        audioQualityValue = audioQualityPresentation.currentLabel,
-        audioQualityOptions = successState.availableAudioQualities,
-        requestedAudioQuality = successState.requestedAudioQuality,
-        selectedAudioQuality = successState.selectedAudioQuality,
-        isHiResAudioSelected = audioQualityPresentation.showHiResBadge,
-        isDolbyAudioSelected = audioQualityPresentation.showDolbyBadge,
-        onAudioQualitySelected = viewModel::setAudioQuality,
+        audioQualityValue = if (isLocalAudio) localBadgeLabel else audioQualityPresentation.currentLabel,
+        audioQualityOptions = if (isLocalAudio) emptyList() else successState.availableAudioQualities,
+        requestedAudioQuality = if (isLocalAudio) -1 else successState.requestedAudioQuality,
+        selectedAudioQuality = if (isLocalAudio) -1 else successState.selectedAudioQuality,
+        isHiResAudioSelected = !isLocalAudio && audioQualityPresentation.showHiResBadge,
+        isDolbyAudioSelected = !isLocalAudio && audioQualityPresentation.showDolbyBadge,
+        onAudioQualitySelected = if (isLocalAudio) null else viewModel::setAudioQuality,
         onPipClick = if (showPipButton) onEnterPip else null,
         onToggleOrientation = onToggleOrientation,
         orientationActionLabel = orientationActionLabel,
-        isLiked = isLoadedTrackMatchingQueue && engagementState.likeStatusKnown && engagementMatchesSubject && engagementState.isLiked,
-        isLikeStatusKnown = isLoadedTrackMatchingQueue && engagementState.likeStatusKnown && engagementMatchesSubject,
-        onLikeClick = {
-            if (isLoadedTrackMatchingQueue && engagementState.likeStatusKnown && engagementMatchesSubject) {
-                engagementViewModel.toggleLike(
-                    aid = info.aid,
-                    bvid = info.bvid,
-                    currentlyLiked = engagementState.isLiked
-                )
-            }
-        },
-        onCommentsClick = { showComments = true },
-        isFavorited = isLoadedTrackMatchingQueue && engagementMatchesSubject && engagementState.isFavorited,
-        onFavoriteClick = {
-            when (
-                resolveVideoFavoriteAction(
-                    entryPoint = VideoFavoriteEntryPoint.AudioMode,
-                    isLongPress = false,
-                    quickSaveDefaultFolder = favoriteQuickSaveDefaultFolder,
-                )
-            ) {
-                VideoFavoriteAction.ToggleFavorite -> {
-                    if (isLoadedTrackMatchingQueue && engagementMatchesSubject) {
-                        engagementViewModel.toggleFavorite()
-                    }
-                }
-                VideoFavoriteAction.OpenFavoriteFolders -> {
-                    if (isLoadedTrackMatchingQueue) {
-                        viewModel.showFavoriteFolderDialog(
-                            requestedAid = info.aid.takeIf { it > 0L },
-                        )
-                    }
+        isLiked = !isLocalAudio && isLoadedTrackMatchingQueue && engagementState.likeStatusKnown && engagementMatchesSubject && engagementState.isLiked,
+        isLikeStatusKnown = !isLocalAudio && isLoadedTrackMatchingQueue && engagementState.likeStatusKnown && engagementMatchesSubject,
+        onLikeClick = if (isLocalAudio) null else {
+            {
+                if (isLoadedTrackMatchingQueue && engagementState.likeStatusKnown && engagementMatchesSubject) {
+                    engagementViewModel.toggleLike(
+                        aid = info.aid,
+                        bvid = info.bvid,
+                        currentlyLiked = engagementState.isLiked
+                    )
                 }
             }
         },
-        isFollowing = isLoadedTrackMatchingQueue && engagementMatchesSubject && engagementState.isFollowing,
-        followStatusKnown = isLoadedTrackMatchingQueue && engagementMatchesSubject && engagementState.followStatusKnown,
-        onFollowClick = if (isLoadedTrackMatchingQueue && info.owner.mid > 0L) {
+        onCommentsClick = if (isLocalAudio) null else ({ showComments = true }),
+        isFavorited = !isLocalAudio && isLoadedTrackMatchingQueue && engagementMatchesSubject && engagementState.isFavorited,
+        onFavoriteClick = if (isLocalAudio) null else {
+            {
+                when (
+                    resolveVideoFavoriteAction(
+                        entryPoint = VideoFavoriteEntryPoint.AudioMode,
+                        isLongPress = false,
+                        quickSaveDefaultFolder = favoriteQuickSaveDefaultFolder,
+                    )
+                ) {
+                    VideoFavoriteAction.ToggleFavorite -> {
+                        if (isLoadedTrackMatchingQueue && engagementMatchesSubject) {
+                            engagementViewModel.toggleFavorite()
+                        }
+                    }
+                    VideoFavoriteAction.OpenFavoriteFolders -> {
+                        if (isLoadedTrackMatchingQueue) {
+                            viewModel.showFavoriteFolderDialog(
+                                requestedAid = info.aid.takeIf { it > 0L },
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        isFollowing = !isLocalAudio && isLoadedTrackMatchingQueue && engagementMatchesSubject && engagementState.isFollowing,
+        followStatusKnown = !isLocalAudio && isLoadedTrackMatchingQueue && engagementMatchesSubject && engagementState.followStatusKnown,
+        onFollowClick = if (!isLocalAudio && isLoadedTrackMatchingQueue && info.owner.mid > 0L) {
             {
                 if (engagementMatchesSubject) {
                     engagementViewModel.toggleFollow(
@@ -940,11 +1037,11 @@ internal fun AudioModeMusicPlayer(
                 }
             }
         } else null,
-        onAuthorClick = if (isLoadedTrackMatchingQueue && info.owner.mid > 0L) {
+        onAuthorClick = if (!isLocalAudio && isLoadedTrackMatchingQueue && info.owner.mid > 0L) {
             { onUserClick(info.owner.mid) }
         } else null,
-        onDownloadClick = { viewModel.downloadAudio(context) },
-        onShareClick = { showShare = true },
+        onDownloadClick = if (isLocalAudio) null else ({ viewModel.downloadAudio(context) }),
+        onShareClick = if (isLocalAudio) null else ({ showShare = true }),
         onSpeedClick = { showSpeedMenu = true },
         onSpeedSelected = { speed -> viewModel.applyPlaybackSpeedFromUi(speed) },
         speedValue = player?.let { PlaybackSpeed.formatSpeedFull(currentSpeed) },

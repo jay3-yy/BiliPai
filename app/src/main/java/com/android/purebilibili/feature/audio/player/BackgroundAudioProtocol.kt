@@ -84,11 +84,21 @@ internal fun canTransferBackgroundAudio(
     liveOrPip: Boolean,
     hasSeparatePlaybackAccount: Boolean,
     snapshot: BackgroundAudioSnapshot
-): Boolean = listening && !hasPageOwner && !liveOrPip && !hasSeparatePlaybackAccount &&
-    snapshot.queue.isNotEmpty() && snapshot.queue.size <= 128 && snapshot.current != null &&
-    snapshot.queue.none { it.isBangumi || it.bvid.isBlank() } &&
-    snapshot.queue.distinctBy { it.bvid to it.cid }.size == snapshot.queue.size && snapshot.audioUrl.startsWith("https://") &&
-    snapshot.speed.isFinite() && snapshot.speed in 0.25f..4f
+): Boolean {
+    val current = snapshot.current ?: return false
+    val validAudioUrl = if (current.isLocalAudio) {
+        com.android.purebilibili.core.store.isLocalAudioUri(snapshot.audioUrl) ||
+            com.android.purebilibili.core.store.isLocalAudioUri(current.localAudioUri)
+    } else {
+        snapshot.audioUrl.startsWith("https://")
+    }
+    return listening && !hasPageOwner && !liveOrPip && !hasSeparatePlaybackAccount &&
+        snapshot.queue.isNotEmpty() && snapshot.queue.size <= 128 &&
+        snapshot.queue.none { it.isBangumi || it.bvid.isBlank() } &&
+        snapshot.queue.distinctBy { it.bvid to it.cid }.size == snapshot.queue.size &&
+        validAudioUrl &&
+        snapshot.speed.isFinite() && snapshot.speed in 0.25f..4f
+}
 
 internal fun expandCurrentVideoPagesForBackgroundTransfer(
     queue: List<PlaylistItem>,

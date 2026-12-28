@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.audio.screen
 
+import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
+import com.android.purebilibili.feature.audio.local.toPlaylistItem
 import com.android.purebilibili.core.ui.liquidglass.primitives.withGlassCorners
 import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import androidx.compose.ui.res.stringResource
@@ -453,6 +455,7 @@ internal fun MusicPlayerContent(
     onQueuePlayNext: ((Int) -> Unit)? = null,
     onQueueClear: (() -> Unit)? = null,
     onImportToQueue: ((List<com.android.purebilibili.feature.video.player.PlaylistItem>) -> Unit)? = null,
+    onAddLocalTracksToQueue: ((List<com.android.purebilibili.feature.video.player.PlaylistItem>, Boolean) -> Unit)? = null,
     onPlayFromHistory: ((bvid: String, cid: Long) -> Unit)? = null,
     onPlayModeChange: (PlayMode) -> Unit = {},
     onShuffleEnabledChange: (Boolean) -> Unit = {},
@@ -621,6 +624,7 @@ internal fun MusicPlayerContent(
     var showThemeColorPicker by remember { mutableStateOf(false) }
     var showLyricsSearch by remember { mutableStateOf(false) }
     var showImportDialog by remember { mutableStateOf(false) }
+    var showLocalQueuePicker by remember { mutableStateOf(false) }
     var showPlayHistory by remember { mutableStateOf(false) }
     var showStyleSwitcherMenu by remember { mutableStateOf(false) }
     var progressSeekRevision by remember { mutableIntStateOf(0) }
@@ -637,7 +641,7 @@ internal fun MusicPlayerContent(
     }
     val hasActiveOverlay = showActions || showQueue || showMoreMenuEditor || showLyricsOffsetSettings ||
         showAbLoopSheet || showAudioQuality || showAudioBluetoothDialog ||
-        showThemeColorPicker || showLyricsSearch || showImportDialog || showPlayHistory ||
+        showThemeColorPicker || showLyricsSearch || showImportDialog || showLocalQueuePicker || showPlayHistory ||
         showStyleSwitcherMenu
     LaunchedEffect(state.isPlaying, chromeInteractionTick, musicChromeVisible, hasActiveOverlay) {
         if (state.isPlaying && musicChromeVisible && !hasActiveOverlay) {
@@ -2004,6 +2008,7 @@ internal fun MusicPlayerContent(
                     onQueuePlayNext = onQueuePlayNext,
                     onQueueClear = onQueueClear,
                     onImportClick = { showImportDialog = true },
+                    onAddLocalClick = onAddLocalTracksToQueue?.let { { showLocalQueuePicker = true } },
                     onClose = { showQueue = false },
                     isQueueCoverFlow = isQueueCoverFlow,
                     onToggleQueueCoverFlow = { isQueueCoverFlow = !isQueueCoverFlow },
@@ -2564,6 +2569,18 @@ internal fun MusicPlayerContent(
             }
         )
     }
+    if (showLocalQueuePicker && onAddLocalTracksToQueue != null) {
+        com.android.purebilibili.feature.audio.local.LocalAudioPickerSheet(
+            mode = com.android.purebilibili.feature.audio.local.LocalAudioPickerMode.QUEUE,
+            onDismiss = { showLocalQueuePicker = false },
+            onConfirm = { tracks ->
+                onAddLocalTracksToQueue(tracks.map { it.toPlaylistItem() }, false)
+            },
+            onConfirmPlayNext = { tracks ->
+                onAddLocalTracksToQueue(tracks.map { it.toPlaylistItem() }, true)
+            },
+        )
+    }
     if (showPlayHistory) {
         PlayHistorySheet(
             onPlay = { entry ->
@@ -2782,6 +2799,7 @@ private fun ImmersiveBottomQueueShelf(
     onQueuePlayNext: ((Int) -> Unit)?,
     onQueueClear: (() -> Unit)?,
     onImportClick: (() -> Unit)? = null,
+    onAddLocalClick: (() -> Unit)? = null,
     onClose: () -> Unit,
     isQueueCoverFlow: Boolean,
     onToggleQueueCoverFlow: () -> Unit,
@@ -2999,6 +3017,19 @@ private fun ImmersiveBottomQueueShelf(
                     }
                     if (onQueueClear != null && !isQueueCoverFlow) {
                         AppTextButton(onClick = { confirmClear = true }) { AppText(stringResource(R.string.pm_aud_clear_queue)) }
+                    }
+                    if (onAddLocalClick != null) {
+                        AppIconButton(
+                            onClick = onAddLocalClick,
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            AppIcon(
+                                imageVector = Icons.AutoMirrored.Outlined.PlaylistAdd,
+                                contentDescription = stringResource(R.string.local_audio_add_local_songs),
+                                tint = MusicContentColor.copy(alpha = 0.78f),
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
                     }
                     if (onImportClick != null && (isQueueCoverFlow || onQueueClear == null)) {
                         AppIconButton(

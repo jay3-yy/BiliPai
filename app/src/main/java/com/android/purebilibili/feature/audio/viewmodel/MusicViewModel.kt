@@ -82,6 +82,7 @@ internal class MusicViewModel : ViewModel() {
     private var lastLyricsCacheKey: String? = null
     private var lastLyricsQuery: LyricQuery? = null
     private var lastBilibiliLyrics: String? = null
+    private var lastLocalLyrics: LyricDocument? = null
 
     private val playerListener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -245,7 +246,63 @@ internal class MusicViewModel : ViewModel() {
             loadLyrics(
                 cacheKey = cacheKey,
                 query = query,
-                bilibiliLyrics = null
+                bilibiliLyrics = null,
+                localLyrics = null,
+            )
+        }
+    }
+
+    /**
+     * 本地音频歌词加载：优先读取同名 `.lrc` 与音频内嵌歌词，找不到时回退到曲名/歌手在线匹配，
+     * 绝不上传本地音频文件。
+     */
+    fun loadLyricsForLocalAudio(
+        context: Context,
+        trackId: String,
+        audioUri: String,
+        lyricsUri: String?,
+        filePath: String?,
+        title: String,
+        artist: String,
+        durationMs: Long,
+    ) {
+        val cacheKey = MusicPlaybackSource.VideoAudio(trackId, 0L, title).stableId
+        val query = LyricQuery(
+            title = title,
+            artist = artist,
+            durationMs = durationMs,
+            originalTitle = title,
+            artistIsUploader = false,
+        )
+        if (lastLyricsCacheKey == cacheKey && _uiState.value.lyricsDocument?.manuallySelected == true) {
+            lastLyricsQuery = query
+            return
+        }
+        lyricsJob?.cancel()
+        lyricsOffsetSaveJob?.cancel()
+        lyricsJob = viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    lyricsDocument = null,
+                    lyricsOwnerKey = cacheKey,
+                    lyricsError = null,
+                    lyricCandidates = emptyList(),
+                    isLyricsSearching = true,
+                )
+            }
+            val localDoc = com.android.purebilibili.feature.audio.local.LocalAudioTagReader
+                .readLyricsForLocalTrack(
+                    context = context,
+                    audioUri = audioUri,
+                    lyricsUri = lyricsUri,
+                    filePath = filePath,
+                )
+            currentCoroutineContext().ensureActive()
+            loadLyrics(
+                cacheKey = cacheKey,
+                query = query,
+                bilibiliLyrics = null,
+                localLyrics = localDoc,
             )
         }
     }
@@ -259,7 +316,7 @@ internal class MusicViewModel : ViewModel() {
             _uiState.update {
                 it.copy(lyricsDocument = null, lyricCandidates = emptyList(), isLyricsSearching = true)
             }
-            loadLyrics(cacheKey, query, lastBilibiliLyrics, forceRefresh = true)
+            loadLyrics(cacheKey, query, lastBilibiliLyrics, forceRefresh = true, localLyrics = lastLocalLyrics)
         }
     }
 
@@ -311,7 +368,8 @@ internal class MusicViewModel : ViewModel() {
         cacheKey: String,
         query: LyricQuery,
         bilibiliLyrics: String?,
-        forceRefresh: Boolean = false
+        forceRefresh: Boolean = false,
+        localLyrics: LyricDocument? = null,
     ) {
         val repository = lyricsRepository ?: return
         currentCoroutineContext().ensureActive()
@@ -319,7 +377,8 @@ internal class MusicViewModel : ViewModel() {
         lastLyricsCacheKey = cacheKey
         lastLyricsQuery = query
         lastBilibiliLyrics = bilibiliLyrics
-        val result = repository.load(cacheKey, query, bilibiliLyrics, forceRefresh)
+        lastLocalLyrics = localLyrics
+        val result = repository.load(cacheKey, query, bilibiliLyrics, forceRefresh, localLyrics = localLyrics)
         currentCoroutineContext().ensureActive()
         if (lastLyricsCacheKey != cacheKey) return
         when (result) {

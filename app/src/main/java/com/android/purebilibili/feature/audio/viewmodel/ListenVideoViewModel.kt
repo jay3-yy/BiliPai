@@ -217,7 +217,7 @@ internal class ListenVideoViewModel(
                         error = collectedResult.exceptionOrNull()?.userMessage(localizedString(R.string.w13_aud_partial_collection_failed, "部分合集加载失败"))
                     )
                 }
-                if (_uiState.value.section != ListenVideoSection.PLAYLISTS) indexLibrary()
+                if (sectionRequiresBiliIndex(_uiState.value.section)) indexLibrary()
                 if (_uiState.value.section == ListenVideoSection.ALBUMS) loadAlbumPreviewCoversIfNeeded()
                 if (!backgroundPaused) {
                     previewJob = accountRequests.launch {
@@ -270,7 +270,7 @@ internal class ListenVideoViewModel(
         ) {
             refresh()
         } else {
-            if (_uiState.value.section != ListenVideoSection.PLAYLISTS && !indexCompleted) {
+            if (sectionRequiresBiliIndex(_uiState.value.section) && !indexCompleted) {
                 indexLibrary()
             }
             if (_uiState.value.section == ListenVideoSection.ALBUMS) {
@@ -281,7 +281,7 @@ internal class ListenVideoViewModel(
 
     fun selectSection(section: ListenVideoSection) {
         _uiState.update { it.copy(section = section) }
-        if (section != ListenVideoSection.PLAYLISTS && !indexCompleted) {
+        if (sectionRequiresBiliIndex(section) && !indexCompleted) {
             indexLibrary()
         }
         if (section == ListenVideoSection.ALBUMS) {
@@ -290,6 +290,9 @@ internal class ListenVideoViewModel(
             albumPreviewJob?.cancel()
         }
     }
+
+    private fun sectionRequiresBiliIndex(section: ListenVideoSection): Boolean =
+        section == ListenVideoSection.ALBUMS || section == ListenVideoSection.ARTISTS
 
     fun setAlbumCoverNeeded(seasonId: Long, failedUrl: String, needed: Boolean) {
         if (!needed) {
@@ -373,7 +376,7 @@ internal class ListenVideoViewModel(
         }
         if (!pagePaused) {
             backgroundPaused = false
-            if (_uiState.value.section != ListenVideoSection.PLAYLISTS && !indexCompleted) {
+            if (sectionRequiresBiliIndex(_uiState.value.section) && !indexCompleted) {
                 indexLibrary()
             }
         }

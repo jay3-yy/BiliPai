@@ -597,8 +597,15 @@ internal fun resolveActivePlaybackLaunchIntent(
 ): Intent {
     return Intent(context, com.android.purebilibili.MainActivity::class.java).apply {
         bvid?.takeIf { it.isNotBlank() }?.let { activeBvid ->
-            action = Intent.ACTION_VIEW
-            data = Uri.parse("https://www.bilibili.com/video/$activeBvid")
+            if (com.android.purebilibili.core.store.isLocalAudioId(activeBvid)) {
+                putExtra(
+                    com.android.purebilibili.EXTRA_PENDING_NAVIGATION_ROUTE,
+                    com.android.purebilibili.navigation.ScreenRoutes.AudioMode.createRoute(bvid = activeBvid),
+                )
+            } else {
+                action = Intent.ACTION_VIEW
+                data = Uri.parse("https://www.bilibili.com/video/$activeBvid")
+            }
         }
         putExtra(com.android.purebilibili.EXTRA_OPEN_ACTIVE_PLAYBACK, true)
         addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
@@ -1228,7 +1235,9 @@ class MiniPlayerManager private constructor(private val context: Context) :
             preferredAudioQuality = state.preferredAudioQuality ?: state.requestedAudioQuality,
             preparedAudioQualityPreference = state.requestedAudioQuality,
             manualAudioQualityOutputDeviceId = state.manualAudioQualityOutputDeviceId,
-            audioUrl = state.audioUrl.orEmpty(), audioLanguage = state.currentAudioLang,
+            audioUrl = state.audioUrl?.takeIf { it.isNotBlank() }
+                ?: state.playUrl.takeIf { com.android.purebilibili.core.store.isLocalAudioId(currentBvid) }.orEmpty(),
+            audioLanguage = state.currentAudioLang,
             volume = sleepVolumeFadeController.originalVolumeFor(local)
                 ?: resumeVolumeFadeController.originalVolumeFor(local)
                 ?: local.volume, handleAudioFocus = SettingsManager.getAudioFocusEnabledSync(context),
@@ -3435,8 +3444,10 @@ class MiniPlayerManager private constructor(private val context: Context) :
             val upstreamFactory = PlaybackHttpDataSourceFactory.create(
                 headers = headers,
             )
-            val dataSourceFactory: DataSource.Factory =
+            val cachedFactory: DataSource.Factory =
                 PlaybackMediaCache.buildCachedDataSourceFactory(context, upstreamFactory)
+            val dataSourceFactory: DataSource.Factory =
+                androidx.media3.datasource.DefaultDataSource.Factory(context, cachedFactory)
 
             // 复用公共音频渲染工厂与播放默认策略，避免与主播放器配置分叉。
             val renderersFactory = com.android.purebilibili.core.player.createAppAudioRenderersFactory(context)
@@ -4274,6 +4285,47 @@ class MiniPlayerManager private constructor(private val context: Context) :
         backgroundSkipJob?.cancel()
         backgroundSkipJob = scope.launch {
             backgroundPlaybackUseCase.attachPlayer(currentPlayer)
+            if (item.isLocalAudio) {
+                val resolvedTrack = com.android.purebilibili.feature.audio.local.LocalAudioRepository
+                    .getTrackById(context, item.bvid)
+                val localUri = item.localAudioUri?.takeIf { it.isNotBlank() }
+                    ?: resolvedTrack?.contentUri
+                val readable = !localUri.isNullOrBlank() &&
+                    com.android.purebilibili.feature.audio.local.LocalAudioRepository
+                        .isUriReadable(context, localUri)
+                if (!readable || localUri.isNullOrBlank()) {
+                    restorePlaylistIndexIfNeeded(rollbackIndex)
+                    Logger.w(TAG, "⚠️ direct background local skip failed: ${item.bvid}")
+                    return@launch
+                }
+                expireSleepCountdown(currentPlayer)
+                cancelSleepAfterCurrentForSwitch(currentPlayer, item.bvid, 0L)
+                val startPlayback =
+                    timerVersionAtLoadStart == PlayerBackgroundPlaybackSessions.timerPauseVersion(currentPlayer)
+                PlayerHistorySessions.forPlayer(currentPlayer).bindMedia(item.bvid, 0L)
+                backgroundPlaybackUseCase.playVideo(
+                    url = localUri,
+                    seekTo = 0L,
+                    playWhenReady = startPlayback,
+                )
+                currentBvid = item.bvid
+                currentCid = 0L
+                currentAid = 0L
+                currentTitle = item.title.ifBlank { resolvedTrack?.title.orEmpty() }
+                currentOwner = item.owner.ifBlank { resolvedTrack?.artist.orEmpty() }
+                currentCover = item.cover.ifBlank { resolvedTrack?.displayCoverModel.orEmpty() }
+                cachedUiState = null
+                isActive = true
+                isLiveMode = false
+                currentRoomId = 0L
+                currentLiveUname = ""
+                liveRestoreFullscreen = false
+                duration = (resolvedTrack?.durationMs ?: (item.duration * 1_000L)).coerceAtLeast(0L)
+                isPlaying = startPlayback
+                updateMediaMetadata(currentTitle, currentOwner, currentCover)
+                Logger.d(TAG, "🎵 direct background local skip: $currentTitle")
+                return@launch
+            }
             val isLoggedIn = VideoRepository.isPlaybackLoggedIn()
             val storedQuality = NetworkUtils.getDefaultQualityId(context)
             val autoHighestEnabled = SettingsManager.getAutoHighestQualitySync(context)

@@ -47,7 +47,16 @@ data class PlaylistItem(
     val playCount: Long? = null,
     val commentCount: Long? = null,
     val publishedAt: Long? = null,
-)
+    // 本地音频专用（全部带默认值，与已有序列化快照向后兼容）
+    val localAudioUri: String? = null,
+    val localAlbum: String = "",
+    val localLyricsUri: String? = null,
+    val localFilePath: String = "",
+) {
+    val isLocalAudio: Boolean
+        get() = !localAudioUri.isNullOrBlank() ||
+            com.android.purebilibili.core.store.isLocalAudioId(bvid)
+}
 
 /**
  * 播放模式

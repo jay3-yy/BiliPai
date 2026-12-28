@@ -53,12 +53,21 @@ internal class LyricsRepository(
         cacheKey: String,
         query: LyricQuery,
         bilibiliLyrics: String?,
-        forceRefresh: Boolean = false
+        forceRefresh: Boolean = false,
+        localLyrics: LyricDocument? = null,
     ): LyricsLoadResult {
         val cached = if (!forceRefresh) cache.read(cacheKey) else null
         currentCoroutineContext().ensureActive()
         if (cached != null && cachedLyricsMatchQuery(cached, query)) {
             return LyricsLoadResult.Found(cached)
+        }
+
+        if (localLyrics != null && localLyrics.lines.isNotEmpty()) {
+            val resolvedLocal = localLyrics.copy(
+                offsetMs = cached?.offsetMs ?: localLyrics.offsetMs,
+                fetchedAtMs = nowMs(),
+            )
+            return LyricsLoadResult.Found(resolvedLocal)
         }
 
         bilibiliLyrics
@@ -209,9 +218,14 @@ private fun lyricMatchCacheMetadata(query: LyricQuery): Map<String, String> = ma
     "match_artist_is_uploader" to query.artistIsUploader.toString(),
 )
 
-/** 自动缓存需与当前检索信息一致；手动选择和原生歌词不因匹配策略升级丢失。 */
+/** 自动缓存需与当前检索信息一致；手动选择和原生/本地歌词不因匹配策略升级丢失。 */
 private fun cachedLyricsMatchQuery(document: LyricDocument, query: LyricQuery): Boolean {
-    if (document.manuallySelected || document.source == LyricSource.MANUAL || document.source == LyricSource.BILIBILI) return true
+    if (
+        document.manuallySelected ||
+        document.source == LyricSource.MANUAL ||
+        document.source == LyricSource.BILIBILI ||
+        document.source == LyricSource.LOCAL
+    ) return true
     return lyricMatchCacheMetadata(query).all { (key, value) -> document.metadata[key] == value }
 }
 
