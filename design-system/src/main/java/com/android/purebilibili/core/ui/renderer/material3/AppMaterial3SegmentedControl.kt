@@ -2,6 +2,11 @@ package com.android.purebilibili.core.ui.renderer.material3
 
 import com.android.purebilibili.core.ui.AppContentColors
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.calculateEndPadding
@@ -24,12 +29,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.Tab
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
@@ -37,13 +44,18 @@ import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import com.android.purebilibili.core.theme.AppUiStyle
 import com.android.purebilibili.core.ui.AppChromeSizeTokens
+import com.android.purebilibili.core.ui.LocalSystemReduceMotion
 import com.android.purebilibili.core.ui.components.AppTabRowIndicatorPresentation
 import com.android.purebilibili.core.ui.components.AppSegmentOption
 import com.android.purebilibili.core.ui.components.AppSegmentedControlColors
 import com.android.purebilibili.core.ui.components.AppPrimaryScrollableTabRow
 import com.android.purebilibili.core.ui.components.AppPrimaryTabRow
+import com.android.purebilibili.core.ui.motion.AppMotionTokens
 import com.android.purebilibili.core.ui.resolveAppSegmentedControlSlotLayout
+import com.android.purebilibili.core.ui.resolveMaterial3SegmentMotionEnabled
+import com.android.purebilibili.core.ui.resolveMaterial3SegmentPressScale
 import com.android.purebilibili.core.ui.components.resolveAppSegmentedLabelFontSize
 import com.android.purebilibili.core.ui.components.resolveAppSegmentedSelectionIndex
 import com.android.purebilibili.core.ui.components.resolveAppTabSlotGeometry
@@ -102,7 +114,10 @@ internal fun <T> AppMaterial3SegmentedControl(
     val requiredItemWidth = measuredItemWidths.maxOrNull() ?: 0.dp
     val fixedShellItemWidth = itemWidth?.let { maxOf(it, requiredItemWidth) }
     val scrollState = rememberScrollState()
-    val motionEnabled = com.android.purebilibili.core.ui.LocalComponentMotionEnabled.current
+    val motionEnabled = resolveMaterial3SegmentMotionEnabled(
+        componentMotionEnabled = com.android.purebilibili.core.ui.LocalComponentMotionEnabled.current,
+        systemReduceMotion = LocalSystemReduceMotion.current,
+    )
     val selectedIndex = resolveAppSegmentedSelectionIndex(options, selectedValue)
     BoxWithConstraints(
         modifier = if (itemWidth != null) {
@@ -159,24 +174,60 @@ internal fun <T> AppMaterial3SegmentedControl(
                     .then(if (height != null) Modifier.height(height) else Modifier),
                 space = itemOverlap,
             ) {
+                val colorSpec = remember(motionEnabled) {
+                    if (motionEnabled) {
+                        AppMotionTokens.resolveStandardSpec<Color>(AppUiStyle.MATERIAL3)
+                    } else {
+                        snap()
+                    }
+                }
+                val pressSpec = remember(motionEnabled) {
+                    if (motionEnabled) {
+                        AppMotionTokens.resolveSpatialStandardSpec<Float>(AppUiStyle.MATERIAL3)
+                    } else {
+                        snap()
+                    }
+                }
                 options.forEachIndexed { index, option ->
                     val selected = option.value == selectedValue
+                    val interactionSource = remember { MutableInteractionSource() }
+                    val isPressed by interactionSource.collectIsPressedAsState()
+                    val animatedContainerColor by animateColorAsState(
+                        targetValue = if (selected) colors.activeContainerColor else Color.Transparent,
+                        animationSpec = colorSpec,
+                        label = "md3SegmentedContainer",
+                    )
+                    val animatedContentColor by animateColorAsState(
+                        targetValue = if (selected) colors.activeContentColor else colors.inactiveContentColor,
+                        animationSpec = colorSpec,
+                        label = "md3SegmentedContent",
+                    )
+                    val pressScaleState = animateFloatAsState(
+                        targetValue = resolveMaterial3SegmentPressScale(
+                            enabled = enabled,
+                            pressed = isPressed,
+                            motionEnabled = motionEnabled,
+                        ),
+                        animationSpec = pressSpec,
+                        label = "md3SegmentedPressScale",
+                    )
                     SegmentedButton(
                         selected = selected,
                         onClick = { onSelectionChange(option.value) },
                         enabled = enabled,
                         shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
                         colors = SegmentedButtonDefaults.colors(
-                            activeContainerColor = colors.activeContainerColor,
-                            activeContentColor = colors.activeContentColor,
-                            inactiveContainerColor = Color.Transparent,
-                            inactiveContentColor = colors.inactiveContentColor,
+                            activeContainerColor = animatedContainerColor,
+                            activeContentColor = animatedContentColor,
+                            inactiveContainerColor = animatedContainerColor,
+                            inactiveContentColor = animatedContentColor,
                             disabledActiveContainerColor = colors.activeContainerColor.copy(alpha = 0.35f),
                             disabledActiveContentColor = colors.activeContentColor.copy(alpha = 0.55f),
                             disabledInactiveContainerColor = Color.Transparent,
                             disabledInactiveContentColor = colors.inactiveContentColor.copy(alpha = 0.45f),
                         ),
                         border = SegmentedButtonDefaults.borderStroke(color = MaterialTheme.colorScheme.outline),
+                        interactionSource = interactionSource,
                         modifier = Modifier.weight(1f)
                             .then(if (height != null) Modifier.height(height) else Modifier),
                         contentPadding = segmentedContentPadding,
@@ -191,6 +242,11 @@ internal fun <T> AppMaterial3SegmentedControl(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             style = labelStyle,
+                            modifier = Modifier.graphicsLayer {
+                                val scale = pressScaleState.value
+                                scaleX = scale
+                                scaleY = scale
+                            },
                         )
                     }
                 }

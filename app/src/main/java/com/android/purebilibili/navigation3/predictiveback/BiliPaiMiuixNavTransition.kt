@@ -88,6 +88,9 @@ private fun realtimeCoveredBlurTransition(
                 isSettledCoveredProvider = {
                     !scope.isRunning && scope.relativeDepth.isFinite() && scope.relativeDepth >= 1f
                 },
+                keepSessionAliveProvider = {
+                    scope.isGestureActive || scope.isRunning
+                },
             ) {
                 val progress = if (scope.gesture != null || scope.settle != null) {
                     val coveredDepth = if (progressControlEnabled && scope.relativeDepth > 0f) {

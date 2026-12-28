@@ -13,6 +13,7 @@ import com.android.purebilibili.feature.settings.Md3ColorSource
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class ThemeColorSelectionTransactionTest {
     private fun wallpaperPreferences() = mutablePreferencesOf(
@@ -69,5 +70,26 @@ class ThemeColorSelectionTransactionTest {
         assertFalse(preferences[booleanPreferencesKey("dynamic_color")]!!)
         assertEquals(3, selected.themeColorIndex)
         assertEquals(formatMd3CustomColorHex(ThemeColors[3]), selected.md3CustomColorHex)
+    }
+
+    @Test
+    fun enablingLiquidGlassAutomaticallySwitchesDockedBottomBarToFloating() {
+        val dockedPrefs = mutablePreferencesOf(
+            SettingsManager.KEY_BOTTOM_BAR_FLOATING to false,
+            SettingsManager.KEY_ANDROID_NATIVE_LIQUID_GLASS_ENABLED to false,
+        )
+        SettingsManager.updateLiquidGlassEnabled(dockedPrefs, true)
+        assertTrue(dockedPrefs[SettingsManager.KEY_ANDROID_NATIVE_LIQUID_GLASS_ENABLED] == true)
+        assertTrue(dockedPrefs[SettingsManager.KEY_BOTTOM_BAR_FLOATING] == true)
+
+        val unsetPrefs = mutablePreferencesOf()
+        SettingsManager.updateLiquidGlassEnabled(unsetPrefs, true)
+        assertTrue(unsetPrefs[SettingsManager.KEY_BOTTOM_BAR_FLOATING] == true)
+
+        val stillDockedWhenDisabled = mutablePreferencesOf(
+            SettingsManager.KEY_BOTTOM_BAR_FLOATING to false,
+        )
+        SettingsManager.updateLiquidGlassEnabled(stillDockedWhenDisabled, false)
+        assertFalse(stillDockedWhenDisabled[SettingsManager.KEY_BOTTOM_BAR_FLOATING] == true)
     }
 }

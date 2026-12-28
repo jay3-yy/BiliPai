@@ -278,6 +278,21 @@ class AppSegmentedControlPolicyTest {
     }
 
     @Test
+    fun `material3 segmented press scale respects enabled pressed and reduce motion`() {
+        assertTrue(resolveMaterial3SegmentMotionEnabled(componentMotionEnabled = true, systemReduceMotion = false))
+        assertFalse(resolveMaterial3SegmentMotionEnabled(componentMotionEnabled = false, systemReduceMotion = false))
+        assertFalse(resolveMaterial3SegmentMotionEnabled(componentMotionEnabled = true, systemReduceMotion = true))
+
+        assertEquals(
+            MD3_SEGMENT_PRESSED_SCALE,
+            resolveMaterial3SegmentPressScale(enabled = true, pressed = true, motionEnabled = true),
+        )
+        assertEquals(1f, resolveMaterial3SegmentPressScale(enabled = true, pressed = false, motionEnabled = true))
+        assertEquals(1f, resolveMaterial3SegmentPressScale(enabled = false, pressed = true, motionEnabled = true))
+        assertEquals(1f, resolveMaterial3SegmentPressScale(enabled = true, pressed = true, motionEnabled = false))
+    }
+
+    @Test
     fun `native minimum wins when semantic corner already fits`() {
         val geometry = resolveRoundedControlVisualGeometry(
             preferredCornerRadius = 12.dp,

@@ -2,10 +2,13 @@ package com.android.purebilibili.core.ui.renderer.material3
 
 import com.android.purebilibili.core.ui.components.ElasticTabIndicatorBounds
 import com.android.purebilibili.core.ui.components.tabIndicatorBounds
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import com.android.purebilibili.core.ui.components.appHorizontalScroll as horizontalScroll
@@ -35,6 +38,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CollectionInfo
 import androidx.compose.ui.semantics.CollectionItemInfo
@@ -51,11 +56,16 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
+import com.android.purebilibili.core.theme.AppUiStyle
 import com.android.purebilibili.core.ui.AppInteractionColors
 import com.android.purebilibili.core.ui.LocalAppThemeConfig
+import com.android.purebilibili.core.ui.LocalSystemReduceMotion
 import com.android.purebilibili.core.ui.components.AppSegmentOption
 import com.android.purebilibili.core.ui.components.AppExactTouchTargets
 import com.android.purebilibili.core.ui.components.resolveElasticTabIndicatorBounds
+import com.android.purebilibili.core.ui.motion.AppMotionTokens
+import com.android.purebilibili.core.ui.resolveMaterial3SegmentMotionEnabled
+import com.android.purebilibili.core.ui.resolveMaterial3SegmentPressScale
 
 /**
  * 原生 MD3 胶囊标签。默认选中态与原生底栏共用主色配对，未选中项使用次要文字色。
@@ -263,6 +273,33 @@ private fun TonalPillTabItem(
     modifier: Modifier = Modifier,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val motionEnabled = resolveMaterial3SegmentMotionEnabled(
+        componentMotionEnabled = com.android.purebilibili.core.ui.LocalComponentMotionEnabled.current,
+        systemReduceMotion = LocalSystemReduceMotion.current,
+    )
+    val animatedLabelColor by animateColorAsState(
+        targetValue = labelColor,
+        animationSpec = if (motionEnabled) {
+            AppMotionTokens.resolveStandardSpec<Color>(AppUiStyle.MATERIAL3)
+        } else {
+            snap()
+        },
+        label = "tonalPillTabLabelColor",
+    )
+    val pressScaleState = animateFloatAsState(
+        targetValue = resolveMaterial3SegmentPressScale(
+            enabled = enabled,
+            pressed = isPressed,
+            motionEnabled = motionEnabled,
+        ),
+        animationSpec = if (motionEnabled) {
+            AppMotionTokens.resolveSpatialStandardSpec(AppUiStyle.MATERIAL3)
+        } else {
+            snap()
+        },
+        label = "tonalPillTabPressScale",
+    )
     val labelPadding = Modifier.padding(horizontal = resolveTonalPillTabItemHorizontalPadding())
     Box(
         modifier = modifier
@@ -270,7 +307,7 @@ private fun TonalPillTabItem(
             .selectable(
                 selected = selected,
                 interactionSource = interactionSource,
-                indication = null,
+                indication = LocalIndication.current,
                 enabled = enabled,
                 role = Role.Tab,
                 onClick = onClick,
@@ -279,12 +316,16 @@ private fun TonalPillTabItem(
     ) {
         Text(
             text = label,
-            color = labelColor,
+            color = animatedLabelColor,
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis,
             style = textStyle,
-            modifier = labelPadding,
+            modifier = labelPadding.graphicsLayer {
+                val scale = pressScaleState.value
+                scaleX = scale
+                scaleY = scale
+            },
         )
     }
 }

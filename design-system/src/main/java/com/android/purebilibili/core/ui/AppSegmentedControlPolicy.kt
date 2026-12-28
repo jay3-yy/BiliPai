@@ -130,3 +130,16 @@ fun rememberAppSegmentedControlPolicy(): AppSegmentedControlPolicy {
         resolveAppSegmentedControlPolicy(uiStyle)
     }
 }
+
+internal const val MD3_SEGMENT_PRESSED_SCALE = 0.96f
+
+internal fun resolveMaterial3SegmentMotionEnabled(
+    componentMotionEnabled: Boolean,
+    systemReduceMotion: Boolean,
+): Boolean = componentMotionEnabled && !systemReduceMotion
+
+internal fun resolveMaterial3SegmentPressScale(
+    enabled: Boolean,
+    pressed: Boolean,
+    motionEnabled: Boolean,
+): Float = if (enabled && pressed && motionEnabled) MD3_SEGMENT_PRESSED_SCALE else 1f

@@ -236,6 +236,8 @@ internal val settingsStaticDescriptionIndex: Map<String, String>
     "playback.wifi_quality" to localizedString(R.string.w16a_sdesc_wifi_q, "关闭“自动最高画质”后生效；仅无线网络环境生效"),
     "privacy.privacy_content_authentication_enabled" to localizedString(R.string.privacy_content_auth_summary, "进入收藏、历史等页面前使用指纹、人脸或锁屏密码确认身份"),
     "privacy.link_preview_enabled" to localizedString(R.string.w16a_sdesc_link_prev, "自动请求公开链接的标题和封面，关闭后仍可点开链接"),
+    "privacy.link_preview_scope" to localizedString(R.string.link_preview_scope_summary, "选择预览全部公开链接，或仅解析 B 站站内链接与短链"),
+    "privacy.link_preview_load_mode" to localizedString(R.string.link_preview_load_mode_summary, "控制何时自动拉取链接预览，非自动模式下仍可点按卡片按需加载"),
     "privacy.privacy_mode_enabled" to localizedString(R.string.privacy_mode_summary, "开启后不再新增播放和搜索历史，已有记录不会被删除"),
     "privacy.search_hot_control" to localizedString(R.string.search_landing_hide_hot_summary, "关闭后隐藏搜索页的「大家都在搜」分区"),
     "privacy.search_history_control" to localizedString(R.string.search_landing_hide_history_summary, "关闭后隐藏搜索历史，记录设置和已有历史不变"),

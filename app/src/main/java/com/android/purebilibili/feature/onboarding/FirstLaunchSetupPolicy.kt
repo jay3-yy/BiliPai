@@ -79,6 +79,14 @@ internal fun resolveInitialFirstLaunchSetupDraft(
     bottomBarLabelMode = currentBottomBarLabelMode.coerceIn(0, 2),
 )
 
+internal fun applyFirstLaunchLiquidGlassSelection(
+    draft: FirstLaunchSetupDraft,
+    enabled: Boolean,
+): FirstLaunchSetupDraft = draft.copy(
+    liquidGlassEnabled = enabled,
+    bottomBarFloating = if (enabled) true else draft.bottomBarFloating,
+)
+
 internal fun shouldOfferDynamicColorOption(sdkInt: Int): Boolean =
     sdkInt >= Build.VERSION_CODES.S
 
@@ -125,3 +133,42 @@ internal fun shouldRunLiquidGlassPreviewAutoDemo(
     userInteracted: Boolean,
     gateActive: Boolean,
 ): Boolean = liquidGlassEnabled && !reduceMotion && !userInteracted && gateActive
+
+internal data class FirstLaunchPageVisualState(
+    val scale: Float,
+    val alpha: Float,
+)
+
+/**
+ * Computes continuous depth scale & alpha for a pager page from its signed offset.
+ * Intended for deferred reads inside graphicsLayer so swiping causes zero recompositions.
+ */
+internal fun resolveFirstLaunchPageVisualState(
+    pageOffset: Float,
+    reduceMotion: Boolean,
+): FirstLaunchPageVisualState {
+    if (reduceMotion) {
+        return FirstLaunchPageVisualState(scale = 1f, alpha = 1f)
+    }
+    val distance = kotlin.math.abs(pageOffset).coerceIn(0f, 1f)
+    return FirstLaunchPageVisualState(
+        scale = 1f - 0.05f * distance,
+        alpha = 1f - 0.52f * distance,
+    )
+}
+
+/**
+ * Computes continuous [0f, 1f] active fraction for a step indicator pill while dragging the pager.
+ */
+internal fun resolveFirstLaunchStepIndicatorFraction(
+    pageIndex: Int,
+    currentPage: Int,
+    currentPageOffsetFraction: Float,
+    reduceMotion: Boolean,
+): Float {
+    if (reduceMotion) {
+        return if (pageIndex == currentPage) 1f else 0f
+    }
+    val exactPage = currentPage + currentPageOffsetFraction
+    return (1f - kotlin.math.abs(exactPage - pageIndex)).coerceIn(0f, 1f)
+}

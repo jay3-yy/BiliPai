@@ -264,4 +264,70 @@ class NavigationBlurBlendTest {
             NavigationBlurBlendRegistry.unregister(removed)
         }
     }
+
+    @Test
+    fun effectRadiusPreservesNearClearPrecisionAndQuantizesHeavyBlurToHalfTexel() {
+        // Near-clear tail (effectRadius <= 3px) stays exact for smooth reveal.
+        assertEquals(0f, resolveNavigationBlurEffectRadius(0f, 0.5f))
+        assertEquals(0f, resolveNavigationBlurEffectRadius(Float.NaN, 0.5f))
+        assertEquals(1.25f, resolveNavigationBlurEffectRadius(2.5f, 0.5f), 0.0001f)
+        assertEquals(2.75f, resolveNavigationBlurEffectRadius(5.5f, 0.5f), 0.0001f)
+        assertEquals(3f, resolveNavigationBlurEffectRadius(6f, 0.5f), 0.0001f)
+
+        // Heavy blur on 0.5x / 0.33x downsampled textures quantizes to 0.5-texel steps
+        // monotonically while cutting redundant RenderEffect churn.
+        for (rasterScale in listOf(0.5f, 0.375f, 0.33f)) {
+            val radii = (1..108).map { step ->
+                resolveNavigationBlurEffectRadius(step * 0.5f, rasterScale)
+            }
+            assertTrue(radii.zipWithNext().all { (a, b) -> a <= b }, "monotonic for $rasterScale")
+            val heavyDistinct = (13..108).map { step ->
+                resolveNavigationBlurEffectRadius(step * 0.5f, rasterScale)
+            }.toSet().size
+            assertTrue(heavyDistinct < 60, "expected reduced distinct radii for $rasterScale, got $heavyDistinct")
+        }
+    }
+
+    @Test
+    fun blurLayersStayWarmAcrossClearEdgeWhileSessionAliveAndReleaseOnSettle() {
+        // Active blur never releases while visible.
+        assertFalse(
+            shouldReleaseNavigationBlurLayers(
+                useBlur = true,
+                settledCovered = false,
+                keepSessionAlive = true,
+            ),
+        )
+        // Dipping into clear edge during active gesture keeps snapshots warm for reversal.
+        assertFalse(
+            shouldReleaseNavigationBlurLayers(
+                useBlur = false,
+                settledCovered = false,
+                keepSessionAlive = true,
+            ),
+        )
+        // Settling in clear state releases immediately.
+        assertTrue(
+            shouldReleaseNavigationBlurLayers(
+                useBlur = false,
+                settledCovered = false,
+                keepSessionAlive = false,
+            ),
+        )
+        // Settled covered always releases regardless of flags.
+        assertTrue(
+            shouldReleaseNavigationBlurLayers(
+                useBlur = false,
+                settledCovered = true,
+                keepSessionAlive = true,
+            ),
+        )
+        assertTrue(
+            shouldReleaseNavigationBlurLayers(
+                useBlur = true,
+                settledCovered = true,
+                keepSessionAlive = false,
+            ),
+        )
+    }
 }

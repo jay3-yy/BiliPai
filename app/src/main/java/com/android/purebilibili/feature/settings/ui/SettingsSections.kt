@@ -1728,6 +1728,12 @@ fun PrivacySection(
     val linkPreviewEnabled by remember(context) {
         SettingsManager.getLinkPreviewEnabled(context)
     }.collectAsStateWithLifecycle(initialValue = true)
+    val linkPreviewScope by remember(context) {
+        SettingsManager.getLinkPreviewScope(context)
+    }.collectAsStateWithLifecycle(initialValue = SettingsManager.LinkPreviewScope.ALL_PUBLIC)
+    val linkPreviewLoadMode by remember(context) {
+        SettingsManager.getLinkPreviewLoadMode(context)
+    }.collectAsStateWithLifecycle(initialValue = SettingsManager.LinkPreviewLoadMode.AUTO)
     val personalRecapEnabled by remember(context) {
         SettingsManager.getSubscriptionRecapEnabled(context)
     }.collectAsStateWithLifecycle(initialValue = false)
@@ -1790,6 +1796,71 @@ fun PrivacySection(
                         scope.launch { SettingsManager.setLinkPreviewEnabled(context, enabled) }
                     },
                     iconTint = siblingTints[0],
+                )
+            }
+            SettingsAdaptiveDivider()
+            SettingsItemAnchor("privacy.link_preview_scope") {
+                com.android.purebilibili.feature.settings.SettingsSingleChoicePreference(
+                    title = settingItemTitle("privacy.link_preview_scope"),
+                    subtitle = if (linkPreviewEnabled) {
+                        settingSearchDescription("privacy.link_preview_scope")
+                    } else {
+                        stringResource(R.string.link_preview_sub_requires_enabled)
+                    },
+                    enabled = linkPreviewEnabled,
+                    icon = com.android.purebilibili.core.ui.rememberAppVisibilityOnIcon(),
+                    iconTint = siblingTints[1],
+                    selectedValue = linkPreviewScope,
+                    options = listOf(
+                        com.android.purebilibili.core.ui.components.AppSegmentOption(
+                            value = SettingsManager.LinkPreviewScope.ALL_PUBLIC,
+                            label = stringResource(R.string.link_preview_scope_all),
+                            description = stringResource(R.string.link_preview_scope_all_desc),
+                        ),
+                        com.android.purebilibili.core.ui.components.AppSegmentOption(
+                            value = SettingsManager.LinkPreviewScope.BILIBILI_ONLY,
+                            label = stringResource(R.string.link_preview_scope_bilibili),
+                            description = stringResource(R.string.link_preview_scope_bilibili_desc),
+                        ),
+                    ),
+                    onSelectionChange = { selected ->
+                        scope.launch { SettingsManager.setLinkPreviewScope(context, selected) }
+                    },
+                )
+            }
+            SettingsAdaptiveDivider()
+            SettingsItemAnchor("privacy.link_preview_load_mode") {
+                com.android.purebilibili.feature.settings.SettingsSingleChoicePreference(
+                    title = settingItemTitle("privacy.link_preview_load_mode"),
+                    subtitle = if (linkPreviewEnabled) {
+                        settingSearchDescription("privacy.link_preview_load_mode")
+                    } else {
+                        stringResource(R.string.link_preview_sub_requires_enabled)
+                    },
+                    enabled = linkPreviewEnabled,
+                    icon = com.android.purebilibili.core.ui.rememberAppWifiIcon(),
+                    iconTint = siblingTints[2],
+                    selectedValue = linkPreviewLoadMode,
+                    options = listOf(
+                        com.android.purebilibili.core.ui.components.AppSegmentOption(
+                            value = SettingsManager.LinkPreviewLoadMode.AUTO,
+                            label = stringResource(R.string.link_preview_load_auto),
+                            description = stringResource(R.string.link_preview_load_auto_desc),
+                        ),
+                        com.android.purebilibili.core.ui.components.AppSegmentOption(
+                            value = SettingsManager.LinkPreviewLoadMode.WIFI_ONLY,
+                            label = stringResource(R.string.link_preview_load_wifi),
+                            description = stringResource(R.string.link_preview_load_wifi_desc),
+                        ),
+                        com.android.purebilibili.core.ui.components.AppSegmentOption(
+                            value = SettingsManager.LinkPreviewLoadMode.MANUAL,
+                            label = stringResource(R.string.link_preview_load_manual),
+                            description = stringResource(R.string.link_preview_load_manual_desc),
+                        ),
+                    ),
+                    onSelectionChange = { selected ->
+                        scope.launch { SettingsManager.setLinkPreviewLoadMode(context, selected) }
+                    },
                 )
             }
         }

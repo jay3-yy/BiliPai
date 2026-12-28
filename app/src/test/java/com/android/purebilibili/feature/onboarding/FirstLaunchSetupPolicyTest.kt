@@ -216,4 +216,81 @@ class FirstLaunchSetupPolicyTest {
             )
         )
     }
+
+    @Test
+    fun enablingLiquidGlassSwitchesDockedBottomBarToFloating() {
+        val dockedDraft = FirstLaunchSetupDraft(
+            liquidGlassEnabled = false,
+            bottomBarFloating = false,
+        )
+
+        val enabledDraft = applyFirstLaunchLiquidGlassSelection(dockedDraft, enabled = true)
+        assertTrue(enabledDraft.liquidGlassEnabled)
+        assertTrue(enabledDraft.bottomBarFloating)
+
+        val disabledDraft = applyFirstLaunchLiquidGlassSelection(dockedDraft, enabled = false)
+        assertFalse(disabledDraft.liquidGlassEnabled)
+        assertFalse(disabledDraft.bottomBarFloating)
+    }
+
+    @Test
+    fun pagerVisualStateInterpolatesDepthAndHonorsReduceMotion() {
+        val settled = resolveFirstLaunchPageVisualState(pageOffset = 0f, reduceMotion = false)
+        assertEquals(1f, settled.scale)
+        assertEquals(1f, settled.alpha)
+
+        val midpoint = resolveFirstLaunchPageVisualState(pageOffset = 0.5f, reduceMotion = false)
+        assertTrue(midpoint.scale in 0.96f..0.99f)
+        assertTrue(midpoint.alpha in 0.70f..0.80f)
+
+        val offscreen = resolveFirstLaunchPageVisualState(pageOffset = -1.5f, reduceMotion = false)
+        assertEquals(0.95f, offscreen.scale, absoluteTolerance = 0.0001f)
+        assertEquals(0.48f, offscreen.alpha, absoluteTolerance = 0.0001f)
+
+        val reduced = resolveFirstLaunchPageVisualState(pageOffset = 0.8f, reduceMotion = true)
+        assertEquals(1f, reduced.scale)
+        assertEquals(1f, reduced.alpha)
+    }
+
+    @Test
+    fun stepIndicatorFractionTracksContinuousSwipeAndSnapsWhenReduceMotion() {
+        assertEquals(
+            0.6f,
+            resolveFirstLaunchStepIndicatorFraction(
+                pageIndex = 0,
+                currentPage = 0,
+                currentPageOffsetFraction = 0.4f,
+                reduceMotion = false,
+            ),
+            absoluteTolerance = 0.0001f,
+        )
+        assertEquals(
+            0.4f,
+            resolveFirstLaunchStepIndicatorFraction(
+                pageIndex = 1,
+                currentPage = 0,
+                currentPageOffsetFraction = 0.4f,
+                reduceMotion = false,
+            ),
+            absoluteTolerance = 0.0001f,
+        )
+        assertEquals(
+            1f,
+            resolveFirstLaunchStepIndicatorFraction(
+                pageIndex = 0,
+                currentPage = 0,
+                currentPageOffsetFraction = 0.4f,
+                reduceMotion = true,
+            ),
+        )
+        assertEquals(
+            0f,
+            resolveFirstLaunchStepIndicatorFraction(
+                pageIndex = 1,
+                currentPage = 0,
+                currentPageOffsetFraction = 0.4f,
+                reduceMotion = true,
+            ),
+        )
+    }
 }

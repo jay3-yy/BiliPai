@@ -478,6 +478,48 @@ internal val additionalSettingsDirectory: List<PlaybackSettingItem>
         target = SettingsSearchTarget.PRIVACY_PERMISSION,
         openCategory = true,
     ),
+    PlaybackSettingItem(
+        settingId = "privacy.link_preview_scope",
+        title = localizedString(R.string.link_preview_scope_title, "链接预览范围"),
+        page = SettingsRootCategory.PRIVACY_PERMISSION,
+        sectionKey = "privacy_options",
+        observeValue = { context ->
+            com.android.purebilibili.core.store.SettingsManager.getLinkPreviewScope(context)
+                .map { scope ->
+                    when (scope) {
+                        com.android.purebilibili.core.store.SettingsManager.LinkPreviewScope.ALL_PUBLIC ->
+                            localizedString(R.string.link_preview_scope_all, "全部公开链接")
+                        com.android.purebilibili.core.store.SettingsManager.LinkPreviewScope.BILIBILI_ONLY ->
+                            localizedString(R.string.link_preview_scope_bilibili, "仅 B 站站内链接")
+                    }
+                }
+        },
+        aliases = listOf("仅B站", "站内链接", "外链预览", "链接范围", "link preview scope"),
+        target = SettingsSearchTarget.PRIVACY_PERMISSION,
+        openCategory = true,
+    ),
+    PlaybackSettingItem(
+        settingId = "privacy.link_preview_load_mode",
+        title = localizedString(R.string.link_preview_load_mode_title, "链接预览加载时机"),
+        page = SettingsRootCategory.PRIVACY_PERMISSION,
+        sectionKey = "privacy_options",
+        observeValue = { context ->
+            com.android.purebilibili.core.store.SettingsManager.getLinkPreviewLoadMode(context)
+                .map { mode ->
+                    when (mode) {
+                        com.android.purebilibili.core.store.SettingsManager.LinkPreviewLoadMode.AUTO ->
+                            localizedString(R.string.link_preview_load_auto, "自动加载")
+                        com.android.purebilibili.core.store.SettingsManager.LinkPreviewLoadMode.WIFI_ONLY ->
+                            localizedString(R.string.link_preview_load_wifi, "仅 Wi-Fi 自动")
+                        com.android.purebilibili.core.store.SettingsManager.LinkPreviewLoadMode.MANUAL ->
+                            localizedString(R.string.link_preview_load_manual, "手动点击加载")
+                    }
+                }
+        },
+        aliases = listOf("仅Wi-Fi", "仅WiFi", "手动加载", "省流量预览", "点击预览", "link preview load mode"),
+        target = SettingsSearchTarget.PRIVACY_PERMISSION,
+        openCategory = true,
+    ),
     PlaybackSettingItem("privacy.privacy_mode_enabled", localizedString(R.string.w16a_dir_incognito, "不记录历史"), SettingsRootCategory.PRIVACY_PERMISSION, "privacy_options", { context -> com.android.purebilibili.core.store.SettingsManager.getPrivacyModeEnabled(context).map { if (it) localizedString(R.string.vp_ov_enable, "开启") else localizedString(R.string.w15_off, "关闭") } }, target = SettingsSearchTarget.PRIVACY_PERMISSION, openCategory = true),
     PlaybackSettingItem("privacy.privacy_content_authentication_enabled", localizedString(R.string.w16a_dir_privacy_auth, "进入隐私内容时验证"), SettingsRootCategory.PRIVACY_PERMISSION, "privacy_options", { context -> com.android.purebilibili.core.store.SettingsManager.getPrivacyContentAuthenticationEnabled(context).map { if (it) localizedString(R.string.vp_ov_enable, "开启") else localizedString(R.string.w15_off, "关闭") } }, target = SettingsSearchTarget.PRIVACY_PERMISSION, openCategory = true),
     PlaybackSettingItem(
