@@ -435,6 +435,7 @@ private fun VideoPlayerOverlayContentBridge(
         videoOwnerName = uiState.info.owner.name,
         videoSharePlayCountText = FormatUtils.formatStat(uiState.info.stat.view.toLong()),
         videoOwnerFace = uiState.info.owner.face,
+        videoOwnerMid = uiState.info.owner.mid,
         videoDuration = uiState.videoDurationMs,
         videoTitle = uiState.info.title,
         currentAid = uiState.info.aid,

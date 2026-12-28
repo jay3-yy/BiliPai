@@ -36,4 +36,70 @@ class TopControlBarLayoutPolicyTest {
         assertFalse(shouldReserveHiddenPlayerStatusBar(isFullscreen = false, isPortrait = true))
         assertFalse(shouldReserveHiddenPlayerStatusBar(isFullscreen = false, isPortrait = false))
     }
+
+    @Test
+    fun landscapeTopBarAuthor_showsOnlyInNonSimplifiedLandscapeFullscreenWithAuthor() {
+        assertTrue(
+            shouldShowLandscapeTopBarAuthor(
+                isFullscreen = true,
+                isPortrait = false,
+                simplifiedPortrait = false,
+                authorName = "测试UP",
+            )
+        )
+        assertFalse(
+            shouldShowLandscapeTopBarAuthor(
+                isFullscreen = false,
+                isPortrait = false,
+                simplifiedPortrait = false,
+                authorName = "测试UP",
+            )
+        )
+        assertFalse(
+            shouldShowLandscapeTopBarAuthor(
+                isFullscreen = true,
+                isPortrait = true,
+                simplifiedPortrait = false,
+                authorName = "测试UP",
+            )
+        )
+        assertFalse(
+            shouldShowLandscapeTopBarAuthor(
+                isFullscreen = true,
+                isPortrait = false,
+                simplifiedPortrait = true,
+                authorName = "测试UP",
+            )
+        )
+        assertFalse(
+            shouldShowLandscapeTopBarAuthor(
+                isFullscreen = true,
+                isPortrait = false,
+                simplifiedPortrait = false,
+                authorName = "   ",
+            )
+        )
+    }
+
+    @Test
+    fun landscapeEndDrawerTab_selectsUpVideosOnlyWhenOwnerAvailable() {
+        assertEquals(
+            LANDSCAPE_END_DRAWER_TAB_UP_VIDEOS,
+            resolveLandscapeEndDrawerSelectedTab(
+                initialSelectedTab = LANDSCAPE_END_DRAWER_TAB_UP_VIDEOS,
+                hasSeason = true,
+                showAiSummaryTab = true,
+                showUpVideosTab = true,
+            )
+        )
+        assertEquals(
+            0,
+            resolveLandscapeEndDrawerSelectedTab(
+                initialSelectedTab = LANDSCAPE_END_DRAWER_TAB_UP_VIDEOS,
+                hasSeason = true,
+                showAiSummaryTab = true,
+                showUpVideosTab = false,
+            )
+        )
+    }
 }

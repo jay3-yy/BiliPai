@@ -58,3 +58,25 @@ internal fun shouldShowFullscreenTopBarItem(
     item: com.android.purebilibili.core.store.FullscreenTopBarItem,
     visibleTopBarItems: Set<com.android.purebilibili.core.store.FullscreenTopBarItem>,
 ): Boolean = !isFullscreen || simplifiedPortrait || item in visibleTopBarItems
+
+/** 横屏全屏顶部显示 UP 主头像、昵称与关注按钮；竖屏与非全屏保持原有布局。 */
+internal fun shouldShowLandscapeTopBarAuthor(
+    isFullscreen: Boolean,
+    isPortrait: Boolean,
+    simplifiedPortrait: Boolean,
+    authorName: String,
+): Boolean = isFullscreen && !isPortrait && !simplifiedPortrait && authorName.isNotBlank()
+
+internal const val LANDSCAPE_END_DRAWER_TAB_UP_VIDEOS = 3
+
+internal fun resolveLandscapeEndDrawerSelectedTab(
+    initialSelectedTab: Int,
+    hasSeason: Boolean,
+    showAiSummaryTab: Boolean,
+    showUpVideosTab: Boolean,
+): Int = when {
+    initialSelectedTab == LANDSCAPE_END_DRAWER_TAB_UP_VIDEOS && showUpVideosTab -> LANDSCAPE_END_DRAWER_TAB_UP_VIDEOS
+    initialSelectedTab == 2 && showAiSummaryTab -> 2
+    initialSelectedTab == 1 && hasSeason -> 1
+    else -> 0
+}

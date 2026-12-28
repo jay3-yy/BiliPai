@@ -191,6 +191,11 @@
     <string name="vp_ov_follow_plus">+ 关注</string>
     <string name="vp_ov_related_videos">推荐视频</string>
     <string name="vp_ov_collection_list">合集列表</string>
+    <string name="vp_ov_up_videos">TA的投稿</string>
+    <string name="vp_ov_view_up_videos_fmt">查看 %1$s 的投稿视频</string>
+    <string name="vp_ov_up_videos_empty">暂无投稿视频</string>
+    <string name="vp_ov_up_videos_load_failed">加载投稿视频失败</string>
+    <string name="vp_ov_up_videos_retry">重试</string>
     <string name="vp_ov_like">点赞</string>
     <string name="vp_ov_coin">投币</string>
     <string name="vp_ov_favorite">收藏</string>

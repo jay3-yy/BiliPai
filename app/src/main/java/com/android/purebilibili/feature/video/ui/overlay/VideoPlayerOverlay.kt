@@ -1700,9 +1700,18 @@ private fun VideoPlayerOverlayContent(
                     authorKey = bvid,
                     authorName = if (simplifiedPortraitChrome) "" else videoOwnerName,
                     authorFace = state.videoOwnerFace,
+                    authorMid = videoOwnerMid,
                     isFollowing = state.isFollowed,
                     followStatusKnown = state.followStatusKnown,
                     onFollowClick = actions.onToggleFollow,
+                    onAuthorClick = if (landscapeSidePanelsAvailable && videoOwnerMid > 0L) ({
+                        if (landscapeCommentPanelVisible) onLandscapeCommentClick?.invoke()
+                        if (endDrawerVisible && endDrawerInitialTab == LANDSCAPE_END_DRAWER_TAB_UP_VIDEOS) {
+                            onDismissEndDrawer()
+                        } else {
+                            onShowEndDrawer(LANDSCAPE_END_DRAWER_TAB_UP_VIDEOS)
+                        }
+                    }) else null,
                     isPortrait = if (isFullscreen) !viewportIsLandscape else simplifiedPortraitChrome,
                     title = if (portraitFullscreenChrome) "" else chromeTitle,
                     onlineCount = displayedOnlineCount,
@@ -3775,14 +3784,16 @@ fun LandscapeEndDrawer(
                     // 2. Tab Row
                     val hasSeason = ugcSeason != null && ugcSeason.sections.isNotEmpty()
                     val showAiSummaryTab = currentBvid.isNotBlank()
-                    var selectedTab by remember { mutableIntStateOf(0) } // 0: 推荐, 1: 合集, 2: AI 总结
-                    LaunchedEffect(visible, initialSelectedTab, hasSeason, showAiSummaryTab) {
+                    val showUpVideosTab = ownerMid > 0L
+                    var selectedTab by remember { mutableIntStateOf(0) } // 0: 推荐, 1: 合集, 2: AI 总结, 3: UP 投稿
+                    LaunchedEffect(visible, initialSelectedTab, hasSeason, showAiSummaryTab, showUpVideosTab) {
                         if (visible) {
-                            selectedTab = when {
-                                initialSelectedTab == 2 && showAiSummaryTab -> 2
-                                initialSelectedTab == 1 && hasSeason -> 1
-                                else -> 0
-                            }
+                            selectedTab = resolveLandscapeEndDrawerSelectedTab(
+                                initialSelectedTab = initialSelectedTab,
+                                hasSeason = hasSeason,
+                                showAiSummaryTab = showAiSummaryTab,
+                                showUpVideosTab = showUpVideosTab,
+                            )
                         }
                     }
 
@@ -3790,6 +3801,7 @@ fun LandscapeEndDrawer(
                         add(AppSegmentOption(0, stringResource(R.string.vp_ov_related_videos)))
                         if (hasSeason) add(AppSegmentOption(1, stringResource(R.string.vp_ov_collection_list)))
                         if (showAiSummaryTab) add(AppSegmentOption(2, stringResource(R.string.vp_ov_ai_summary)))
+                        if (showUpVideosTab) add(AppSegmentOption(LANDSCAPE_END_DRAWER_TAB_UP_VIDEOS, stringResource(R.string.vp_ov_up_videos)))
                     }
                     if (tabOptions.size > 1) {
                         AppThemeAdaptiveTabRow(
@@ -3819,7 +3831,15 @@ fun LandscapeEndDrawer(
 
                     // 3. 列表内容
                     Box(modifier = Modifier.weight(1f).landscapeControlCenterGroup(index = 2)) {
-                        if (selectedTab == 2) {
+                        if (selectedTab == LANDSCAPE_END_DRAWER_TAB_UP_VIDEOS && showUpVideosTab) {
+                            com.android.purebilibili.feature.video.ui.section.LandscapeUpVideosDrawerContent(
+                                ownerMid = ownerMid,
+                                currentBvid = currentBvid,
+                                layoutPolicy = layoutPolicy,
+                                onVideoClick = onVideoClick,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        } else if (selectedTab == 2) {
                             com.android.purebilibili.feature.video.ui.section.LandscapeAiSummaryDrawerContent(
                                 aiSummary = aiSummary,
                                 aiSummaryPrompt = aiSummaryPrompt,

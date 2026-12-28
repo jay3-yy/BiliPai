@@ -203,6 +203,16 @@ class ReplyComponentsPolicyTest {
     }
 
     @Test
+    fun `resolveReplyLocationBadgeLabel strips verbose ip prefixes`() {
+        assertEquals("上海", resolveReplyLocationBadgeLabel("IP属地：上海"))
+        assertEquals("内蒙古", resolveReplyLocationBadgeLabel("IP归属地：内蒙古"))
+        assertEquals("北京", resolveReplyLocationBadgeLabel("北京"))
+        assertEquals("Guangdong", resolveReplyLocationBadgeLabel("IP Location: Guangdong"))
+        assertNull(resolveReplyLocationBadgeLabel("IP属地："))
+        assertNull(resolveReplyLocationBadgeLabel(""))
+    }
+
+    @Test
     fun `resolveReplyLocationText normalizes non empty values`() {
         assertEquals("IP归属地：上海", resolveReplyLocationText("IP属地：上海"))
         assertEquals("IP归属地：北京", resolveReplyLocationText("北京"))

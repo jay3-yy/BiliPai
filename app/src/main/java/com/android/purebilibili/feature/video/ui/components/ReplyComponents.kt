@@ -81,6 +81,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.*
@@ -586,18 +587,31 @@ internal fun resolveReplyLikeCountSlot(
     )
 }
 
+internal fun resolveReplyLocationBadgeLabel(location: String?): String? {
+    if (location.isNullOrBlank()) return null
+    val cleanLocation = location
+        .trim()
+        .removePrefix("IP归属地：")
+        .removePrefix("IP归属地:")
+        .removePrefix("IP归属地")
+        .removePrefix("IP属地：")
+        .removePrefix("IP属地:")
+        .removePrefix("IP属地")
+        .removePrefix("IP屬地：")
+        .removePrefix("IP屬地:")
+        .removePrefix("IP屬地")
+        .removePrefix("IP Location:")
+        .removePrefix("IP:")
+        .trim()
+    return cleanLocation.takeIf { it.isNotEmpty() }
+}
+
 internal fun resolveReplyLocationText(
     location: String?,
     locationPrefix: String? = null,
 ): String? {
-    if (location.isNullOrBlank()) return null
-    val cleanLocation = location
-        .removePrefix("IP属地：")
-        .removePrefix("IP属地")
-        .trim()
-    return if (cleanLocation.isNotEmpty()) {
-        if (locationPrefix != null) locationPrefix.format(cleanLocation) else "IP归属地：$cleanLocation"
-    } else null
+    val cleanLocation = resolveReplyLocationBadgeLabel(location) ?: return null
+    return if (locationPrefix != null) locationPrefix.format(cleanLocation) else "IP归属地：$cleanLocation"
 }
 
 /** 评论时间后的附加信息：IP 归属地与性别，按开关组合，性别放 IP 后面。 */
@@ -1717,27 +1731,18 @@ fun ReplyItemView(
     val commentIpLocationEnabled = com.android.purebilibili.core.ui.LocalCommentIpLocationEnabled.current
     val commentSexEnabled = com.android.purebilibili.core.ui.LocalCommentSexEnabled.current
     val ipLocationFormat = stringResource(R.string.vp_cmt_ip_location)
-    val displayLocation = remember(location, item.member.sex, commentIpLocationEnabled, commentSexEnabled, ipLocationFormat) {
-        resolveReplyMetadataText(
-            location = location,
-            sex = item.member.sex,
-            showLocation = commentIpLocationEnabled,
-            showSex = commentSexEnabled,
-            locationPrefix = ipLocationFormat,
-        )
+    val locationBadgeLabel = remember(location, commentIpLocationEnabled) {
+        if (commentIpLocationEnabled) resolveReplyLocationBadgeLabel(location) else null
     }
-    val metadataText = remember(item.ctime, displayLocation, detailedCommentTimeEnabled) {
-        buildString {
-            append(
-                com.android.purebilibili.core.util.LocalizedFormatUtils.formatCommentTime(lfmtContext, 
-                    timestampSeconds = item.ctime,
-                    detailedTimeEnabled = detailedCommentTimeEnabled
-                )
-            )
-            if (!displayLocation.isNullOrEmpty()) {
-                append(" · $displayLocation")
-            }
-        }
+    val sexBadgeLabel = remember(item.member.sex, commentSexEnabled) {
+        if (commentSexEnabled) com.android.purebilibili.core.util.resolveUserSexLabel(item.member.sex) else null
+    }
+    val commentTimeText = remember(item.ctime, detailedCommentTimeEnabled) {
+        com.android.purebilibili.core.util.LocalizedFormatUtils.formatCommentTime(
+            lfmtContext,
+            timestampSeconds = item.ctime,
+            detailedTimeEnabled = detailedCommentTimeEnabled,
+        )
     }
     val showTopBadge = shouldShowReplyTopBadge(item = item, isPinned = isPinned)
     val layoutPolicy = remember { resolveReplyItemLayoutPolicy() }
@@ -2288,11 +2293,12 @@ fun ReplyItemView(
                             }
                         }
 
-                        AppText(
-                            text = metadataText,
-                            fontSize = VideoCommentTypographyTokens.metadata,
-                            lineHeight = VideoCommentTypographyTokens.metadataLineHeight,
-                            color = appearance.secondaryTextColor
+                        ReplyMetadataRow(
+                            timeText = commentTimeText,
+                            locationBadgeLabel = locationBadgeLabel,
+                            locationAccessibilityText = locationBadgeLabel?.let { ipLocationFormat.format(it) },
+                            sexBadgeLabel = sexBadgeLabel,
+                            secondaryTextColor = appearance.secondaryTextColor,
                         )
                     }
                 }
@@ -3309,6 +3315,7 @@ fun RichCommentText(
         PublicWebLinkText(
             text = annotatedString,
             enabled = showWebLinkPreviews,
+            density = com.android.purebilibili.feature.web.LinkPreviewDensity.COMPACT,
             resolveUrl = { (resolveRichCommentLinkAction(it.tag) as? RichCommentLinkAction.Url)?.url },
         ) { previewModifier, onPreviewTextLayout ->
             AppText(
@@ -4343,6 +4350,92 @@ private fun BoxScope.CommentPictureTopRightBadge(
             .padding(if (isGridCell) 4.dp else 6.dp)
             .height(if (isGridCell) 16.dp else 20.dp),
     )
+}
+
+/** 评论时间行：去掉「IP归属地：」前缀并以紧凑圆角标签展示 IP 与性别，避免窄屏或大字下拆字折行。 */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ReplyMetadataRow(
+    timeText: String,
+    locationBadgeLabel: String?,
+    locationAccessibilityText: String?,
+    sexBadgeLabel: String?,
+    secondaryTextColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    if (locationBadgeLabel == null && sexBadgeLabel == null) {
+        AppText(
+            text = timeText,
+            fontSize = VideoCommentTypographyTokens.metadata,
+            lineHeight = VideoCommentTypographyTokens.metadataLineHeight,
+            color = secondaryTextColor,
+            modifier = modifier,
+        )
+        return
+    }
+    FlowRow(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        AppText(
+            text = timeText,
+            fontSize = VideoCommentTypographyTokens.metadata,
+            lineHeight = VideoCommentTypographyTokens.metadataLineHeight,
+            color = secondaryTextColor,
+            maxLines = 1,
+            softWrap = false,
+        )
+        if (locationBadgeLabel != null) {
+            ReplyMetaPillBadge(
+                text = locationBadgeLabel,
+                contentDescription = locationAccessibilityText,
+                textColor = secondaryTextColor,
+            )
+        }
+        if (sexBadgeLabel != null) {
+            ReplyMetaPillBadge(
+                text = sexBadgeLabel,
+                contentDescription = null,
+                textColor = secondaryTextColor,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ReplyMetaPillBadge(
+    text: String,
+    contentDescription: String?,
+    textColor: Color,
+) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(4.dp))
+            .background(textColor.copy(alpha = 0.10f))
+            .then(
+                if (!contentDescription.isNullOrBlank()) {
+                    Modifier.semantics(mergeDescendants = true) {
+                        this.contentDescription = contentDescription
+                    }
+                } else {
+                    Modifier
+                }
+            )
+            .padding(horizontal = 5.dp, vertical = 1.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        AppText(
+            text = text,
+            fontSize = 10.sp,
+            lineHeight = 13.sp,
+            color = textColor,
+            maxLines = 1,
+            softWrap = false,
+            tapToCopyEnabled = false,
+        )
+    }
 }
 
 /** 在 FlowRow 中作为一组换行，两个按钮分别保留独立的点击和读屏操作。 */

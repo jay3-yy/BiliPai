@@ -151,9 +151,11 @@ fun TopControlBar(
     authorKey: String = "",
     authorName: String = "",
     authorFace: String = "",
+    authorMid: Long = 0L,
     isFollowing: Boolean = false,
     followStatusKnown: Boolean = false,
     onFollowClick: () -> Unit = {},
+    onAuthorClick: (() -> Unit)? = null,
     extraActions: (@Composable () -> Unit)? = null,
     topShortcut: (@Composable () -> Unit)? = null,
     onTopShortcutCapacityChanged: ((Boolean) -> Unit)? = null,
@@ -221,6 +223,12 @@ fun TopControlBar(
     } else 0.dp
     val motionEnabled = LocalComponentMotionEnabled.current
     val showPortraitAuthor = simplifiedPortrait && isFullscreen && authorName.isNotBlank()
+    val showLandscapeAuthor = shouldShowLandscapeTopBarAuthor(
+        isFullscreen = isFullscreen,
+        isPortrait = isPortrait,
+        simplifiedPortrait = simplifiedPortrait,
+        authorName = authorName,
+    )
     val hasTitle = policy.showTitle && (title.isNotEmpty() || showPortraitAuthor)
     val haptic = rememberHapticFeedback(com.android.purebilibili.core.ui.AppHapticScene.VIDEO_ACTIONS)
     val likeClick: (() -> Unit)? = onLikeClick?.let { action ->
@@ -255,12 +263,12 @@ fun TopControlBar(
     val hasSecondaryActionRow = !simplifiedPortrait &&
         (showCommentBtn || showRelatedBtn || showAiSummaryBtn || showLikeBtn || showDislikeBtn || showCoinBtn || showFavoriteBtn || showShareBtn)
 
-    val secondaryActionRow: @Composable (Boolean) -> Unit = { centered ->
+    val secondaryActionRow: @Composable (Boolean, Boolean) -> Unit = { centered, addTopPadding ->
         Row(
             modifier = Modifier
                 .then(if (centered) Modifier else Modifier.fillMaxWidth())
                 // 两排玻璃轮廓留出独立呼吸空间；原生控件保持原有间距。
-                .then(if (!centered && glass) Modifier.padding(top = 6.dp) else Modifier)
+                .then(if (!centered && addTopPadding && glass) Modifier.padding(top = 6.dp) else Modifier)
                 .horizontalScroll(rememberScrollState())
                 // 角标伸出按钮的部分也必须位于滚动视口内；两种材质共用此边界。
                 // 弹性按压会向四周撑开玻璃外壳，滚动视口需同时预留起点与底部空间。
@@ -554,8 +562,46 @@ fun TopControlBar(
                     }
                 },
             )
-            if (hasSecondaryActionRow && !relocateSecondaryToTabletopLower) {
-                secondaryActionRow(false)
+            if (!relocateSecondaryToTabletopLower && (showLandscapeAuthor || hasSecondaryActionRow)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (glass) Modifier.padding(top = 6.dp) else Modifier),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (showLandscapeAuthor) {
+                        LandscapeTopBarAuthorCluster(
+                            authorKey = authorKey,
+                            authorName = authorName,
+                            authorFace = authorFace,
+                            isFollowing = isFollowing,
+                            followStatusKnown = followStatusKnown,
+                            onFollowClick = onFollowClick,
+                            onAuthorClick = onAuthorClick,
+                            glass = glass,
+                            minHeightDp = policy.buttonHeightDp,
+                        )
+                    }
+                    if (hasSecondaryActionRow) {
+                        Box(modifier = Modifier.weight(1f)) {
+                            secondaryActionRow(false, false)
+                        }
+                    }
+                }
+            } else if (relocateSecondaryToTabletopLower && showLandscapeAuthor) {
+                LandscapeTopBarAuthorCluster(
+                    authorKey = authorKey,
+                    authorName = authorName,
+                    authorFace = authorFace,
+                    isFollowing = isFollowing,
+                    followStatusKnown = followStatusKnown,
+                    onFollowClick = onFollowClick,
+                    onAuthorClick = onAuthorClick,
+                    glass = glass,
+                    minHeightDp = policy.buttonHeightDp,
+                    modifier = Modifier.then(if (glass) Modifier.padding(top = 6.dp) else Modifier),
+                )
             }
         }
     }
@@ -581,12 +627,111 @@ fun TopControlBar(
                             .windowInsetsPadding(playerControlHorizontalInsets(isFullscreen, isPortrait)),
                         contentAlignment = Alignment.Center,
                     ) {
-                        secondaryActionRow(true)
+                        secondaryActionRow(true, false)
                     }
                 }
             }
         } else {
             topBarContent(modifier)
+        }
+    }
+}
+
+/** 横屏全屏顶部 UP 主信息区：头像与昵称点击可在右侧展开其投稿列表，右侧为关注/已关注按钮。 */
+@Composable
+internal fun LandscapeTopBarAuthorCluster(
+    authorKey: String,
+    authorName: String,
+    authorFace: String,
+    isFollowing: Boolean,
+    followStatusKnown: Boolean,
+    onFollowClick: () -> Unit,
+    onAuthorClick: (() -> Unit)?,
+    glass: Boolean,
+    minHeightDp: Int,
+    modifier: Modifier = Modifier,
+) {
+    val followAction = rememberFollowActionWithConfirmation(
+        targetKey = authorKey,
+        userName = authorName,
+        isFollowing = followStatusKnown && isFollowing,
+        onFollowClick = onFollowClick,
+    )
+    PlayerControlGlassDock(
+        enabled = glass,
+        modifier = modifier,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
+    ) {
+        Row(
+            modifier = Modifier
+                .heightIn(min = minHeightDp.dp)
+                .padding(horizontal = if (glass) 6.dp else 0.dp, vertical = if (glass) 2.dp else 0.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .heightIn(min = minHeightDp.dp)
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
+                    .then(
+                        if (onAuthorClick != null) {
+                            Modifier.clickable(
+                                role = Role.Button,
+                                onClickLabel = stringResource(R.string.vp_ov_view_up_videos_fmt, authorName),
+                                onClick = onAuthorClick,
+                            )
+                        } else {
+                            Modifier
+                        }
+                    )
+                    .padding(end = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (authorFace.isNotBlank()) {
+                    PageAwareAsyncImage(
+                        model = FormatUtils.fixImageUrl(authorFace),
+                        contentDescription = stringResource(R.string.w9v_author_avatar_fmt, authorName),
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(26.dp)
+                            .clip(CircleShape),
+                    )
+                } else {
+                    AppIcon(
+                        imageVector = Icons.Outlined.AccountCircle,
+                        contentDescription = stringResource(R.string.w9v_author_avatar_fmt, authorName),
+                        tint = Color.White,
+                        modifier = Modifier.size(26.dp),
+                    )
+                }
+                AppText(
+                    text = authorName,
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 128.dp),
+                    tapToCopyEnabled = false,
+                )
+            }
+            PlayerControlTextAction(
+                text = when {
+                    !followStatusKnown -> stringResource(R.string.w9v_follow_pending)
+                    isFollowing -> stringResource(R.string.w9v_followed)
+                    else -> stringResource(R.string.w9v_follow_plus)
+                },
+                description = when {
+                    !followStatusKnown -> stringResource(R.string.w9v_follow_recheck)
+                    isFollowing -> stringResource(R.string.w9v_followed_tap_unfollow)
+                    else -> stringResource(R.string.w9v_follow_author_fmt, authorName)
+                },
+                onClick = followAction,
+                selected = followStatusKnown && isFollowing,
+                height = 28.dp,
+                modifier = Modifier.followActionAnchor(),
+            )
         }
     }
 }
