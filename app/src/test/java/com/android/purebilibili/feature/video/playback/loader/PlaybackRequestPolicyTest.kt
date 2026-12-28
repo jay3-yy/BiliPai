@@ -8,6 +8,23 @@ import kotlin.test.assertFalse
 
 class PlaybackRequestPolicyTest {
     @Test
+    fun `a scope refresh retries the same part once with the latest playback intent`() {
+        val request = PlaybackRequest("BV1example", aid = 41, cid = 42, autoPlay = true,
+            ignoreSavedProgress = true, audioLang = "jp", videoCodecOverride = "av1")
+        val retry = requireNotNull(request.retryAfterScopeChange(true, true, false, false))
+        assertEquals(request.copy(force = true, autoPlay = false), retry)
+        assertNull(retry.retryAfterScopeChange(true, true, true, false))
+        assertEquals(request.copy(force = true), request.retryAfterScopeChange(true, true, false, null))
+    }
+
+    @Test
+    fun `an unrelated cancellation or a different account cannot trigger an automatic reload`() {
+        val request = PlaybackRequest("BV1example")
+        assertNull(request.retryAfterScopeChange(false, true, false, true))
+        assertNull(request.retryAfterScopeChange(true, false, false, true))
+    }
+
+    @Test
     fun `resolved cid and playback intent reconcile without restarting metadata`() {
         val active = PlaybackRequest.create(bvid = "BV1request", cid = 0L, autoPlay = false)
         assertTrue(active.matchesInFlight(active.copy(cid = 2233L, autoPlay = true), resolvedCid = 2233L))

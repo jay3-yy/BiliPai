@@ -17,6 +17,17 @@ internal data class PlaybackRequest(
             ignoreSavedProgress == other.ignoreSavedProgress
 
 
+    /** 同一会话补齐权益时允许重取一次，不复用已失效的播放意图。 */
+    fun retryAfterScopeChange(
+        scopeChanged: Boolean,
+        sameSession: Boolean,
+        alreadyRetried: Boolean,
+        latestAutoPlay: Boolean?,
+    ): PlaybackRequest? {
+        if (!scopeChanged || !sameSession || alreadyRetried) return null
+        return copy(force = true, autoPlay = latestAutoPlay ?: autoPlay)
+    }
+
     fun resolveProgressCid(
         currentBvid: String,
         currentCid: Long,

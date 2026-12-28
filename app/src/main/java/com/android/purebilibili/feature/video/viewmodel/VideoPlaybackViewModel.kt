@@ -3099,6 +3099,21 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
             audioLang = audioLang,
             videoCodecOverride = videoCodecOverride
         )
+        loadVideoAttempt(
+            playbackRequest, explicitStartPosition, ignoreSavedProgress, fallbackResumePositionMs,
+            refreshingMediaSource, entryClickNs, retriedScopeChange = false,
+        )
+    }
+
+    private fun loadVideoAttempt(
+        playbackRequest: PlaybackRequest,
+        explicitStartPosition: Long?,
+        ignoreSavedProgress: Boolean,
+        fallbackResumePositionMs: Long,
+        refreshingMediaSource: Boolean,
+        entryClickNs: Long?,
+        retriedScopeChange: Boolean,
+    ) {
         playbackCoordinator.dismissResumeSuggestion()
         bootstrapContextIfNeeded()
         Logger.d(
@@ -3365,7 +3380,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         relatedLoadJob?.cancel()
         relatedLoadJob = null
         cancelRelatedPreload()
-        if (playbackRequest.force) {
+        if (playbackRequest.force && !retriedScopeChange) {
             VideoRepository.invalidateVideoLoadCaches(playbackRequest.bvid, playbackRequest.aid, playbackRequest.cid)
         }
         _detailState.update { details ->
@@ -3379,11 +3394,12 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         val canStartDataLoad = PlaybackCooldownManager.getCooldownStatus(playbackRequest.bvid) is
             com.android.purebilibili.core.cooldown.CooldownStatus.Ready
         
-        activeLoadJob = viewModelScope.launch {
+        // 先登记任务再启动，缓存同步返回时也能准确识别当前请求。
+        val loadJob = viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             if (!shouldApplyVideoLoadResult(
                     activeRequestToken = currentLoadRequestToken,
                     resultRequestToken = requestToken,
-                    expectedBvid = bvid,
+                    expectedBvid = playbackRequest.bvid,
                     currentBvid = currentBvid
                 )
             ) {
@@ -3418,7 +3434,8 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
             var provisionalSource: AdaptiveDashPlaybackSource? = null
             var provisionalConfirmed = false
             val preparationGeneration = TokenManager.accountIdentity.value.generation
-            val preparationAccount = com.android.purebilibili.data.repository.videoPlaybackAccountScope()
+            val preparationAccount = loadAccount
+            val playbackMid = VideoRepository.playbackAccount()?.mid
             
             try {
                 val loadPreferences = appContext?.let {
@@ -3963,6 +3980,31 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 )
             } catch (e: CancellationException) {
                 Logger.d("PlayerVM", "loadVideo canceled: bvid=${playbackRequest.bvid} token=$requestToken")
+                if (primaryLoad?.isActive != true || activeLoadJob !== primaryLoad ||
+                    currentLoadRequestToken != requestToken || _uiState.value !is VideoPlaybackUiState.Loading
+                ) throw e
+
+                val retry = playbackRequest.retryAfterScopeChange(
+                    scopeChanged = preparationAccount != com.android.purebilibili.data.repository.videoPlaybackAccountScope(),
+                    sameSession = preparationGeneration == TokenManager.accountIdentity.value.generation &&
+                        playbackMid == VideoRepository.playbackAccount()?.mid,
+                    alreadyRetried = retriedScopeChange,
+                    latestAutoPlay = activeLoadAutoPlay,
+                )
+                if (retry != null) {
+                    Logger.w("PlayerVM", "Playback account scope changed during load, reloading token=$requestToken")
+                    loadVideoAttempt(
+                        retry, explicitStartPosition, ignoreSavedProgress, fallbackResumePositionMs,
+                        refreshingMediaSource, entryClickNs, retriedScopeChange = true,
+                    )
+                    return@launch
+                }
+                // 当前任务仍活跃，但内部取流已取消。保留手动重试入口，继续传递取消。
+                _uiState.value = VideoPlaybackUiState.Error(
+                    error = VideoLoadError.UnknownError(e),
+                    canRetry = true,
+                    mediaSourceRefreshFailed = refreshingMediaSource,
+                )
                 throw e
             } catch (e: Exception) {
                 if (!shouldApplyVideoLoadResult(
@@ -4011,6 +4053,8 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 }
             }
         }
+        activeLoadJob = loadJob
+        loadJob.start()
         keepServiceForPlaybackContinuation(activeLoadJob)
     }
 
