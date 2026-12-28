@@ -1067,6 +1067,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
 
     private var activeLoadJob: Job? = null
     private var activeLoadAutoPlay: Boolean? = null
+    private var accountScopeRetryMedia: Pair<String, Long>? = null
     private var pageSwitchJob: Job? = null
     private var pageSwitchGeneration: Long = 0L
     private var pendingPageSwitchCid: Long? = null
@@ -3484,6 +3485,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                             "PlayerVM",
                             "SUB_DBG loadVideo success: requested=${playbackRequest.bvid}/${playbackRequest.cid}, loaded=${result.info.bvid}/${result.info.cid}, token=$requestToken"
                         )
+                        accountScopeRetryMedia = null
                         
                         // 🛠️ [修复] 检查是否已播放结束 (余量 < 5秒)
                         // 若上次已看完，则从头开始播放，避免立即触发 STATE_ENDED 导致循环跳转
@@ -3799,6 +3801,47 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 )
             } catch (e: CancellationException) {
                 Logger.d("PlayerVM", "loadVideo canceled: bvid=${playbackRequest.bvid} token=$requestToken")
+                // 取流途中账号作用域变化（如冷启动补发 VIP 状态）会从请求内部抛 CancellationException，
+                // 不是离页/被新请求取代：按新作用域重取一次，否则界面停在 Loading。
+                val failedJob = kotlinx.coroutines.currentCoroutineContext()[Job]
+                if (failedJob != null && !failedJob.isCancelled &&
+                    activeLoadJob === failedJob && currentLoadRequestToken == requestToken
+                ) {
+                    val retryMedia = playbackRequest.bvid to playbackRequest.cid
+                    if (accountScopeRetryMedia != retryMedia) {
+                        accountScopeRetryMedia = retryMedia
+                        Logger.w(
+                            "PlayerVM",
+                            "Playback account scope changed during load, reloading: bvid=${playbackRequest.bvid}"
+                        )
+                        loadVideo(
+                            bvid = playbackRequest.bvid,
+                            aid = playbackRequest.aid,
+                            force = true,
+                            autoPlay = playbackRequest.autoPlay,
+                            ignoreSavedProgress = playbackRequest.ignoreSavedProgress,
+                            audioLang = playbackRequest.audioLang,
+                            videoCodecOverride = playbackRequest.videoCodecOverride,
+                            cid = playbackRequest.cid,
+                            fallbackResumePositionMs = fallbackResumePositionMs,
+                            linkStartPositionMs = linkStartPositionMs,
+                            refreshingMediaSource = refreshingMediaSource,
+                            entryClickNs = entryClickNs,
+                        )
+                        return@launch
+                    }
+                    Logger.w(
+                        "PlayerVM",
+                        "Playback account scope changed again during load, giving up: bvid=${playbackRequest.bvid}"
+                    )
+                    accountScopeRetryMedia = null
+                    _uiState.value = VideoPlaybackUiState.Error(
+                        error = VideoLoadError.UnknownError(e),
+                        canRetry = true,
+                        mediaSourceRefreshFailed = refreshingMediaSource,
+                    )
+                    return@launch
+                }
                 throw e
             } catch (e: Exception) {
                 if (!shouldApplyVideoLoadResult(
