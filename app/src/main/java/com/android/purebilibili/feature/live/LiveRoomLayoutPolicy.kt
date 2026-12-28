@@ -9,6 +9,8 @@ import com.android.purebilibili.core.util.localizedString
 
 internal const val LIVE_INPUT_HEIGHT_DP = 70
 internal const val LIVE_CHAT_INPUT_GAP_DP = 55
+internal const val LIVE_VERTICAL_CHAT_IDLE_GAP_DP = 8
+internal const val LIVE_VERTICAL_CHAT_CONTROLS_GAP_DP = 76
 
 enum class LiveRoomLayoutMode {
     PortraitPanel,
@@ -152,7 +154,7 @@ fun shouldApplyLiveTopControlSystemInsets(
     layoutMode: LiveRoomLayoutMode,
     isFullscreen: Boolean
 ): Boolean {
-    return isFullscreen
+    return isFullscreen || layoutMode == LiveRoomLayoutMode.PortraitVerticalOverlay
 }
 
 fun shouldApplyLiveBottomControlSystemInsets(
@@ -160,14 +162,136 @@ fun shouldApplyLiveBottomControlSystemInsets(
     isFullscreen: Boolean,
     hasReservedBottomOverlay: Boolean
 ): Boolean {
-    return isFullscreen
+    return isFullscreen || (layoutMode == LiveRoomLayoutMode.PortraitVerticalOverlay && hasReservedBottomOverlay)
 }
 
 fun shouldShowLivePlayerControlsTopBar(
     layoutMode: LiveRoomLayoutMode,
     isFullscreen: Boolean
 ): Boolean {
-    return true
+    return isFullscreen || layoutMode != LiveRoomLayoutMode.PortraitVerticalOverlay
+}
+
+internal fun shouldShowLivePlayerBackInTopBar(
+    layoutMode: LiveRoomLayoutMode,
+    isFullscreen: Boolean,
+): Boolean {
+    return isFullscreen || layoutMode == LiveRoomLayoutMode.LandscapeSplit
+}
+
+internal fun shouldPlaceLiveHeaderInSplitSidebar(
+    layoutMode: LiveRoomLayoutMode,
+    isFullscreen: Boolean,
+): Boolean {
+    return !isFullscreen && layoutMode == LiveRoomLayoutMode.LandscapeSplit
+}
+
+internal fun resolveLiveControlsBottomPaddingDp(
+    layoutMode: LiveRoomLayoutMode,
+    isFullscreen: Boolean,
+): Int {
+    return if (!isFullscreen && layoutMode == LiveRoomLayoutMode.PortraitVerticalOverlay) {
+        LIVE_INPUT_HEIGHT_DP
+    } else {
+        0
+    }
+}
+
+internal fun resolveLiveVerticalChatBottomGapDp(controlsVisible: Boolean): Int {
+    return if (controlsVisible) LIVE_VERTICAL_CHAT_CONTROLS_GAP_DP else LIVE_VERTICAL_CHAT_IDLE_GAP_DP
+}
+
+internal fun shouldShowDirectLiveQualityAction(
+    maxWidthDp: Float,
+    fontScale: Float,
+    isFullscreen: Boolean,
+): Boolean {
+    val scale = fontScale.coerceAtLeast(1f)
+    return isFullscreen || maxWidthDp >= 320f * scale
+}
+
+internal fun shouldShowLandscapeSendDanmakuBar(
+    maxWidthDp: Float,
+    fontScale: Float,
+    isFullscreen: Boolean,
+): Boolean {
+    val scale = fontScale.coerceAtLeast(1f)
+    return isFullscreen && maxWidthDp >= 520f * scale
+}
+
+internal fun shouldShowLiveQuickChipsRow(
+    layoutMode: LiveRoomLayoutMode,
+    isFullscreen: Boolean,
+): Boolean {
+    return !isFullscreen && (
+        layoutMode == LiveRoomLayoutMode.PortraitPanel ||
+            layoutMode == LiveRoomLayoutMode.PortraitVerticalOverlay
+        )
+}
+
+/** 竖屏顶栏高能榜头像数随可用宽度与字体缩放分级降级，窄屏和大字优先保留主播名与关注入口。 */
+internal fun resolveLiveHeaderAudienceAvatarCount(
+    widthDp: Float,
+    fontScale: Float,
+    inSplitSidebar: Boolean,
+): Int {
+    if (inSplitSidebar) return 0
+    val effectiveWidth = widthDp / fontScale.coerceAtLeast(1f)
+    return when {
+        effectiveWidth < 340f -> 0
+        effectiveWidth < 400f -> 2
+        else -> 3
+    }
+}
+
+internal val LIVE_INTERACTION_WINDOW_ALPHA_PRESETS = floatArrayOf(0.95f, 0.76f, 0.56f, 0.38f)
+
+internal fun normalizeLiveInteractionWindowAlpha(alpha: Float): Float {
+    if (!alpha.isFinite()) return LIVE_INTERACTION_WINDOW_ALPHA_PRESETS[0]
+    return alpha.coerceIn(0.35f, 1f)
+}
+
+internal fun nextLiveInteractionWindowAlpha(currentAlpha: Float): Float {
+    val normalized = normalizeLiveInteractionWindowAlpha(currentAlpha)
+    val nearestIndex = LIVE_INTERACTION_WINDOW_ALPHA_PRESETS.indices.minByOrNull { index ->
+        kotlin.math.abs(LIVE_INTERACTION_WINDOW_ALPHA_PRESETS[index] - normalized)
+    } ?: 0
+    return LIVE_INTERACTION_WINDOW_ALPHA_PRESETS[(nearestIndex + 1) % LIVE_INTERACTION_WINDOW_ALPHA_PRESETS.size]
+}
+
+internal fun resolveLiveInteractionWindowSizeDp(
+    windowWidthDp: Float,
+    windowHeightDp: Float,
+    collapsed: Boolean,
+    expandedSize: Boolean,
+): Pair<Float, Float> {
+    val safeWidth = windowWidthDp.coerceAtLeast(160f)
+    val safeHeight = windowHeightDp.coerceAtLeast(120f)
+    val widthCap = if (expandedSize) 360f else 280f
+    val widthRatio = if (expandedSize) 0.44f else 0.35f
+    val width = minOf(widthCap, safeWidth * widthRatio).coerceAtLeast(minOf(200f, safeWidth - 16f))
+    if (collapsed) return width to 48f
+    val heightCap = if (expandedSize) 420f else 300f
+    val heightRatio = if (expandedSize) 0.78f else 0.65f
+    val height = minOf(heightCap, safeHeight * heightRatio).coerceAtLeast(minOf(160f, safeHeight - 16f))
+    return width to height
+}
+
+internal fun filterRelatedLiveRooms(
+    rooms: List<com.android.purebilibili.data.model.response.LiveRoom>,
+    currentRoomId: Long,
+    limit: Int = 24,
+): List<com.android.purebilibili.data.model.response.LiveRoom> {
+    if (rooms.isEmpty() || limit <= 0) return emptyList()
+    val seen = HashSet<Long>(minOf(rooms.size, limit))
+    val result = ArrayList<com.android.purebilibili.data.model.response.LiveRoom>(minOf(rooms.size, limit))
+    for (room in rooms) {
+        if (room.roomid <= 0L || room.roomid == currentRoomId) continue
+        if (!seen.add(room.roomid)) continue
+        result.add(room)
+        if (result.size >= limit) break
+    }
+    return result
 }
 
 fun formatLiveDuration(

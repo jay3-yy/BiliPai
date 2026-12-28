@@ -3,6 +3,7 @@ package com.android.purebilibili.feature.live
 import androidx.annotation.OptIn
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -99,6 +100,10 @@ internal fun BoxScope.LiveRoomPlayerControls(
     roomScope: kotlinx.coroutines.CoroutineScope,
     showLivePipButton: Boolean,
     canEnterLivePip: Boolean,
+    showFollowButton: Boolean,
+    isFollowing: Boolean,
+    onToggleFollow: () -> Unit,
+    onOpenMoreRooms: (() -> Unit)?,
     shareLiveUrl: () -> Unit,
     toggleFullscreen: () -> Unit,
     exitLiveRoom: () -> Unit,
@@ -142,11 +147,22 @@ internal fun BoxScope.LiveRoomPlayerControls(
                 layoutMode = liveLayoutMode,
                 isFullscreen = isFullscreen
             ),
+            showBackButton = shouldShowLivePlayerBackInTopBar(
+                layoutMode = liveLayoutMode,
+                isFullscreen = isFullscreen,
+            ),
+            showFollowButton = showFollowButton,
+            isFollowing = isFollowing,
+            onToggleFollow = onToggleFollow,
             title = liveRoomTitle,
             subtitleContent = {
                 LiveControlsSubtitle(viewModel, roomInfo, hostName, durationClock)
             },
-            onOpenRank = { panels.showContributionRankSheet = true },
+            onOpenRank = {
+                panels.contributionRankInitialType = com.android.purebilibili.data.repository.LiveContributionRankType.ONLINE
+                panels.showContributionRankSheet = true
+            },
+            onOpenMoreRooms = onOpenMoreRooms,
             onShareRoom = if (isFullscreen) shareLiveUrl else null,
             onPlayPause = {
                 if (exoPlayer.playWhenReady) exoPlayer.pause() else exoPlayer.play()
@@ -222,9 +238,12 @@ internal fun BoxScope.LiveRoomPlayerControls(
             applyBottomSystemBarPadding = shouldApplyLiveBottomControlSystemInsets(
                 layoutMode = liveLayoutMode,
                 isFullscreen = isFullscreen,
-                hasReservedBottomOverlay = false
+                hasReservedBottomOverlay = !isFullscreen && liveLayoutMode == LiveRoomLayoutMode.PortraitVerticalOverlay,
             ),
-            bottomControlsBottomPadding = 0.dp,
+            bottomControlsBottomPadding = resolveLiveControlsBottomPaddingDp(
+                layoutMode = liveLayoutMode,
+                isFullscreen = isFullscreen,
+            ).dp,
         )
         if (successState != null && !successState.isAudioOnly) {
             val liveQualityIds = remember(successState.qualityList) {
@@ -245,8 +264,13 @@ internal fun BoxScope.LiveRoomPlayerControls(
                 useGlass = livePageGlassSupported,
                 modifier = Modifier
                     .align(Alignment.TopStart)
+                    .then(
+                        if (!isFullscreen && liveLayoutMode == LiveRoomLayoutMode.PortraitVerticalOverlay) {
+                            Modifier.statusBarsPadding()
+                        } else Modifier
+                    )
                     .padding(
-                        top = if (isFullscreen) 56.dp else 44.dp,
+                        top = if (isFullscreen || liveLayoutMode == LiveRoomLayoutMode.PortraitVerticalOverlay) 56.dp else 44.dp,
                         start = 12.dp,
                         end = 12.dp,
                     ),

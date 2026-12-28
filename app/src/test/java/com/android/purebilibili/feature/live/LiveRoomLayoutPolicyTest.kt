@@ -253,14 +253,73 @@ class LiveRoomLayoutPolicyTest {
     }
 
     @Test
-    fun `player insets are consumed only in fullscreen`() {
-        LiveRoomLayoutMode.entries.forEach { mode ->
-            assertFalse(shouldApplyLiveTopControlSystemInsets(mode, false))
-            assertFalse(shouldApplyLiveBottomControlSystemInsets(mode, false, true))
-            assertTrue(shouldApplyLiveTopControlSystemInsets(mode, true))
-            assertTrue(shouldApplyLiveBottomControlSystemInsets(mode, true, false))
-            assertTrue(shouldShowLivePlayerControlsTopBar(mode, false))
+    fun `player insets and chrome bar visibility match each room layout mode`() {
+        assertFalse(shouldApplyLiveTopControlSystemInsets(LiveRoomLayoutMode.PortraitPanel, false))
+        assertFalse(shouldApplyLiveTopControlSystemInsets(LiveRoomLayoutMode.LandscapeSplit, false))
+        assertTrue(shouldApplyLiveTopControlSystemInsets(LiveRoomLayoutMode.PortraitVerticalOverlay, false))
+        assertTrue(shouldApplyLiveTopControlSystemInsets(LiveRoomLayoutMode.LandscapeOverlay, true))
+
+        assertFalse(shouldApplyLiveBottomControlSystemInsets(LiveRoomLayoutMode.PortraitPanel, false, false))
+        assertFalse(shouldApplyLiveBottomControlSystemInsets(LiveRoomLayoutMode.LandscapeSplit, false, false))
+        assertTrue(shouldApplyLiveBottomControlSystemInsets(LiveRoomLayoutMode.PortraitVerticalOverlay, false, true))
+        assertTrue(shouldApplyLiveBottomControlSystemInsets(LiveRoomLayoutMode.LandscapeOverlay, true, false))
+
+        assertTrue(shouldShowLivePlayerControlsTopBar(LiveRoomLayoutMode.PortraitPanel, false))
+        assertTrue(shouldShowLivePlayerControlsTopBar(LiveRoomLayoutMode.LandscapeSplit, false))
+        assertFalse(shouldShowLivePlayerControlsTopBar(LiveRoomLayoutMode.PortraitVerticalOverlay, false))
+        assertTrue(shouldShowLivePlayerControlsTopBar(LiveRoomLayoutMode.PortraitVerticalOverlay, true))
+
+        assertFalse(shouldShowLivePlayerBackInTopBar(LiveRoomLayoutMode.PortraitPanel, false))
+        assertFalse(shouldShowLivePlayerBackInTopBar(LiveRoomLayoutMode.PortraitVerticalOverlay, false))
+        assertTrue(shouldShowLivePlayerBackInTopBar(LiveRoomLayoutMode.LandscapeSplit, false))
+        assertTrue(shouldShowLivePlayerBackInTopBar(LiveRoomLayoutMode.LandscapeOverlay, true))
+
+        assertTrue(shouldPlaceLiveHeaderInSplitSidebar(LiveRoomLayoutMode.LandscapeSplit, false))
+        assertFalse(shouldPlaceLiveHeaderInSplitSidebar(LiveRoomLayoutMode.LandscapeSplit, true))
+        assertFalse(shouldPlaceLiveHeaderInSplitSidebar(LiveRoomLayoutMode.PortraitPanel, false))
+        assertFalse(shouldPlaceLiveHeaderInSplitSidebar(LiveRoomLayoutMode.PortraitVerticalOverlay, false))
+
+        assertEquals(LIVE_INPUT_HEIGHT_DP, resolveLiveControlsBottomPaddingDp(LiveRoomLayoutMode.PortraitVerticalOverlay, false))
+        assertEquals(0, resolveLiveControlsBottomPaddingDp(LiveRoomLayoutMode.PortraitVerticalOverlay, true))
+        assertEquals(0, resolveLiveControlsBottomPaddingDp(LiveRoomLayoutMode.PortraitPanel, false))
+        assertEquals(0, resolveLiveControlsBottomPaddingDp(LiveRoomLayoutMode.LandscapeSplit, false))
+
+        assertEquals(LIVE_VERTICAL_CHAT_IDLE_GAP_DP, resolveLiveVerticalChatBottomGapDp(controlsVisible = false))
+        assertEquals(LIVE_VERTICAL_CHAT_CONTROLS_GAP_DP, resolveLiveVerticalChatBottomGapDp(controlsVisible = true))
+    }
+
+    @Test
+    fun `portrait quality shortcut and landscape send bar scale with width and font size`() {
+        assertTrue(shouldShowDirectLiveQualityAction(maxWidthDp = 360f, fontScale = 1f, isFullscreen = false))
+        assertFalse(shouldShowDirectLiveQualityAction(maxWidthDp = 300f, fontScale = 1f, isFullscreen = false))
+        assertFalse(shouldShowDirectLiveQualityAction(maxWidthDp = 360f, fontScale = 1.3f, isFullscreen = false))
+        assertTrue(shouldShowDirectLiveQualityAction(maxWidthDp = 300f, fontScale = 1.3f, isFullscreen = true))
+
+        assertTrue(shouldShowLandscapeSendDanmakuBar(maxWidthDp = 720f, fontScale = 1f, isFullscreen = true))
+        assertFalse(shouldShowLandscapeSendDanmakuBar(maxWidthDp = 420f, fontScale = 1f, isFullscreen = true))
+        assertFalse(shouldShowLandscapeSendDanmakuBar(maxWidthDp = 720f, fontScale = 1f, isFullscreen = false))
+        assertFalse(shouldShowLandscapeSendDanmakuBar(maxWidthDp = 640f, fontScale = 1.3f, isFullscreen = true))
+    }
+
+    @Test
+    fun `ambient rgb extraction ignores dark gray pixels and picks dominant chromatic bin`() {
+        val neutralOnly = IntArray(16) { 0xFF202020.toInt() }
+        assertEquals(null, extractLiveRoomAmbientRgb(neutralOnly))
+
+        val pixels = IntArray(20) { idx ->
+            when {
+                idx < 8 -> 0xFF101010.toInt() // too dark
+                idx < 12 -> 0xFFEEEEEE.toInt() // too bright/low chroma
+                idx < 14 -> 0xFF33AA44.toInt() // minor green
+                else -> 0xFFE85A88.toInt() // dominant pink
+            }
         }
+        val rgb = extractLiveRoomAmbientRgb(pixels)
+        assertTrue(rgb != null)
+        val r = (rgb ushr 16) and 0xFF
+        val g = (rgb ushr 8) and 0xFF
+        val b = rgb and 0xFF
+        assertTrue(r > b && b > g)
     }
 
     @Test
@@ -269,5 +328,52 @@ class LiveRoomLayoutPolicyTest {
         assertEquals("开播1小时30分钟", formatLiveDuration(startedAt, startedAt * 1000 + 90 * 60_000))
         assertEquals("1.2万", formatLiveViewerCount(12_300))
         assertEquals("-", formatLiveViewerCount(0))
+    }
+
+    @Test
+    fun `header audience avatar count and quick chips adapt to layout and font scale`() {
+        assertEquals(0, resolveLiveHeaderAudienceAvatarCount(widthDp = 420f, fontScale = 1f, inSplitSidebar = true))
+        assertEquals(0, resolveLiveHeaderAudienceAvatarCount(widthDp = 320f, fontScale = 1f, inSplitSidebar = false))
+        assertEquals(2, resolveLiveHeaderAudienceAvatarCount(widthDp = 360f, fontScale = 1f, inSplitSidebar = false))
+        assertEquals(3, resolveLiveHeaderAudienceAvatarCount(widthDp = 412f, fontScale = 1f, inSplitSidebar = false))
+        assertEquals(0, resolveLiveHeaderAudienceAvatarCount(widthDp = 412f, fontScale = 1.3f, inSplitSidebar = false))
+
+        assertTrue(shouldShowLiveQuickChipsRow(LiveRoomLayoutMode.PortraitPanel, isFullscreen = false))
+        assertTrue(shouldShowLiveQuickChipsRow(LiveRoomLayoutMode.PortraitVerticalOverlay, isFullscreen = false))
+        assertFalse(shouldShowLiveQuickChipsRow(LiveRoomLayoutMode.PortraitVerticalOverlay, isFullscreen = true))
+        assertFalse(shouldShowLiveQuickChipsRow(LiveRoomLayoutMode.LandscapeSplit, isFullscreen = false))
+        assertFalse(shouldShowLiveQuickChipsRow(LiveRoomLayoutMode.LandscapeOverlay, isFullscreen = true))
+    }
+
+    @Test
+    fun `floating interaction window alpha cycles cleanly and clamps bounds`() {
+        assertEquals(0.76f, nextLiveInteractionWindowAlpha(0.95f))
+        assertEquals(0.56f, nextLiveInteractionWindowAlpha(0.76f))
+        assertEquals(0.38f, nextLiveInteractionWindowAlpha(0.56f))
+        assertEquals(0.95f, nextLiveInteractionWindowAlpha(0.38f))
+        assertEquals(0.95f, normalizeLiveInteractionWindowAlpha(Float.NaN))
+        assertEquals(0.35f, normalizeLiveInteractionWindowAlpha(0.1f))
+        assertEquals(1f, normalizeLiveInteractionWindowAlpha(2f))
+
+        val (compactW, compactH) = resolveLiveInteractionWindowSizeDp(840f, 390f, collapsed = false, expandedSize = false)
+        val (expandedW, expandedH) = resolveLiveInteractionWindowSizeDp(840f, 390f, collapsed = false, expandedSize = true)
+        val (_, collapsedH) = resolveLiveInteractionWindowSizeDp(840f, 390f, collapsed = true, expandedSize = true)
+        assertTrue(expandedW > compactW)
+        assertTrue(expandedH > compactH)
+        assertEquals(48f, collapsedH)
+    }
+
+    @Test
+    fun `related live rooms filter excludes current room, invalid ids, and duplicates`() {
+        val rooms = listOf(
+            com.android.purebilibili.data.model.response.LiveRoom(roomid = 0L, title = "invalid"),
+            com.android.purebilibili.data.model.response.LiveRoom(roomid = 100L, title = "current"),
+            com.android.purebilibili.data.model.response.LiveRoom(roomid = 200L, title = "first"),
+            com.android.purebilibili.data.model.response.LiveRoom(roomid = 200L, title = "dup"),
+            com.android.purebilibili.data.model.response.LiveRoom(roomid = 300L, title = "second"),
+        )
+        val filtered = filterRelatedLiveRooms(rooms, currentRoomId = 100L, limit = 10)
+        assertEquals(listOf(200L, 300L), filtered.map { it.roomid })
+        assertEquals(listOf(200L), filterRelatedLiveRooms(rooms, currentRoomId = 100L, limit = 1).map { it.roomid })
     }
 }

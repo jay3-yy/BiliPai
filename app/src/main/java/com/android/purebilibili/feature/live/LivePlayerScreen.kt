@@ -52,6 +52,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.LiveTv
 import androidx.compose.material.icons.outlined.OpenInBrowser
 import androidx.compose.material.icons.outlined.Share
 import com.android.purebilibili.core.ui.components.AppIcon
@@ -203,6 +204,7 @@ fun LivePlayerScreen(
     onOpenWeb: ((String) -> Unit)? = null,
     onSearchSelectedText: ((String) -> Unit)? = null,
     onOpenSelectedVideo: ((BilibiliNavigationTarget.Video) -> Unit)? = null,
+    onSwitchLiveRoom: ((Long, String, String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val settingsStyle = LocalAppUiStyle.current
@@ -232,7 +234,7 @@ fun LivePlayerScreen(
             ) {
                 LiveRoomScreen(
                     roomId, title, uname, onBack, onUserClick, viewModel, siteId, startFullscreen,
-                    settingsStyle, settingsIconStyle, onOpenWeb,
+                    settingsStyle, settingsIconStyle, onOpenWeb, onSwitchLiveRoom,
                 )
             }
         }
@@ -254,6 +256,7 @@ private fun LiveRoomScreen(
     settingsStyle: AppUiStyle,
     settingsIconStyle: AppIconStyle,
     onOpenWeb: ((String) -> Unit)?,
+    onSwitchLiveRoom: ((Long, String, String) -> Unit)?,
 ) {
     val sharedSurfaceVisible = com.android.purebilibili.navigation3.LocalNavigationSharedSurfaceVisible.current
     val sharedTextureSurfaceVisible =
@@ -447,6 +450,14 @@ private fun LiveRoomScreen(
         val next = !current
         viewModel.setDanmakuEnabled(next)
         coroutineScope.launch { SettingsManager.setLiveDanmakuEnabled(context, next) }
+    }
+
+    fun toggleLiveFollow() {
+        if (siteId == "bilibili" && !canInteractWithRoom) {
+            showLiveFeedback(context.getString(R.string.sm_live_not_logged_in))
+            return
+        }
+        viewModel.toggleFollow()
     }
 
     LaunchedEffect(roomId, preferences.enabled, successState?.playUrl) {
@@ -887,6 +898,12 @@ private fun LiveRoomScreen(
                 roomScope = coroutineScope,
                 showLivePipButton = showLivePipButton,
                 canEnterLivePip = canEnterLivePip,
+                showFollowButton = siteId == "bilibili" && anchorInfo.uid > 0L,
+                isFollowing = successState?.isFollowing == true,
+                onToggleFollow = ::toggleLiveFollow,
+                onOpenMoreRooms = if (siteId == "bilibili" && onSwitchLiveRoom != null) {
+                    { panels.showMoreRoomsSheet = true }
+                } else null,
                 shareLiveUrl = ::shareLiveUrl,
                 toggleFullscreen = ::toggleFullscreen,
                 exitLiveRoom = ::exitLiveRoom,
@@ -1020,12 +1037,18 @@ private fun LiveRoomScreen(
 
     val roomAppBar: @Composable () -> Unit = {
         val barStats by viewModel.liveRoomStats.collectAsStateWithLifecycle()
+        val topViewers by viewModel.topRankViewers.collectAsStateWithLifecycle()
         val barClock = durationClock.value
         val watchedDisplay = barStats.watchedText.ifBlank { roomInfo.watchedText }
         val onlineRankDisplay = barStats.onlineRankText.ifBlank { roomInfo.onlineRankText }
+        val onlineCountBadge = barStats.onlineRankCountText.ifBlank {
+            formatLiveViewerCount(roomInfo.online).takeUnless { it == "-" }.orEmpty()
+        }
         val barDuration = remember(roomInfo.liveStartTime, barClock) {
             formatLiveDuration(roomInfo.liveStartTime, barClock)
         }
+        val canOpenMoreRooms = siteId == "bilibili" && onSwitchLiveRoom != null
+        val redPocket = successState?.redPocketInfo
         androidx.compose.runtime.CompositionLocalProvider(
             com.android.purebilibili.core.ui.components.LocalAppGlassMenuBackdrop provides
                 livePlayerBackdrop.readyBackdrop,
@@ -1035,6 +1058,16 @@ private fun LiveRoomScreen(
                 anchorInfo = anchorInfo,
                 watchedText = watchedDisplay,
                 durationText = barDuration,
+                showFollowButton = siteId == "bilibili" && anchorInfo.uid > 0L,
+                isFollowing = successState?.isFollowing == true,
+                onToggleFollow = ::toggleLiveFollow,
+                inSplitSidebar = shouldPlaceLiveHeaderInSplitSidebar(liveLayoutMode, isFullscreen),
+                showQuickChipsRow = shouldShowLiveQuickChipsRow(liveLayoutMode, isFullscreen),
+                topRankViewers = if (siteId == "bilibili") topViewers else emptyList(),
+                showRankShortcuts = siteId == "bilibili" && roomInfo.roomId > 0L && anchorInfo.uid > 0L,
+                redPocketText = redPocket?.let { stringResource(R.string.w12_live_red_pocket) },
+                onOpenRedPocket = redPocket?.let { info -> { openRedPocket(info) } },
+                onOpenMoreRooms = if (canOpenMoreRooms) ({ panels.showMoreRoomsSheet = true }) else null,
                 onBack = { exitLiveRoom() },
                 onUserClick = onUserClick,
                 onOpenFansPanel = if (siteId == "bilibili" && canInteractWithRoom &&
@@ -1054,7 +1087,11 @@ private fun LiveRoomScreen(
                 onShareToMessage = { shareLiveToMessage() },
                 onOpenBrowser = { openLiveUrl() },
                 onlineRankText = onlineRankDisplay,
-                onOpenRank = { panels.showContributionRankSheet = true },
+                onlineCountBadge = onlineCountBadge,
+                onOpenRank = { type ->
+                    panels.contributionRankInitialType = type
+                    panels.showContributionRankSheet = true
+                },
             )
         }
     }
@@ -1083,18 +1120,23 @@ private fun LiveRoomScreen(
             LiveRoomLayoutMode.PortraitPanel, LiveRoomLayoutMode.PortraitVerticalOverlay -> roomInfo.appBackground
             else -> roomInfo.background
         },
+        coverUrl = liveCoverForUi,
+        verticalControlsVisible = controls.visible && !controls.locked,
         hasObstructingHinge = hingeAdaptiveInfo.shouldAvoidHinge,
         modifier = Modifier.fillMaxSize(),
         header = roomAppBar,
         player = playerContent,
         interaction = interactionContent,
         inputFooter = interactionInput,
-        superChat = if (!isLandscape && !isFullscreen && !pipPresentation &&
+        superChat = if (!isFullscreen && !pipPresentation &&
+            liveLayoutMode != LiveRoomLayoutMode.LandscapeOverlay &&
             successState != null && superChatOverlayEnabled
         ) {
             {
+                val splitSidebar = shouldPlaceLiveHeaderInSplitSidebar(liveLayoutMode, isFullscreen)
                 superChatStrip(
-                    Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                    if (splitSidebar) Modifier
+                    else Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                 )
             }
         } else null,
@@ -1145,6 +1187,24 @@ private fun LiveRoomScreen(
             glass = com.android.purebilibili.core.ui.LocalAppThemeConfig.current.popupGlassEnabled,
             source = liveInteractionWindowSource,
             backdrop = livePlayerBackdrop.readyBackdrop,
+            windowAlpha = preferences.interactionWindowAlpha,
+            onCycleAlpha = {
+                val nextAlpha = nextLiveInteractionWindowAlpha(preferences.interactionWindowAlpha)
+                coroutineScope.launch {
+                    withContext(NonCancellable) {
+                        SettingsManager.setLiveInteractionWindowAlpha(context, nextAlpha)
+                    }
+                }
+                showLiveFeedback(
+                    context.getString(
+                        R.string.w12_live_interact_win_alpha_state_fmt,
+                        (nextAlpha * 100f).roundToInt(),
+                    )
+                )
+            },
+            onResetPositionFeedback = {
+                showLiveFeedback(context.getString(R.string.w12_live_interact_win_reset_pos))
+            },
             onClose = { controls.interactionRequested = false },
             modifier = Modifier.fillMaxSize(),
             onCollapsedChange = { chatState.collapsed = it },
@@ -1241,6 +1301,7 @@ private fun LiveRoomScreen(
         anchorInfo = anchorInfo,
         roomInfo = roomInfo,
         onUserClick = onUserClick,
+        onSwitchLiveRoom = onSwitchLiveRoom,
         liveCoverForUi = liveCoverForUi,
     )
 
@@ -1512,6 +1573,7 @@ private fun LiveRoomSheetDialogs(
     anchorInfo: AnchorInfo,
     roomInfo: RoomInfo,
     onUserClick: (Long) -> Unit,
+    onSwitchLiveRoom: ((Long, String, String) -> Unit)?,
     liveCoverForUi: String,
 ) {
     if (panels.showPlayerInfoDialog) {
@@ -1545,8 +1607,20 @@ private fun LiveRoomSheetDialogs(
             roomTitle = liveRoomTitle,
             anchorInfo = anchorInfo,
             roomInfo = roomInfo,
+            initialRankType = panels.contributionRankInitialType,
             onUserClick = onUserClick,
             onDismiss = { panels.showContributionRankSheet = false },
+        )
+    }
+
+    if (panels.showMoreRoomsSheet && onSwitchLiveRoom != null) {
+        com.android.purebilibili.feature.live.components.LiveMoreRoomsSheet(
+            roomInfo = roomInfo,
+            currentRoomId = roomInfo.roomId.takeIf { it > 0L } ?: bilibiliRoomId,
+            onSelectRoom = { room ->
+                onSwitchLiveRoom(room.roomid, room.title, room.uname)
+            },
+            onDismiss = { panels.showMoreRoomsSheet = false },
         )
     }
 
@@ -1579,6 +1653,16 @@ private fun LivePortraitOverlayAppBar(
     anchorInfo: AnchorInfo,
     watchedText: String,
     durationText: String,
+    showFollowButton: Boolean,
+    isFollowing: Boolean,
+    onToggleFollow: () -> Unit,
+    inSplitSidebar: Boolean,
+    showQuickChipsRow: Boolean,
+    topRankViewers: List<com.android.purebilibili.data.model.response.LiveContributionRankItem>,
+    showRankShortcuts: Boolean,
+    redPocketText: String?,
+    onOpenRedPocket: (() -> Unit)?,
+    onOpenMoreRooms: (() -> Unit)?,
     onBack: () -> Unit,
     onUserClick: (Long) -> Unit,
     onOpenFansPanel: (() -> Unit)?,
@@ -1587,50 +1671,70 @@ private fun LivePortraitOverlayAppBar(
     onShareToMessage: () -> Unit,
     onOpenBrowser: () -> Unit,
     onlineRankText: String,
-    onOpenRank: () -> Unit,
+    onlineCountBadge: String,
+    onOpenRank: (com.android.purebilibili.data.repository.LiveContributionRankType) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val roomColorTokens = resolveLiveBiliPaiRoomColorTokens()
     val backIcon = rememberAppBackIcon()
     val glass = com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled
-    val headerModifier = modifier
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val configuration = LocalConfiguration.current
+    val audienceAvatarLimit = resolveLiveHeaderAudienceAvatarCount(
+        widthDp = configuration.screenWidthDp.toFloat(),
+        fontScale = density.fontScale,
+        inSplitSidebar = inSplitSidebar,
+    )
+    val showAudienceAvatars = audienceAvatarLimit > 0 && topRankViewers.isNotEmpty()
+    val outerModifier = modifier
         .fillMaxWidth()
         .statusBarsPadding()
-        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-        .height(56.dp)
-        .padding(horizontal = 14.dp)
+        .then(
+            if (inSplitSidebar) Modifier
+            else Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+        )
     val moreSource = com.android.purebilibili.core.ui.components.rememberAppGlassMenuSource()
-    Row(modifier = headerModifier, verticalAlignment = Alignment.CenterVertically) {
-        LiveRoomHeaderGlassButton(glass = glass) {
-            AppIconButton(
-                onClick = onBack,
-                modifier = Modifier.size(if (glass) 34.dp else 48.dp)
-            ) {
-                AppIcon(
-                    backIcon,
-                    contentDescription = stringResource(R.string.common_back),
-                    tint = roomColorTokens.inputOverlayColor
-                )
+    Column(modifier = outerModifier) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(56.dp)
+            .padding(horizontal = if (inSplitSidebar) 10.dp else 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(if (inSplitSidebar) 6.dp else 4.dp),
+    ) {
+        if (!inSplitSidebar) {
+            LiveRoomHeaderGlassButton(glass = glass) {
+                AppIconButton(
+                    onClick = onBack,
+                    modifier = Modifier.size(if (glass) 34.dp else 48.dp)
+                ) {
+                    AppIcon(
+                        backIcon,
+                        contentDescription = stringResource(R.string.common_back),
+                        tint = roomColorTokens.inputOverlayColor
+                    )
+                }
             }
         }
 
         Row(
-            modifier = Modifier.weight(1f).padding(horizontal = 10.dp)
+            modifier = Modifier.weight(1f).padding(horizontal = if (inSplitSidebar) 2.dp else 6.dp)
                 .clickable(enabled = anchorInfo.uid > 0L) { onUserClick(anchorInfo.uid) }.heightIn(min = 48.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (inSplitSidebar) 8.dp else 10.dp),
         ) {
             PageAwareAsyncImage(
                 model = anchorInfo.face,
                 contentDescription = stringResource(R.string.sm_live_streamer_avatar),
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.size(34.dp).clip(CircleShape),
+                modifier = Modifier.size(if (inSplitSidebar) 32.dp else 34.dp).clip(CircleShape),
             )
             Column(Modifier.weight(1f)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     AppText(
                         anchorInfo.uname.ifBlank { roomTitle },
@@ -1638,10 +1742,12 @@ private fun LivePortraitOverlayAppBar(
                         color = LiveStatusPalette.MediaContent,
                         style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
-                    if (onlineRankText.isNotBlank()) {
+                    if (!showAudienceAvatars && onlineRankText.isNotBlank()) {
                         com.android.purebilibili.core.ui.components.AppAnimatedCounterText(
                             text = onlineRankText,
-                            modifier = Modifier.clickable(onClick = onOpenRank),
+                            modifier = Modifier.clickable {
+                                onOpenRank(com.android.purebilibili.data.repository.LiveContributionRankType.ONLINE)
+                            },
                             color = LiveStatusPalette.MediaContent,
                             style = MaterialTheme.typography.bodySmall,
                             identity = anchorInfo.uid,
@@ -1678,6 +1784,21 @@ private fun LivePortraitOverlayAppBar(
                 }
             }
         }
+        if (showFollowButton) {
+            LiveFollowChip(
+                isFollowing = isFollowing,
+                onClick = onToggleFollow,
+                compact = glass || inSplitSidebar,
+            )
+        }
+        if (showAudienceAvatars) {
+            LiveHeaderAudiencePill(
+                viewers = topRankViewers,
+                avatarLimit = audienceAvatarLimit,
+                onlineBadgeText = onlineCountBadge,
+                onClick = { onOpenRank(com.android.purebilibili.data.repository.LiveContributionRankType.ONLINE) },
+            )
+        }
         LiveRoomHeaderGlassButton(
             glass = glass,
             modifier = if (glass) Modifier.appGlassMenuSource(moreSource) else Modifier,
@@ -1698,6 +1819,11 @@ private fun LivePortraitOverlayAppBar(
                                 onClick = nearbyHandoff.openDevices,
                             ))
                         }
+                        if (onOpenMoreRooms != null) add(AppWindowAction(
+                            label = stringResource(R.string.w12_live_more_rooms),
+                            icon = Icons.Outlined.LiveTv,
+                            onClick = onOpenMoreRooms,
+                        ))
                         if (onOpenFansPanel != null) add(AppWindowAction(
                             label = stringResource(R.string.sm_live_fans_club),
                             icon = Icons.Outlined.Groups,
@@ -1733,6 +1859,17 @@ private fun LivePortraitOverlayAppBar(
                 )
             }
         }
+    }
+    if (showQuickChipsRow && (showRankShortcuts || onOpenMoreRooms != null || !redPocketText.isNullOrBlank())) {
+        LiveQuickChipsRow(
+            showRankShortcuts = showRankShortcuts,
+            showMoreRooms = onOpenMoreRooms != null,
+            redPocketText = redPocketText,
+            onOpenRank = onOpenRank,
+            onOpenRedPocket = onOpenRedPocket,
+            onOpenMoreRooms = { onOpenMoreRooms?.invoke() },
+        )
+    }
     }
 }
 
@@ -3171,7 +3308,7 @@ private fun LiveRoomViewport(
             .fillMaxSize()
             .clipToBounds()
             .then(livePlayerBackdrop.videoModifier),
-        contentAlignment = if (liveLayoutMode == LiveRoomLayoutMode.PortraitVerticalOverlay && !isFullscreen) Alignment.TopCenter else Alignment.Center
+        contentAlignment = Alignment.Center
     ) {
         PlayerSurfaceGlassLayer(livePlayerBackdrop)
         val viewportAspectRatio = controls.aspectRatio

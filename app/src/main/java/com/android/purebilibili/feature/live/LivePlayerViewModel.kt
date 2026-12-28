@@ -134,7 +134,9 @@ data class RoomInfo(
     val roomId: Long = 0,
     val title: String = "",
     val cover: String = "",
+    val areaId: Int = 0,
     val areaName: String = "",
+    val parentAreaId: Int = 0,
     val parentAreaName: String = "",
     val online: Int = 0,
     val liveStatus: Int = 0,
@@ -155,6 +157,7 @@ data class RoomInfo(
 data class LiveRoomDynamicStats(
     val watchedText: String = "",
     val onlineRankText: String = "",
+    val onlineRankCountText: String = "",
 )
 
 /**
@@ -225,6 +228,9 @@ class LivePlayerViewModel : ViewModel() {
     val uiState = _uiState.asStateFlow()
     private val _liveRoomStats = MutableStateFlow(LiveRoomDynamicStats())
     val liveRoomStats = _liveRoomStats.asStateFlow()
+    private val _topRankViewers = MutableStateFlow<List<com.android.purebilibili.data.model.response.LiveContributionRankItem>>(emptyList())
+    val topRankViewers = _topRankViewers.asStateFlow()
+    private var topRankPreviewJob: Job? = null
     private val _switchingAudioOnly = MutableStateFlow(false)
     val switchingAudioOnly = _switchingAudioOnly.asStateFlow()
     private val _liveSourceProbes = MutableStateFlow<Map<String, LiveHostProbeResult>>(emptyMap())
@@ -608,7 +614,9 @@ class LivePlayerViewModel : ViewModel() {
                             roomId = data.roomInfo?.roomId?.takeIf { it > 0L } ?: realRoomId,
                             title = data.roomInfo?.title ?: roomInfo.title,
                             cover = data.roomInfo?.cover ?: roomH5Snapshot?.cover ?: roomInfo.cover,
+                            areaId = data.roomInfo?.areaId ?: roomInfo.areaId,
                             areaName = data.roomInfo?.areaName ?: roomInfo.areaName,
+                            parentAreaId = data.roomInfo?.parentAreaId ?: roomInfo.parentAreaId,
                             parentAreaName = data.roomInfo?.parentAreaName ?: "",
                             online = data.watchedShow?.num ?: data.roomInfo?.online ?: roomH5Snapshot?.online ?: roomInfo.online,
                             liveStatus = playData.liveStatus ?: data.roomInfo?.liveStatus ?: roomInfo.liveStatus,
@@ -689,6 +697,29 @@ class LivePlayerViewModel : ViewModel() {
                             isFollowing = if (followingVersion == followingMutationVersion) isFollowing else current.isFollowing
                         )
                     } else current
+                }
+                if (realRoomId > 0L && currentUid > 0L) {
+                    val targetRoomId = realRoomId
+                    val targetUid = currentUid
+                    topRankPreviewJob?.cancel()
+                    topRankPreviewJob = viewModelScope.launch {
+                        try {
+                            LiveRepository.getLiveContributionRank(
+                                roomId = targetRoomId,
+                                ruid = targetUid,
+                                type = com.android.purebilibili.data.repository.LiveContributionRankType.ONLINE,
+                                page = 1,
+                            ).onSuccess { items ->
+                                if (currentRoomId == targetRoomId && currentUid == targetUid) {
+                                    _topRankViewers.value = items.take(3)
+                                }
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            // 顶栏头像为非关键增强信息，失败静默保留纯人数显示。
+                        }
+                    }
                 }
             }
         }
@@ -2041,6 +2072,9 @@ class LivePlayerViewModel : ViewModel() {
         seenSuperChatIds.clear()
         nextChatSequence = 0L
         _liveRoomStats.value = LiveRoomDynamicStats()
+        topRankPreviewJob?.cancel()
+        topRankPreviewJob = null
+        _topRankViewers.value = emptyList()
         publishChatHistory()
     }
 
@@ -2059,7 +2093,10 @@ class LivePlayerViewModel : ViewModel() {
         if (count < 0L) return
         _liveRoomStats.update {
             val cntText = formatLiveCompactCount(count)
-            it.copy(onlineRankText = localizedString(R.string.w12_live_online_rank_fmt, "高能观众($cntText)", cntText))
+            it.copy(
+                onlineRankText = localizedString(R.string.w12_live_online_rank_fmt, "高能观众($cntText)", cntText),
+                onlineRankCountText = cntText,
+            )
         }
     }
 

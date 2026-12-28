@@ -1,11 +1,14 @@
 package com.android.purebilibili.feature.live
 
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -16,7 +19,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import com.android.purebilibili.core.ui.blur.LocalAppLowBlurBudgetForced
 import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
+import com.android.purebilibili.core.ui.motion.rememberSystemReduceMotion
 import com.android.purebilibili.R
 import com.android.purebilibili.feature.video.ui.overlay.PlayerHingePaneLayout
 import com.android.purebilibili.core.util.AppFoldPosture
@@ -33,6 +38,8 @@ internal fun LiveRoomLayout(
     backgroundUrl: String,
     hasObstructingHinge: Boolean,
     modifier: Modifier = Modifier,
+    coverUrl: String = "",
+    verticalControlsVisible: Boolean = false,
     header: @Composable () -> Unit,
     player: @Composable () -> Unit,
     interaction: @Composable (overVideo: Boolean, includeFooter: Boolean) -> Unit,
@@ -56,11 +63,25 @@ internal fun LiveRoomLayout(
             latestPlayer.value()
         }
     }
+    val lowBlurBudget = LocalAppLowBlurBudgetForced.current.value
+    val useAmbientGlow = !isFullscreen && backgroundUrl.isBlank() && coverUrl.isNotBlank() && !lowBlurBudget
+    val ambientSeed = rememberLiveRoomAmbientSeed(coverUrl = coverUrl, enabled = useAmbientGlow)
     Box(modifier.background(Color.Black)) {
-        if (!isFullscreen) LiveRoomBackground(
-            backgroundUrl,
-            Modifier.fillMaxSize().then(headerBackdrop?.modifier ?: Modifier),
-        )
+        if (!isFullscreen) {
+            if (useAmbientGlow) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .liveRoomAmbientGlow(ambientSeed)
+                        .then(headerBackdrop?.modifier ?: Modifier),
+                )
+            } else {
+                LiveRoomBackground(
+                    backgroundUrl,
+                    Modifier.fillMaxSize().then(headerBackdrop?.modifier ?: Modifier),
+                )
+            }
+        }
         CompositionLocalProvider(
             com.android.purebilibili.core.ui.blur.LocalFloatingChromeBackdrop provides
                 (liveBackdrop ?: com.android.purebilibili.core.ui.blur.LocalFloatingChromeBackdrop.current)
@@ -93,9 +114,16 @@ internal fun LiveRoomLayout(
             val showInteraction = !isFullscreen && mode != LiveRoomLayoutMode.LandscapeOverlay
             val density = LocalDensity.current
             val safeInsets = WindowInsets.safeDrawing
+            val statusTop = WindowInsets.statusBars.getTop(density)
             val splitLeft = if (split) safeInsets.getLeft(density, androidx.compose.ui.unit.LayoutDirection.Ltr) else 0
             val splitRight = if (split) safeInsets.getRight(density, androidx.compose.ui.unit.LayoutDirection.Ltr) else 0
             val navigationBottom = WindowInsets.navigationBars.getBottom(density)
+            val reduceMotion = rememberSystemReduceMotion()
+            val verticalChatGapState = animateDpAsState(
+                targetValue = resolveLiveVerticalChatBottomGapDp(verticalControlsVisible).dp,
+                animationSpec = tween(durationMillis = if (reduceMotion) 0 else 180),
+                label = "liveVerticalChatGap",
+            )
             Layout(
                 modifier = Modifier.fillMaxSize(),
                 content = {
@@ -104,58 +132,84 @@ internal fun LiveRoomLayout(
                     Box(Modifier.focusGroup()) { if (showInteraction) interaction(vertical, !vertical) }
                     Box { if (vertical && !isFullscreen) inputFooter() }
                     Box { superChat?.invoke() }
+                    Box {
+                        if (vertical && !isFullscreen) {
+                            LiveVerticalOverlayScrims(
+                                topScrimHeight = with(density) { statusTop.toDp() } + 132.dp,
+                                bottomScrimHeight = with(density) { navigationBottom.toDp() } + 280.dp,
+                            )
+                        }
+                    }
                 },
             ) { measurables, constraints ->
                 val width = constraints.maxWidth
                 val height = constraints.maxHeight
-                val headerPlaceable = measurables[0].measure(
-                    Constraints(maxWidth = width, maxHeight = height),
-                )
-                val top = headerPlaceable.height
-                val availableHeight = (height - top).coerceAtLeast(0)
                 val availableWidth = (width - splitLeft - splitRight).coerceAtLeast(0)
-                val footerHeight = if (vertical && !isFullscreen) {
-                    (LIVE_INPUT_HEIGHT_DP.dp.roundToPx() + navigationBottom).coerceAtMost(availableHeight)
-                } else 0
+                val splitPlayerHeight = (height - statusTop - navigationBottom).coerceAtLeast(0)
                 val chatWidth = if (split) {
                     resolveLiveSplitChatPanelWidthDp(
                         screenWidthDp = (availableWidth / density.density).toInt(),
-                        screenHeightDp = (availableHeight / density.density).toInt(),
+                        screenHeightDp = (splitPlayerHeight / density.density).toInt(),
                     ).dp.roundToPx().coerceIn(0, availableWidth)
                 } else width
+                val headerMaxWidth = if (split) chatWidth else width
+                val headerPlaceable = measurables[0].measure(
+                    Constraints(maxWidth = headerMaxWidth, maxHeight = height),
+                )
+                val top = headerPlaceable.height
+                val availableHeight = (height - top).coerceAtLeast(0)
+                val footerHeight = if (vertical && !isFullscreen) {
+                    (LIVE_INPUT_HEIGHT_DP.dp.roundToPx() + navigationBottom).coerceAtMost(height)
+                } else 0
                 val playerWidth = if (split) availableWidth - chatWidth else width
                 val playerHeight = when (mode) {
                     LiveRoomLayoutMode.PortraitPanel -> (width * 9 / 16).coerceAtMost(availableHeight)
-                    LiveRoomLayoutMode.PortraitVerticalOverlay -> availableHeight - footerHeight
-                    LiveRoomLayoutMode.LandscapeSplit -> (availableHeight - navigationBottom).coerceAtLeast(0)
-                    LiveRoomLayoutMode.LandscapeOverlay -> availableHeight
+                    LiveRoomLayoutMode.PortraitVerticalOverlay -> height
+                    LiveRoomLayoutMode.LandscapeSplit -> splitPlayerHeight
+                    LiveRoomLayoutMode.LandscapeOverlay -> height
                 }
                 val playerPlaceable = measurables[1].measure(Constraints.fixed(playerWidth, playerHeight))
+                val scrimPlaceable = measurables[5].measure(
+                    if (vertical && !isFullscreen) Constraints.fixed(width, height) else Constraints.fixed(0, 0),
+                )
+                val chatBottomGapPx = if (vertical && !isFullscreen) verticalChatGapState.value.roundToPx() else 0
+                val verticalChatMaxHeight = (height - top - footerHeight - chatBottomGapPx).coerceAtLeast(0)
                 val chatHeight = when {
                     !showInteraction -> 0
                     split -> availableHeight
-                    vertical -> (availableHeight * 0.32f).toInt()
+                    vertical -> (availableHeight * 0.34f).toInt().coerceAtMost(verticalChatMaxHeight)
                     else -> availableHeight - playerHeight
                 }
                 val chatY = when {
                     split -> top
-                    vertical -> (height - footerHeight - LIVE_CHAT_INPUT_GAP_DP.dp.roundToPx() - chatHeight).coerceAtLeast(top)
+                    vertical -> (height - footerHeight - chatBottomGapPx - chatHeight).coerceAtLeast(top)
                     else -> top + playerHeight
                 }
                 val superChatPlaceable = measurables[4].measure(
                     Constraints(
                         maxWidth = chatWidth,
-                        maxHeight = if (vertical) chatY - top else chatHeight,
+                        maxHeight = if (vertical) (chatY - top).coerceAtLeast(0) else chatHeight,
                     ),
                 )
                 val chatInset = if (vertical) 0 else superChatPlaceable.height
-                val chatPlaceable = measurables[2].measure(Constraints.fixed(chatWidth, chatHeight - chatInset))
+                val chatPlaceable = measurables[2].measure(
+                    Constraints.fixed(chatWidth, (chatHeight - chatInset).coerceAtLeast(0)),
+                )
                 val footerPlaceable = measurables[3].measure(Constraints.fixed(width, footerHeight))
                 layout(width, height) {
-                    headerPlaceable.place(0, 0)
-                    playerPlaceable.place(splitLeft, top)
+                    val playerY = when (mode) {
+                        LiveRoomLayoutMode.PortraitPanel -> top
+                        LiveRoomLayoutMode.LandscapeSplit -> statusTop
+                        LiveRoomLayoutMode.PortraitVerticalOverlay,
+                        LiveRoomLayoutMode.LandscapeOverlay -> 0
+                    }
+                    playerPlaceable.place(splitLeft, playerY)
+                    if (vertical && !isFullscreen) {
+                        scrimPlaceable.place(0, 0)
+                    }
                     val chatX = if (split) splitLeft + playerWidth else 0
-                    val superChatY = if (vertical) chatY - superChatPlaceable.height else chatY
+                    headerPlaceable.place(if (split) chatX else 0, 0)
+                    val superChatY = if (vertical) (chatY - superChatPlaceable.height).coerceAtLeast(top) else chatY
                     superChatPlaceable.place(chatX, superChatY)
                     chatPlaceable.place(chatX, chatY + chatInset)
                     footerPlaceable.place(0, height - footerHeight)

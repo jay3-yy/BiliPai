@@ -55,12 +55,19 @@ fun LiveContributionRankSheet(
     roomTitle: String,
     anchorInfo: AnchorInfo,
     roomInfo: RoomInfo,
+    initialRankType: LiveContributionRankType = LiveContributionRankType.ONLINE,
     onDismiss: () -> Unit,
     onUserClick: (Long) -> Unit = {},
 ) {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val rankTypes = remember { LiveContributionRankType.entries.toList() }
-    val pager = androidx.compose.foundation.pager.rememberPagerState(pageCount = { rankTypes.size })
+    val initialPage = remember(initialRankType) {
+        rankTypes.indexOf(initialRankType).coerceAtLeast(0)
+    }
+    val pager = androidx.compose.foundation.pager.rememberPagerState(
+        initialPage = initialPage,
+        pageCount = { rankTypes.size },
+    )
     val pageStates = remember(roomInfo.roomId) { rankTypes.associateWith { LiveRankPageState() } }
     val listStates = remember(roomInfo.roomId) { rankTypes.map { androidx.compose.foundation.lazy.LazyListState() } }
     val configuration = androidx.compose.ui.platform.LocalConfiguration.current

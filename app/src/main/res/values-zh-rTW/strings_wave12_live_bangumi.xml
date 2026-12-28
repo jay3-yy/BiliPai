@@ -688,5 +688,14 @@
     <string name="w12_pgm_intro_prefix_fmt">簡介：%1$s</string>
     <string name="w12_preview_cover">預覽封面</string>
     <string name="w12_pgm_score_badge_fmt">評分 %1$s</string>
+    <string name="w12_live_more_rooms">更多直播</string>
+    <string name="w12_live_area_more_rooms_fmt">更多 %1$s 直播</string>
+    <string name="w12_live_no_more_rooms">暫無其他正在直播的房間</string>
+    <string name="w12_live_more_rooms_load_failed">取得更多直播失敗，點擊重試</string>
+    <string name="w12_live_interact_win_alpha_cd">切換互動窗透明度</string>
+    <string name="w12_live_interact_win_alpha_state_fmt">透明度 %1$d%%</string>
+    <string name="w12_live_interact_win_size_expand">放大互動窗</string>
+    <string name="w12_live_interact_win_size_compact">恢復互動窗大小</string>
+    <string name="w12_live_interact_win_reset_pos">已重設互動窗位置</string>
     <string name="w12_pgm_extra_content">附加內容</string>
 </resources>

@@ -34,6 +34,7 @@ internal class LiveRoomPreferences(
     enabledState: State<Boolean>,
     blockImagesState: State<Boolean>,
     hideInPipState: State<Boolean>,
+    interactionWindowAlphaState: State<Float> = mutableFloatStateOf(0.95f),
 ) {
     val normal by normalState
     val fullscreen by fullscreenState
@@ -48,6 +49,7 @@ internal class LiveRoomPreferences(
     val enabled by enabledState
     val blockImages by blockImagesState
     val hideInPip by hideInPipState
+    val interactionWindowAlpha by interactionWindowAlphaState
 
     val scope = resolveDanmakuSettingsScope(isLandscape = isLandscape)
     private val pending = mutableStateMapOf<LiveDanmakuStyleOption, Float>()
@@ -182,11 +184,15 @@ internal fun rememberLiveRoomPreferences(
     val hideInPip = remember(context) {
         SettingsManager.getPipNoDanmakuEnabled(context)
     }.collectAsStateWithLifecycle(initialValue = false)
+    val interactionWindowAlpha = remember(context) {
+        SettingsManager.getLiveInteractionWindowAlpha(context)
+    }.collectAsStateWithLifecycle(initialValue = 0.95f)
     val preferences = remember(context, roomId, siteId, isLandscape, isFullscreen) {
         LiveRoomPreferences(
             isLandscape, isFullscreen, writeMutex,
             normal, fullscreen, superChatEnabled, panelEnabled, flashEnabled, persistent,
             savedWidth, savedOpacity, savedScale, keyboardEnabled, enabled, blockImages, hideInPip,
+            interactionWindowAlpha,
         )
     }
     LaunchedEffect(preferences) { preferences.observeSavedValues() }

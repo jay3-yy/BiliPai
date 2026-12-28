@@ -440,6 +440,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     private val KEY_LIVE_SUPER_CHAT_MAX_WIDTH_DP =
         intPreferencesKey("live_super_chat_max_width_dp")
     private val KEY_LIVE_SUPER_CHAT_FLASH_OPACITY = floatPreferencesKey("live_super_chat_flash_opacity")
+    private val KEY_LIVE_INTERACTION_WINDOW_ALPHA = floatPreferencesKey("live_interaction_window_alpha")
     private val KEY_LIVE_SUPER_CHAT_FLASH_SCALE = floatPreferencesKey("live_super_chat_flash_scale")
     private val KEY_LIVE_PORTRAIT_EXPAND_ENABLED =
         booleanPreferencesKey("live_portrait_expand_enabled")
@@ -2926,6 +2927,17 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     suspend fun setLiveSuperChatFlashScale(context: Context, scale: Float) {
         context.settingsDataStore.edit { it[KEY_LIVE_SUPER_CHAT_FLASH_SCALE] = scale.coerceIn(0.1f, 1f) }
+    }
+
+    fun getLiveInteractionWindowAlpha(context: Context): Flow<Float> =
+        context.settingsDataStore.data.map {
+            (it[KEY_LIVE_INTERACTION_WINDOW_ALPHA] ?: 0.95f).coerceIn(0.35f, 1f)
+        }.distinctUntilChanged()
+
+    suspend fun setLiveInteractionWindowAlpha(context: Context, alpha: Float) {
+        context.settingsDataStore.edit {
+            it[KEY_LIVE_INTERACTION_WINDOW_ALPHA] = alpha.coerceIn(0.35f, 1f)
+        }
     }
 
     fun getLivePortraitExpandEnabled(context: Context): Flow<Boolean> =

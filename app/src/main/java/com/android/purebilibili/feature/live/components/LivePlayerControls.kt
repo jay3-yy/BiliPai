@@ -65,8 +65,11 @@ import com.android.purebilibili.core.ui.ContainerLevel
 import com.android.purebilibili.core.ui.LocalNavigationBackHandler
 import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.feature.live.resolveLiveVisualSpec
+import com.android.purebilibili.feature.live.LiveFollowChip
 import com.android.purebilibili.feature.live.LiveStatusPalette
 import com.android.purebilibili.feature.live.LivePlayerGesturePolicy
+import com.android.purebilibili.feature.live.shouldShowDirectLiveQualityAction
+import com.android.purebilibili.feature.live.shouldShowLandscapeSendDanmakuBar
 import com.android.purebilibili.feature.live.shouldToggleLiveFullscreenForDrag
 import com.android.purebilibili.feature.video.ui.gesture.GestureLevelKind
 import com.android.purebilibili.feature.video.ui.gesture.GestureLevelOverlayHost
@@ -227,12 +230,17 @@ fun LivePlayerControls(
     isPlaying: Boolean,
     isFullscreen: Boolean,
     showTopBar: Boolean = true,
+    showBackButton: Boolean = isFullscreen,
+    showFollowButton: Boolean = false,
+    isFollowing: Boolean = false,
+    onToggleFollow: () -> Unit = {},
     title: String,
     subtitleContent: @Composable () -> LivePlayerSubtitle = { LivePlayerSubtitle() },
     onPlayPause: () -> Unit,
     onToggleFullscreen: () -> Unit,
     onBack: () -> Unit,
     onOpenRank: () -> Unit = {},
+    onOpenMoreRooms: (() -> Unit)? = null,
     onShareRoom: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     // 新增：弹幕开关
@@ -369,6 +377,9 @@ fun LivePlayerControls(
     val latestFullscreen by rememberUpdatedState(fullscreenRequested)
     val latestFullscreenGestureReverse by rememberUpdatedState(fullscreenGestureReverse)
     val latestSlideVolumeBrightnessEnabled by rememberUpdatedState(slideVolumeBrightnessEnabled)
+    val latestShowTopBar by rememberUpdatedState(showTopBar)
+    val latestApplyTopSystemBarPadding by rememberUpdatedState(applyTopSystemBarPadding)
+    val latestBottomControlsBottomPadding by rememberUpdatedState(bottomControlsBottomPadding)
     val latestOnScale by rememberUpdatedState(onScale)
     val latestOnPan by rememberUpdatedState(onPan)
     val latestScale by rememberUpdatedState(videoScale)
@@ -384,8 +395,8 @@ fun LivePlayerControls(
     // 锁定/解锁、双击播放与手势切全屏的状态切换反馈；按钮点击由 LivePlayerIconButton 统一触发。
     val stateHaptic = rememberHapticFeedback(com.android.purebilibili.core.ui.AppHapticScene.PLAYER_GESTURES)
 
-    // 锁定时控制栏强制隐藏
-    val effectiveControlsVisible = (isControlsVisible || interactionWindowVisible) && !isLocked
+    // 锁定时控制栏强制隐藏；悬浮互动窗展开后不再强行锁死控制层，允许自动淡出与单击显隐。
+    val effectiveControlsVisible = isControlsVisible && !isLocked
     val latestEffectiveControlsVisible by rememberUpdatedState(effectiveControlsVisible)
     // 将需求交给页面控制录制周期；锁屏仅在解锁按钮可见期间录制玻璃背景，按钮自动隐藏后停录省电。
     SideEffect {
@@ -511,8 +522,8 @@ fun LivePlayerControls(
                                         containerHeightPx = containerHeight,
                                         isFullscreen = latestFullscreen,
                                         controlsVisible = controlsShown,
-                                        requestedBottomControlsExclusionPx = if (controlsShown) 96.dp.toPx() else 0f,
-                                        inlineTopExclusionPx = INLINE_PLAYER_TOP_GESTURE_EXCLUSION_DP.dp.toPx(),
+                                        requestedBottomControlsExclusionPx = (if (controlsShown) 96.dp.toPx() else 0f) + latestBottomControlsBottomPadding.toPx(),
+                                        inlineTopExclusionPx = (INLINE_PLAYER_TOP_GESTURE_EXCLUSION_DP.dp + if (!latestShowTopBar && latestApplyTopSystemBarPadding) 56.dp else 0.dp).toPx(),
                                         inlineBottomExclusionPx = INLINE_PLAYER_BOTTOM_GESTURE_EXCLUSION_DP.dp.toPx(),
                                         fullscreenEdgeExclusionPx = FULLSCREEN_PLAYER_EDGE_GESTURE_EXCLUSION_DP.dp.toPx(),
                                         fullscreenBottomExclusionPx = FULLSCREEN_PLAYER_BOTTOM_GESTURE_EXCLUSION_DP.dp.toPx(),
@@ -690,7 +701,24 @@ fun LivePlayerControls(
             glassTopSystemInsets = WindowInsets.statusBars,
         )
 
-        // 横竖屏共用按钮顺序；短窗口仅把放不下的文字工具收进同一菜单。
+        val menuSendDm = stringResource(R.string.w12_live_ctrl_send_dm)
+        val menuPip = stringResource(R.string.w12_live_ctrl_pip)
+        val menuRestoreVideoFirst = stringResource(R.string.w12_live_ctrl_restore_video_first)
+        val menuAudioToggleLabel = stringResource(if (switchingAudioOnly) R.string.w12_live_ctrl_switching_ellipsis else if (isAudioOnly) R.string.w12_live_ctrl_restore_video else R.string.w12_live_ctrl_audio_only)
+        val menuBgPlayLabel = stringResource(if (isBackgroundPlaybackEnabled) R.string.w12_live_ctrl_disable_bg_play else R.string.w12_live_ctrl_enable_bg_play)
+        val menuSleepTimer = stringResource(R.string.w12_live_ctrl_sleep_timer)
+        val menuShareRoom = stringResource(R.string.w12_live_ctrl_share_room)
+        val menuSwitchSource = stringResource(R.string.w12_live_ctrl_switch_source)
+        val menuPlayerInfo = stringResource(R.string.w12_live_ctrl_player_info)
+        val menuPlayerVolume = stringResource(R.string.w12_live_ctrl_player_volume)
+        val menuPlaybackPrefs = stringResource(R.string.w12_live_ctrl_playback_settings)
+        val menuFollowLabel = stringResource(if (isFollowing) R.string.w14_following else R.string.w14_follow)
+        val menuMoreRoomsLabel = stringResource(R.string.w12_live_more_rooms)
+        val menuBlockLabel = stringResource(R.string.w12_live_ctrl_block)
+        val menuDmSettingsLabel = stringResource(R.string.w12_live_ctrl_dm_settings)
+        val menuAspectFmt = stringResource(R.string.w12_live_ctrl_aspect_fmt, videoFitDesc)
+
+        // 横竖屏共用精简顶栏；低频工具收进设置菜单，给直播间标题与主播信息留足展示空间。
         AnimatedVisibility(
             visible = showTopBar && effectiveControlsVisible,
             enter = fadeIn(), exit = fadeOut(),
@@ -700,19 +728,20 @@ fun LivePlayerControls(
                 val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
                 val subtitle = if (isFullscreen) subtitleContent() else LivePlayerSubtitle()
                 val compactTop = maxWidth < (600 * fontScale.coerceAtLeast(1f)).dp
-                val showShareButton = maxWidth >= (720 * fontScale).dp
+                val showInlineFollow = isFullscreen && showFollowButton && maxWidth >= (460 * fontScale.coerceAtLeast(1f)).dp
+                val showInlineSendInTop = false
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .then(if (!glass) Modifier.background(LivePlayerTopScrimBrush) else Modifier)
                         .then(if (applyTopSystemBarPadding) Modifier.statusBarsPadding() else Modifier)
-                        .padding(horizontal = 14.dp, vertical = 13.dp),
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(if (glass) 6.dp else 0.dp),
+                    horizontalArrangement = Arrangement.spacedBy(if (glass) 6.dp else 4.dp),
                 ) {
-                    if (isFullscreen) LivePlayerIconButton(backIcon, stringResource(R.string.w12_back), false, true, onBack, glassShape = CircleShape)
+                    if (showBackButton) LivePlayerIconButton(backIcon, stringResource(R.string.w12_back), false, true, onBack, glassShape = CircleShape)
                     Column(
-                        Modifier.weight(1f).padding(end = 10.dp).then(
+                        Modifier.weight(1f).padding(end = 6.dp).then(
                             if (isFullscreen && subtitle.hasContent) Modifier.appActionClickable(onClick = onOpenRank).heightIn(min = 48.dp)
                             else Modifier
                         ),
@@ -776,12 +805,15 @@ fun LivePlayerControls(
                             }
                         }
                     }
-                    if (isFullscreen && !compactTop) {
-                        LivePlayerStatus(Modifier.padding(end = 10.dp))
-                        LivePlayerIconButton(
-                            null, stringResource(R.string.w12_live_ctrl_send_dm), false, true, onOpenSend,
-                            iconContent = { tint -> PiliPlusDanmakuSendIcon(tint = tint, size = 22.dp) },
+                    if (showInlineFollow) {
+                        LiveFollowChip(
+                            isFollowing = isFollowing,
+                            onClick = onToggleFollow,
+                            compact = glass,
                         )
+                    }
+                    if (isFullscreen && !compactTop) {
+                        LivePlayerStatus(Modifier.padding(horizontal = 4.dp))
                     }
                     if (showInteractionToggle) LivePlayerIconButton(
                         Icons.Outlined.ChatBubbleOutline, stringResource(R.string.w12_live_ctrl_interact_win), interactionWindowVisible, true,
@@ -795,52 +827,44 @@ fun LivePlayerControls(
                         stateDescription = if (isAudioOnly) stringResource(R.string.w12_live_ctrl_restore_video_first) else null,
                         glassShape = CircleShape,
                     )
-                    if (!compactTop) LivePlayerIconButton(
-                        Icons.Outlined.MusicNote, stringResource(if (isAudioOnly) R.string.w12_live_ctrl_restore_video else R.string.w12_live_ctrl_audio_only),
-                        isAudioOnly, !switchingAudioOnly, onToggleAudioOnly,
-                        if (switchingAudioOnly) stringResource(R.string.w12_live_ctrl_switching) else null,
-                        glassShape = CircleShape,
-                    )
-                    if (!compactTop) LivePlayerIconButton(Icons.Outlined.PlayCircleOutline, stringResource(R.string.w12_live_ctrl_bg_play), isBackgroundPlaybackEnabled, true, onToggleBackgroundPlayback, stringResource(if (isBackgroundPlaybackEnabled) R.string.w12_live_state_enabled else R.string.w12_live_state_closed), glassShape = CircleShape)
-                    if (!compactTop) LivePlayerIconButton(Icons.Outlined.Timer, stringResource(R.string.w12_live_ctrl_sleep_timer), false, true, onOpenShutdownTimer, glassShape = CircleShape)
-                    if (showShareButton && onShareRoom != null) {
-                        LivePlayerIconButton(Icons.Outlined.Share, stringResource(R.string.w12_live_ctrl_share_room), false, true, onShareRoom)
-                    }
-                    val menuSendDm = stringResource(R.string.w12_live_ctrl_send_dm)
-                    val menuPip = stringResource(R.string.w12_live_ctrl_pip)
-                    val menuRestoreVideoFirst = stringResource(R.string.w12_live_ctrl_restore_video_first)
-                    val menuAudioToggleLabel = stringResource(if (switchingAudioOnly) R.string.w12_live_ctrl_switching_ellipsis else if (isAudioOnly) R.string.w12_live_ctrl_restore_video else R.string.w12_live_ctrl_audio_only)
-                    val menuBgPlayLabel = stringResource(if (isBackgroundPlaybackEnabled) R.string.w12_live_ctrl_disable_bg_play else R.string.w12_live_ctrl_enable_bg_play)
-                    val menuSleepTimer = stringResource(R.string.w12_live_ctrl_sleep_timer)
-                    val menuShareRoom = stringResource(R.string.w12_live_ctrl_share_room)
-                    val menuSwitchSource = stringResource(R.string.w12_live_ctrl_switch_source)
-                    val menuPlayerInfo = stringResource(R.string.w12_live_ctrl_player_info)
-                    val menuPlayerVolume = stringResource(R.string.w12_live_ctrl_player_volume)
-                    val menuPlaybackPrefs = stringResource(R.string.w12_live_ctrl_playback_settings)
                     LivePlayerActionMenu(
                         compact = true,
                         glassShape = CircleShape,
                         onExpandedChange = { menuExpanded = it },
                         anchorModifier = if (glass) Modifier.size(PlayerGlassIconButtonSize) else Modifier.size(48.dp),
                         groups = listOf(buildList {
-                            if (compactTop) {
-                                if (isFullscreen) add(AppWindowAction(menuSendDm, onClick = onOpenSend))
-                                if (showPipButton) add(AppWindowAction(
-                                    label = menuPip,
-                                    onClick = onEnterPip,
-                                    enabled = canEnterPip,
-                                    summary = if (isAudioOnly) menuRestoreVideoFirst else null,
-                                ))
-                                add(AppWindowAction(
-                                    label = menuAudioToggleLabel,
-                                    onClick = onToggleAudioOnly,
-                                    enabled = !switchingAudioOnly,
-                                ))
-                                add(AppWindowAction(menuBgPlayLabel, onClick = onToggleBackgroundPlayback))
-                                add(AppWindowAction(menuSleepTimer, onClick = onOpenShutdownTimer))
+                            if (isFullscreen && showFollowButton && !showInlineFollow) {
+                                add(AppWindowAction(menuFollowLabel, selected = isFollowing, onClick = onToggleFollow))
                             }
-                            if (!showShareButton && onShareRoom != null) {
+                            if (isFullscreen && showInlineSendInTop) {
+                                add(AppWindowAction(menuSendDm, onClick = onOpenSend))
+                            }
+                            if (compactTop && showPipButton) add(AppWindowAction(
+                                label = menuPip,
+                                onClick = onEnterPip,
+                                enabled = canEnterPip,
+                                summary = if (isAudioOnly) menuRestoreVideoFirst else null,
+                            ))
+                            add(AppWindowAction(
+                                label = menuAudioToggleLabel,
+                                selected = isAudioOnly,
+                                onClick = onToggleAudioOnly,
+                                enabled = !switchingAudioOnly,
+                            ))
+                            add(AppWindowAction(
+                                label = menuBgPlayLabel,
+                                selected = isBackgroundPlaybackEnabled,
+                                onClick = onToggleBackgroundPlayback,
+                            ))
+                            add(AppWindowAction(menuSleepTimer, onClick = onOpenShutdownTimer))
+                            if (onShareRoom != null) {
                                 add(AppWindowAction(menuShareRoom, onClick = onShareRoom))
+                            }
+                            if (isFullscreen && onOpenMoreRooms != null) {
+                                add(AppWindowAction(menuMoreRoomsLabel, onClick = onOpenMoreRooms))
+                            }
+                            if (isFullscreen) {
+                                add(AppWindowAction(menuBlockLabel, onClick = onOpenBlockSettings))
                             }
                             add(AppWindowAction(menuSwitchSource, onClick = onSourceClick))
                             add(AppWindowAction(menuPlayerInfo, onClick = onOpenPlayerInfo))
@@ -856,10 +880,12 @@ fun LivePlayerControls(
             LiveBottomControls(
                 isPlaying = isPlaying,
                 isFullscreen = isFullscreen,
+                showTopBar = showTopBar,
                 applyBottomSystemBarPadding = dock == null && applyBottomSystemBarPadding,
                 onPlayPause = onPlayPause,
                 onRefresh = onRefresh,
                 onToggleFullscreen = onToggleFullscreen,
+                onOpenSend = onOpenSend,
                 isDanmakuEnabled = isDanmakuEnabled,
                 onToggleDanmaku = onToggleDanmaku,
                 onOpenDanmakuSettings = onOpenDanmakuSettings,
@@ -870,6 +896,41 @@ fun LivePlayerControls(
                 currentQualityDesc = currentQualityDesc,
                 qualityOptions = qualityOptions,
                 onMenuExpandedChange = { menuExpanded = it },
+                overflowSettingsMenu = if (!showTopBar) ({
+                    LivePlayerActionMenu(
+                        compact = true,
+                        glassShape = CircleShape,
+                        onExpandedChange = { menuExpanded = it },
+                        anchorModifier = if (glass) Modifier.size(PlayerGlassIconButtonSize) else Modifier.size(48.dp),
+                        groups = listOf(buildList {
+                            add(AppWindowAction(menuAspectFmt, children = videoFitOptions))
+                            add(AppWindowAction(menuDmSettingsLabel, onClick = onOpenDanmakuSettings))
+                            add(AppWindowAction(menuBlockLabel, onClick = onOpenBlockSettings))
+                            if (showPipButton) add(AppWindowAction(
+                                label = menuPip,
+                                onClick = onEnterPip,
+                                enabled = canEnterPip,
+                                summary = if (isAudioOnly) menuRestoreVideoFirst else null,
+                            ))
+                            add(AppWindowAction(
+                                label = menuAudioToggleLabel,
+                                selected = isAudioOnly,
+                                onClick = onToggleAudioOnly,
+                                enabled = !switchingAudioOnly,
+                            ))
+                            add(AppWindowAction(
+                                label = menuBgPlayLabel,
+                                selected = isBackgroundPlaybackEnabled,
+                                onClick = onToggleBackgroundPlayback,
+                            ))
+                            add(AppWindowAction(menuSleepTimer, onClick = onOpenShutdownTimer))
+                            add(AppWindowAction(menuSwitchSource, onClick = onSourceClick))
+                            add(AppWindowAction(menuPlayerInfo, onClick = onOpenPlayerInfo))
+                            add(AppWindowAction(menuPlayerVolume, onClick = onOpenVolume))
+                            add(AppWindowAction(menuPlaybackPrefs, onClick = onOpenPlaybackPreferences))
+                        }),
+                    ) { AppIcon(Icons.Outlined.Settings, stringResource(R.string.w12_live_ctrl_playback_settings), tint = Color.White, modifier = Modifier.size(18.dp)) }
+                }) else null,
             )
         }
         if (dock != null) {
@@ -928,10 +989,12 @@ fun LivePlayerControls(
 private fun LiveBottomControls(
     isPlaying: Boolean,
     isFullscreen: Boolean,
+    showTopBar: Boolean,
     applyBottomSystemBarPadding: Boolean,
     onPlayPause: () -> Unit,
     onRefresh: () -> Unit,
     onToggleFullscreen: () -> Unit,
+    onOpenSend: () -> Unit,
     isDanmakuEnabled: Boolean,
     onToggleDanmaku: () -> Unit,
     onOpenDanmakuSettings: () -> Unit,
@@ -942,6 +1005,7 @@ private fun LiveBottomControls(
     currentQualityDesc: String,
     qualityOptions: List<AppWindowAction>,
     onMenuExpandedChange: (Boolean) -> Unit,
+    overflowSettingsMenu: (@Composable () -> Unit)? = null,
 ) {
     val glass = LocalPlayerControlGlassEnabled.current
     val playIcon = rememberAppPlayIcon()
@@ -950,23 +1014,25 @@ private fun LiveBottomControls(
         val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
         val compact = maxWidth < (520 * fontScale.coerceAtLeast(1f)).dp
         val twoRows = isFullscreen && compact
-        val collapseTools = !twoRows && maxWidth < (400 * fontScale.coerceAtLeast(1f)).dp
+        val showDirectQuality = qualityOptions.isNotEmpty() &&
+            shouldShowDirectLiveQualityAction(maxWidth.value, fontScale, isFullscreen)
+        val showSendBar = shouldShowLandscapeSendDanmakuBar(maxWidth.value, fontScale, isFullscreen)
+        val collapseDmSettings = !twoRows && maxWidth < (410 * fontScale.coerceAtLeast(1f)).dp
         val collapseRefresh = !twoRows && maxWidth < (320 * fontScale.coerceAtLeast(1f)).dp
         val buttonSpacing = if (glass) 6.dp else 0.dp
         val bottomBarModifier = Modifier
             .fillMaxWidth()
-            .then(if (!glass) Modifier.background(LivePlayerBottomScrimBrush) else Modifier)
+            .then(if (!glass && showTopBar) Modifier.background(LivePlayerBottomScrimBrush) else Modifier)
             .then(if (applyBottomSystemBarPadding) Modifier.navigationBarsPadding() else Modifier)
-            .padding(horizontal = 14.dp, vertical = 13.dp)
+            .padding(horizontal = 14.dp, vertical = if (isFullscreen) 12.dp else 8.dp)
         val playbackButtons: @Composable () -> Unit = {
             LivePlayerIconButton(if (isPlaying) Icons.Outlined.Pause else playIcon, stringResource(if (isPlaying) R.string.w12_live_ctrl_pause else R.string.w12_live_ctrl_play), false, true, onPlayPause)
             if (!collapseRefresh) LivePlayerIconButton(refreshIcon, stringResource(R.string.w12_refresh), false, true, onRefresh)
         }
         val danmakuButtons: @Composable () -> Unit = {
-            if (!collapseTools) LivePlayerIconButton(Icons.Outlined.Block, stringResource(R.string.w12_live_ctrl_block), false, true, onOpenBlockSettings)
             LivePlayerDanmakuControls(
                 enabled = isDanmakuEnabled,
-                showSettings = isFullscreen || !collapseTools,
+                showSettings = isFullscreen || !collapseDmSettings,
                 onToggle = onToggleDanmaku,
                 onOpenSettings = onOpenDanmakuSettings,
                 source = danmakuSettingsSource,
@@ -979,7 +1045,28 @@ private fun LiveBottomControls(
                 false, true, onToggleFullscreen,
             )
         }
-        val pictureMenus: @Composable () -> Unit = {
+        val qualityMenu: @Composable () -> Unit = {
+            if (qualityOptions.isNotEmpty()) {
+                val anchorSize = Modifier.height(if (glass) 34.dp else 48.dp).widthIn(min = 48.dp, max = 88.dp)
+                val qualityCd = stringResource(R.string.w12_live_ctrl_quality)
+                LivePlayerActionMenu(
+                    compact = true,
+                    onExpandedChange = onMenuExpandedChange,
+                    anchorModifier = anchorSize.semantics { contentDescription = qualityCd },
+                    groups = listOf(qualityOptions),
+                ) {
+                    AppText(
+                        currentQualityDesc,
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 10.dp),
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        val aspectMenu: @Composable () -> Unit = {
             val anchorSize = Modifier.height(if (glass) 34.dp else 48.dp).widthIn(min = 50.dp, max = 90.dp)
             val aspectRatioCd = stringResource(R.string.w12_live_ctrl_aspect_ratio)
             LivePlayerActionMenu(
@@ -988,20 +1075,14 @@ private fun LiveBottomControls(
                 anchorModifier = anchorSize.semantics { contentDescription = aspectRatioCd },
                 groups = listOf(videoFitOptions),
             ) {
-                AppText(videoFitDesc, color = Color.White, style = MaterialTheme.typography.labelMedium, maxLines = 1,
-                    modifier = Modifier.padding(horizontal = 10.dp), overflow = TextOverflow.Ellipsis)
-            }
-            if (qualityOptions.isNotEmpty()) {
-                val qualityCd = stringResource(R.string.w12_live_ctrl_quality)
-                LivePlayerActionMenu(
-                    compact = true,
-                    onExpandedChange = onMenuExpandedChange,
-                    anchorModifier = anchorSize.semantics { contentDescription = qualityCd },
-                    groups = listOf(qualityOptions),
-                ) {
-                    AppText(currentQualityDesc, color = Color.White, style = MaterialTheme.typography.labelMedium, maxLines = 1,
-                        modifier = Modifier.padding(horizontal = 10.dp), overflow = TextOverflow.Ellipsis)
-                }
+                AppText(
+                    videoFitDesc,
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 10.dp),
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
         if (twoRows) {
@@ -1014,15 +1095,33 @@ private fun LiveBottomControls(
                 ) {
                     playbackButtons()
                     danmakuButtons()
+                    LivePlayerIconButton(
+                        null, stringResource(R.string.w12_live_ctrl_send_dm), false, true, onOpenSend,
+                        iconContent = { tint -> PiliPlusDanmakuSendIcon(tint = tint, size = 22.dp) },
+                    )
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(buttonSpacing, Alignment.End),
                 ) {
-                    pictureMenus()
+                    aspectMenu()
+                    qualityMenu()
                     fullscreenButton()
                 }
+            }
+        } else if (!showTopBar) {
+            // 竖屏直播非全屏底栏：仅保留高频播控、直出清晰度、完整设置与全屏入口，不与聊天重叠。
+            Row(
+                modifier = bottomBarModifier,
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(buttonSpacing),
+            ) {
+                playbackButtons()
+                Spacer(Modifier.weight(1f))
+                if (showDirectQuality) qualityMenu()
+                overflowSettingsMenu?.invoke()
+                fullscreenButton()
             }
         } else {
             Row(
@@ -1031,33 +1130,95 @@ private fun LiveBottomControls(
                 horizontalArrangement = Arrangement.spacedBy(buttonSpacing),
             ) {
                 playbackButtons()
-                Spacer(Modifier.weight(1f))
-                danmakuButtons()
-                if (!compact) {
-                    pictureMenus()
+                if (showSendBar) {
+                    danmakuButtons()
+                    LiveLandscapeSendDanmakuPill(
+                        glass = glass,
+                        onClick = onOpenSend,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 8.dp),
+                    )
+                    aspectMenu()
+                    qualityMenu()
                 } else {
-                    val actRefresh = stringResource(R.string.w12_refresh)
-                    val actBlock = stringResource(R.string.w12_live_ctrl_block)
-                    val actDmSettings = stringResource(R.string.w12_live_ctrl_dm_settings)
-                    val actAspect = stringResource(R.string.w12_live_ctrl_aspect_fmt, videoFitDesc)
-                    val actQuality = stringResource(R.string.w12_live_ctrl_quality_fmt, currentQualityDesc)
-                    LivePlayerActionMenu(
-                        sourceOverride = danmakuSettingsSource.takeIf { collapseTools },
-                        compact = true,
-                        onExpandedChange = onMenuExpandedChange,
-                        anchorModifier = if (glass) Modifier.size(PlayerGlassIconButtonSize) else Modifier.size(48.dp),
-                        groups = listOf(buildList {
-                            if (collapseRefresh) add(AppWindowAction(actRefresh, onClick = onRefresh))
-                            if (collapseTools) {
+                    Spacer(Modifier.weight(1f))
+                    danmakuButtons()
+                    if (!compact) {
+                        aspectMenu()
+                        qualityMenu()
+                    } else {
+                        if (showDirectQuality) qualityMenu()
+                        val actRefresh = stringResource(R.string.w12_refresh)
+                        val actBlock = stringResource(R.string.w12_live_ctrl_block)
+                        val actDmSettings = stringResource(R.string.w12_live_ctrl_dm_settings)
+                        val actAspect = stringResource(R.string.w12_live_ctrl_aspect_fmt, videoFitDesc)
+                        val actQuality = stringResource(R.string.w12_live_ctrl_quality_fmt, currentQualityDesc)
+                        LivePlayerActionMenu(
+                            sourceOverride = danmakuSettingsSource.takeIf { collapseDmSettings },
+                            compact = true,
+                            onExpandedChange = onMenuExpandedChange,
+                            anchorModifier = if (glass) Modifier.size(PlayerGlassIconButtonSize) else Modifier.size(48.dp),
+                            groups = listOf(buildList {
+                                if (collapseRefresh) add(AppWindowAction(actRefresh, onClick = onRefresh))
+                                if (collapseDmSettings) add(AppWindowAction(actDmSettings, onClick = onOpenDanmakuSettings))
                                 add(AppWindowAction(actBlock, onClick = onOpenBlockSettings))
-                                add(AppWindowAction(actDmSettings, onClick = onOpenDanmakuSettings))
-                            }
-                            add(AppWindowAction(actAspect, children = videoFitOptions))
-                            if (qualityOptions.isNotEmpty()) add(AppWindowAction(actQuality, children = qualityOptions))
-                        }),
-                    ) { AppIcon(Icons.Outlined.Tune, stringResource(if (collapseTools) R.string.w12_live_ctrl_player_tools else R.string.w12_live_ctrl_aspect_and_quality), tint = Color.White, modifier = Modifier.size(18.dp)) }
+                                add(AppWindowAction(actAspect, children = videoFitOptions))
+                                if (!showDirectQuality && qualityOptions.isNotEmpty()) {
+                                    add(AppWindowAction(actQuality, children = qualityOptions))
+                                }
+                            }),
+                        ) { AppIcon(Icons.Outlined.Tune, stringResource(R.string.w12_live_ctrl_player_tools), tint = Color.White, modifier = Modifier.size(18.dp)) }
+                    }
                 }
                 fullscreenButton()
+            }
+        }
+    }
+}
+
+@Composable
+private fun LiveLandscapeSendDanmakuPill(
+    glass: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val label = stringResource(R.string.w12_live_send_danmaku_hint)
+    val pillShape = RoundedCornerShape(percent = 50)
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+        LivePlayerGlassDock(
+            enabled = glass,
+            shape = pillShape,
+            modifier = Modifier.fillMaxWidth().widthIn(max = 260.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(if (glass) PlayerGlassIconButtonSize else 48.dp)
+                    .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+                    .padding(vertical = if (glass) 0.dp else 7.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(
+                            if (glass) Modifier
+                            else Modifier.background(Color.White.copy(alpha = 0.16f), pillShape)
+                        )
+                        .padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    PiliPlusDanmakuSendIcon(tint = Color.White.copy(alpha = 0.85f), size = 16.dp)
+                    AppText(
+                        text = label,
+                        color = Color.White.copy(alpha = 0.78f),
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }

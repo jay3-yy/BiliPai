@@ -45,9 +45,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import com.android.purebilibili.core.ui.blur.LocalAppLowBlurBudgetForced
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
@@ -168,6 +173,13 @@ fun LiveChatSection(
             .fillMaxSize()
     ) {
         // 1. 聊天列表
+        val bottomAnchored = isOverlay && !compact
+        val lowBlurBudget = LocalAppLowBlurBudgetForced.current.value
+        val fadeModifier = if (!compact && !lowBlurBudget) {
+            Modifier.liveChatEdgeFade(listState = listState, isOverlay = isOverlay)
+        } else {
+            Modifier
+        }
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -175,14 +187,18 @@ fun LiveChatSection(
         ) {
             LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(fadeModifier),
                 contentPadding = PaddingValues(
-                    horizontal = if (compact) 4.dp else 12.dp,
-                    vertical = 0.dp
+                    start = if (compact) 4.dp else 12.dp,
+                    end = if (compact) 4.dp else 12.dp,
+                    top = if (bottomAnchored) 22.dp else 4.dp,
+                    bottom = if (bottomAnchored) 10.dp else 4.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(
-                    space = if (compact) 3.dp else 8.dp,
-                    alignment = Alignment.Top
+                    space = if (compact) 3.dp else if (bottomAnchored) 6.dp else 8.dp,
+                    alignment = if (bottomAnchored) Alignment.Bottom else Alignment.Top,
                 )
             ) {
                 items(
@@ -327,7 +343,7 @@ private fun ChatMessageItem(
     val latestOnUserClick by rememberUpdatedState(onUserClick)
     val replyColor = if (isOverlay) LiveStatusPalette.Reply else readableSecondaryText
 
-    Box(modifier = Modifier.fillMaxWidth()) {
+    Box(modifier = Modifier.fillMaxWidth(if (isOverlay && !compact) 0.86f else 1f)) {
         val bubbleModifier = Modifier
             .clip(bubbleShape)
             .onSecondaryClick(if (item.uid > 0L) { _: Offset -> showMenu = true } else null)
@@ -642,25 +658,59 @@ internal fun LiveChatInputBar(
         Row(
             // 悬浮窗内部不再消费系统栏，也不重复铺设圆角底板。
             modifier = Modifier.fillMaxWidth()
-                .then(if (compact) Modifier.height(48.dp) else Modifier.navigationBarsPadding().height(maxOf(48.dp, LIVE_INPUT_HEIGHT_DP.dp)))
-                .clickable(onClick = onOpenSend)
-                .padding(if (compact) PaddingValues(horizontal = 4.dp) else PaddingValues(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 16.dp)),
+                .then(if (compact) Modifier.height(48.dp) else Modifier.navigationBarsPadding().heightIn(min = LIVE_INPUT_HEIGHT_DP.dp))
+                .padding(if (compact) PaddingValues(horizontal = 4.dp) else PaddingValues(horizontal = 10.dp, vertical = 10.dp)),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp),
         ) {
-            AppIconButton(onClick = onToggleDanmaku, modifier = Modifier.size(48.dp)) {
+            AppIconButton(onClick = onToggleDanmaku, modifier = Modifier.size(if (compact) 40.dp else 48.dp)) {
                 LiveDanmakuControlIcon(
                     enabled = isDanmakuEnabled,
                     tint = if (isDanmakuEnabled) AppContentColors.selectionAccent(
                         com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled
                     ) else foreground,
-                    modifier = Modifier.size(22.dp),
+                    modifier = Modifier.size(if (compact) 20.dp else 22.dp),
                 )
             }
-            if (!compact) medalContent?.invoke()
-            AppText(stringResource(R.string.w12_live_send_danmaku_hint), modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, color = foreground.copy(alpha = 0.8f), style = MaterialTheme.typography.bodyMedium)
-            LiveLikeButton(tint = foreground, onLike = onLike, modifier = Modifier.size(48.dp), canLike = canLike, onUnavailable = onLikeUnavailable, onCountChange = onLikeCountChange)
-            AppIconButton(onClick = onOpenEmote, modifier = Modifier.size(48.dp)) {
+            val capsuleShape = RoundedCornerShape(percent = 50)
+            val capsuleFill = foreground.copy(alpha = if (isOverlay) 0.14f else 0.10f)
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = if (compact) 38.dp else 48.dp)
+                    .clickable(onClick = onOpenSend),
+                contentAlignment = Alignment.Center,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(if (compact) 34.dp else 40.dp)
+                        .clip(capsuleShape)
+                        .background(capsuleFill)
+                        .padding(horizontal = if (compact) 10.dp else 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (!compact) medalContent?.invoke()
+                    AppText(
+                        stringResource(R.string.w12_live_send_danmaku_hint),
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        color = foreground.copy(alpha = 0.82f),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
+            LiveLikeButton(
+                tint = foreground,
+                onLike = onLike,
+                modifier = Modifier.size(if (compact) 40.dp else 48.dp),
+                canLike = canLike,
+                onUnavailable = onLikeUnavailable,
+                onCountChange = onLikeCountChange,
+            )
+            AppIconButton(onClick = onOpenEmote, modifier = Modifier.size(if (compact) 40.dp else 48.dp)) {
                 AppIcon(Icons.Outlined.EmojiEmotions, stringResource(R.string.w12_emote), tint = foreground)
             }
         }
@@ -819,6 +869,35 @@ internal fun LiveLikeButton(
                     )
                 }
             }
+        }
+    }
+}
+
+/**
+ * 仅在列表实际溢出可滚动时启用离屏合成与上下边缘渐隐，避免空闲期常驻离屏纹理。
+ */
+private fun Modifier.liveChatEdgeFade(
+    listState: androidx.compose.foundation.lazy.LazyListState,
+    isOverlay: Boolean,
+): Modifier = graphicsLayer {
+    val needsFade = listState.canScrollBackward || (isOverlay && listState.canScrollForward)
+    compositingStrategy = if (needsFade) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+}.drawWithCache {
+    val topEdgePx = (if (isOverlay) 24.dp else 16.dp).toPx().coerceAtMost(size.height * 0.35f)
+    val bottomEdgePx = 14.dp.toPx().coerceAtMost(size.height * 0.25f)
+    val topBrush = Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = 0f, endY = topEdgePx)
+    val bottomBrush = Brush.verticalGradient(
+        listOf(Color.Black, Color.Transparent),
+        startY = (size.height - bottomEdgePx).coerceAtLeast(0f),
+        endY = size.height,
+    )
+    onDrawWithContent {
+        drawContent()
+        if (topEdgePx > 0f && listState.canScrollBackward) {
+            drawRect(brush = topBrush, blendMode = BlendMode.DstIn)
+        }
+        if (isOverlay && bottomEdgePx > 0f && listState.canScrollForward) {
+            drawRect(brush = bottomBrush, blendMode = BlendMode.DstIn)
         }
     }
 }

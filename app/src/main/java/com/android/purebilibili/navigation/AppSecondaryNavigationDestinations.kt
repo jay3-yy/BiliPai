@@ -479,6 +479,15 @@ internal fun RenderAppSecondaryNavigationDestination(
                 },
                 onSearchSelectedText = actions.onPushSearch,
                 onOpenSelectedVideo = actions.onOpenNativeTarget,
+                onSwitchLiveRoom = { targetRoomId, targetTitle, targetUname ->
+                    actions.onReplaceTop(
+                        BiliPaiNavKey.Live(
+                            roomId = targetRoomId.toString(),
+                            title = targetTitle,
+                            uname = targetUname,
+                        )
+                    )
+                },
             )
         }
         BiliPaiNavEntryContentRole.BANGUMI_REVIEW -> {

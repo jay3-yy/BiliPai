@@ -688,5 +688,14 @@
     <string name="w12_pgm_intro_prefix_fmt">Overview: %1$s</string>
     <string name="w12_preview_cover">Preview cover</string>
     <string name="w12_pgm_score_badge_fmt">Score %1$s</string>
+    <string name="w12_live_more_rooms">More live</string>
+    <string name="w12_live_area_more_rooms_fmt">More in %1$s</string>
+    <string name="w12_live_no_more_rooms">No other live rooms right now</string>
+    <string name="w12_live_more_rooms_load_failed">Failed to load more live rooms. Tap to retry.</string>
+    <string name="w12_live_interact_win_alpha_cd">Cycle chat window opacity</string>
+    <string name="w12_live_interact_win_alpha_state_fmt">Opacity %1$d%%</string>
+    <string name="w12_live_interact_win_size_expand">Enlarge chat window</string>
+    <string name="w12_live_interact_win_size_compact">Restore chat window size</string>
+    <string name="w12_live_interact_win_reset_pos">Chat window position reset</string>
     <string name="w12_pgm_extra_content">Extras</string>
 </resources>
