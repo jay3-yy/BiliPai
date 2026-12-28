@@ -5147,6 +5147,36 @@ private fun LyricsPage(
                 }
             }
         } else {
+            val classicVisualPositionMs = remember { androidx.compose.runtime.mutableLongStateOf(fallbackPositionMs) }
+            val classicSpeed = state.playbackSpeed.takeIf { it.isFinite() && it > 0f } ?: 1f
+            LaunchedEffect(state.isPlaying, pageActive, reduceMotion, classicSpeed, document.offsetMs, positionState) {
+                var anchorRawMs = positionState?.value ?: fallbackPositionMs
+                var anchorFrameNs = 0L
+                classicVisualPositionMs.longValue = anchorRawMs - document.offsetMs
+                if (!state.isPlaying || !pageActive || reduceMotion) return@LaunchedEffect
+                while (true) {
+                    androidx.compose.runtime.withFrameNanos { frameNs ->
+                        val rawMs = positionState?.value ?: fallbackPositionMs
+                        if (rawMs != anchorRawMs || anchorFrameNs == 0L) {
+                            anchorRawMs = rawMs
+                            anchorFrameNs = frameNs
+                            classicVisualPositionMs.longValue = rawMs - document.offsetMs
+                        } else {
+                            val elapsedMs = ((frameNs - anchorFrameNs) / 1_000_000.0 * classicSpeed).toLong()
+                            classicVisualPositionMs.longValue = anchorRawMs + elapsedMs - document.offsetMs
+                        }
+                    }
+                }
+            }
+            val classicPositionProvider: () -> Long = remember(classicVisualPositionMs, positionState, document.offsetMs, state.isPlaying, pageActive, reduceMotion) {
+                {
+                    if (state.isPlaying && pageActive && !reduceMotion) {
+                        classicVisualPositionMs.longValue
+                    } else {
+                        (positionState?.value ?: fallbackPositionMs) - document.offsetMs
+                    }
+                }
+            }
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
@@ -5167,11 +5197,7 @@ private fun LyricsPage(
                     LyricLineContent(
                         line = line,
                         isCurrent = isCurrent,
-                        positionMs = if (isCurrent) {
-                            (positionState?.value ?: fallbackPositionMs) - document.offsetMs
-                        } else {
-                            Long.MIN_VALUE
-                        },
+                        positionProvider = if (isCurrent) classicPositionProvider else null,
                         showTranslations = showTranslations,
                         focusStyle = resolveMusicLyricFocusStyle(index, currentIndex, blurEnabled),
                         reduceMotion = reduceMotion,
@@ -5840,10 +5866,29 @@ private fun LyricsSettingsContent(
 }
 
 @Composable
+private fun ClassicActiveLyricText(
+    line: LyricLine,
+    positionProvider: () -> Long,
+    textStyle: androidx.compose.ui.text.TextStyle,
+    fontWeight: FontWeight,
+    lineHeight: androidx.compose.ui.unit.TextUnit,
+    textAlign: TextAlign,
+) {
+    AppText(
+        text = buildLyricText(line, isCurrent = true, positionMs = positionProvider(), contentColor = MusicContentColor),
+        color = MusicContentColor,
+        style = textStyle,
+        fontWeight = fontWeight,
+        lineHeight = lineHeight,
+        textAlign = textAlign,
+    )
+}
+
+@Composable
 private fun LyricLineContent(
     line: LyricLine,
     isCurrent: Boolean,
-    positionMs: Long,
+    positionProvider: (() -> Long)?,
     showTranslations: Boolean,
     focusStyle: MusicLyricFocusStyle,
     reduceMotion: Boolean,
@@ -5891,14 +5936,26 @@ private fun LyricLineContent(
             .appActionClickable(onClick = onClick),
         horizontalAlignment = if (centerAligned) Alignment.CenterHorizontally else Alignment.Start,
     ) {
-        AppText(
-            text = buildLyricText(line, isCurrent, positionMs, MusicContentColor),
-            color = MusicContentColor,
-            style = textStyle,
-            fontWeight = fontWeight,
-            lineHeight = lineHeight,
-            textAlign = if (centerAligned) TextAlign.Center else TextAlign.Start,
-        )
+        val textAlign = if (centerAligned) TextAlign.Center else TextAlign.Start
+        if (isCurrent && positionProvider != null) {
+            ClassicActiveLyricText(
+                line = line,
+                positionProvider = positionProvider,
+                textStyle = textStyle,
+                fontWeight = fontWeight,
+                lineHeight = lineHeight,
+                textAlign = textAlign,
+            )
+        } else {
+            AppText(
+                text = line.text,
+                color = MusicContentColor,
+                style = textStyle,
+                fontWeight = fontWeight,
+                lineHeight = lineHeight,
+                textAlign = textAlign,
+            )
+        }
         val (displayTranslation, displayRomanization) = resolveDisplaySecondaryRows(
             primaryText = line.text,
             translation = line.translations.firstOrNull(),

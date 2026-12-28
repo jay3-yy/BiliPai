@@ -496,6 +496,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch {
             com.android.purebilibili.feature.plugin.videoTagLookupUpdates.collectLatest {
+                // 等待同一波补拉批次落定后一次性重过滤，避免列表多次闪烁重排。
+                delay(120L)
                 reFilterResolvedTagContent()
             }
         }
@@ -2473,7 +2475,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                         keySelector = HomeFeedMergePolicy::keyOf,
                         requestVideos = currentCategoryState.videos,
                         filterRetainedVideos = { retained ->
-                            com.android.purebilibili.feature.plugin.filterVideoTagMatchesCachedAndPrefetch(
+                            com.android.purebilibili.feature.plugin.filterVideoTagMatchesFromCache(
                                 retained,
                                 bvid = { it.bvid },
                                 asVideoItem = { it },
@@ -2490,11 +2492,16 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 dedupeConfig.trackingEnabled &&
                 incomingVideos.isNotEmpty()
             ) {
+                val alreadyOnScreenAids = mergeBase.mapNotNullTo(HashSet()) { item ->
+                    HomeRecommendDedupeEngine.resolveVideoDedupeAid(item).takeIf { it > 0L }
+                }
                 val decoratedIncoming = HomeRecommendDedupeStore.recordImpressionsAndDecorate(
                     context = getApplication(),
                     accountKey = dedupeAccountKey,
                     videos = incomingVideos,
                     config = dedupeConfig,
+                    allowCountAlreadyDisplayedInLastBatch = isManualRefresh || isLoadMore,
+                    alreadyOnScreenAids = alreadyOnScreenAids,
                 )
                 val decoratedByKey = decoratedIncoming.associateBy(HomeFeedMergePolicy::keyOf)
                 merge.videos.map { item ->

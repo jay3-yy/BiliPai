@@ -145,7 +145,7 @@
     <string name="w15_ff_exempt_following_sub">Videos from followed creators won\'t be filtered</string>
     <string name="w15_ff_sec_keywords">Keyword Filters</string>
     <string name="w15_ff_zone_kw_title">Blocked video categories</string>
-    <string name="w15_ff_zone_kw_sub">Filter by Bilibili official parent/sub category (e.g. Animation, MMD·3D, Games, Console Games), not video tags. One per line; regex supported</string>
+    <string name="w15_ff_zone_kw_sub">Filter by Bilibili official parent/sub category (e.g. Animation, MMD·3D, Games, Console Games), not video tags. One per line; regex supported. Note: Bilibili feed APIs rarely return zone info directly, so zone filtering relies on rate-limited background lookups with noticeable delay and misses (limited effectiveness); prefer title, creator, or tag filters</string>
     <string name="w15_ff_tag_kw_title">Blocked video tags</string>
     <string name="w15_ff_tag_kw_sub">Filter by tags shown below a video description; supports quick-add from Home long-press. One per line, substring match</string>
     <string name="w15_ff_sec_users">Blocked Users &amp; Whitelist</string>

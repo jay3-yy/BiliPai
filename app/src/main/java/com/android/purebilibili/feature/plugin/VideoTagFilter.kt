@@ -43,6 +43,7 @@ internal class VideoTagFilter(
     private val rateLimitMaxCooldownMs: Long = 10 * 60 * 1000L,
     private val maxPendingRequests: Int = 32,
     private val requestScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    private val shouldNotifyOnCacheUpdate: (List<String>) -> Boolean = { true },
     private val onCacheUpdated: (String) -> Unit = {},
 ) {
     private data class CacheEntry(val tags: List<String>, val loadedAtMs: Long)
@@ -67,6 +68,7 @@ internal class VideoTagFilter(
     private val cache = LinkedHashMap<String, CacheEntry>(16, 0.75f, true)
     private val failures = LinkedHashMap<String, FailureEntry>(16, 0.75f, true)
     private val inFlight = HashMap<String, InFlight>()
+    private var pendingCacheNotify = false
     private var nextRequestAtMs = 0L
     private var circuitOpenUntilMs = 0L
     private var consecutiveRateLimits = 0
@@ -264,11 +266,13 @@ internal class VideoTagFilter(
     }
 
     private suspend fun performLookup(bvid: String, entry: InFlight) {
+        var matchedForNotify = false
         try {
             val tags = requests.withPermit {
                 paceRequestStart()
                 loadTags(bvid)
             }
+            matchedForNotify = runCatching { shouldNotifyOnCacheUpdate(tags) }.getOrDefault(true)
             stateMutex.withLock {
                 val now = nowMs()
                 cache[bvid] = CacheEntry(tags, now)
@@ -283,7 +287,6 @@ internal class VideoTagFilter(
                     circuitOpenUntilMs = 0L
                 }
             }
-            runCatching { onCacheUpdated(bvid) }
             entry.deferred.complete(tags)
         } catch (cancelled: CancellationException) {
             entry.deferred.complete(null)
@@ -293,8 +296,17 @@ internal class VideoTagFilter(
             recordFailure(bvid, error)
             entry.deferred.complete(null)
         } finally {
+            var shouldEmitBatch = false
             stateMutex.withLock {
                 if (inFlight[bvid] === entry) inFlight.remove(bvid)
+                if (matchedForNotify) pendingCacheNotify = true
+                if (pendingCacheNotify && inFlight.isEmpty()) {
+                    pendingCacheNotify = false
+                    shouldEmitBatch = true
+                }
+            }
+            if (shouldEmitBatch) {
+                runCatching { onCacheUpdated(bvid) }
             }
         }
     }
