@@ -1854,7 +1854,6 @@ fun ReplyItemView(
     val copyToClipboard = rememberClipboardCopyHandler()
     val blockedUpRepository = remember { BlockedUpRepository.getInstance(context) }
     var showActionSheet by remember(item.rpid) { mutableStateOf(false) }
-    // 入口不同决定菜单项集合：长按正文走精简白名单，三点按钮保留完整菜单。
     var actionSheetFromLongPress by remember(item.rpid) { mutableStateOf(false) }
     val glassActionsAvailable = com.android.purebilibili.core.ui.components.appGlassMenuAvailable()
     val actionButtonSource = if (glassActionsAvailable) {
@@ -2462,7 +2461,7 @@ fun ReplyItemView(
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 8.dp, vertical = 4.dp)
+                                modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 6.dp, vertical = 4.dp)
                             ) {
                                 AppIcon(
                                     imageVector = Icons.Outlined.Translate,
@@ -2478,16 +2477,15 @@ fun ReplyItemView(
                                 )
                             }
                         }
-                        Spacer(modifier = Modifier.width(8.dp))
                     }
 
                     if (!specialLabelText.isNullOrEmpty()) {
-                        Spacer(modifier = Modifier.width(10.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
                         ReplySpecialLabelChip(text = specialLabelText)
                     }
 
                     if (onConversationClick != null) {
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
                         AppText(
                             text = stringResource(R.string.vp_cmt_view_thread),
                             fontSize = VideoCommentTypographyTokens.action,
@@ -2513,32 +2511,17 @@ fun ReplyItemView(
                                 )
                             }
                         }
-                        Spacer(modifier = Modifier.width(8.dp))
                     }
 
-                    ReplyLikeAction(
+                    ReplyReactionActions(
                         replyId = item.rpid,
-                        effectiveIsLiked = effectiveIsLiked,
-                        displayLikeCount = displayLikeCount,
-                        likeTint = if (effectiveIsLiked) appearance.accentColor else appearance.actionTint,
-                        effectiveOnLikeClick = effectiveOnLikeClick,
+                        liked = effectiveIsLiked,
+                        hated = effectiveIsHated,
+                        likeCount = displayLikeCount,
+                        appearance = appearance,
+                        onLike = effectiveOnLikeClick,
+                        onHate = effectiveOnHateClick,
                     )
-
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Box(modifier = Modifier.size(48.dp)) {
-                        AppIconButton(
-                            onClick = { effectiveOnHateClick?.invoke() },
-                            enabled = effectiveOnHateClick != null
-                        ) {
-                            AppIcon(
-                                imageVector = if (effectiveIsHated) Icons.Filled.ThumbDown else Icons.Outlined.ThumbDown,
-                                contentDescription = stringResource(if (effectiveIsHated) R.string.vp_cmt_cancel_dislike else R.string.vp_cmt_dislike),
-                                tint = if (effectiveIsHated) AppContentColors.error() else appearance.actionTint,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
-
                 }
 
                 // Sub-comments (Threaded view)
@@ -3775,8 +3758,8 @@ internal fun ReplyTextAction(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .appActionClickable { onClick() }
-            .heightIn(min = 48.dp)
-            .padding(end = 8.dp)
+            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+            .padding(end = 4.dp)
     ) {
         AppIcon(
             imageVector = icon,
@@ -3828,7 +3811,7 @@ internal fun ReplyActionSheet(
     val canQueryAuthorHistory = queryAicu != null && queryAuthorUid > 0
     val sheetContext = LocalContext.current
     val sheetScope = rememberCoroutineScope()
-    //  [评论时间样式] 长按菜单直达开关：相对时间（默认，PiliPlus 规则）⇄ 绝对时间
+    //  [评论时间样式] 操作菜单直达开关：相对时间（默认，PiliPlus 规则）⇄ 绝对时间
     //  （yyyy-MM-dd HH:mm:ss）。设置项全局持久化，评论区经 CompositionLocal 即时刷新。
     val detailedTimeEnabled by SettingsManager
         .getDetailedCommentTimeEnabled(sheetContext)
@@ -4360,6 +4343,40 @@ private fun BoxScope.CommentPictureTopRightBadge(
             .padding(if (isGridCell) 4.dp else 6.dp)
             .height(if (isGridCell) 16.dp else 20.dp),
     )
+}
+
+/** 在 FlowRow 中作为一组换行，两个按钮分别保留独立的点击和读屏操作。 */
+@Composable
+private fun ReplyReactionActions(
+    replyId: Long,
+    liked: Boolean,
+    hated: Boolean,
+    likeCount: Int,
+    appearance: VideoCommentAppearance,
+    onLike: (() -> Unit)?,
+    onHate: (() -> Unit)?,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        ReplyLikeAction(
+            replyId = replyId,
+            effectiveIsLiked = liked,
+            displayLikeCount = likeCount,
+            likeTint = if (liked) appearance.accentColor else appearance.actionTint,
+            effectiveOnLikeClick = onLike,
+        )
+        AppIconButton(
+            modifier = Modifier.size(48.dp),
+            onClick = { onHate?.invoke() },
+            enabled = onHate != null,
+        ) {
+            AppIcon(
+                imageVector = if (hated) Icons.Filled.ThumbDown else Icons.Outlined.ThumbDown,
+                contentDescription = stringResource(if (hated) R.string.vp_cmt_cancel_dislike else R.string.vp_cmt_dislike),
+                tint = if (hated) AppContentColors.error() else appearance.actionTint,
+                modifier = Modifier.size(16.dp),
+            )
+        }
+    }
 }
 
 @Composable

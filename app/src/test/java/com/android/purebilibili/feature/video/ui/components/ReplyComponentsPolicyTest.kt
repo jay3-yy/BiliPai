@@ -498,7 +498,7 @@ class ReplyComponentsPolicyTest {
     }
 
     @Test
-    fun `long press exposes body and nickname comment block actions without author shortcut`() {
+    fun `comment menu exposes body and nickname block actions without block user permission`() {
         val actions = buildReplyActionSheetActions(
             canCheckFraud = false,
             canReport = false,
@@ -518,7 +518,7 @@ class ReplyComponentsPolicyTest {
     }
 
     @Test
-    fun `long press comment menu never includes the author uid shortcut`() {
+    fun `comment menu never includes the author uid shortcut`() {
         val actions = buildReplyActionSheetActions(
             canCheckFraud = false,
             canReport = false,
