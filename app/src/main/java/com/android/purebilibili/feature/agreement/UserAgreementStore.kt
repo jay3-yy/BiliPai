@@ -7,7 +7,7 @@ object UserAgreementStore {
     private const val PREFS_NAME = "user_agreement"
     private const val KEY_ACCEPTED_VERSION = "accepted_version"
 
-    fun isAccepted(context: Context): Boolean = acceptedVersion(context) >= USER_AGREEMENT_VERSION
+    fun isAccepted(context: Context): Boolean = !requiresAgreement(acceptedVersion(context))
 
     fun acceptedVersion(context: Context): Int =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

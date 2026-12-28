@@ -160,6 +160,7 @@ internal fun UpdateHighlightsHost(
     var applied by rememberSaveable { mutableStateOf(false) }
     var applying by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
+    var reviewingAgreement by rememberSaveable { mutableStateOf(false) }
     var showDonateDialog by rememberSaveable { mutableStateOf(false) }
     val donationOrigin = remember { DonationDialogOrigin() }
     val glassEnabled = LocalAppThemeConfig.current.liquidGlassEnabled
@@ -221,8 +222,8 @@ internal fun UpdateHighlightsHost(
         pendingBatchIds = history.pendingIds - ANNUAL_REPORT_INVITE
         automaticIds = pending.joinToString(",") { it.id }
     }
-    LaunchedEffect(manualOpen, canKeepAutomaticSheetVisible, showDonateDialog) {
-        if (!manualOpen && !canKeepAutomaticSheetVisible && !showDonateDialog &&
+    LaunchedEffect(manualOpen, canKeepAutomaticSheetVisible, showDonateDialog, reviewingAgreement) {
+        if (!manualOpen && !canKeepAutomaticSheetVisible && !showDonateDialog && !reviewingAgreement &&
             automaticIds.isNotEmpty() && previewSnapshot == null && !applied
         ) {
             automaticIds = ""
@@ -266,6 +267,14 @@ internal fun UpdateHighlightsHost(
             onManualDismiss()
         },
     )
+    val listScrollState = rememberScrollState()
+    if (reviewingAgreement) {
+        com.android.purebilibili.feature.agreement.UserAgreementReviewDialog(
+            startAtChanges = true,
+            onDismiss = { reviewingAgreement = false },
+        )
+        return
+    }
     if ((!manualOpen && (!canKeepAutomaticSheetVisible || automaticIds.isEmpty())) || currentSettings == null || showDonateDialog) return
 
     val snapshot = previewSnapshot
@@ -357,13 +366,13 @@ internal fun UpdateHighlightsHost(
     val editionLabel = remember(displayVersionName) { resolveReleaseEditionLabel(displayVersionName) }
     val maxScrollHeight = (LocalConfiguration.current.screenHeightDp * 0.56f).dp
     val entranceEnabled = LocalAppThemeConfig.current.uiEntranceAnimationEnabled
-    val listScrollState = rememberScrollState()
     val primaryTextColor = AppContentColors.primaryText()
     val secondaryTextColor = AppContentColors.secondaryText()
 
     fun handleFeatureClick(feature: UpdateHighlight) {
         val action = feature.action ?: return
         when (action) {
+            UpdateHighlightAction.REVIEW_AGREEMENT -> reviewingAgreement = true
             UpdateHighlightAction.PREVIEW_CMF -> {
                 previewSnapshot = currentSettings
                 message = null
@@ -703,6 +712,7 @@ private fun resolveUpdateHighlightIcon(feature: UpdateHighlight): ImageVector = 
     UpdateHighlightIcon.SEARCH -> rememberSettingsSemanticIcon(SettingsIconRole.PRIVACY_SEARCH_RECOMMENDATION)
     UpdateHighlightIcon.SWIPE_COLLAPSE -> rememberSettingsSemanticIcon(SettingsIconRole.HOME_HEADER_COLLAPSE)
     null -> when (feature.action) {
+        UpdateHighlightAction.REVIEW_AGREEMENT -> rememberSettingsSemanticIcon(SettingsIconRole.PERMISSION)
         UpdateHighlightAction.OPEN_DONATE -> Icons.Outlined.FavoriteBorder
         UpdateHighlightAction.OPEN_PLUGINS_SETTINGS -> Icons.Outlined.Speed
         UpdateHighlightAction.OPEN_DOWNLOAD_LIST -> Icons.Outlined.Download

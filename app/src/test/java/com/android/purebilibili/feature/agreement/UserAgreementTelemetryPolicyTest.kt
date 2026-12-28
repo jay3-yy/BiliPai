@@ -7,6 +7,20 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class UserAgreementTelemetryPolicyTest {
+    @Test
+    fun returningUsersReviewOnlyNewSectionsBeforeAcceptingTheUpdatedPolicy() {
+        assertTrue(requiresAgreement(0))
+        assertTrue(requiresAgreement(1))
+        assertFalse(requiresAgreement(USER_AGREEMENT_VERSION))
+        assertFalse(requiresAgreement(USER_AGREEMENT_VERSION + 1))
+        val sections = UserAgreementText.SECTIONS
+        assertTrue(sections.none { it.isNewSince(0) })
+        assertTrue(sections.none { it.isNewSince(USER_AGREEMENT_VERSION) })
+        val added = sections.single { it.isNewSince(1) }
+        assertEquals(com.android.purebilibili.R.string.user_agreement_section_ai_assistant, added.title)
+        assertEquals(3, added.bodyLines.size)
+    }
+
 
     @Test
     fun resolveInitialChoice_usesDefaultsWhenUnset() {

@@ -7866,6 +7866,7 @@ private fun AppNavigationChromeCompositionLocals(
                     )
                 com.android.purebilibili.feature.settings.highlights.UpdateHighlightAction.OPEN_SETTINGS ->
                     onPushKey(BiliPaiNavKey.Settings, null)
+                com.android.purebilibili.feature.settings.highlights.UpdateHighlightAction.REVIEW_AGREEMENT,
                 com.android.purebilibili.feature.settings.highlights.UpdateHighlightAction.OPEN_DONATE,
                 com.android.purebilibili.feature.settings.highlights.UpdateHighlightAction.PREVIEW_CMF -> Unit
             }

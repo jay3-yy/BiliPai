@@ -9,6 +9,7 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -34,6 +35,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -74,11 +78,13 @@ fun UserAgreementGate(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var accepted by remember { mutableStateOf(UserAgreementStore.isAccepted(context)) }
+    val previousVersion = remember { UserAgreementStore.acceptedVersion(context) }
+    var accepted by remember { mutableStateOf(!requiresAgreement(previousVersion)) }
     val initialChoice = remember { readInitialUserAgreementTelemetryChoice(context) }
-    var crashTrackingEnabled by remember { mutableStateOf(initialChoice.crashTrackingEnabled) }
-    var analyticsEnabled by remember { mutableStateOf(initialChoice.analyticsEnabled) }
+    var crashTrackingEnabled by rememberSaveable(USER_AGREEMENT_VERSION) { mutableStateOf(initialChoice.crashTrackingEnabled) }
+    var analyticsEnabled by rememberSaveable(USER_AGREEMENT_VERSION) { mutableStateOf(initialChoice.analyticsEnabled) }
     var isSaving by remember { mutableStateOf(false) }
+    var saveFailed by remember { mutableStateOf(false) }
 
     val reduceMotion = LocalSystemReduceMotion.current
     val enterSpec = AppMotionTokens.emphasizedSpec<Float>()
@@ -99,20 +105,23 @@ fun UserAgreementGate(
             content()
         } else {
             UserAgreementGateScreen(
+                previousVersion = previousVersion,
                 crashTrackingEnabled = crashTrackingEnabled,
                 onCrashTrackingChange = { crashTrackingEnabled = it },
                 analyticsEnabled = analyticsEnabled,
                 onAnalyticsChange = { analyticsEnabled = it },
                 isSaving = isSaving,
+                saveFailed = saveFailed,
                 onAgree = {
-                    if (isSaving) return@UserAgreementGateScreen
+                    if (isSaving || accepted) return@UserAgreementGateScreen
+                    saveFailed = false
                     isSaving = true
                     scope.launch {
                         try {
-                            UserAgreementStore.accept(context)
                             SettingsManager.setCrashTrackingEnabled(context, crashTrackingEnabled)
                             SettingsManager.setAnalyticsEnabled(context, analyticsEnabled)
                             SettingsManager.setCrashTrackingConsentShown(context, true)
+                            UserAgreementStore.accept(context)
                             val app = context.applicationContext as? PureApplication
                             if (app != null) {
                                 app.onUserAgreementAccepted(
@@ -125,6 +134,8 @@ fun UserAgreementGate(
                             }
                             onNewlyAgreed()
                             accepted = true
+                        } catch (_: java.io.IOException) {
+                            saveFailed = true
                         } finally {
                             isSaving = false
                         }
@@ -136,15 +147,18 @@ fun UserAgreementGate(
 }
 
 @Composable
-private fun UserAgreementGateScreen(
+internal fun UserAgreementGateScreen(
+    previousVersion: Int,
     crashTrackingEnabled: Boolean,
     onCrashTrackingChange: (Boolean) -> Unit,
     analyticsEnabled: Boolean,
     onAnalyticsChange: (Boolean) -> Unit,
     isSaving: Boolean,
+    saveFailed: Boolean,
     onAgree: () -> Unit,
 ) {
     val activity = LocalActivity.current
+    val compact = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 480
     val darkTheme = com.android.purebilibili.core.ui.isAppInDarkTheme()
     val titleColor = if (darkTheme) MaterialTheme.colorScheme.onBackground
     else AppContentColors.primaryText()
@@ -161,7 +175,11 @@ private fun UserAgreementGateScreen(
                 last.offset + last.size <= info.viewportEndOffset + 1
         }
     }
-    var reachedBottom by remember { mutableStateOf(false) }
+    var reachedBottom by rememberSaveable(USER_AGREEMENT_VERSION) { mutableStateOf(false) }
+    val scrollScope = rememberCoroutineScope()
+    val firstNewIndex = remember(previousVersion) {
+        UserAgreementText.SECTIONS.indexOfFirst { it.isNewSince(previousVersion) }
+    }
     androidx.compose.runtime.LaunchedEffect(scrolledToEnd) {
         if (scrolledToEnd) reachedBottom = true
     }
@@ -170,13 +188,13 @@ private fun UserAgreementGateScreen(
             // Avoid the status bar / navigation bar so titles are never drawn underneath them.
             modifier = Modifier.fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 24.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .padding(horizontal = if (compact) 12.dp else 24.dp, vertical = if (compact) 4.dp else 16.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             AppText(
                 stringResource(UserAgreementText.TITLE),
-                style = MaterialTheme.typography.headlineSmall,
+                style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall,
                 color = titleColor,
                 textAlign = TextAlign.Center,
             )
@@ -186,8 +204,19 @@ private fun UserAgreementGateScreen(
                     modifier = Modifier.fillMaxSize().padding(4.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    item(key = "agreement_body") { UserAgreementBody() }
-                    item(key = "telemetry_preferences") {
+                    if (firstNewIndex >= 0) {
+                        item(key = "agreement_changes", contentType = "summary") {
+                            AgreementUpdateNotice {
+                                scrollScope.launch { listState.scrollToItem(firstNewIndex + 1) }
+                            }
+                        }
+                    }
+                    UserAgreementText.SECTIONS.forEach { section ->
+                        item(key = section.title, contentType = "section") {
+                            AgreementSectionContent(section, highlighted = section.isNewSince(previousVersion))
+                        }
+                    }
+                    item(key = "telemetry_preferences", contentType = "preferences") {
                         UserAgreementTelemetryPreferences(
                             crashTrackingEnabled = crashTrackingEnabled,
                             onCrashTrackingChange = onCrashTrackingChange,
@@ -196,7 +225,7 @@ private fun UserAgreementGateScreen(
                             enabled = !isSaving,
                         )
                     }
-                    item(key = "agreement_end") {
+                    item(key = "agreement_end", contentType = "end") {
                         AppText(
                             stringResource(com.android.purebilibili.R.string.user_agreement_read_to_end),
                             style = MaterialTheme.typography.labelSmall,
@@ -206,6 +235,9 @@ private fun UserAgreementGateScreen(
                         )
                     }
                 }
+            }
+            if (saveFailed) {
+                AppText(stringResource(R.string.agreement_save_failed), color = AppContentColors.error())
             }
             AppButton(
                 onClick = onAgree,
@@ -361,16 +393,56 @@ private fun UserAgreementTelemetryToggleRow(
     }
 }
 
-/** Full agreement body, also used by the review dialog reachable from the login footer. */
+@Composable
+private fun AgreementUpdateNotice(onJump: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+        AppText(
+            stringResource(R.string.agreement_update_summary),
+            style = MaterialTheme.typography.bodyMedium,
+            color = AppContentColors.primaryText(),
+        )
+        AppTextButton(onClick = onJump, modifier = Modifier.heightIn(min = 48.dp)) {
+            AppText(stringResource(R.string.agreement_jump_to_new))
+        }
+    }
+}
+
+@Composable
+private fun AgreementSectionContent(section: UserAgreementSection, highlighted: Boolean) {
+    val accent = AppContentColors.accent()
+    val decoration = if (highlighted) {
+        Modifier.clip(AppShapes.container(ContainerLevel.Field)).background(accent.copy(alpha = 0.10f))
+    } else Modifier
+    Column(
+        modifier = Modifier.fillMaxWidth().then(decoration).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (highlighted) {
+            AppText(
+                stringResource(R.string.agreement_new_section),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = accent,
+            )
+        }
+        AppText(
+            stringResource(section.title),
+            modifier = Modifier.semantics { heading() },
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = if (highlighted) AppContentColors.primaryText() else accent,
+        )
+        section.bodyLines.forEach { line ->
+            LinkifiedText(stringResource(line), style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
 @Composable
 fun UserAgreementBody(modifier: Modifier = Modifier) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         UserAgreementText.SECTIONS.forEach { section ->
-            AppText(stringResource(section.title), style = MaterialTheme.typography.titleSmall,
-                color = AppContentColors.accent())
-            section.bodyLines.forEach { line ->
-                LinkifiedText(stringResource(line), style = MaterialTheme.typography.bodyMedium)
-            }
+            AgreementSectionContent(section, highlighted = section.introducedVersion == USER_AGREEMENT_VERSION)
         }
     }
 }
@@ -408,13 +480,24 @@ private fun LinkifiedText(
 
 /** Read-only review dialog, e.g. from the login screen footer. Follows the active theme. */
 @Composable
-fun UserAgreementReviewDialog(onDismiss: () -> Unit) {
+fun UserAgreementReviewDialog(startAtChanges: Boolean = false, onDismiss: () -> Unit) {
+    var changesOnly by rememberSaveable(startAtChanges) { mutableStateOf(startAtChanges) }
     com.android.purebilibili.core.ui.AppAlertDialog(
         onDismissRequest = onDismiss,
         title = { AppText(stringResource(UserAgreementText.TITLE)) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                UserAgreementBody()
+            androidx.compose.runtime.key(changesOnly) {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    if (changesOnly) {
+                        UserAgreementText.SECTIONS.filter { it.introducedVersion == USER_AGREEMENT_VERSION }
+                            .forEach { AgreementSectionContent(it, highlighted = true) }
+                        AppTextButton(onClick = { changesOnly = false }) {
+                            AppText(stringResource(R.string.onboarding_view_user_agreement_summary))
+                        }
+                    } else {
+                        UserAgreementBody()
+                    }
+                }
             }
         },
         confirmButton = {

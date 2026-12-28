@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="agreement_update_summary">隱私權政策已更新。第三節新增了 AI 助手向誰傳送資料、第三方如何處理資料，以及如何保護 API Key 的說明。</string>
+    <string name="agreement_jump_to_new">查看新增條款</string>
+    <string name="agreement_new_section">本次新增</string>
+    <string name="agreement_save_failed">無法儲存你的選擇，請重試。</string>
+    <string name="release702_review">查看隱私權政策</string>
+    <string name="release702_hl_audio_t">本機歌曲和影片一起聽</string>
+    <string name="release702_hl_audio_d">在「聽視訊」的「本機」頁掃描音樂，依歌手、專輯或資料夾瀏覽，把喜歡的歌曲和站內音訊加入同一歌單。</string>
+    <string name="release702_hl_audio_badge">聽視訊</string>
+    <string name="release702_hl_privacy_t">AI 助手會傳送哪些資料？</string>
+    <string name="release702_hl_privacy_d">新增條款說明提問和上下文會傳送給你選擇的服務商，以及 API Key 的儲存方式。點此查看醒目標示的段落。</string>
+    <string name="release702_hl_privacy_badge">隱私權政策</string>
+    <string name="release702_hl_live_t">橫向互動視窗可調整大小與透明度</string>
+    <string name="release702_hl_live_d">看直播時可調整互動視窗，減少畫面遮擋。想換台時，開啟「更多直播」即可瀏覽同分區的直播間。</string>
+    <string name="release702_hl_live_badge">直播</string>
+    <string name="release702_hl_comments_t">@ 好友隨草稿儲存</string>
+    <string name="release702_hl_comments_d">重新開啟草稿時保留選取的好友。傳送後可在「評論檢查記錄」複查可見性。窄螢幕下按讚和倒讚也會保持同排。</string>
+    <string name="release702_hl_comments_badge">評論</string>
+    <string name="release702_hl_danmaku_t">密集彈幕更容易點選</string>
+    <string name="release702_hl_danmaku_d">改善暫停時的彈幕點選，靠近螢幕邊緣的操作列也更容易找到。</string>
+    <string name="release702_hl_danmaku_badge">彈幕</string>
+    <string name="release702_hl_playback_t">恢復影片時不再一直載入</string>
+    <string name="release702_hl_playback_d">重新開啟影片時，如果會員狀態更新中斷了載入，播放器會重新取得一次播放網址，並保留你的播放或暫停選擇。</string>
+    <string name="release702_hl_playback_badge">播放</string>
+</resources>

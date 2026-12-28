@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="agreement_update_summary">隐私政策已更新。第三节新增了 AI 助手向谁发送数据、第三方如何处理数据，以及如何保护 API Key 的说明。</string>
+    <string name="agreement_jump_to_new">查看新增条款</string>
+    <string name="agreement_new_section">本次新增</string>
+    <string name="agreement_save_failed">未能保存你的选择，请重试。</string>
+    <string name="release702_review">查看隐私政策</string>
+    <string name="release702_hl_audio_t">本地歌曲和视频一起听</string>
+    <string name="release702_hl_audio_d">在「听视频」的「本地」页扫描音乐，按歌手、专辑或文件夹浏览，把喜欢的歌曲和站内音频加入同一歌单。</string>
+    <string name="release702_hl_audio_badge">听视频</string>
+    <string name="release702_hl_privacy_t">AI 助手会发送哪些数据？</string>
+    <string name="release702_hl_privacy_d">新增条款说明提问和上下文会发往你选择的服务商，以及 API Key 的保存方式。点此查看高亮段落。</string>
+    <string name="release702_hl_privacy_badge">隐私政策</string>
+    <string name="release702_hl_live_t">横屏互动窗可以调整大小和透明度</string>
+    <string name="release702_hl_live_d">看直播时可调整互动窗，减少画面遮挡。想换台时，打开「更多直播」即可浏览同分区的直播间。</string>
+    <string name="release702_hl_live_badge">直播</string>
+    <string name="release702_hl_comments_t">@ 好友随草稿保存</string>
+    <string name="release702_hl_comments_d">重新打开草稿时保留选中的好友。发送后可在「评论检查记录」复查可见性。窄屏下点赞和点踩也会保持同排。</string>
+    <string name="release702_hl_comments_badge">评论</string>
+    <string name="release702_hl_danmaku_t">密集弹幕更容易点选</string>
+    <string name="release702_hl_danmaku_d">改进暂停时的弹幕点选，靠近屏幕边缘的操作栏也更容易找到。</string>
+    <string name="release702_hl_danmaku_badge">弹幕</string>
+    <string name="release702_hl_playback_t">恢复视频时不再一直加载</string>
+    <string name="release702_hl_playback_d">重新打开视频时，如果会员状态更新中断了加载，播放器会重新获取一次播放地址，并保留你的播放或暂停选择。</string>
+    <string name="release702_hl_playback_badge">播放</string>
+</resources>
