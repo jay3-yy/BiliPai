@@ -5,6 +5,8 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -17,6 +19,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -41,6 +45,7 @@ import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.QrCode2
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -74,6 +79,7 @@ import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.AppSurfaceTokens
 import com.android.purebilibili.core.ui.ContainerLevel
 import com.android.purebilibili.core.ui.LocalAppThemeConfig
+import com.android.purebilibili.core.ui.components.AppBlurredNumericText
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppIconButton
 import com.android.purebilibili.core.ui.components.AppOutlinedTextField
@@ -98,7 +104,7 @@ import com.android.purebilibili.core.util.localizedString
  * - 顶部精简状态与开关 → 本机当前播放紧凑卡 → 一键流转设备列表（每台设备单一清晰主操作）→ 附近设备与折叠手动配对；
  * - 完整适配 MD3 / Miuix / 液态玻璃以及手机、平板与窄分屏。
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun NearbyDevicesPanel(
     state: NearbyState,
@@ -115,6 +121,7 @@ internal fun NearbyDevicesPanel(
     onForget: (NearbyPeer) -> Unit,
     onConnect: (NearbyPeer) -> Unit,
     onNearbyPair: (NearbyPeer) -> Unit,
+    onRescan: () -> Unit,
     video: NearbyVideo?,
     onSend: (NearbyPeer) -> Unit,
     onPull: (NearbyPeer) -> Unit,
@@ -125,6 +132,13 @@ internal fun NearbyDevicesPanel(
     var showEndpoint by remember { mutableStateOf(false) }
     var showManualPairing by remember { mutableStateOf(false) }
     var showQrScanner by remember { mutableStateOf(false) }
+    var rescanCoolingDown by remember { mutableStateOf(false) }
+    LaunchedEffect(rescanCoolingDown) {
+        if (rescanCoolingDown) {
+            delay(1_200)
+            rescanCoolingDown = false
+        }
+    }
     var editingDeviceName by remember { mutableStateOf(false) }
     var deviceNameDraft by remember(state.localDeviceName) { mutableStateOf(state.localDeviceName) }
     val clipboard = LocalClipboardManager.current
@@ -378,10 +392,11 @@ internal fun NearbyDevicesPanel(
                 // 4. 附近局域网发现的新设备 + 扫码 / 二维码 / 配对码配对
                 if (state.receiving) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            itemVerticalAlignment = Alignment.CenterVertically,
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -397,24 +412,49 @@ internal fun NearbyDevicesPanel(
                                     text = stringResource(R.string.w15_nb_nearby_devices),
                                     style = com.android.purebilibili.core.ui.appSectionLabelTextStyle().copy(fontWeight = FontWeight.Medium),
                                     color = AppContentColors.secondaryText(),
+                                    maxLines = 1,
                                 )
-                                AppText(
+                                AppBlurredNumericText(
                                     text = if (discoveredUnpaired.isEmpty()) stringResource(R.string.w15_nb_scanning) else stringResource(R.string.w15_nb_devices_found_fmt, discoveredUnpaired.size),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = AppContentColors.secondaryText(),
+                                    maxLines = 1,
                                 )
                             }
-                            AppTextButton(
-                                onClick = { showQrScanner = true },
-                                enabled = !state.busy,
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
-                                AppIcon(
-                                    imageVector = Icons.Outlined.QrCode2,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Spacer(Modifier.size(4.dp))
-                                AppText(stringResource(R.string.w15_nb_scan_pair))
+                                AppTextButton(
+                                    onClick = {
+                                        if (!rescanCoolingDown) {
+                                            rescanCoolingDown = true
+                                            if (hapticEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onRescan()
+                                        }
+                                    },
+                                    enabled = !state.busy && !rescanCoolingDown,
+                                ) {
+                                    AppIcon(
+                                        imageVector = Icons.Outlined.Refresh,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Spacer(Modifier.size(4.dp))
+                                    AppText(stringResource(R.string.w15_nb_rescan))
+                                }
+                                AppTextButton(
+                                    onClick = { showQrScanner = true },
+                                    enabled = !state.busy,
+                                ) {
+                                    AppIcon(
+                                        imageVector = Icons.Outlined.QrCode2,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Spacer(Modifier.size(4.dp))
+                                    AppText(stringResource(R.string.w15_nb_scan_pair))
+                                }
                             }
                         }
 
@@ -621,7 +661,7 @@ private fun NearbySectionHeader(
         NearbyGlassPill(
             nativeContainerColor = AppSurfaceTokens.surfaceContainerHighest(),
         ) {
-            AppText(
+            AppBlurredNumericText(
                 text = badge,
                 style = MaterialTheme.typography.labelSmall,
                 color = AppContentColors.secondaryText(),
@@ -805,10 +845,10 @@ private fun NearbyDeviceTransferCard(
                 }
             }
 
-            // 对端正在播放副条：支持一键拉回本机
+            // 对端正在播放副条：支持实时跳秒与一键拉回本机
             if (remotePlayback != null) {
                 val remoteMedia = remotePlayback.video
-                val estPos = estimateNearbyPlaybackPositionMs(remoteMedia, System.currentTimeMillis())
+                val estPos = rememberNearbyLivePlaybackPositionMs(remoteMedia)
                 NearbySheetCardSurface(
                     nativeColor = AppSurfaceTokens.surfaceContainer(),
                     shape = RoundedCornerShape(12.dp),
@@ -867,7 +907,7 @@ private fun NearbyDeviceTransferCard(
                                     append(prefSummary)
                                 }
                             }
-                            AppText(
+                            AppBlurredNumericText(
                                 text = detail,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = AppContentColors.secondaryText(),
@@ -995,7 +1035,7 @@ internal fun NearbyFlightOverlay(
 ) {
     val progress = remember(flight) { Animatable(0f) }
     val reduceMotion = rememberSystemReduceMotion()
-    val glassEnabled = LocalAppThemeConfig.current.liquidGlassEnabled
+    val glassEnabled = resolveNearbyPopupGlassEnabled(LocalAppThemeConfig.current)
     val blurEnabled = !reduceMotion && !isLowBlurBudgetForced()
     val accent = AppContentColors.accent()
     val density = LocalDensity.current
@@ -1006,16 +1046,20 @@ internal fun NearbyFlightOverlay(
         if (reduceMotion) {
             progress.snapTo(1f)
         } else {
-            progress.animateTo(1f, continuityTween(durationMs))
+            // resolveNearbyFlightTransform 内部已按时间分段应用物理曲线，外层必须使用线性时间轴避免双重缓动。
+            progress.animateTo(1f, tween(durationMs, easing = LinearEasing))
         }
     }
 
     BoxWithConstraints(modifier.fillMaxSize()) {
         val travel = (constraints.maxHeight * 0.44f).coerceAtLeast(180f)
-        val caption = buildString {
-            append(if (flight.incoming) localizedString(R.string.w15_nb_from_peer_prefix, "接力来自") else localizedString(R.string.w15_nb_to_peer_prefix, "流转至"))
-            if (flight.peerName.isNotBlank()) append(" ${flight.peerName}")
-        }
+        val caption = resolveNearbyFlightCaption(
+            direction = flight.direction,
+            peerName = flight.peerName,
+            fromPrefix = localizedString(R.string.w15_nb_from_peer_prefix, "接力来自"),
+            toPrefix = localizedString(R.string.w15_nb_to_peer_prefix, "流转至"),
+            returnBounceCaption = localizedString(R.string.w15_nb_return_bounce_caption, "未完成，继续播放"),
+        )
 
         DisposableEffect(flight, travel, reduceMotion) {
             latestBindBlur {

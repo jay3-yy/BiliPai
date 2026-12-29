@@ -205,6 +205,14 @@ internal class NearbySession(context: Context) {
         }
     }
 
+    /** 用户主动触发重新扫描：清空自动重连冷却并重启局域网 NSD 发现。 */
+    fun rescanDiscovery() {
+        if (server == null) return
+        autoConnectAttempts.clear()
+        restartDiscovery()
+        status(localizedString(R.string.w15_nb_rescanning, "正在重新扫描局域网设备…"))
+    }
+
     private fun restartDiscovery() {
         synchronized(discoveryLock) {
             discovery?.close()

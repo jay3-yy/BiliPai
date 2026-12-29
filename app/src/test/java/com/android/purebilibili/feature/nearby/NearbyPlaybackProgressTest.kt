@@ -1,8 +1,10 @@
 package com.android.purebilibili.feature.nearby
 
+import com.android.purebilibili.core.ui.AppThemeConfig
 import com.android.purebilibili.feature.video.player.ExternalPlaylistSource
 import com.android.purebilibili.feature.video.player.PlayMode
 import com.android.purebilibili.feature.video.player.PlaylistItem
+import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -378,5 +380,179 @@ class NearbyPlaybackProgressTest {
             video.copy(audioOnly = false, positionMs = 42_500L)
         )
         assertTrue(!videoRoute.startsWith("audio_mode"))
+    }
+
+    @Test fun buttonLaunchPreparesAndFliesContinuouslyWithoutJump() {
+        val start = resolveNearbyStageLaunchFrame(
+            launchProgress = 0f,
+            startY = 0f,
+            startScale = 1f,
+            targetY = -480f,
+            reduceMotion = false,
+            fromButton = true,
+            buttonLiftPx = 28f,
+        )
+        val prepBefore = resolveNearbyStageLaunchFrame(
+            launchProgress = 0.219f,
+            startY = 0f,
+            startScale = 1f,
+            targetY = -480f,
+            reduceMotion = false,
+            fromButton = true,
+            buttonLiftPx = 28f,
+        )
+        val prepPeak = resolveNearbyStageLaunchFrame(
+            launchProgress = 0.22f,
+            startY = 0f,
+            startScale = 1f,
+            targetY = -480f,
+            reduceMotion = false,
+            fromButton = true,
+            buttonLiftPx = 28f,
+        )
+        val prepAfter = resolveNearbyStageLaunchFrame(
+            launchProgress = 0.221f,
+            startY = 0f,
+            startScale = 1f,
+            targetY = -480f,
+            reduceMotion = false,
+            fromButton = true,
+            buttonLiftPx = 28f,
+        )
+        val impact = resolveNearbyStageLaunchFrame(
+            launchProgress = 0.78f,
+            startY = 0f,
+            startScale = 1f,
+            targetY = -480f,
+            reduceMotion = false,
+            fromButton = true,
+            buttonLiftPx = 28f,
+        )
+        val end = resolveNearbyStageLaunchFrame(
+            launchProgress = 1f,
+            startY = 0f,
+            startScale = 1f,
+            targetY = -480f,
+            reduceMotion = false,
+            fromButton = true,
+            buttonLiftPx = 28f,
+        )
+
+        assertEquals(0f, start.translationYPx)
+        assertEquals(1f, start.scale)
+        assertEquals(-28f, prepPeak.translationYPx)
+        assertTrue(prepPeak.scale > 1f)
+        assertEquals(1f, prepPeak.alpha)
+        // 蓄力与抛射衔接点连续无突变跳帧
+        assertTrue(abs(prepAfter.translationYPx - prepBefore.translationYPx) < 4f)
+        assertTrue(abs(prepAfter.scale - prepBefore.scale) < 0.02f)
+        assertTrue(impact.targetPillImpactScale < 1f)
+        assertEquals(-480f, end.translationYPx)
+        assertEquals(0f, end.alpha)
+        assertEquals(0f, end.backdropBlurFraction)
+        assertEquals(360, resolveNearbyLaunchDurationMs(0f, fromButton = true))
+    }
+
+    @Test fun receiveRejectGestureOnlyTriggersOnUpwardDragOrFling() {
+        assertTrue(
+            shouldTriggerNearbyReceiveReject(
+                dragYPx = -90f,
+                velocityYPxPerSec = 0f,
+                distanceThresholdPx = 84f,
+                velocityThresholdPxPerSec = 750f,
+                minFlingDistancePx = 28f,
+            )
+        )
+        assertTrue(
+            shouldTriggerNearbyReceiveReject(
+                dragYPx = -36f,
+                velocityYPxPerSec = -980f,
+                distanceThresholdPx = 84f,
+                velocityThresholdPxPerSec = 750f,
+                minFlingDistancePx = 28f,
+            )
+        )
+        // 下拉或向下快甩绝不误触发向上飞走拒绝
+        assertFalse(
+            shouldTriggerNearbyReceiveReject(
+                dragYPx = 120f,
+                velocityYPxPerSec = 1_400f,
+                distanceThresholdPx = 84f,
+                velocityThresholdPxPerSec = 750f,
+                minFlingDistancePx = 28f,
+            )
+        )
+    }
+
+    @Test fun flightCaptionDistinguishesReturnBounceFromIncomingHandoff() {
+        assertEquals(
+            "未完成，继续播放",
+            resolveNearbyFlightCaption(
+                direction = NearbyFlightDirection.RETURN_BOUNCE,
+                peerName = "客厅平板",
+                fromPrefix = "接力来自",
+                toPrefix = "流转至",
+                returnBounceCaption = "未完成，继续播放",
+            )
+        )
+        assertEquals(
+            "接力来自 客厅平板",
+            resolveNearbyFlightCaption(
+                direction = NearbyFlightDirection.INCOMING,
+                peerName = "客厅平板",
+                fromPrefix = "接力来自",
+                toPrefix = "流转至",
+                returnBounceCaption = "未完成，继续播放",
+            )
+        )
+        assertEquals(
+            "流转至 客厅平板",
+            resolveNearbyFlightCaption(
+                direction = NearbyFlightDirection.OUTGOING,
+                peerName = "客厅平板",
+                fromPrefix = "接力来自",
+                toPrefix = "流转至",
+                returnBounceCaption = "未完成，继续播放",
+            )
+        )
+    }
+
+    @Test fun stageLayoutSwitchesToLandscapeSplitOnlyOnCompactHeightWideViewport() {
+        assertEquals(NearbyStageLayoutMode.LANDSCAPE_SPLIT, resolveNearbyStageLayoutMode(840f, 390f))
+        assertEquals(NearbyStageLayoutMode.LANDSCAPE_SPLIT, resolveNearbyStageLayoutMode(640f, 360f))
+        assertEquals(NearbyStageLayoutMode.PORTRAIT_STACK, resolveNearbyStageLayoutMode(412f, 915f))
+        assertEquals(NearbyStageLayoutMode.PORTRAIT_STACK, resolveNearbyStageLayoutMode(360f, 480f))
+        assertEquals(NearbyStageLayoutMode.PORTRAIT_STACK, resolveNearbyStageLayoutMode(1024f, 768f))
+    }
+
+    @Test fun popupGlassFollowsPopupSceneFlagIndependentlyOfGlobalGlass() {
+        val globalOnly = AppThemeConfig(liquidGlassEnabled = true, popupGlassEnabled = false)
+        val popupEnabled = AppThemeConfig(liquidGlassEnabled = true, popupGlassEnabled = true)
+        val bothOff = AppThemeConfig(liquidGlassEnabled = false, popupGlassEnabled = false)
+        assertFalse(resolveNearbyPopupGlassEnabled(globalOnly))
+        assertTrue(resolveNearbyPopupGlassEnabled(popupEnabled))
+        assertFalse(resolveNearbyPopupGlassEnabled(bothOff))
+    }
+
+    @Test fun topOverlayKeyKeepsTransferSlotStableAndSeparatesOtherBanners() {
+        val transferStart = NearbyTopOverlayState.Transfer(
+            NearbyTransferPillState("t1", "平板", video, "等待对方确认", 0.45f, outgoing = true, onCancel = {})
+        )
+        val transferDone = NearbyTopOverlayState.Transfer(
+            NearbyTransferPillState("t2", "平板", video, "完成", 1f, outgoing = true, completed = true, onCancel = {})
+        )
+        val failure = NearbyTopOverlayState.FailureNotice(
+            NearbyFailureNoticeState("f1", "平板", "对方未接收", null, {}, {})
+        )
+        assertEquals(resolveNearbyTopOverlayKey(transferStart), resolveNearbyTopOverlayKey(transferDone))
+        assertTrue(resolveNearbyTopOverlayKey(transferDone) != resolveNearbyTopOverlayKey(failure))
+        assertEquals("none", resolveNearbyTopOverlayKey(NearbyTopOverlayState.None))
+    }
+
+    @Test fun liveTickDelayAdaptsToPlaybackSpeedWithinSafeBounds() {
+        assertEquals(1_000L, resolveNearbyLiveTickDelayMs(1f))
+        assertEquals(500L, resolveNearbyLiveTickDelayMs(2f))
+        assertEquals(400L, resolveNearbyLiveTickDelayMs(4f))
+        assertEquals(1_000L, resolveNearbyLiveTickDelayMs(0.5f))
     }
 }

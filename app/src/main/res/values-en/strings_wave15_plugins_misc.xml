@@ -1105,6 +1105,13 @@ https://meta.appinn.net/t/topic/85526</string>
     <string name="w15_device">Device</string>
     <string name="w15_nb_release_short">Release</string>
     <string name="w15_nb_swipe_up_short">Swipe Up</string>
+    <string name="w15_nb_release_to_reject">Release to decline</string>
+    <string name="w15_nb_release_reject_short">Release</string>
+    <string name="w15_nb_swipe_up_reject_short">Swipe Up</string>
+    <string name="w15_nb_return_bounce_caption">Returned · Playing here</string>
+    <string name="w15_nb_return_bounce_title_fmt">Not sent to %1$s</string>
+    <string name="w15_nb_rescan">Rescan</string>
+    <string name="w15_nb_rescanning">Rescanning LAN devices…</string>
     <string name="w15_nb_cancel_handoff_cd">Cancel handoff</string>
     <string name="w15_nb_send_now">Send Now</string>
     <string name="w15_nb_default_status">Turn on to hand off playback between nearby devices</string>

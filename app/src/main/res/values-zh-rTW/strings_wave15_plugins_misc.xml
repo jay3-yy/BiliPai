@@ -1105,6 +1105,13 @@ https://meta.appinn.net/t/topic/85526</string>
     <string name="w15_device">裝置</string>
     <string name="w15_nb_release_short">放開發送</string>
     <string name="w15_nb_swipe_up_short">上滑發送</string>
+    <string name="w15_nb_release_to_reject">放開退回本次接力</string>
+    <string name="w15_nb_release_reject_short">放開退回</string>
+    <string name="w15_nb_swipe_up_reject_short">上滑退回</string>
+    <string name="w15_nb_return_bounce_caption">未完成，繼續播放</string>
+    <string name="w15_nb_return_bounce_title_fmt">未接力到 %1$s</string>
+    <string name="w15_nb_rescan">重新掃描</string>
+    <string name="w15_nb_rescanning">正在重新掃描區域網路裝置…</string>
     <string name="w15_nb_cancel_handoff_cd">取消接力</string>
     <string name="w15_nb_send_now">立即接力</string>
     <string name="w15_nb_default_status">開啟後可與附近的手機、平板互相接力續播</string>

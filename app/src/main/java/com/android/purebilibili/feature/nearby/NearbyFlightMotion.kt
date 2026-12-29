@@ -43,6 +43,48 @@ import kotlin.math.sin
 internal const val NEARBY_FLIGHT_OUTGOING_MS = 420
 internal const val NEARBY_FLIGHT_INCOMING_MS = 520
 
+internal enum class NearbyFlightDirection {
+    OUTGOING,
+    INCOMING,
+    RETURN_BOUNCE,
+}
+
+internal enum class NearbyStageLayoutMode {
+    PORTRAIT_STACK,
+    LANDSCAPE_SPLIT,
+}
+
+/**
+ * 舞台在手机横屏 / 紧凑高度（`< 520dp` 且宽度足够双栏）时自动切换左右分栏，
+ * 避免中央卡片与顶栏设备胶囊、底部操作区重叠或贴边裁切。
+ */
+internal fun resolveNearbyStageLayoutMode(
+    maxWidthDp: Float,
+    maxHeightDp: Float,
+): NearbyStageLayoutMode = if (maxHeightDp < 520f && maxWidthDp >= 520f) {
+    NearbyStageLayoutMode.LANDSCAPE_SPLIT
+} else {
+    NearbyStageLayoutMode.PORTRAIT_STACK
+}
+
+internal fun resolveNearbyFlightCaption(
+    direction: NearbyFlightDirection,
+    peerName: String,
+    fromPrefix: String,
+    toPrefix: String,
+    returnBounceCaption: String,
+): String = when (direction) {
+    NearbyFlightDirection.OUTGOING -> buildString {
+        append(toPrefix)
+        if (peerName.isNotBlank()) append(" $peerName")
+    }
+    NearbyFlightDirection.INCOMING -> buildString {
+        append(fromPrefix)
+        if (peerName.isNotBlank()) append(" $peerName")
+    }
+    NearbyFlightDirection.RETURN_BOUNCE -> returnBounceCaption
+}
+
 internal data class NearbyFlightTransform(
     val translationYPx: Float,
     val scale: Float,
@@ -120,7 +162,7 @@ internal fun resolveNearbyFlightTransform(
         return if (p <= liftSplit) {
             val t = easeOutCubic(p / liftSplit)
             NearbyFlightTransform(
-                translationYPx = -14f * t,
+                translationYPx = if (t == 0f) 0f else -14f * t,
                 scale = 0.92f + 0.11f * t,
                 alpha = (0.35f + 0.65f * t).coerceIn(0f, 1f),
                 rotationXDeg = 4f * t,

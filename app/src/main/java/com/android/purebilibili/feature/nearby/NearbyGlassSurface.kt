@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.AppSurfaceTokens
+import com.android.purebilibili.core.ui.AppThemeConfig
 import com.android.purebilibili.core.ui.ContainerLevel
 import com.android.purebilibili.core.ui.LocalAppThemeConfig
 import com.android.purebilibili.core.ui.components.AppSurface
@@ -26,10 +27,16 @@ import com.android.purebilibili.feature.home.components.LocalLiquidGlassRenderCo
 import top.yukonga.miuix.kmp.blur.Backdrop
 
 /**
+ * 设备接力浮层、面板卡片与流转舞台属于弹窗与浮层场景，严格以 [AppThemeConfig.popupGlassEnabled] 为准，
+ * 避免“开启全局液态玻璃但关闭弹窗玻璃”时与原生实底面板出现材质与文字对比度错位。
+ */
+internal fun resolveNearbyPopupGlassEnabled(config: AppThemeConfig): Boolean = config.popupGlassEnabled
+
+/**
  * 设备接力统一液态玻璃胶囊表面：
- * - 开启液态玻璃且具备 [backdrop] 时，接入真实 Backdrop 采样模糊与壳体折射；
- * - 开启液态玻璃但位于玻璃弹窗内部（无独立 backdrop）时，使用通透玻璃叠层与高光描边，避免自采样；
- * - 关闭液态玻璃时，完整保留原生 MD3 / Miuix 表面与颜色。
+ * - 开启弹窗液态玻璃且具备 [backdrop] 时，接入真实 Backdrop 采样模糊与壳体折射；
+ * - 开启弹窗液态玻璃但位于玻璃弹窗内部（无独立 backdrop）时，使用通透玻璃叠层与高光描边，避免自采样；
+ * - 关闭弹窗液态玻璃时，完整保留原生 MD3 / Miuix 表面与颜色。
  */
 @Composable
 internal fun NearbyGlassPill(
@@ -44,7 +51,7 @@ internal fun NearbyGlassPill(
     shellLensIntensity: Float = 0.68f,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val glassEnabled = LocalAppThemeConfig.current.liquidGlassEnabled
+    val glassEnabled = resolveNearbyPopupGlassEnabled(LocalAppThemeConfig.current)
     val isDark = AppSurfaceTokens.background().luminance() < 0.5f
     val blurAllowed = glassEnabled &&
         backdrop != null &&
@@ -108,7 +115,7 @@ internal fun NearbySheetCardSurface(
     elevated: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    val glassEnabled = LocalAppThemeConfig.current.liquidGlassEnabled
+    val glassEnabled = resolveNearbyPopupGlassEnabled(LocalAppThemeConfig.current)
     if (!glassEnabled) {
         AppSurface(
             shape = shape,

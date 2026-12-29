@@ -63,6 +63,7 @@ import com.android.purebilibili.core.ui.AppAlertDialog
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.AppDialogAction
 import com.android.purebilibili.core.ui.AppHapticScene
+import com.android.purebilibili.core.ui.AppStatusPillBus
 import com.android.purebilibili.core.ui.AppSurfaceTokens
 import com.android.purebilibili.core.ui.LocalAppThemeConfig
 import com.android.purebilibili.core.ui.common.CompactIconButtonSlot
@@ -96,9 +97,11 @@ internal class NearbyHandoffController(
 internal val LocalNearbyHandoff = staticCompositionLocalOf<NearbyHandoffController?> { null }
 internal data class NearbyFlight(
     val video: NearbyVideo,
-    val incoming: Boolean,
+    val direction: NearbyFlightDirection,
     val peerName: String = "",
-)
+) {
+    val incoming: Boolean get() = direction != NearbyFlightDirection.OUTGOING
+}
 
 /** 播放器顶栏（竖屏 / 横屏 / 液态玻璃通用）图标内容，已连接可信设备时在右上角附带在线状态点。 */
 @Composable
@@ -240,6 +243,7 @@ internal fun NearbyHandoffHost(
     var activePull by remember { mutableStateOf<NearbyPullSession?>(null) }
     var outgoingPill by remember { mutableStateOf<NearbyTransferPillState?>(null) }
     var completedPill by remember { mutableStateOf<NearbyTransferPillState?>(null) }
+    var failureNotice by remember { mutableStateOf<NearbyFailureNoticeState?>(null) }
     var preferenceHint by remember { mutableStateOf<NearbyPreferenceHint?>(null) }
     var outgoingJob by remember { mutableStateOf<Job?>(null) }
     var flight by remember { mutableStateOf<NearbyFlight?>(null) }
@@ -263,6 +267,13 @@ internal fun NearbyHandoffHost(
         } else {
             SettingsManager.setDanmakuEnabled(context, enabled, DanmakuSettingsScope.PORTRAIT)
             SettingsManager.setDanmakuEnabled(context, enabled, DanmakuSettingsScope.LANDSCAPE)
+        }
+    }
+
+    fun notifyForegroundStatus(message: String) {
+        session.status(message)
+        if (!panelOpen) {
+            AppStatusPillBus.showOrToast(context, message)
         }
     }
 
@@ -319,13 +330,16 @@ internal fun NearbyHandoffHost(
                 )
                 if (directPeer != null && currentMedia != null && outgoingJob?.isActive != true) {
                     panelOpen = false
+                    failureNotice = null
                     stagedSend = directPeer to NearbyPlaybackBridge.attachQueueContext(currentMedia)
                 } else {
+                    failureNotice = null
                     panelOpen = true
                 }
             },
             openDeviceManager = {
                 stagedSend = null
+                failureNotice = null
                 panelOpen = true
             },
             status = runtime.status,
@@ -340,6 +354,7 @@ internal fun NearbyHandoffHost(
                 Lifecycle.Event.ON_STOP -> {
                     receivingId = null
                     stagedSend = null
+                    failureNotice = null
                     preferenceHint = null
                     outgoingJob?.cancel()
                     outgoingJob = null
@@ -474,7 +489,7 @@ internal fun NearbyHandoffHost(
             val mediaName = initialMedia.title.ifBlank { initialMedia.mediaTypeLabel }; session.status(localizedString(R.string.w15_nb_preparing_title_fmt, "正在准备 $mediaName…", mediaName))
             withTimeout(45_000) {
                 if (!skipIntroFlight) {
-                    flight = NearbyFlight(initialMedia, incoming = true, peerName = peerName)
+                    flight = NearbyFlight(initialMedia, direction = NearbyFlightDirection.INCOMING, peerName = peerName)
                     delay(NEARBY_FLIGHT_INCOMING_MS.toLong())
                     flight = null
                 }
@@ -576,13 +591,13 @@ internal fun NearbyHandoffHost(
             }
         } catch (_: TimeoutCancellationException) {
             onComplete(false)
-            session.status(localizedString(R.string.w15_nb_resume_timeout, "接续播放超时，原设备继续播放"))
+            notifyForegroundStatus(localizedString(R.string.w15_nb_resume_timeout, "接续播放超时，原设备继续播放"))
         } catch (cancelled: CancellationException) {
             onComplete(false)
             throw cancelled
         } catch (_: Exception) {
             onComplete(false)
-            session.status(localizedString(R.string.w15_nb_resume_failed, "未能完成接续，原设备继续播放"))
+            notifyForegroundStatus(localizedString(R.string.w15_nb_resume_failed, "未能完成接续，原设备继续播放"))
         } finally {
             // 只停止本次尚未确认的播放；用户已经切换内容或接管操作时不再控制播放器。
             val player = preparedPlayer
@@ -683,7 +698,7 @@ internal fun NearbyHandoffHost(
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
-                    session.status(nearbyConnectionHint(error, NearbyConnectionStage.CONFIRM))
+                    notifyForegroundStatus(nearbyConnectionHint(error, NearbyConnectionStage.CONFIRM))
                 }
             }
         }
@@ -701,7 +716,7 @@ internal fun NearbyHandoffHost(
                 onCancel = {
                     incoming.answer.complete(false)
                     receivingId = null
-                    session.status(localizedString(R.string.w15_nb_recv_cancelled, "已取消接收，原设备继续播放"))
+                    notifyForegroundStatus(localizedString(R.string.w15_nb_recv_cancelled, "已取消接收，原设备继续播放"))
                 },
             )
         }
@@ -716,7 +731,7 @@ internal fun NearbyHandoffHost(
                 onCancel = {
                     activePull = null
                     scope.launch { pullSession.finish(false) }
-                    session.status(localizedString(R.string.w15_nb_cancelled, "已取消接力，原设备继续播放"))
+                    notifyForegroundStatus(localizedString(R.string.w15_nb_cancelled, "已取消接力，原设备继续播放"))
                 },
             )
         }
@@ -727,7 +742,7 @@ internal fun NearbyHandoffHost(
 
     val bannerCandidate = if (
         !panelOpen && stagedSend == null && state.approval == null &&
-        incoming == null && activeTransferPill == null && preferenceHint == null
+        incoming == null && activeTransferPill == null && failureNotice == null && preferenceHint == null
     ) {
         selectNearbyBannerCandidate(
             remotePlaying = state.remotePlaying,
@@ -736,9 +751,10 @@ internal fun NearbyHandoffHost(
         )
     } else null
 
-    fun launchConfirmedSend(peer: NearbyPeer, media: NearbyVideo) {
+    fun launchConfirmedSend(peer: NearbyPeer, media: NearbyVideo, seamlessFromStage: Boolean = true) {
         val player = NearbyPlaybackBridge.resolvePlayerForMedia(miniPlayer, media) ?: return
         if (outgoingJob?.isActive == true) return
+        failureNotice = null
         val transferTag = nearbyToken()
         val job = scope.launch {
             var playbackChanged = false
@@ -754,7 +770,7 @@ internal fun NearbyHandoffHost(
                 }
             }
             player.addListener(listener)
-            // 起飞动画已在全屏大卡片舞台内无缝冲入顶边，这里直接承接为顶部进度胶囊。
+            // 起飞动画已在全屏大卡片舞台内无缝冲入顶边，这里原地承接为顶部进度胶囊，无“消失→下拉”闪跳。
             outgoingPill = NearbyTransferPillState(
                 id = transferTag,
                 peerName = peer.name,
@@ -762,12 +778,43 @@ internal fun NearbyHandoffHost(
                 stageLabel = localizedString(R.string.w15_nb_wait_peer_ack, "等待对方确认"),
                 progress = 0.45f,
                 outgoing = true,
+                seamlessFromStage = seamlessFromStage,
                 onCancel = {
                     outgoingJob?.cancel()
                     outgoingPill = null
-                    session.status(localizedString(R.string.w15_nb_send_cancelled, "已取消发送，当前设备继续播放"))
+                    notifyForegroundStatus(localizedString(R.string.w15_nb_send_cancelled, "已取消发送，当前设备继续播放"))
                 },
             )
+            fun presentSendReturnNotice(reason: String) {
+                val noticeId = nearbyToken()
+                val canRetryNow = readLocalMedia()?.sameContentAs(media) == true
+                failureNotice = NearbyFailureNoticeState(
+                    id = noticeId,
+                    peerName = peer.name,
+                    reason = reason,
+                    onRetry = if (canRetryNow) {
+                        {
+                            failureNotice = null
+                            val refreshed = readLocalMedia()
+                                ?.takeIf { it.sameContentAs(media) }
+                                ?.let { NearbyPlaybackBridge.attachQueueContext(it) }
+                                ?: media
+                            launchConfirmedSend(peer, refreshed, seamlessFromStage = false)
+                        }
+                    } else null,
+                    onOpenDevices = {
+                        failureNotice = null
+                        panelOpen = true
+                    },
+                    onDismiss = {
+                        if (failureNotice?.id == noticeId) failureNotice = null
+                    },
+                )
+                scope.launch {
+                    delay(6_500)
+                    if (failureNotice?.id == noticeId) failureNotice = null
+                }
+            }
             try {
                 val started = session.send(peer, media) {
                     withContext(Dispatchers.Main.immediate) {
@@ -794,19 +841,26 @@ internal fun NearbyHandoffHost(
                     showTransferCompleted(peerName = peer.name, media = media, outgoing = true)
                 }
                 if (!started) {
-                    flight = NearbyFlight(media, incoming = true, peerName = peer.name)
+                    flight = NearbyFlight(media, direction = NearbyFlightDirection.RETURN_BOUNCE, peerName = peer.name)
                     delay(NEARBY_FLIGHT_INCOMING_MS.toLong())
-                    panelOpen = true
+                    flight = null
+                    val reason = session.state.value.status.ifBlank {
+                        localizedString(R.string.w15_nb_peer_declined, "对方未接收，当前设备继续播放")
+                    }
+                    presentSendReturnNotice(reason)
                 }
             } catch (cancelled: CancellationException) {
                 outgoingPill = null
                 throw cancelled
             } catch (error: Exception) {
                 outgoingPill = null
-                session.status(nearbyConnectionHint(error, NearbyConnectionStage.CONFIRM) + localizedString(R.string.w15_nb_keep_playing_suffix, "；当前设备继续播放"))
-                flight = NearbyFlight(media, incoming = true, peerName = peer.name)
+                val reason = nearbyConnectionHint(error, NearbyConnectionStage.CONFIRM) +
+                    localizedString(R.string.w15_nb_keep_playing_suffix, "；当前设备继续播放")
+                session.status(reason)
+                flight = NearbyFlight(media, direction = NearbyFlightDirection.RETURN_BOUNCE, peerName = peer.name)
                 delay(NEARBY_FLIGHT_INCOMING_MS.toLong())
-                panelOpen = true
+                flight = null
+                presentSendReturnNotice(reason)
             } finally {
                 player.removeListener(listener)
                 outgoingPill = null
@@ -818,6 +872,17 @@ internal fun NearbyHandoffHost(
 
     val pendingIncoming = incoming?.takeIf { !autoAcceptTrusted && receivingId != it.id && !it.answer.isCompleted }
     val stageVisualActive = stagedSend != null || pendingIncoming != null || flight != null
+    val topOverlayState: NearbyTopOverlayState = when {
+        stageVisualActive -> NearbyTopOverlayState.None
+        activeTransferPill != null -> NearbyTopOverlayState.Transfer(activeTransferPill)
+        failureNotice != null && !panelOpen -> NearbyTopOverlayState.FailureNotice(failureNotice!!)
+        preferenceHint != null -> NearbyTopOverlayState.PreferenceHint(preferenceHint!!)
+        bannerCandidate != null -> NearbyTopOverlayState.RemotePlayback(
+            playback = bannerCandidate,
+            busy = state.busy,
+        )
+        else -> NearbyTopOverlayState.None
+    }
 
     Box(modifier = modifier.fillMaxSize()) {
         // 仅在全屏流转舞台或过场活跃时对底层页面施加预缓存高斯模糊，结束后归 null 零离屏开销。
@@ -840,33 +905,22 @@ internal fun NearbyHandoffHost(
             CompositionLocalProvider(LocalNearbyHandoff provides controller, content = content)
         }
 
-        NearbyRemotePlaybackBanner(
-            playback = bannerCandidate,
-            busy = state.busy || activeTransferPill != null,
-            onPull = startPullFromPeer,
-            onDismiss = { dismissed ->
+        // 统一顶部非阻塞槽位：传输进度、失败回落、偏好差异与远端播放浮条互斥切换，消除重叠叠影。
+        NearbyTopOverlaySlot(
+            overlay = topOverlayState,
+            onPullRemote = startPullFromPeer,
+            onDismissRemote = { dismissed ->
                 runtime.dismissRemoteBanner(dismissed.peer.pin, dismissed.video)
-            },
-            modifier = Modifier.align(Alignment.TopCenter),
-        )
-
-        // 发送与接收均使用非阻塞顶部进度胶囊，不遮挡底层加载中的视频画面。
-        NearbyTransferStatusPill(
-            transfer = activeTransferPill,
-            modifier = Modifier.align(Alignment.TopCenter),
-        )
-
-        // 接力完成后的弹幕、画质与音轨（杜比/Hi-Res/多语言）偏好差异提示。
-        NearbyPreferenceHintBanner(
-            hint = preferenceHint?.takeIf {
-                activeTransferPill == null && stagedSend == null && pendingIncoming == null && flight == null
             },
             onSyncDanmaku = { currentHint, targetEnabled ->
                 scope.launch { applyDanmakuPreference(currentHint.media, targetEnabled) }
                 preferenceHint = currentHint.copy(targetDanmakuEnabled = null).takeIf {
                     it.targetQualityId != null || it.targetAudioQualityId != null || it.targetAudioLang != null
                 }
-                session.status(if (targetEnabled) localizedString(R.string.w15_nb_synced_dm_on, "已同步开启弹幕") else localizedString(R.string.w15_nb_synced_dm_off, "已同步关闭弹幕"))
+                notifyForegroundStatus(
+                    if (targetEnabled) localizedString(R.string.w15_nb_synced_dm_on, "已同步开启弹幕")
+                    else localizedString(R.string.w15_nb_synced_dm_off, "已同步关闭弹幕")
+                )
             },
             onSwitchQuality = { currentHint, targetQn ->
                 val switched = NearbyPlaybackBridge.requestQualitySwitch(currentHint.media, targetQn)
@@ -875,7 +929,7 @@ internal fun NearbyHandoffHost(
                 }
                 if (switched) {
                     val label = currentHint.targetQualityLabel.ifBlank { localizedString(R.string.w15_nb_peer_quality, "对端画质") }
-                    session.status(localizedString(R.string.w15_nb_switched_to_fmt, "已切换至 $label", label))
+                    notifyForegroundStatus(localizedString(R.string.w15_nb_switched_to_fmt, "已切换至 $label", label))
                 }
             },
             onSwitchAudioQuality = { currentHint, targetAudioId ->
@@ -885,7 +939,7 @@ internal fun NearbyHandoffHost(
                 }
                 if (switched) {
                     val label = currentHint.targetAudioQualityLabel.ifBlank { localizedString(R.string.w15_nb_peer_audio_q, "对端音质") }
-                    session.status(localizedString(R.string.w15_nb_switched_to_fmt, "已切换至 $label", label))
+                    notifyForegroundStatus(localizedString(R.string.w15_nb_switched_to_fmt, "已切换至 $label", label))
                 }
             },
             onSwitchAudioLang = { currentHint, targetLang ->
@@ -895,10 +949,10 @@ internal fun NearbyHandoffHost(
                 }
                 if (switched) {
                     val label = currentHint.targetAudioLangLabel.ifBlank { localizedString(R.string.w15_nb_peer_audio_lang, "对端音轨") }
-                    session.status(localizedString(R.string.w15_nb_switched_to_fmt, "已切换至 $label", label))
+                    notifyForegroundStatus(localizedString(R.string.w15_nb_switched_to_fmt, "已切换至 $label", label))
                 }
             },
-            onDismiss = { preferenceHint = null },
+            onDismissPreferenceHint = { preferenceHint = null },
             modifier = Modifier.align(Alignment.TopCenter),
         )
 
@@ -948,6 +1002,7 @@ internal fun NearbyHandoffHost(
                         catch (error: Exception) { session.status(nearbyConnectionHint(error, NearbyConnectionStage.PREPARE)) }
                     }
                 },
+                onRescan = session::rescanDiscovery,
                 video = readLocalMedia(),
                 onSend = { peer ->
                     val media = readLocalMedia()
