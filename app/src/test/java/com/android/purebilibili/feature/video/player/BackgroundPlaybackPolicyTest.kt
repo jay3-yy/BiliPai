@@ -260,6 +260,33 @@ class BackgroundPlaybackPolicyTest {
     }
 
     @Test
+    fun activeAudioModeHostKeepsBackgroundAudioEvenWhenBottomAudioBarDisabled() {
+        val keepForAudioHost = shouldKeepPlaybackForAudioNowPlayingBar(
+            sessionActive = true,
+            barEnabled = false,
+            isAudioModeHostActive = true,
+        )
+        assertTrue(keepForAudioHost)
+        assertFalse(
+            shouldKeepPlaybackForAudioNowPlayingBar(
+                sessionActive = true,
+                barEnabled = false,
+                isAudioModeHostActive = false,
+            )
+        )
+        assertTrue(
+            shouldContinueBackgroundAudioByPolicy(
+                backgroundPlaybackEnabled = true,
+                mode = SettingsManager.MiniPlayerMode.OFF,
+                isActive = true,
+                isLeavingByNavigation = false,
+                stopPlaybackOnExit = false,
+                keepForAudioNowPlaying = keepForAudioHost,
+            )
+        )
+    }
+
+    @Test
     fun inAppMiniModeCanFallbackToBackgroundAudioWhenAppLeavesForeground() {
         assertTrue(
             shouldContinueBackgroundAudioByPolicy(

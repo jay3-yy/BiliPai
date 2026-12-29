@@ -2,15 +2,21 @@ package com.android.purebilibili.feature.video.player
 
 import android.content.Context
 import android.media.AudioManager
+import android.os.SystemClock
 import androidx.compose.foundation.focusable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -23,6 +29,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.media3.common.Player
 import com.android.purebilibili.core.ui.rememberVisualWorkActive
 import com.android.purebilibili.core.ui.adaptive.CustomKeyBinding
@@ -34,6 +41,9 @@ import com.android.purebilibili.core.util.LocalAppWindowAdaptiveInfo
 import com.android.purebilibili.core.ui.adaptive.resolveInputDevicePolicy
 import com.android.purebilibili.feature.video.usecase.seekPlayerFromUserAction
 import com.android.purebilibili.feature.video.usecase.togglePlayerPlaybackFromUserAction
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 sealed interface PlayerKeyAction {
     data object PlayPause : PlayerKeyAction
@@ -167,17 +177,130 @@ internal fun calculateSeekTargetPositionMs(
     }
 }
 
+internal const val PLAYER_KEYBOARD_FOCUS_STABLE_HOLD_MS = 350L
+internal const val PLAYER_KEYBOARD_FOCUS_MAX_SETTLE_MS = 1_500L
+internal const val PLAYER_KEYBOARD_FOCUS_RETRY_INTERVAL_MS = 80L
+internal const val PLAYER_KEYBOARD_FOCUS_MAX_ATTEMPTS = 12
+
+internal enum class PlayerKeyboardFocusSettleStep {
+    REQUEST_FOCUS,
+    WAIT_STABILITY,
+    SETTLED,
+}
+
+internal fun resolvePlayerKeyboardFocusSettleStep(
+    hasFocus: Boolean,
+    elapsedMs: Long,
+    heldFocusMs: Long,
+    attempts: Int,
+): PlayerKeyboardFocusSettleStep {
+    if (hasFocus && heldFocusMs >= PLAYER_KEYBOARD_FOCUS_STABLE_HOLD_MS) {
+        return PlayerKeyboardFocusSettleStep.SETTLED
+    }
+    if (elapsedMs >= PLAYER_KEYBOARD_FOCUS_MAX_SETTLE_MS ||
+        attempts >= PLAYER_KEYBOARD_FOCUS_MAX_ATTEMPTS
+    ) {
+        return PlayerKeyboardFocusSettleStep.SETTLED
+    }
+    return if (hasFocus) {
+        PlayerKeyboardFocusSettleStep.WAIT_STABILITY
+    } else {
+        PlayerKeyboardFocusSettleStep.REQUEST_FOCUS
+    }
+}
+
+internal class PlayerKeyboardFocusHandle(
+    val focusRequester: FocusRequester,
+    internal val onFocusChanged: (Boolean) -> Unit,
+)
+
+internal fun Modifier.playerKeyboardFocusTarget(
+    handle: PlayerKeyboardFocusHandle,
+): Modifier = this
+    .focusRequester(handle.focusRequester)
+    .onFocusChanged { focusState ->
+        handle.onFocusChanged(focusState.hasFocus)
+    }
+
 @Composable
-internal fun rememberPlayerKeyboardFocusRequester(shouldRequestFocus: Boolean): FocusRequester {
+internal fun rememberPlayerKeyboardFocusHandle(shouldRequestFocus: Boolean): PlayerKeyboardFocusHandle {
     val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
-    LaunchedEffect(focusRequester, shouldRequestFocus) {
-        if (!shouldRequestFocus) return@LaunchedEffect
-        androidx.compose.runtime.withFrameNanos { }
-        focusRequester.requestFocus()
-        keyboardController?.hide()
+    val windowFocused = LocalWindowInfo.current.isWindowFocused
+    val effectiveShouldRequestFocus = shouldRequestFocus && windowFocused
+    var hasFocus by remember(focusRequester) { mutableStateOf(false) }
+    val handle = remember(focusRequester) {
+        PlayerKeyboardFocusHandle(
+            focusRequester = focusRequester,
+            onFocusChanged = { focused -> hasFocus = focused },
+        )
     }
-    return focusRequester
+    LaunchedEffect(focusRequester, effectiveShouldRequestFocus) {
+        if (!effectiveShouldRequestFocus) return@LaunchedEffect
+        withFrameNanos { }
+        val startedAtMs = SystemClock.uptimeMillis()
+        var focusHeldSinceMs: Long? = if (hasFocus) startedAtMs else null
+        var attempts = 0
+        while (true) {
+            val nowMs = SystemClock.uptimeMillis()
+            if (hasFocus) {
+                if (focusHeldSinceMs == null) focusHeldSinceMs = nowMs
+            } else {
+                focusHeldSinceMs = null
+            }
+            val heldMs = focusHeldSinceMs?.let { (nowMs - it).coerceAtLeast(0L) } ?: 0L
+            when (
+                resolvePlayerKeyboardFocusSettleStep(
+                    hasFocus = hasFocus,
+                    elapsedMs = (nowMs - startedAtMs).coerceAtLeast(0L),
+                    heldFocusMs = heldMs,
+                    attempts = attempts,
+                )
+            ) {
+                PlayerKeyboardFocusSettleStep.SETTLED -> break
+                PlayerKeyboardFocusSettleStep.REQUEST_FOCUS -> {
+                    attempts += 1
+                    runCatching { focusRequester.requestFocus() }
+                    keyboardController?.hide()
+                    withFrameNanos { }
+                    if (!hasFocus) {
+                        val remainingBudgetMs =
+                            (PLAYER_KEYBOARD_FOCUS_MAX_SETTLE_MS - (SystemClock.uptimeMillis() - startedAtMs))
+                                .coerceAtLeast(0L)
+                        val waitMs = minOf(PLAYER_KEYBOARD_FOCUS_RETRY_INTERVAL_MS, remainingBudgetMs)
+                        if (waitMs > 0L) {
+                            withTimeoutOrNull(waitMs) {
+                                snapshotFlow { hasFocus }.first { it }
+                            }
+                        }
+                    }
+                    if (hasFocus && focusHeldSinceMs == null) {
+                        focusHeldSinceMs = SystemClock.uptimeMillis()
+                    }
+                }
+                PlayerKeyboardFocusSettleStep.WAIT_STABILITY -> {
+                    val remainingStableMs =
+                        (PLAYER_KEYBOARD_FOCUS_STABLE_HOLD_MS - heldMs).coerceAtLeast(1L)
+                    val remainingBudgetMs =
+                        (PLAYER_KEYBOARD_FOCUS_MAX_SETTLE_MS - (nowMs - startedAtMs)).coerceAtLeast(1L)
+                    val waitMs = minOf(remainingStableMs, remainingBudgetMs)
+                    val lostFocus = withTimeoutOrNull(waitMs) {
+                        snapshotFlow { hasFocus }.first { !it }
+                    } != null
+                    if (lostFocus) {
+                        focusHeldSinceMs = null
+                        delay(16L)
+                    }
+                }
+            }
+        }
+    }
+    return handle
+}
+
+@Composable
+internal fun rememberPlayerKeyboardFocusRequester(shouldRequestFocus: Boolean): FocusRequester {
+    return rememberPlayerKeyboardFocusHandle(shouldRequestFocus).focusRequester
 }
 
 /**
@@ -195,7 +318,7 @@ internal fun Modifier.basicPlayerKeyboardShortcuts(
     val context = LocalContext.current
     val pageActive = rememberVisualWorkActive()
     val keyboardConnected = LocalAppWindowAdaptiveInfo.current.hardwareKeyboardConnected
-    val focusRequester = rememberPlayerKeyboardFocusRequester(
+    val focusHandle = rememberPlayerKeyboardFocusHandle(
         shouldRequestFocus = pageActive && keyboardConnected && player != null &&
             !isInPipMode && !isTextInputActive,
     )
@@ -207,7 +330,7 @@ internal fun Modifier.basicPlayerKeyboardShortcuts(
     val currentOverrides by rememberUpdatedState(LocalKeyboardShortcutOverrides.current)
 
     return this
-        .focusRequester(focusRequester)
+        .playerKeyboardFocusTarget(focusHandle)
         .onKeyEvent { event ->
             val targetPlayer = currentPlayer ?: return@onKeyEvent false
             val action = resolvePlayerKeyAction(

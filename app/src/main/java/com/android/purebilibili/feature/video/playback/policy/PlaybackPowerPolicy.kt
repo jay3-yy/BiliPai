@@ -5,9 +5,11 @@ import com.android.purebilibili.core.store.SettingsManager
 
 internal fun resolvePlaybackWakeMode(
     miniPlayerMode: SettingsManager.MiniPlayerMode,
-    stopPlaybackOnExit: Boolean
+    stopPlaybackOnExit: Boolean,
+    forBackgroundAudio: Boolean = false,
 ): Int {
     if (stopPlaybackOnExit) return C.WAKE_MODE_NONE
+    if (forBackgroundAudio) return C.WAKE_MODE_NETWORK
     return when (miniPlayerMode) {
         SettingsManager.MiniPlayerMode.SYSTEM_PIP,
         SettingsManager.MiniPlayerMode.IN_APP_AND_SYSTEM_PIP -> C.WAKE_MODE_NETWORK

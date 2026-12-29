@@ -344,7 +344,16 @@ internal fun isActivityInMultiWindowOrFloatingMode(
         val calculator = WindowMetricsCalculator.getOrCreate()
         val currentBounds = calculator.computeCurrentWindowMetrics(activity).bounds
         val maximumBounds = calculator.computeMaximumWindowMetrics(activity).bounds
-        val isCoverWindow = displayContext?.isFoldableCoverWindow == true
+        val isCoverWindow = displayContext?.isFoldableCoverWindow ?: run {
+            val density = activity.resources.displayMetrics.density.takeIf { it > 0f } ?: 1f
+            com.android.purebilibili.core.util.isFoldableCoverWindow(
+                smallestScreenWidthDp = activity.resources.configuration.smallestScreenWidthDp,
+                currentWindowWidthDp = (currentBounds.width() / density).toInt(),
+                currentWindowHeightDp = (currentBounds.height() / density).toInt(),
+                maximumWidthDp = (maximumBounds.width() / density).toInt(),
+                maximumHeightDp = (maximumBounds.height() / density).toInt(),
+            )
+        }
         shouldInferFloatingWindowFromBounds(
             currentBoundsSmallerThanMaximum = isWindowBoundsSmallerThanMaximum(
                 currentWidth = currentBounds.width(),

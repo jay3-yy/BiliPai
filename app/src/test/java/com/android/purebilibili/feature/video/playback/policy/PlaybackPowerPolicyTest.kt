@@ -37,6 +37,34 @@ class PlaybackPowerPolicyTest {
     }
 
     @Test
+    fun `background audio upgrades default and in-app modes to network wake mode`() {
+        assertEquals(
+            C.WAKE_MODE_NETWORK,
+            resolvePlaybackWakeMode(
+                miniPlayerMode = SettingsManager.MiniPlayerMode.OFF,
+                stopPlaybackOnExit = false,
+                forBackgroundAudio = true,
+            )
+        )
+        assertEquals(
+            C.WAKE_MODE_NETWORK,
+            resolvePlaybackWakeMode(
+                miniPlayerMode = SettingsManager.MiniPlayerMode.IN_APP_ONLY,
+                stopPlaybackOnExit = false,
+                forBackgroundAudio = true,
+            )
+        )
+        assertEquals(
+            C.WAKE_MODE_NONE,
+            resolvePlaybackWakeMode(
+                miniPlayerMode = SettingsManager.MiniPlayerMode.OFF,
+                stopPlaybackOnExit = true,
+                forBackgroundAudio = true,
+            )
+        )
+    }
+
+    @Test
     fun `stop on exit disables wake mode retention`() {
         assertEquals(
             C.WAKE_MODE_NONE,

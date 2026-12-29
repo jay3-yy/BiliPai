@@ -1007,6 +1007,27 @@ internal fun shouldTreatAsSamePlaybackRequest(
     return effectiveCid > 0L && effectiveCid == requestCid
 }
 
+internal fun shouldReuseActiveLocalAudioPlayback(
+    trackId: String,
+    force: Boolean,
+    ignoreSavedProgress: Boolean,
+    isPlayerHealthy: Boolean,
+    currentBvid: String,
+    uiBvid: String?,
+    miniPlayerBvid: String?,
+    miniPlayerActive: Boolean,
+    isRemoteBackgroundAudioActive: Boolean,
+): Boolean {
+    if (trackId.isBlank() || force || ignoreSavedProgress || !isPlayerHealthy || isRemoteBackgroundAudioActive) {
+        return false
+    }
+    val effectiveBvid = currentBvid.takeIf { it.isNotBlank() }
+        ?: uiBvid?.takeIf { it.isNotBlank() }
+        ?: miniPlayerBvid?.takeIf { miniPlayerActive && it.isNotBlank() }
+        ?: return false
+    return effectiveBvid == trackId
+}
+
 internal fun shouldRestoreAttachedPlayerFromLoadedUi(
     force: Boolean,
     requestBvid: String,

@@ -501,6 +501,7 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
                     scope = com.android.purebilibili.data.repository.DynamicFeedScope.DYNAMIC_SCREEN,
                     type = requestType,
                     advanceBaseline = false,
+                    requireBaseline = true,
                 ).getOrNull() ?: return@launchAccount
                 currentCoroutineContext().ensureActive()
                 val nowTab = _selectedTab.value

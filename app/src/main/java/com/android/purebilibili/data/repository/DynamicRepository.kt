@@ -12,14 +12,17 @@ import com.android.purebilibili.data.model.response.DynamicFeedResponse
 import com.android.purebilibili.data.model.response.DynamicItem
 import com.android.purebilibili.data.model.response.DynamicStatModule
 import com.android.purebilibili.feature.article.shouldFetchArticleFallbackForOpus
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.android.purebilibili.R
 import com.android.purebilibili.core.util.localizedString
@@ -51,6 +54,65 @@ object DynamicRepository {
         }
     }
     private val detailSeedsLock = Any()
+    private val baselinePersistenceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private fun baselinePrefKey(mid: Long, scope: DynamicFeedScope, type: String): String =
+        "baseline_${mid}_${scope.name}_${type}"
+
+    private fun readPersistedUpdateBaseline(
+        mid: Long?,
+        scope: DynamicFeedScope,
+        type: String,
+    ): String {
+        if (mid == null || mid <= 0L) return ""
+        val context = NetworkModule.appContext ?: return ""
+        val stored = runCatching {
+            val prefs = context.getSharedPreferences(
+                DYNAMIC_BASELINE_PREFS_NAME,
+                android.content.Context.MODE_PRIVATE,
+            )
+            prefs.getString(baselinePrefKey(mid, scope, type), "").orEmpty()
+        }.getOrDefault("")
+        if (stored.isNotBlank()) return stored
+        // 老版本升级首次冷启动尚未写入独立 baseline 时，从已有动态列表缓存首条提取 id_str 作为起点。
+        if (scope == DynamicFeedScope.DYNAMIC_SCREEN && type == "all") {
+            val cacheFile = java.io.File(
+                context.cacheDir,
+                "${com.android.purebilibili.feature.dynamic.dynamicAccountStorageName("dynamic_cache", mid)}.json",
+            )
+            if (cacheFile.isFile) {
+                val seeded = runCatching {
+                    val buffer = CharArray(2048)
+                    val read = cacheFile.bufferedReader(Charsets.UTF_8).use { it.read(buffer) }
+                    if (read > 0) extractFirstDynamicIdFromCacheHead(String(buffer, 0, read)) else ""
+                }.getOrDefault("")
+                if (seeded.isNotBlank()) {
+                    persistUpdateBaselineAsync(mid, scope, type, seeded)
+                    return seeded
+                }
+            }
+        }
+        return ""
+    }
+
+    private fun persistUpdateBaselineAsync(
+        mid: Long?,
+        scope: DynamicFeedScope,
+        type: String,
+        updateBaseline: String,
+    ) {
+        if (mid == null || mid <= 0L || updateBaseline.isBlank()) return
+        val context = NetworkModule.appContext ?: return
+        baselinePersistenceScope.launch {
+            runCatching {
+                val prefs = context.getSharedPreferences(
+                    DYNAMIC_BASELINE_PREFS_NAME,
+                    android.content.Context.MODE_PRIVATE,
+                )
+                prefs.edit().putString(baselinePrefKey(mid, scope, type), updateBaseline).apply()
+            }
+        }
+    }
 
     private fun paginationForAccount(): AccountPagination = synchronized(detailSeedsLock) {
         val identity = TokenManager.accountIdentity.value
@@ -139,18 +201,27 @@ object DynamicRepository {
                 updateBaseline = paginationBeforeRefresh.updateBaseline.takeIf { useIncrementalRefresh }.orEmpty()
             ).getOrThrow()
             ensureCurrentAccount(account.identity)
+            val nextState = resolveDynamicPaginationStateAfterPage(
+                paginationBeforeRefresh = paginationForPageUpdate,
+                responseOffset = page.nextOffset,
+                responseUpdateBaseline = page.updateBaseline,
+                responseHasMore = page.hasMore,
+                preserveExistingPagination = useIncrementalRefresh,
+                reportedUpdateNum = page.updateNum
+            )
             feedPagination.updateState(
                 scope = scope,
                 type = type,
-                state = resolveDynamicPaginationStateAfterPage(
-                    paginationBeforeRefresh = paginationForPageUpdate,
-                    responseOffset = page.nextOffset,
-                    responseUpdateBaseline = page.updateBaseline,
-                    responseHasMore = page.hasMore,
-                    preserveExistingPagination = useIncrementalRefresh,
-                    reportedUpdateNum = page.updateNum
-                )
+                state = nextState,
             )
+            if (nextState.updateBaseline.isNotBlank()) {
+                persistUpdateBaselineAsync(
+                    mid = account.identity.mid,
+                    scope = scope,
+                    type = type,
+                    updateBaseline = nextState.updateBaseline,
+                )
+            }
             Result.success(page.copy(hasMore = feedPagination.hasMore(scope, type)))
         } catch (e: CancellationException) {
             throw e
@@ -171,13 +242,20 @@ object DynamicRepository {
         updateBaseline: String,
     ) {
         if (updateBaseline.isBlank()) return
-        feedPagination.updateBaseline(
+        val account = paginationForAccount()
+        account.feed.updateBaseline(
+            scope = scope,
+            type = type,
+            updateBaseline = updateBaseline,
+        )
+        persistUpdateBaselineAsync(
+            mid = account.identity.mid,
             scope = scope,
             type = type,
             updateBaseline = updateBaseline,
         )
         if (type == "all") {
-            _unreadClearedSignal.tryEmit(TokenManager.accountIdentity.value)
+            _unreadClearedSignal.tryEmit(account.identity)
         }
     }
     
@@ -528,15 +606,35 @@ object DynamicRepository {
     suspend fun getDynamicUpdateCount(
         scope: DynamicFeedScope = DynamicFeedScope.DYNAMIC_SCREEN,
         type: String = "all",
-        advanceBaseline: Boolean = true
+        advanceBaseline: Boolean = true,
+        requireBaseline: Boolean = false,
     ): Result<Int> = withContext(Dispatchers.IO) {
         val account = paginationForAccount()
         val feedPagination = account.feed
         try {
             ensureCurrentAccount(account.identity)
-            val updateBaseline = feedPagination.updateBaseline(scope, type)
+            val updateBaseline = resolveDynamicUpdateCountQueryBaseline(
+                inMemoryBaseline = feedPagination.updateBaseline(scope, type),
+                persistedBaseline = readPersistedUpdateBaseline(
+                    mid = account.identity.mid,
+                    scope = scope,
+                    type = type,
+                ),
+            ).also { resolved ->
+                if (resolved.isNotBlank() && feedPagination.updateBaseline(scope, type).isBlank()) {
+                    feedPagination.updateBaseline(
+                        scope = scope,
+                        type = type,
+                        updateBaseline = resolved,
+                    )
+                }
+            }
             if (!advanceBaseline) {
-                if (updateBaseline.isBlank()) {
+                if (shouldSkipDynamicUpdateCountQuery(
+                        updateBaseline = updateBaseline,
+                        requireBaseline = requireBaseline,
+                    )
+                ) {
                     return@withContext Result.success(0)
                 }
                 // 轻量未读接口：只返回新动态条数，避免轮询时拉全量 feed。
@@ -582,6 +680,12 @@ object DynamicRepository {
                     scope = scope,
                     type = type,
                     updateBaseline = nextBaseline
+                )
+                persistUpdateBaselineAsync(
+                    mid = account.identity.mid,
+                    scope = scope,
+                    type = type,
+                    updateBaseline = nextBaseline,
                 )
             }
             Result.success(data.update_num.coerceAtLeast(0))
@@ -650,6 +754,22 @@ internal fun resolveDynamicUpdateCountBaseline(
     if (advanceBaseline) return responseBaseline
     return currentBaseline
 }
+
+private const val DYNAMIC_BASELINE_PREFS_NAME = "dynamic_update_baseline_v1"
+private val DYNAMIC_CACHE_FIRST_ID_REGEX = Regex(""""id_str"\s*:\s*"(\d+)"""")
+
+internal fun extractFirstDynamicIdFromCacheHead(cacheJsonHead: String): String =
+    DYNAMIC_CACHE_FIRST_ID_REGEX.find(cacheJsonHead)?.groupValues?.getOrNull(1).orEmpty()
+
+internal fun resolveDynamicUpdateCountQueryBaseline(
+    inMemoryBaseline: String,
+    persistedBaseline: String,
+): String = inMemoryBaseline.trim().ifBlank { persistedBaseline.trim() }
+
+internal fun shouldSkipDynamicUpdateCountQuery(
+    updateBaseline: String,
+    requireBaseline: Boolean,
+): Boolean = requireBaseline && updateBaseline.isBlank()
 
 internal fun shouldSyncDynamicUpdateBaseline(
     currentBaseline: String,
