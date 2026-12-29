@@ -2,6 +2,7 @@ package com.android.purebilibili.core.theme
 
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.isUnspecified
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -20,6 +21,7 @@ class AppDisplayPolicyTest {
         assertEquals(1.08f, AppFontSizePreset.LARGER.multiplier)
         assertEquals(1.15f, AppFontSizePreset.EXTRA_LARGE.multiplier)
         assertEquals(1.25f, AppFontSizePreset.EXTRA_EXTRA_LARGE.multiplier)
+        assertEquals(1.38f, AppFontSizePreset.HUGE.multiplier)
     }
 
     @Test
@@ -33,9 +35,43 @@ class AppDisplayPolicyTest {
         assertEquals(5, AppFontSizePreset.SMALLEST.value)
         assertEquals(6, AppFontSizePreset.EXTRA_LARGE.value)
         assertEquals(7, AppFontSizePreset.EXTRA_EXTRA_LARGE.value)
+        assertEquals(8, AppFontSizePreset.HUGE.value)
         // 枚举声明顺序决定设置页段控件顺序,必须按倍率单调排列。
         val multipliers = AppFontSizePreset.entries.map { it.multiplier }
         assertEquals(multipliers, multipliers.sorted())
+    }
+
+    @Test
+    fun `global font weight override forces explicit text weights unless following theme`() {
+        assertEquals(
+            FontWeight.Normal,
+            resolveEffectiveAppFontWeight(FontWeight.Normal, AppFontWeightPreset.FOLLOW_THEME)
+        )
+        assertEquals(
+            FontWeight.SemiBold,
+            resolveEffectiveAppFontWeight(FontWeight.SemiBold, AppFontWeightPreset.FOLLOW_THEME)
+        )
+        assertEquals(
+            FontWeight.Bold,
+            resolveEffectiveAppFontWeight(FontWeight.Normal, AppFontWeightPreset.BOLD)
+        )
+        assertEquals(
+            FontWeight.Medium,
+            resolveEffectiveAppFontWeight(FontWeight.SemiBold, AppFontWeightPreset.MEDIUM)
+        )
+    }
+
+    @Test
+    fun `line height preset scales body text without stretching labels`() {
+        val relaxed = Md3Typography.withLineHeightMultiplier(AppLineHeightPreset.RELAXED.multiplier)
+
+        assertEquals(Md3Typography.bodyLarge.lineHeight.value * 1.30f, relaxed.bodyLarge.lineHeight.value, 0.001f)
+        assertEquals(Md3Typography.bodyMedium.lineHeight.value * 1.30f, relaxed.bodyMedium.lineHeight.value, 0.001f)
+        assertEquals(Md3Typography.bodySmall.lineHeight.value * 1.30f, relaxed.bodySmall.lineHeight.value, 0.001f)
+        assertEquals(Md3Typography.labelSmall.lineHeight, relaxed.labelSmall.lineHeight)
+        assertEquals(AppLineHeightPreset.STANDARD, AppLineHeightPreset.fromValue(99))
+        assertEquals(AppReadingFontSizePreset.FOLLOW_APP, AppReadingFontSizePreset.fromValue(99))
+        assertEquals(1.40f, AppReadingFontSizePreset.EXTRA_LARGE.multiplier)
     }
 
     @Test

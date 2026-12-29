@@ -955,6 +955,16 @@ internal fun VideoDescriptionAndTags(
                 // 原生链接分发：链接点击在 Text 内部处理，与划选（SelectionContainer）
                 // 和外层手势不再竞争，恢复无条件划选容器。
                 SelectionContainer {
+                    val readingScale = com.android.purebilibili.core.theme.LocalReadingFontSizeMultiplier.current
+                    val baseDescriptionStyle = MaterialTheme.typography.bodyMedium
+                    val descriptionStyle = if (readingScale == 1f) {
+                        baseDescriptionStyle
+                    } else {
+                        baseDescriptionStyle.copy(
+                            fontSize = baseDescriptionStyle.fontSize * readingScale,
+                            lineHeight = baseDescriptionStyle.lineHeight * readingScale,
+                        )
+                    }
                     PublicWebLinkText(
                         text = descriptionText,
                         enabled = expanded || !showCollapsedPreview,
@@ -965,7 +975,7 @@ internal fun VideoDescriptionAndTags(
                             text = descriptionText,
                             maxLines = if (expanded || !showCollapsedPreview) Int.MAX_VALUE else 3,
                             overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.bodySmall,
+                            style = descriptionStyle,
                             color = AppContentColors.secondaryText(),
                             onTextLayout = { result ->
                                 onPreviewTextLayout(result)

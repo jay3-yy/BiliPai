@@ -878,6 +878,8 @@ fun PureBiliBiliTheme(
     colorContrast: Contrast = Contrast.Default,
     fontSizePreset: AppFontSizePreset = AppFontSizePreset.DEFAULT,
     appFontWeightPreset: AppFontWeightPreset = AppFontWeightPreset.FOLLOW_THEME,
+    appLineHeightPreset: AppLineHeightPreset = AppLineHeightPreset.STANDARD,
+    appReadingFontSizePreset: AppReadingFontSizePreset = AppReadingFontSizePreset.FOLLOW_APP,
     appFontFileName: String = "",
     appIconStyle: AppIconStyle = AppIconStyle.AUTO,
     appLineIconColor: Int? = null,
@@ -923,16 +925,17 @@ fun PureBiliBiliTheme(
             loadStoredAppFontFamily(context, appFontFileName)
         }
     }
-    val materialTypography = remember(uiStyle, liquidGlassEnabled, fontSizePreset, appFontFamily, appFontWeightPreset) {
+    val materialTypography = remember(uiStyle, liquidGlassEnabled, fontSizePreset, appFontFamily, appFontWeightPreset, appLineHeightPreset) {
         resolveMaterialTypography(uiStyle, liquidGlassEnabled)
             .scaled(fontSizePreset.multiplier)
+            .withLineHeightMultiplier(appLineHeightPreset.multiplier)
             .withFontFamily(appFontFamily)
             .withFontWeight(appFontWeightPreset.fontWeight)
     }
     val materialMotionScheme = remember(uiStyle) {
         resolveMaterialMotionScheme(uiStyle)
     }
-    val miuixTextStyles = remember(uiStyle, fontSizePreset, appFontFamily, appFontWeightPreset) {
+    val miuixTextStyles = remember(uiStyle, fontSizePreset, appFontFamily, appFontWeightPreset, appLineHeightPreset) {
         // 液态玻璃仅改光学材质表面；Miuix 与 MD3 在玻璃开启和关闭下均保留各自原生字阶。
         val nativeStyles = if (uiStyle == AppUiStyle.MIUIX) {
             top.yukonga.miuix.kmp.theme.defaultTextStyles()
@@ -940,6 +943,7 @@ fun PureBiliBiliTheme(
             resolveMaterialTypography(uiStyle).toMiuixTextStyles()
         }
         nativeStyles.scaled(fontSizePreset.multiplier)
+            .withLineHeightMultiplier(appLineHeightPreset.multiplier)
             .withFontFamily(appFontFamily)
             .withFontWeight(appFontWeightPreset.fontWeight)
     }
@@ -1140,6 +1144,9 @@ fun PureBiliBiliTheme(
         ThemeWallpaperPreviewSchemes(dynamicLightBaseScheme, dynamicDarkBaseScheme)
     }
     CompositionLocalProvider(
+        LocalAppFontWeightPreset provides appFontWeightPreset,
+        LocalAppLineHeightMultiplier provides appLineHeightPreset.multiplier,
+        LocalReadingFontSizeMultiplier provides appReadingFontSizePreset.multiplier,
         LocalThemeWallpaperPreviewSchemes provides wallpaperPreviewSchemes,
         com.android.purebilibili.core.ui.LocalPredictiveBackGestureEnabled provides predictiveBackEnabled,
         LocalAppUiStyle provides uiStyle,

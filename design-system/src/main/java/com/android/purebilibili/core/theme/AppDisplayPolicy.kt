@@ -30,7 +30,8 @@ enum class AppFontSizePreset(
     LARGE(3, "偏大", 1.04f),
     LARGER(4, "更大", 1.08f),
     EXTRA_LARGE(6, "特大", 1.15f),
-    EXTRA_EXTRA_LARGE(7, "超大", 1.25f);
+    EXTRA_EXTRA_LARGE(7, "超大", 1.25f),
+    HUGE(8, "极大", 1.38f);
 
     companion object {
         fun fromValue(value: Int): AppFontSizePreset {
@@ -60,6 +61,51 @@ enum class AppFontWeightPreset(
         }
     }
 }
+
+fun resolveEffectiveAppFontWeight(
+    requested: FontWeight,
+    preset: AppFontWeightPreset,
+): FontWeight = preset.fontWeight ?: requested
+
+enum class AppLineHeightPreset(
+    val value: Int,
+    val label: String,
+    val multiplier: Float,
+) {
+    COMPACT(0, "紧凑", 0.92f),
+    STANDARD(1, "标准", 1.00f),
+    COMFORTABLE(2, "舒适", 1.15f),
+    RELAXED(3, "宽松", 1.30f);
+
+    companion object {
+        fun fromValue(value: Int): AppLineHeightPreset {
+            return entries.find { it.value == value } ?: STANDARD
+        }
+    }
+}
+
+enum class AppReadingFontSizePreset(
+    val value: Int,
+    val label: String,
+    val multiplier: Float,
+) {
+    FOLLOW_APP(0, "跟随全局", 1.00f),
+    LARGE(1, "偏大", 1.12f),
+    LARGER(2, "更大", 1.25f),
+    EXTRA_LARGE(3, "超大", 1.40f);
+
+    companion object {
+        fun fromValue(value: Int): AppReadingFontSizePreset {
+            return entries.find { it.value == value } ?: FOLLOW_APP
+        }
+    }
+}
+
+val LocalAppFontWeightPreset = staticCompositionLocalOf { AppFontWeightPreset.FOLLOW_THEME }
+
+val LocalAppLineHeightMultiplier = staticCompositionLocalOf { 1.0f }
+
+val LocalReadingFontSizeMultiplier = staticCompositionLocalOf { 1.0f }
 
 enum class AppUiScalePreset(
     val value: Int,
@@ -213,6 +259,21 @@ private fun TextStyle.withFontWeight(fontWeight: FontWeight?): TextStyle {
     return if (fontWeight == null) this else copy(fontWeight = fontWeight)
 }
 
+private fun TextStyle.withLineHeightMultiplier(multiplier: Float): TextStyle {
+    if (multiplier == 1f || !lineHeight.isSpecified) return this
+    return copy(lineHeight = lineHeight * multiplier)
+}
+
+/** 调整正文/阅读槽位的行距倍率；仅作用于正文与长文槽位，避免拉高单行标签和徽章。 */
+fun Typography.withLineHeightMultiplier(multiplier: Float): Typography {
+    if (multiplier == 1f) return this
+    return copy(
+        bodyLarge = bodyLarge.withLineHeightMultiplier(multiplier),
+        bodyMedium = bodyMedium.withLineHeightMultiplier(multiplier),
+        bodySmall = bodySmall.withLineHeightMultiplier(multiplier),
+    )
+}
+
 /** 统一覆盖全部字阶槽位的字重；[fontWeight] 为 null 时不覆盖。 */
 fun Typography.withFontWeight(fontWeight: FontWeight?): Typography {
     if (fontWeight == null) return this
@@ -315,5 +376,15 @@ fun TextStyles.withFontWeight(fontWeight: FontWeight?): TextStyles {
         title2 = title2.withFontWeight(fontWeight),
         title3 = title3.withFontWeight(fontWeight),
         title4 = title4.withFontWeight(fontWeight)
+    )
+}
+
+fun TextStyles.withLineHeightMultiplier(multiplier: Float): TextStyles {
+    if (multiplier == 1f) return this
+    return copy(
+        main = main.withLineHeightMultiplier(multiplier),
+        paragraph = paragraph.withLineHeightMultiplier(multiplier),
+        body1 = body1.withLineHeightMultiplier(multiplier),
+        body2 = body2.withLineHeightMultiplier(multiplier),
     )
 }

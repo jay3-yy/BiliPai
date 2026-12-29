@@ -1027,6 +1027,8 @@
     <string name="appearance_section_text_size">文字與大小</string>
     <string name="appearance_font_size_summary">僅調整應用程式內文字比例</string>
     <string name="appearance_font_weight_summary">統一調整全部文字的粗細</string>
+    <string name="appearance_line_height_summary">調整內文、簡介與留言區的行距</string>
+    <string name="appearance_reading_font_size_summary">單獨放大留言區與影片簡介內文，方便長文閱讀</string>
     <string name="appearance_font_file_title">應用程式字型</string>
     <string name="appearance_font_file_import_summary">使用系統預設字型，或從本機匯入 .ttf / .otf / .ttc</string>
     <string name="appearance_font_file_current_summary">目前：%1$s</string>
@@ -1054,6 +1056,7 @@
     <string name="appearance_font_size_larger">更大</string>
     <string name="appearance_font_size_extra_large">特大</string>
     <string name="appearance_font_size_extra_extra_large">超大</string>
+    <string name="appearance_font_size_huge">極大</string>
     <string name="appearance_font_weight_follow">跟隨預設</string>
     <string name="appearance_font_weight_medium">中黑</string>
     <string name="appearance_font_weight_semibold">半粗</string>
@@ -1064,6 +1067,16 @@
     <string name="appearance_ui_scale_large">更大</string>
     <string name="appearance_setting_font_size_title">應用程式字型大小</string>
     <string name="appearance_setting_font_weight_title">應用程式字型粗細</string>
+    <string name="appearance_setting_line_height_title">內文行距</string>
+    <string name="appearance_setting_reading_font_size_title">留言與簡介字號</string>
+    <string name="appearance_line_height_compact">緊湊</string>
+    <string name="appearance_line_height_standard">標準</string>
+    <string name="appearance_line_height_comfortable">舒適</string>
+    <string name="appearance_line_height_relaxed">寬鬆</string>
+    <string name="appearance_reading_font_size_follow">跟隨全域</string>
+    <string name="appearance_reading_font_size_large">偏大</string>
+    <string name="appearance_reading_font_size_larger">更大</string>
+    <string name="appearance_reading_font_size_extra_large">超大</string>
     <string name="appearance_setting_ui_scale_title">介面縮放</string>
     <string name="appearance_display_scale_title_percent">顯示縮放：%1$d%%</string>
     <string name="appearance_section_splash_icon">啟動畫面與圖示</string>

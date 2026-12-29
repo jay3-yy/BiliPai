@@ -21,6 +21,7 @@ fun AppFontSizePreset.localizedLabel(): String = stringResource(
         AppFontSizePreset.LARGER -> R.string.ds_font_size_larger
         AppFontSizePreset.EXTRA_LARGE -> R.string.ds_font_size_extra_large
         AppFontSizePreset.EXTRA_EXTRA_LARGE -> R.string.ds_font_size_extra_extra_large
+        AppFontSizePreset.HUGE -> R.string.ds_font_size_huge
     }
 )
 

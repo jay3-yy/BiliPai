@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.ColorProducer
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -17,6 +18,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import com.android.purebilibili.core.theme.AppUiStyle
+import com.android.purebilibili.core.theme.LocalAppFontWeightPreset
 import com.android.purebilibili.core.theme.LocalAppUiStyle
 import com.android.purebilibili.core.ui.currentAppTextStyle
 import com.android.purebilibili.core.ui.renderer.material3.AppMaterial3Text
@@ -32,6 +34,19 @@ internal fun shouldCopyGlobalTextTap(
     text.isNotBlank() &&
     !gestureCanceled &&
     pressDurationMillis in 0 until longPressTimeoutMillis.coerceAtLeast(1L)
+
+internal fun AnnotatedString.withGlobalFontWeightOverride(overrideWeight: FontWeight?): AnnotatedString {
+    if (overrideWeight == null) return this
+    if (spanStyles.none { it.item.fontWeight != null && it.item.fontWeight != overrideWeight }) return this
+    return buildAnnotatedString {
+        append(this@withGlobalFontWeightOverride)
+        spanStyles.forEach { range ->
+            if (range.item.fontWeight != null && range.item.fontWeight != overrideWeight) {
+                addStyle(range.item.copy(fontWeight = overrideWeight), range.start, range.end)
+            }
+        }
+    }
+}
 
 @Composable
 fun AppText(
@@ -66,17 +81,24 @@ fun AppText(
         )
         return
     }
+    val globalWeight = LocalAppFontWeightPreset.current.fontWeight
+    val effectiveFontWeight = globalWeight ?: fontWeight
+    val effectiveStyle = if (globalWeight != null && style.fontWeight != globalWeight) {
+        style.copy(fontWeight = globalWeight)
+    } else {
+        style
+    }
     val effectiveModifier = if (tapToCopyEnabled) modifier.globalTextTapCopy(text) else modifier
     when (LocalAppUiStyle.current) {
         AppUiStyle.MATERIAL3 -> AppMaterial3Text(
-            text, effectiveModifier, color, autoSize, fontSize, fontStyle, fontWeight, fontFamily,
+            text, effectiveModifier, color, autoSize, fontSize, fontStyle, effectiveFontWeight, fontFamily,
             letterSpacing, textDecoration, textAlign, lineHeight, overflow, softWrap, maxLines,
-            minLines, onTextLayout, style,
+            minLines, onTextLayout, effectiveStyle,
         )
         AppUiStyle.MIUIX -> AppMiuixText(
-            text, effectiveModifier, color, autoSize, fontSize, fontStyle, fontWeight, fontFamily,
+            text, effectiveModifier, color, autoSize, fontSize, fontStyle, effectiveFontWeight, fontFamily,
             letterSpacing, textDecoration, textAlign, lineHeight, overflow, softWrap, maxLines,
-            minLines, onTextLayout, style,
+            minLines, onTextLayout, effectiveStyle,
         )
     }
 }
@@ -114,17 +136,24 @@ fun AppText(
         )
         return
     }
+    val globalWeight = LocalAppFontWeightPreset.current.fontWeight
+    val effectiveFontWeight = globalWeight ?: fontWeight
+    val effectiveStyle = if (globalWeight != null && style.fontWeight != globalWeight) {
+        style.copy(fontWeight = globalWeight)
+    } else {
+        style
+    }
     val effectiveModifier = if (tapToCopyEnabled) modifier.globalTextTapCopy(text) else modifier
     when (LocalAppUiStyle.current) {
         AppUiStyle.MATERIAL3 -> AppMaterial3Text(
-            text, color, effectiveModifier, autoSize, fontSize, fontStyle, fontWeight, fontFamily,
+            text, color, effectiveModifier, autoSize, fontSize, fontStyle, effectiveFontWeight, fontFamily,
             letterSpacing, textDecoration, textAlign, lineHeight, overflow, softWrap, maxLines,
-            minLines, onTextLayout, style,
+            minLines, onTextLayout, effectiveStyle,
         )
         AppUiStyle.MIUIX -> AppMiuixText(
-            text, color, effectiveModifier, autoSize, fontSize, fontStyle, fontWeight, fontFamily,
+            text, color, effectiveModifier, autoSize, fontSize, fontStyle, effectiveFontWeight, fontFamily,
             letterSpacing, textDecoration, textAlign, lineHeight, overflow, softWrap, maxLines,
-            minLines, onTextLayout, style,
+            minLines, onTextLayout, effectiveStyle,
         )
     }
 }
@@ -152,17 +181,25 @@ fun AppText(
     style: TextStyle = currentAppTextStyle(),
     tapToCopyEnabled: Boolean = true,
 ) {
+    val globalWeight = LocalAppFontWeightPreset.current.fontWeight
+    val effectiveText = text.withGlobalFontWeightOverride(globalWeight)
+    val effectiveFontWeight = globalWeight ?: fontWeight
+    val effectiveStyle = if (globalWeight != null && style.fontWeight != globalWeight) {
+        style.copy(fontWeight = globalWeight)
+    } else {
+        style
+    }
     val effectiveModifier = if (tapToCopyEnabled) modifier.globalTextTapCopy(text.text) else modifier
     when (LocalAppUiStyle.current) {
         AppUiStyle.MATERIAL3 -> AppMaterial3Text(
-            text, effectiveModifier, color, autoSize, fontSize, fontStyle, fontWeight, fontFamily,
+            effectiveText, effectiveModifier, color, autoSize, fontSize, fontStyle, effectiveFontWeight, fontFamily,
             letterSpacing, textDecoration, textAlign, lineHeight, overflow, softWrap, maxLines,
-            minLines, inlineContent, onTextLayout, style,
+            minLines, inlineContent, onTextLayout, effectiveStyle,
         )
         AppUiStyle.MIUIX -> AppMiuixText(
-            text, effectiveModifier, color, autoSize, fontSize, fontStyle, fontWeight, fontFamily,
+            effectiveText, effectiveModifier, color, autoSize, fontSize, fontStyle, effectiveFontWeight, fontFamily,
             letterSpacing, textDecoration, textAlign, lineHeight, overflow, softWrap, maxLines,
-            minLines, inlineContent, onTextLayout, style,
+            minLines, inlineContent, onTextLayout, effectiveStyle,
         )
     }
 }
@@ -190,17 +227,25 @@ fun AppText(
     style: TextStyle = currentAppTextStyle(),
     tapToCopyEnabled: Boolean = true,
 ) {
+    val globalWeight = LocalAppFontWeightPreset.current.fontWeight
+    val effectiveText = text.withGlobalFontWeightOverride(globalWeight)
+    val effectiveFontWeight = globalWeight ?: fontWeight
+    val effectiveStyle = if (globalWeight != null && style.fontWeight != globalWeight) {
+        style.copy(fontWeight = globalWeight)
+    } else {
+        style
+    }
     val effectiveModifier = if (tapToCopyEnabled) modifier.globalTextTapCopy(text.text) else modifier
     when (LocalAppUiStyle.current) {
         AppUiStyle.MATERIAL3 -> AppMaterial3Text(
-            text, color, effectiveModifier, autoSize, fontSize, fontStyle, fontWeight, fontFamily,
+            effectiveText, color, effectiveModifier, autoSize, fontSize, fontStyle, effectiveFontWeight, fontFamily,
             letterSpacing, textDecoration, textAlign, lineHeight, overflow, softWrap, maxLines,
-            minLines, inlineContent, onTextLayout, style,
+            minLines, inlineContent, onTextLayout, effectiveStyle,
         )
         AppUiStyle.MIUIX -> AppMiuixText(
-            text, color, effectiveModifier, autoSize, fontSize, fontStyle, fontWeight, fontFamily,
+            effectiveText, color, effectiveModifier, autoSize, fontSize, fontStyle, effectiveFontWeight, fontFamily,
             letterSpacing, textDecoration, textAlign, lineHeight, overflow, softWrap, maxLines,
-            minLines, inlineContent, onTextLayout, style,
+            minLines, inlineContent, onTextLayout, effectiveStyle,
         )
     }
 }
