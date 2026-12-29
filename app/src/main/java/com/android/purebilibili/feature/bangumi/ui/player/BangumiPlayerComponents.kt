@@ -1584,6 +1584,7 @@ private fun BangumiDanmakuLayer(
         useTextureVideoSurface = useTextureVideoSurface,
         anime4kActive = anime4kActive,
         isInPipMode = false,
+        exposesLetterboxOutsideVideo = isFullscreen,
     )
     val targetFrameRateHz = rememberPlayerDanmakuTargetFrameRateHz(
         danmakuRenderLoad = manager.danmakuRenderLoad,

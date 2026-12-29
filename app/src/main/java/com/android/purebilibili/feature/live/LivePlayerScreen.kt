@@ -3405,6 +3405,7 @@ private fun LiveRoomDanmakuLayer(
             useTextureVideoSurface = useTextureSurfaceForLivePlayer,
             anime4kActive = false,
             isInPipMode = liveDanmakuInPip,
+            exposesLetterboxOutsideVideo = isFullscreen,
         )
         // 隐藏时保留渲染器并暂停，恢复后跟随直播时间；画中画沿用弹幕显示偏好。
         LiveDanmakuOverlay(

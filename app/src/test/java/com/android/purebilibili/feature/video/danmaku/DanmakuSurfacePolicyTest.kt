@@ -88,6 +88,66 @@ class DanmakuSurfacePolicyTest {
     }
 
     @Test
+    fun `letterboxed viewport disables independent SurfaceView to prevent hole-punch white bars`() {
+        assertTrue(
+            doesDanmakuViewportExposeLetterbox(
+                viewportWidth = 2400,
+                viewportHeight = 1080,
+                videoWidth = 1920,
+                videoHeight = 1080,
+                aspectRatio = com.android.purebilibili.feature.video.ui.components.VideoAspectRatio.FIT,
+            )
+        )
+        assertFalse(
+            doesDanmakuViewportExposeLetterbox(
+                viewportWidth = 1920,
+                viewportHeight = 1080,
+                videoWidth = 1920,
+                videoHeight = 1080,
+                aspectRatio = com.android.purebilibili.feature.video.ui.components.VideoAspectRatio.FIT,
+            )
+        )
+        assertFalse(
+            doesDanmakuViewportExposeLetterbox(
+                viewportWidth = 2400,
+                viewportHeight = 1080,
+                videoWidth = 1920,
+                videoHeight = 1080,
+                aspectRatio = com.android.purebilibili.feature.video.ui.components.VideoAspectRatio.FILL,
+            )
+        )
+        assertFalse(
+            doesDanmakuViewportExposeLetterbox(
+                viewportWidth = 2400,
+                viewportHeight = 1080,
+                videoWidth = 1920,
+                videoHeight = 1080,
+                aspectRatio = com.android.purebilibili.feature.video.ui.components.VideoAspectRatio.STRETCH,
+            )
+        )
+        assertTrue(
+            doesDanmakuViewportExposeLetterbox(
+                viewportWidth = 2400,
+                viewportHeight = 1080,
+                videoWidth = 0,
+                videoHeight = 0,
+                aspectRatio = com.android.purebilibili.feature.video.ui.components.VideoAspectRatio.FIT,
+            )
+        )
+        assertFalse(
+            shouldUseIndependentDanmakuSurface(
+                useTextureVideoSurface = false,
+                anime4kActive = false,
+                isInPipMode = false,
+                sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
+                preferCompatibleTextureSurface = false,
+                fullscreenAmbientGlowEnabled = false,
+                exposesLetterboxOutsideVideo = true,
+            )
+        )
+    }
+
+    @Test
     fun `resolves LTPO target frame rate across playback states, video fps, and thermal tiers`() {
         // Paused / hidden releases frame rate lock for LTPO idle drop
         assertEquals(

@@ -68,10 +68,36 @@ internal fun DanmakuRenderView.configureAsPassiveDanmakuOverlay() {
 }
 
 /**
+ * 判断弹幕视口是否覆盖了视频画面之外的留白区域（黑边）：
+ * 独立 `DanmakuSurfaceView` 会挖空整个弹幕视口对应的窗口区域，若视口大于视频 `SurfaceView`
+ * 实际绘制区，旋转或切后台/多任务切换时黑边位置会因无不透明视频面兜底而露出白色窗口底色。
+ */
+internal fun doesDanmakuViewportExposeLetterbox(
+    viewportWidth: Int,
+    viewportHeight: Int,
+    videoWidth: Int,
+    videoHeight: Int,
+    aspectRatio: com.android.purebilibili.feature.video.ui.components.VideoAspectRatio =
+        com.android.purebilibili.feature.video.ui.components.VideoAspectRatio.FIT,
+): Boolean {
+    if (aspectRatio == com.android.purebilibili.feature.video.ui.components.VideoAspectRatio.FILL ||
+        aspectRatio == com.android.purebilibili.feature.video.ui.components.VideoAspectRatio.STRETCH
+    ) {
+        return false
+    }
+    if (viewportWidth <= 0 || viewportHeight <= 0) return true
+    if (videoWidth <= 0 || videoHeight <= 0) return true
+    val viewportRatio = viewportWidth.toFloat() / viewportHeight.toFloat()
+    val videoRatio = videoWidth.toFloat() / videoHeight.toFloat()
+    val maxRatio = maxOf(viewportRatio, videoRatio)
+    return kotlin.math.abs(viewportRatio - videoRatio) / maxRatio > 0.02f
+}
+
+/**
  * 判定弹幕层是否可以安全挂载到独立的媒体叠加 `SurfaceView`：
  * - 需 Android 11+ 的 `Surface.setFrameRate`，让独立弹幕层能提交 LTPO 帧率提示；
  * - 仅在主视频使用标准 `SurfaceView` 且未启用 Anime4K（其自身已占用 mediaOverlay Z 序）、
- *   未启用全屏氛围光、未处于 PiP、
+ *   未启用全屏氛围光、未覆盖视频外留白黑边、未处于 PiP、
  *   非 Android 13 Texture 兼容白名单设备时启用。
  */
 internal fun shouldUseIndependentDanmakuSurface(
@@ -81,10 +107,11 @@ internal fun shouldUseIndependentDanmakuSurface(
     sdkInt: Int = Build.VERSION.SDK_INT,
     preferCompatibleTextureSurface: Boolean = prefersTextureVideoSurface(),
     fullscreenAmbientGlowEnabled: Boolean = false,
+    exposesLetterboxOutsideVideo: Boolean = false,
 ): Boolean {
     if (sdkInt < Build.VERSION_CODES.R) return false
     if (useTextureVideoSurface || anime4kActive || isInPipMode ||
-        fullscreenAmbientGlowEnabled
+        fullscreenAmbientGlowEnabled || exposesLetterboxOutsideVideo
     ) return false
     if (preferCompatibleTextureSurface) return false
     return true
