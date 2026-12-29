@@ -82,9 +82,9 @@ class SplashExitAnimationPolicyTest {
 
     @Test
     fun blurStepsStaySharpAtLaunchAndReachFullStrengthBeforeExit() {
-        assertEquals(0, splashBlurLevel(0.1f))
-        assertTrue(splashBlurLevel(0.5f) in 1 until SPLASH_BLUR_STEPS)
-        assertEquals(SPLASH_BLUR_STEPS, splashBlurLevel(0.75f))
+        assertEquals(0, splashBlurLevel(0.06f))
+        assertTrue(splashBlurLevel(0.35f) in 1 until SPLASH_BLUR_STEPS)
+        assertEquals(SPLASH_BLUR_STEPS, splashBlurLevel(0.65f))
         val levels = (0..100).map { splashBlurLevel(it / 100f) }
         assertTrue(levels.zipWithNext().all { (previous, next) -> next >= previous })
         assertTrue(levels.distinct().size <= SPLASH_BLUR_STEPS + 1)

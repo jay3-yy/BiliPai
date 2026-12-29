@@ -90,6 +90,9 @@ private fun Context.startSplashFlyout(
         systemIconHeightPx = systemIconView.height,
         density = density,
     )
+    val blurPaddingPx = splashFlyoutBlurPaddingPx(targetSizePx)
+    frameContainer.clipChildren = false
+    frameContainer.clipToPadding = false
     val rootLocation = IntArray(2).also(splashView::getLocationInWindow)
     val iconLocation = IntArray(2).also(systemIconView::getLocationInWindow)
     val iconCenterX = if (systemIconView.width > 0) {
@@ -104,28 +107,41 @@ private fun Context.startSplashFlyout(
         systemIconIndex >= 0 -> systemIconIndex + 1
         else -> frameContainer.childCount
     }
-    fun createFlyoutIconView(): ImageView? {
+    fun createFlyoutIconView(): View? {
         val drawable = systemIconDrawable?.constantState?.takeIf { useSystemIcon }
             ?.newDrawable(resources)
             ?: iconResId.takeIf { it != 0 }
                 ?.let { AppCompatResources.getDrawable(this@startSplashFlyout, it) }
             ?: systemIconDrawable?.constantState?.newDrawable(resources)
             ?: return null
-        return ImageView(this).apply {
+        val iconView = ImageView(this).apply {
             scaleType = ImageView.ScaleType.CENTER_INSIDE
-            alpha = 0f
             applySplashFlyoutRoundedClip(this)
             setImageDrawable(drawable.mutate())
+        }
+        val wrapperSizePx = targetSizePx + blurPaddingPx * 2
+        return FrameLayout(this).apply {
+            clipChildren = false
+            clipToPadding = false
+            alpha = 0f
+            addView(
+                iconView,
+                FrameLayout.LayoutParams(
+                    targetSizePx,
+                    targetSizePx,
+                    Gravity.CENTER,
+                ),
+            )
             frameContainer.addView(
                 this,
                 nextInsertIndex++,
                 FrameLayout.LayoutParams(
-                    targetSizePx,
-                    targetSizePx,
+                    wrapperSizePx,
+                    wrapperSizePx,
                     Gravity.TOP or Gravity.LEFT,
                 ).apply {
-                    leftMargin = (iconCenterX - targetSizePx / 2f).roundToInt() - frameContainer.paddingLeft
-                    topMargin = (iconCenterY - targetSizePx / 2f).roundToInt() - frameContainer.paddingTop
+                    leftMargin = (iconCenterX - wrapperSizePx / 2f).roundToInt() - frameContainer.paddingLeft
+                    topMargin = (iconCenterY - wrapperSizePx / 2f).roundToInt() - frameContainer.paddingTop
                 },
             )
         }
@@ -152,28 +168,27 @@ private fun Context.startSplashFlyout(
     }
     val targetType = resolveSplashFlyoutTargetType(animatedTarget === systemIconView, replacementIcon != null)
     Logger.d(TAG, "Splash flyout target=$targetType, mode=$mode, blur=${blurTarget != null}")
-    val travel = splashExitTravelDistancePx(iconCenterY, targetSizePx, splashExitTranslateYDp() * density)
-    val icon = FlightLayer(animatedTarget, targetSizePx, travel)
-    val near = primaryTrailView?.let { FlightLayer(it, targetSizePx, travel) }
-    val far = secondaryTrailView?.let { FlightLayer(it, targetSizePx, travel) }
+    val icon = DepthFlyoutLayer(animatedTarget)
+    val near = primaryTrailView?.let { DepthFlyoutLayer(it, haloExpansion = 0.12f) }
+    val far = secondaryTrailView?.let { DepthFlyoutLayer(it, haloExpansion = 0.24f) }
     val initialAlpha = systemIconView.alpha
     val blur = if (blurTarget != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        FlightBlur(blurTarget, targetSizePx)
+        DepthFieldBlur(blurTarget, targetSizePx)
     } else null
-    val handoffEnd = if (replacementIcon == null) 0f else 0.14f
+    val handoffEnd = if (replacementIcon == null) 0f else 0.12f
     var fadeStarted = false
     val animator = ValueAnimator.ofFloat(0f, 1f).apply {
         duration = splashExitDurationMs()
         interpolator = LinearInterpolator()
         addUpdateListener { animation ->
             val progress = animation.animatedFraction
-            // 使用独立图标时先在原位交接，再起飞。
+            // 使用独立图标时先在原位交接，再沿景深轴推近虚化。
             val handoff = if (handoffEnd == 0f) 1f else (progress / handoffEnd).coerceAtMost(1f)
             if (replacementIcon != null) systemIconView.alpha = initialAlpha * (1f - handoff)
             val t = splashProgressAfter(progress, handoffEnd)
             icon.draw(t, initialAlpha * handoff * splashExitIconAlpha(t))
-            near?.draw(splashProgressAfter(t, 0.08f), splashTrailPrimaryAlpha(t))
-            far?.draw(splashProgressAfter(t, 0.16f), splashTrailSecondaryAlpha(t))
+            near?.draw(t, initialAlpha * handoff * splashTrailPrimaryAlpha(t))
+            far?.draw(t, initialAlpha * handoff * splashTrailSecondaryAlpha(t))
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) blur?.update(t)
             splashView.alpha = splashExitBackgroundAlpha(progress)
             if (!fadeStarted && splashView.alpha < 1f) {
@@ -214,32 +229,27 @@ private fun Context.startSplashFlyout(
     if (replacementIcon == null) start() else frameContainer.doOnPreDraw { start() }
 }
 
-private class FlightLayer(private val view: View, private val size: Int, private val travel: Float) {
-    private val startX = view.translationX
-    private val startY = view.translationY
-    private val scaleX = view.scaleX
-    private val scaleY = view.scaleY
-
-    init {
-        view.cameraDistance = size * 5f
-    }
+private class DepthFlyoutLayer(
+    private val view: View,
+    private val haloExpansion: Float = 0f,
+) {
+    private val baseScaleX = view.scaleX
+    private val baseScaleY = view.scaleY
 
     fun draw(t: Float, opacity: Float) {
-        val tilt = splashFlightTilt(t)
-        val scale = splashFlightScale(t)
-        view.translationX = startX + size * 0.12f * tilt
-        view.translationY = startY - travel * splashFlightDistance(t)
-        view.rotationX = -55f * tilt
-        view.rotationY = 18f * tilt
-        view.rotation = 6f * tilt
-        view.scaleX = scaleX * scale
-        view.scaleY = scaleY * scale
+        val scale = if (haloExpansion > 0f) {
+            splashDefocusHaloScale(t, haloExpansion)
+        } else {
+            splashFlightScale(t)
+        }
+        view.scaleX = baseScaleX * scale
+        view.scaleY = baseScaleY * scale
         view.alpha = opacity
     }
 }
 
 @RequiresApi(Build.VERSION_CODES.S)
-private class FlightBlur(private val view: View, size: Int) {
+private class DepthFieldBlur(private val view: View, size: Int) {
     private val maxRadius = splashExitBlurRadiusPx(size)
     private var level = 0
     private var disabled = false
@@ -250,12 +260,12 @@ private class FlightBlur(private val view: View, size: Int) {
             clear()
             return
         }
-        // 纵向拉长，横向保留轮廓。进度单调递增，整段最多创建八次效果。
+        // 各向同性光学景深虚化，进度单调递增，整段最多创建 SPLASH_BLUR_STEPS 次效果。
         val next = splashBlurLevel(t)
         if (next <= level) return
         val radius = maxRadius * next / SPLASH_BLUR_STEPS
         try {
-            view.setRenderEffect(RenderEffect.createBlurEffect(radius * 0.38f, radius, Shader.TileMode.DECAL))
+            view.setRenderEffect(RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.DECAL))
             level = next
         } catch (error: RuntimeException) {
             clear()

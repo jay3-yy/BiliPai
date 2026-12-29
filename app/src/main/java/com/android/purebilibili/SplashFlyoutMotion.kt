@@ -1,7 +1,6 @@
 package com.android.purebilibili
 
 import android.os.Build
-import kotlin.math.max
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
@@ -32,44 +31,39 @@ internal fun resolveSplashBlurMode(
     else -> SplashBlurMode.ICON
 }
 
-internal fun splashExitDurationMs(): Long = 300L
-internal fun splashExitTranslateYDp(): Float = 220f
-internal fun splashExitScaleEnd(): Float = 0.74f
-internal fun splashExitBlurRadiusPx(sizePx: Int): Float = sizePx * 0.085f
+internal fun splashExitDurationMs(): Long = 320L
+internal fun splashExitScaleEnd(): Float = 4.8f
+internal fun splashExitBlurRadiusPx(sizePx: Int): Float = sizePx * 0.11f
+internal fun splashFlyoutBlurPaddingPx(sizePx: Int): Int =
+    (splashExitBlurRadiusPx(sizePx) * 1.6f).roundToInt().coerceAtLeast(0)
 internal fun splashExitWaitTimeoutMs(): Long = splashExitDurationMs() + 500L
 
-internal const val SPLASH_BLUR_STEPS = 8
+internal const val SPLASH_BLUR_STEPS = 12
+internal const val SPLASH_ICON_EXIT_END = 0.78f
 
 internal fun splashBlurLevel(progress: Float): Int =
     (splashExitBlurProgress(progress) * SPLASH_BLUR_STEPS).roundToInt()
 
-internal fun splashExitTravelDistancePx(
-    iconCenterYPx: Float,
-    targetSizePx: Int,
-    minTravelPx: Float
-): Float {
-    if (iconCenterYPx <= 0f) return minTravelPx
-    val dynamicTravel = iconCenterYPx + targetSizePx + 24f
-    return max(minTravelPx, dynamicTravel)
-}
-
 internal fun splashExitBlurProgress(progress: Float): Float {
     val normalized = progress.coerceIn(0f, 1f)
-    val sharpHoldProgress = 0.10f
+    val sharpHoldProgress = 0.06f
     if (normalized <= sharpHoldProgress) return 0f
-    return splashSmoothStep((normalized - sharpHoldProgress) / 0.62f)
+    return splashSmoothStep((normalized - sharpHoldProgress) / 0.56f)
 }
 
 internal fun splashExitIconAlpha(progress: Float): Float {
-    if (progress <= 0.12f) return 1f
-    val normalized = ((progress - 0.12f) / 0.88f).coerceIn(0f, 1f)
-    return (1f - normalized.pow(1.6f)).coerceIn(0f, 1f)
+    val clamped = progress.coerceIn(0f, 1f)
+    if (clamped <= 0.14f) return 1f
+    if (clamped >= SPLASH_ICON_EXIT_END) return 0f
+    val normalized = ((clamped - 0.14f) / (SPLASH_ICON_EXIT_END - 0.14f)).coerceIn(0f, 1f)
+    return (1f - normalized.pow(1.45f)).coerceIn(0f, 1f)
 }
 
 internal fun splashExitBackgroundAlpha(progress: Float): Float {
-    if (progress <= 0.18f) return 1f
-    val normalized = ((progress - 0.18f) / 0.82f).coerceIn(0f, 1f)
-    return (1f - normalized.pow(1.1f)).coerceIn(0f, 1f)
+    val clamped = progress.coerceIn(0f, 1f)
+    if (clamped <= 0.08f) return 1f
+    val normalized = ((clamped - 0.08f) / 0.92f).coerceIn(0f, 1f)
+    return (1f - normalized.pow(1.15f)).coerceIn(0f, 1f)
 }
 
 internal fun splashFlyoutCornerRadiusPx(sizePx: Int): Float {
@@ -95,18 +89,22 @@ internal fun hasSplashFlyoutIconSize(widthPx: Int, heightPx: Int, density: Float
 }
 
 private fun splashTrailAlpha(trailProgress: Float, peakAlpha: Float, fadePower: Float): Float {
-    val fadeIn = (trailProgress / 0.18f).coerceIn(0f, 1f)
+    val fadeIn = (trailProgress / 0.22f).coerceIn(0f, 1f)
     return peakAlpha * fadeIn * fadeIn * (1f - trailProgress).pow(fadePower)
 }
 
 internal fun splashProgressAfter(progress: Float, start: Float): Float =
     ((progress - start) / (1f - start)).coerceIn(0f, 1f)
 
-internal fun splashTrailPrimaryAlpha(progress: Float): Float =
-    splashTrailAlpha(splashProgressAfter(progress, 0.08f), peakAlpha = 0.24f, fadePower = 1.15f)
+internal fun splashTrailPrimaryAlpha(progress: Float): Float {
+    val u = (progress.coerceIn(0f, 1f) / SPLASH_ICON_EXIT_END).coerceIn(0f, 1f)
+    return splashTrailAlpha(splashProgressAfter(u, 0.08f), peakAlpha = 0.22f, fadePower = 1.25f)
+}
 
-internal fun splashTrailSecondaryAlpha(progress: Float): Float =
-    splashTrailAlpha(splashProgressAfter(progress, 0.16f), peakAlpha = 0.13f, fadePower = 1.22f)
+internal fun splashTrailSecondaryAlpha(progress: Float): Float {
+    val u = (progress.coerceIn(0f, 1f) / SPLASH_ICON_EXIT_END).coerceIn(0f, 1f)
+    return splashTrailAlpha(splashProgressAfter(u, 0.16f), peakAlpha = 0.12f, fadePower = 1.35f)
+}
 
 internal enum class SplashFlyoutTargetType {
     SYSTEM_ICON,
@@ -130,13 +128,19 @@ private fun splashSmoothStep(value: Float): Float {
     return t * t * (3f - 2f * t)
 }
 
-// 用同一条线性时间轴分别计算位移和姿态，图标在离开屏幕前完成倾转。
-internal fun splashFlightDistance(t: Float): Float = t * t
-
-internal fun splashFlightTilt(t: Float): Float = splashSmoothStep(t / 0.78f)
+// 3D 景深推进：沿 Z 轴向镜头加速逼近，按透视投影放大并同步虚化消散。
+internal fun splashDepthProgress(t: Float): Float {
+    val u = (t.coerceIn(0f, 1f) / SPLASH_ICON_EXIT_END).coerceIn(0f, 1f)
+    return (1f - (1f - u).pow(1.75f)).coerceIn(0f, 1f)
+}
 
 internal fun splashFlightScale(t: Float): Float {
-    val approach = splashSmoothStep(t / 0.28f)
-    val retreat = splashSmoothStep(splashProgressAfter(t, 0.28f))
-    return 1f + 0.12f * approach - (1.12f - splashExitScaleEnd()) * retreat
+    val depth = splashDepthProgress(t)
+    val focalFactor = 1f - 1f / splashExitScaleEnd()
+    return 1f / (1f - focalFactor * depth)
+}
+
+internal fun splashDefocusHaloScale(t: Float, expansion: Float): Float {
+    val depth = splashDepthProgress(t)
+    return splashFlightScale(t) * (1f + expansion * depth)
 }
