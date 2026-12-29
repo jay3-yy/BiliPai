@@ -26,7 +26,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChangeIgnoreConsumed
+import androidx.compose.ui.platform.LocalLayoutDirection
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filter
 import com.android.purebilibili.core.ui.components.resolveMeasuredTabVisibilityDelta
@@ -611,7 +618,15 @@ private fun <T> AppMiuixSizedTabs(
         }
         val contentWidth = widths.fold(padding * 2 + gap * (options.size - 1)) { total, width -> total + width }
         val viewportWidth = minOf(contentWidth, maxWidth)
-        if (needsScroll) {
+        // 仅在内容实际超出视口时启用 horizontalScroll；若未溢出（scrollState.maxValue == 0）
+        // 仍挂接 horizontalScroll，横滑会被当作边界未消费位移通过 NestedScroll 冒泡，
+        // 误触发视频详情页的自由跟手返回（缩放闪屏）。
+        val canScrollHorizontally = shouldEnableMiuixNonGlassTabHorizontalScroll(
+            needsScroll = needsScroll,
+            contentWidthDp = contentWidth.value,
+            maxWidthDp = maxWidth.value,
+        )
+        if (canScrollHorizontally) {
             LaunchedEffect(scrollState, selectedIndex, widths, lefts, motionEnabled, density, centerSelectedTab) {
                 val left = with(density) { lefts[selectedIndex].roundToPx() }
                 val right = left + with(density) { widths[selectedIndex].roundToPx() }
@@ -635,6 +650,63 @@ private fun <T> AppMiuixSizedTabs(
         }
         val indicatorLefts = remember(lefts) { lefts.map { it.value } }
         val indicatorWidths = remember(widths) { widths.map { it.value } }
+        val layoutDirection = LocalLayoutDirection.current
+        val latestOptions by rememberUpdatedState(options)
+        val latestSelectedIndex by rememberUpdatedState(selectedIndex)
+        val latestOnSelectionChange by rememberUpdatedState(onSelectionChange)
+        val tabLeftsPx = remember(lefts, density) { with(density) { lefts.map { it.toPx() } } }
+        val tabWidthsPx = remember(widths, density) { with(density) { widths.map { it.toPx() } } }
+        val dragSelectModifier = if (nativeStyle && enabled && !canScrollHorizontally && options.size > 1) {
+            Modifier.pointerInput(tabLeftsPx, tabWidthsPx, layoutDirection) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val slop = viewConfiguration.touchSlop
+                    var totalDx = 0f
+                    var totalDy = 0f
+                    var dragging = false
+                    var lastDispatchedIndex = latestSelectedIndex
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Main)
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) {
+                            if (dragging) change.consume()
+                            break
+                        }
+                        val delta = change.positionChangeIgnoreConsumed()
+                        if (!dragging) {
+                            totalDx += delta.x
+                            totalDy += delta.y
+                            val absX = abs(totalDx)
+                            val absY = abs(totalDy)
+                            if (absY > slop && absY > absX) {
+                                // 纵向滑动让出给外层列表/下拉手势。
+                                break
+                            }
+                            if (absX > slop && absX >= absY) {
+                                dragging = true
+                            }
+                        }
+                        if (dragging) {
+                            change.consume()
+                            val localX = if (layoutDirection == LayoutDirection.Rtl) {
+                                size.width - change.position.x
+                            } else {
+                                change.position.x
+                            }
+                            val targetIndex = resolveMiuixNonGlassDraggedTabIndex(
+                                pointerX = localX,
+                                tabLeftsPx = tabLeftsPx,
+                                tabWidthsPx = tabWidthsPx,
+                            )
+                            if (targetIndex in latestOptions.indices && targetIndex != lastDispatchedIndex) {
+                                lastDispatchedIndex = targetIndex
+                                latestOnSelectionChange(latestOptions[targetIndex].value)
+                            }
+                        }
+                    }
+                }
+            }
+        } else Modifier
         Box(
             modifier = Modifier
                 // 放得下时整组居中；溢出时视口靠起始边，保留逐项宽度与横向滚动。
@@ -645,7 +717,8 @@ private fun <T> AppMiuixSizedTabs(
                 // 连续分段轨道与玻璃内的原生控件保留原有容器轮廓。
                 .then(if (nativeStyle && !drawTrack) Modifier else itemClip)
                 .background(if (drawTrack) tabColors.backgroundColor else Color.Transparent)
-                .horizontalScroll(scrollState, enabled = needsScroll)
+                .then(if (canScrollHorizontally) Modifier.horizontalScroll(scrollState, enabled = true) else Modifier)
+                .then(dragSelectModifier)
                 .selectableGroup()
                 .semantics { collectionInfo = CollectionInfo(1, options.size) },
         ) {
@@ -735,4 +808,35 @@ private fun <T> AppMiuixSizedTabs(
             }
         }
     }
+}
+
+internal fun shouldEnableMiuixNonGlassTabHorizontalScroll(
+    needsScroll: Boolean,
+    contentWidthDp: Float,
+    maxWidthDp: Float,
+): Boolean = needsScroll && contentWidthDp > maxWidthDp + 0.5f
+
+internal fun resolveMiuixNonGlassDraggedTabIndex(
+    pointerX: Float,
+    tabLeftsPx: List<Float>,
+    tabWidthsPx: List<Float>,
+): Int {
+    if (tabLeftsPx.isEmpty() || tabWidthsPx.size != tabLeftsPx.size) return 0
+    if (pointerX <= tabLeftsPx.first()) return 0
+    val lastIdx = tabLeftsPx.lastIndex
+    if (pointerX >= tabLeftsPx[lastIdx] + tabWidthsPx[lastIdx]) return lastIdx
+    var closestIndex = 0
+    var closestDistance = Float.MAX_VALUE
+    for (i in tabLeftsPx.indices) {
+        val left = tabLeftsPx[i]
+        val right = left + tabWidthsPx[i]
+        if (pointerX in left..right) return i
+        val center = left + tabWidthsPx[i] * 0.5f
+        val distance = abs(pointerX - center)
+        if (distance < closestDistance) {
+            closestDistance = distance
+            closestIndex = i
+        }
+    }
+    return closestIndex
 }

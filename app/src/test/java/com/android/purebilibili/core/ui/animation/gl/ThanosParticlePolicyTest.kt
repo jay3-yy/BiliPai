@@ -4,6 +4,7 @@ import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class ThanosParticlePolicyTest {
@@ -62,6 +63,30 @@ class ThanosParticlePolicyTest {
         assertTrue(shouldBeginThanosReflow(0.53f * THANOS_QUICK_TIME_SCALE, THANOS_QUICK_TIME_SCALE))
         assertFalse(shouldNotifyParticleAnimationComplete(false, 0.69f * THANOS_QUICK_TIME_SCALE, THANOS_DURATION_SECONDS))
         assertTrue(shouldNotifyParticleAnimationComplete(false, 0.71f * THANOS_QUICK_TIME_SCALE, THANOS_DURATION_SECONDS))
+    }
+
+    @Test
+    fun `delta seconds returns zero on first frame and clamps negative or hitch spikes`() {
+        assertEquals(0f, resolveThanosDeltaSeconds(1_000_000_000L, -1L))
+        assertEquals(0f, resolveThanosDeltaSeconds(900_000_000L, 1_000_000_000L))
+        assertTrue(abs(resolveThanosDeltaSeconds(1_016_000_000L, 1_000_000_000L) - 0.016f) < 0.0001f)
+        assertEquals(THANOS_MAX_DELTA_SECONDS, resolveThanosDeltaSeconds(1_500_000_000L, 1_000_000_000L))
+    }
+
+    @Test
+    fun `dissolve origin rejects degenerate or non-finite bounds`() {
+        assertNull(resolveThanosDissolveOrigin(10f, 10f, 0f, 0f, 0f, 100f))
+        assertNull(resolveThanosDissolveOrigin(10f, 10f, 0f, 0f, 100f, 0f))
+        assertNull(resolveThanosDissolveOrigin(Float.NaN, 10f, 0f, 0f, 100f, 100f))
+        assertEquals(0.75f to 0.25f, resolveThanosDissolveOrigin(175f, 75f, 100f, 50f, 100f, 100f))
+    }
+
+    @Test
+    fun `texture dimensions preserve aspect ratio when downscaling oversized snapshots`() {
+        assertEquals(1080 to 720, resolveThanosTextureDimensions(1080, 720, 4096))
+        assertEquals(1024 to 4096, resolveThanosTextureDimensions(2048, 8192, 4096))
+        assertEquals(4096 to 2048, resolveThanosTextureDimensions(8192, 4096, 4096))
+        assertEquals(1 to 1, resolveThanosTextureDimensions(0, 100, 4096))
     }
 
 }

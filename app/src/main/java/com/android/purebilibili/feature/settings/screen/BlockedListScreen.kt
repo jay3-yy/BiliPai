@@ -52,10 +52,16 @@ import com.android.purebilibili.core.ui.components.AppTabRowRole
 import com.android.purebilibili.core.ui.components.AppThemeAdaptiveTabRow
 import com.android.purebilibili.core.ui.components.UserLevelBadge
 import com.android.purebilibili.core.util.ShareUtils
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.purebilibili.core.ui.AdaptiveLoadingIndicator
 import com.android.purebilibili.core.ui.AppDialogAction
+
+private val blockedListPersistenceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
 private enum class BlockedListTab { LOCAL, BILIBILI }
 
@@ -195,9 +201,13 @@ fun BlockedListScreen(
                         dissolvingBlockedMids = dissolvingBlockedMids + mid
                     },
                     onUnblockConfirmed = { mid ->
-                        scope.launch {
+                        val unblockedText = context.getString(R.string.release648_blacklist_local_unblocked)
+                        // 已确认的解除屏蔽不随页面退出取消，避免动画期间返回导致操作丢失。
+                        blockedListPersistenceScope.launch {
                             repository.unblockUp(mid)
-                            blockedListMessage = context.getString(R.string.release648_blacklist_local_unblocked)
+                            withContext(Dispatchers.Main.immediate) {
+                                blockedListMessage = unblockedText
+                            }
                         }
                     },
                     bottomContentPadding = bottomContentPadding,

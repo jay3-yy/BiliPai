@@ -26,7 +26,7 @@ import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.AppSpacingTokens
 import com.android.purebilibili.core.ui.AppSurfaceTokens
 import com.android.purebilibili.core.ui.ContainerLevel
-import com.android.purebilibili.core.ui.animation.DissolvableVideoCard
+import com.android.purebilibili.core.ui.animation.MaybeDissolvableVideoCard
 import com.android.purebilibili.core.ui.blur.LocalAppGlassContainer
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppSurface
@@ -205,7 +205,7 @@ private fun HomeRefreshUndoOverlay(
                 bottom = undoPillBottomPadding,
             )
         ) {
-            DissolvableVideoCard(
+            MaybeDissolvableVideoCard(
                 isDissolving = undoDissolving,
                 onDissolveComplete = {
                     undoDissolving = false

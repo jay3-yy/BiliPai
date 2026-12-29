@@ -37,13 +37,25 @@ internal suspend fun captureAudioNowPlayingWindowSnapshot(
     ) return null
     val location = IntArray(2)
     root.getLocationInWindow(location)
-    val source = Rect(
+    val rawSource = Rect(
         floor(bounds.left).toInt(), floor(bounds.top).toInt(),
         ceil(bounds.right).toInt(), ceil(bounds.bottom).toInt(),
     )
-    // A moving/offscreen bar has no complete capsule to capture; use the normal close fallback.
-    if (source.isEmpty || source.left < location[0] || source.top < location[1] ||
-        source.right > location[0] + root.width || source.bottom > location[1] + root.height
+    if (rawSource.isEmpty) return null
+    val windowLeft = location[0]
+    val windowTop = location[1]
+    val windowRight = windowLeft + root.width
+    val windowBottom = windowTop + root.height
+    // Clamp minor subpixel rounding at window edges, while still skipping bars mostly offscreen.
+    val source = Rect(
+        rawSource.left.coerceIn(windowLeft, windowRight),
+        rawSource.top.coerceIn(windowTop, windowBottom),
+        rawSource.right.coerceIn(windowLeft, windowRight),
+        rawSource.bottom.coerceIn(windowTop, windowBottom),
+    )
+    if (source.isEmpty ||
+        source.width() * 5 < rawSource.width() * 4 ||
+        source.height() * 5 < rawSource.height() * 4
     ) return null
     return suspendCancellableCoroutine { continuation ->
         val bitmap = Bitmap.createBitmap(source.width(), source.height(), Bitmap.Config.ARGB_8888)

@@ -1132,6 +1132,7 @@ internal fun SubReplyDetailContent(
                             isDissolving = pageActive && item.rpid in dissolvingIds,
                             onDissolveComplete = { if (pageActive) onDeleteComment?.invoke(item.rpid) },
                             cardId = "subreply_detail_${item.rpid}",
+                            publishGlobalDissolveState = false,
                             // 树状行共享连续的连接线，分支增减时跟随列表布局一次落位。
                             modifier = (if (threadRow == null) {
                                 videoCommentItemModifier(animatePlacement = true).padding(bottom = 1.dp)

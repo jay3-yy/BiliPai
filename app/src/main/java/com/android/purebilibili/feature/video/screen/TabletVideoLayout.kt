@@ -1524,6 +1524,7 @@ internal fun TabletSecondaryContent(
                                     isDissolving = reply.rpid in commentState.dissolvingIds,
                                     onDissolveComplete = { commentActions.deleteComment(reply.rpid) },
                                     cardId = "comment_${reply.rpid}",
+                                    publishGlobalDissolveState = false,
                                     // 小间距防止裁剪；淡入淡出作用于整个评论槽位。
                                     modifier = videoCommentItemModifier().padding(bottom = 1.dp)
                                 ) {
