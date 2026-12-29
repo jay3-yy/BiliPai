@@ -282,6 +282,44 @@ class BackgroundPlaybackPolicyTest {
                 isLeavingByNavigation = false,
                 stopPlaybackOnExit = false,
                 keepForAudioNowPlaying = keepForAudioHost,
+                isAudioModeHostActive = true,
+            )
+        )
+        // 停留在专用听视频页息屏时（非返回离开、非显式关闭本次后台），即使全局设置了离开停止也不应 1~2 秒后中断播音
+        assertTrue(
+            shouldContinueBackgroundAudioByPolicy(
+                backgroundPlaybackEnabled = false,
+                mode = SettingsManager.MiniPlayerMode.OFF,
+                isActive = true,
+                isLeavingByNavigation = false,
+                stopPlaybackOnExit = true,
+                keepForAudioNowPlaying = keepForAudioHost,
+                isAudioModeHostActive = true,
+            )
+        )
+        // 返回离开听视频页仍受离开停止策略约束
+        assertFalse(
+            shouldContinueBackgroundAudioByPolicy(
+                backgroundPlaybackEnabled = false,
+                mode = SettingsManager.MiniPlayerMode.OFF,
+                isActive = true,
+                isLeavingByNavigation = true,
+                stopPlaybackOnExit = true,
+                keepForAudioNowPlaying = keepForAudioHost,
+                isAudioModeHostActive = true,
+            )
+        )
+        // 本次会话显式禁用后台播放时仍暂停
+        assertFalse(
+            shouldContinueBackgroundAudioByPolicy(
+                backgroundPlaybackEnabled = false,
+                mode = SettingsManager.MiniPlayerMode.OFF,
+                isActive = true,
+                isLeavingByNavigation = false,
+                stopPlaybackOnExit = true,
+                keepForAudioNowPlaying = keepForAudioHost,
+                sessionOverride = false,
+                isAudioModeHostActive = true,
             )
         )
     }

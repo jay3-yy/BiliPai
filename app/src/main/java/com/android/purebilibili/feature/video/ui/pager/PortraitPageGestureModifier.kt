@@ -357,9 +357,11 @@ internal fun Modifier.portraitPageGestures(
                 if (cleanScreenState.value) {
                     callbacks.onExitCleanScreen()
                 } else {
-                    callbacks.onToggleOverlay(
-                        resolvePortraitOverlayVisibilityAfterTap(overlayVisibleState.value)
-                    )
+                    callbacks.triggerLockHaptic(HapticType.LIGHT)
+                    togglePlayerPlaybackFromUserAction(exoPlayer)
+                    if (!overlayVisibleState.value) {
+                        callbacks.onToggleOverlay(true)
+                    }
                 }
             },
             onDoubleTap = { offset ->

@@ -149,10 +149,16 @@ internal fun shouldContinueBackgroundAudioByPolicy(
     shouldKeepPlaybackForPipTransition: Boolean = false,
     keepForAudioNowPlaying: Boolean = false,
     sessionOverride: Boolean? = null,
+    isAudioModeHostActive: Boolean = false,
 ): Boolean {
+    if (!isActive) return false
+    // 停留在专用「听视频」页面时息屏/切后台（非返回离开且未被本次会话显式禁用），
+    // 与 VideoPlayerState.ON_PAUSE 的 isInAudioMode 语义保持一致，避免先放行 1~2 秒后又在后台入口暂停。
+    if (isAudioModeHostActive && !isLeavingByNavigation && !shouldKeepPlaybackForPipTransition && sessionOverride != false) {
+        return true
+    }
     // 临时开启仅允许当前内容切后台或锁屏播放，返回离开仍受全局停止设置约束。
     if (stopPlaybackOnExit && (isLeavingByNavigation || sessionOverride != true)) return false
-    if (!isActive) return false
     // 已开启后台播放且处于听视频/底栏听音会话时，即便离开播放页在后台音频模式（mode=OFF）下也应继续后台播音。
     if (keepForAudioNowPlaying && (sessionOverride ?: backgroundPlaybackEnabled)) return true
     if (isLeavingByNavigation && mode == SettingsManager.MiniPlayerMode.OFF) return false
@@ -3164,6 +3170,7 @@ class MiniPlayerManager private constructor(private val context: Context) :
                 barEnabled = SettingsManager.getAudioNowPlayingBarEnabledSync(context),
                 isAudioModeHostActive = isAudioModeHostActive,
             ),
+            isAudioModeHostActive = isAudioModeHostActive,
         )
     }
 

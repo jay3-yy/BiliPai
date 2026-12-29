@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.live
 
+import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import com.android.purebilibili.data.model.response.CodecInfo
@@ -272,6 +273,21 @@ internal fun resolveLivePreferredCandidateIndex(candidates: List<LivePlaybackCan
     }
     return if (codecIndex >= 0) codecIndex else formatIndex
 }
+
+/**
+ * 构建直播 MediaItem：锁定直播播放倍速在 1.0x，禁用 Media3 默认的 0.97x~1.03x 追帧变速，
+ * 避免触发软件 Sonic 重采样引入额外音频缓冲延迟与原画流音画漂移。
+ */
+internal fun buildLiveMediaItem(playUrl: String): MediaItem =
+    MediaItem.Builder()
+        .setUri(playUrl)
+        .setLiveConfiguration(
+            MediaItem.LiveConfiguration.Builder()
+                .setMinPlaybackSpeed(1.0f)
+                .setMaxPlaybackSpeed(1.0f)
+                .build()
+        )
+        .build()
 
 internal const val LIVE_FIRST_FRAME_TIMEOUT_MS = 7_000L
 

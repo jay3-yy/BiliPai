@@ -8112,6 +8112,8 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
             }
         }
         return com.android.purebilibili.feature.video.companion.VideoCompanionPlaybackSnapshot(
+            aid = current.info.aid,
+            upMid = current.info.owner.mid,
             bvid = current.info.bvid,
             cid = current.info.cid,
             pageIndex = pageIndex,

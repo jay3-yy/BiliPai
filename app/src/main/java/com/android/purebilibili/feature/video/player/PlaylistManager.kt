@@ -410,9 +410,15 @@ object PlaylistManager {
     fun setExternalPlaylist(
         items: List<PlaylistItem>,
         startIndex: Int = 0,
-        source: ExternalPlaylistSource = ExternalPlaylistSource.UNKNOWN
+        source: ExternalPlaylistSource = ExternalPlaylistSource.UNKNOWN,
+        sequentialForSession: Boolean = false,
     ): PlaylistSession {
-        resetTemporaryTransport()
+        if (sequentialForSession) {
+            _playMode.value = PlayMode.SEQUENTIAL
+            _shuffleEnabled.value = false
+        } else {
+            resetTemporaryTransport()
+        }
         val session = beginPlaylistSession()
         nextOverrideIndex = null
         userEdited = false

@@ -277,6 +277,7 @@ fun AudioModeScreen(
     initialBvid: String = "",
     initialCid: Long = 0L,
     initialResumePositionMs: Long = 0L,
+    autoPlayOnEntry: Boolean = false,
     titleOverride: String? = null
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -441,7 +442,9 @@ fun AudioModeScreen(
             viewModel = viewModel,
             bvid = initialBvid,
             cid = initialCid,
-            fallbackResumePositionMs = initialResumePositionMs
+            fallbackResumePositionMs = initialResumePositionMs,
+            defaultAutoPlay = true,
+            forceAutoPlayOnEntry = autoPlayOnEntry,
         )
     } else {
         null

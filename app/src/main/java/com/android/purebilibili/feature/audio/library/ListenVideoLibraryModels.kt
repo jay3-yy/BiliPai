@@ -55,3 +55,10 @@ internal enum class ListenVideoSection {
     ARTISTS,
     LOCAL
 }
+
+@Immutable
+internal data class ListenVideoSectionPreferences(
+    val hiddenSections: Set<ListenVideoSection> = emptySet(),
+    val visibleSections: List<ListenVideoSection> = ListenVideoSection.entries,
+    val defaultSection: ListenVideoSection = ListenVideoSection.PLAYLISTS,
+)

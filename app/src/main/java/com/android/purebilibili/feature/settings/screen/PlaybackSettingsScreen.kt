@@ -51,6 +51,7 @@ import com.android.purebilibili.core.store.DEFAULT_QUALITY_SWITCH_FAILURE_DIALOG
 import com.android.purebilibili.core.store.DEFAULT_QUALITY_SWITCH_FAILURE_DIALOG_ONCE_ENABLED
 import com.android.purebilibili.core.store.DEFAULT_PLAYBACK_SPEED_OPTIONS
 import com.android.purebilibili.core.store.SettingsManager
+import com.android.purebilibili.feature.audio.library.displayTitle
 import com.android.purebilibili.core.util.isPictureInPicturePermissionGranted
 import com.android.purebilibili.core.util.openPictureInPictureSettings
 import com.android.purebilibili.core.store.LONG_PRESS_SPEED_HINT_ALPHA_MAX
@@ -1239,6 +1240,82 @@ SettingsItemAnchor("playback.data_saver_mode") {
                             }
                         },
                         iconTint = AppContentColors.secondaryText()
+                    )
+                }
+                AppPreferenceDivider()
+                val listenSectionPrefs = remember(
+                    playbackPreferences.listenVideoHiddenSectionsRaw,
+                    playbackPreferences.listenVideoDefaultSectionRaw,
+                ) {
+                    com.android.purebilibili.feature.audio.library.reconcileListenVideoSectionPreferences(
+                        playbackPreferences.listenVideoHiddenSectionsRaw,
+                        playbackPreferences.listenVideoDefaultSectionRaw,
+                    )
+                }
+                var showListenSectionsDialog by rememberSaveable { mutableStateOf(false) }
+                SettingsItemAnchor("playback.listen_video_visible_sections") {
+                    AppPreference(
+                        icon = rememberSettingsSemanticIcon(SettingsIconRole.DISPLAY_STYLE),
+                        title = "听歌页顶部分类",
+                        subtitle = com.android.purebilibili.feature.audio.library
+                            .formatListenVideoVisibleSectionsSummary(context, listenSectionPrefs.visibleSections),
+                        onClick = { showListenSectionsDialog = true },
+                        iconTint = AppContentColors.secondaryText(),
+                    )
+                }
+                if (showListenSectionsDialog) {
+                    com.android.purebilibili.feature.audio.screen.ListenVideoSectionsCustomizeDialog(
+                        prefs = listenSectionPrefs,
+                        showDefaultSectionPicker = false,
+                        onSave = { nextHidden, nextDefault ->
+                            settingsScope.launch {
+                                val visible = com.android.purebilibili.feature.audio.library
+                                    .resolveVisibleListenVideoSections(nextHidden)
+                                val reconciledDefault = com.android.purebilibili.feature.audio.library
+                                    .resolveDefaultListenVideoSection(nextDefault.name, visible)
+                                SettingsManager.updateListenVideoSectionPreferences(
+                                    context = context,
+                                    hiddenSectionsRaw = com.android.purebilibili.feature.audio.library
+                                        .serializeHiddenListenVideoSections(nextHidden),
+                                    defaultSectionRaw = reconciledDefault.name,
+                                )
+                            }
+                        },
+                        onDismiss = { showListenSectionsDialog = false },
+                    )
+                }
+                AppPreferenceDivider()
+                SettingsItemAnchor("playback.listen_video_default_section") {
+                    val sectionOptions = remember(listenSectionPrefs.visibleSections, context) {
+                        listenSectionPrefs.visibleSections.map { section ->
+                            AppSegmentOption(
+                                value = section,
+                                label = section.displayTitle(context),
+                            )
+                        }
+                    }
+                    SettingsSingleChoicePreference(
+                        icon = rememberSettingsSemanticIcon(SettingsIconRole.STARTUP_RESUME),
+                        title = "听歌页默认分类",
+                        subtitle = if (listenSectionPrefs.visibleSections.size <= 1) {
+                            "当前仅保留「${listenSectionPrefs.defaultSection.displayTitle(context)}」"
+                        } else {
+                            "进入底部听歌页时默认打开「${listenSectionPrefs.defaultSection.displayTitle(context)}」"
+                        },
+                        options = sectionOptions,
+                        selectedValue = listenSectionPrefs.defaultSection,
+                        enabled = listenSectionPrefs.visibleSections.size > 1,
+                        onSelectionChange = { section ->
+                            settingsScope.launch {
+                                SettingsManager.updateListenVideoSectionPreferences(
+                                    context = context,
+                                    hiddenSectionsRaw = com.android.purebilibili.feature.audio.library
+                                        .serializeHiddenListenVideoSections(listenSectionPrefs.hiddenSections),
+                                    defaultSectionRaw = section.name,
+                                )
+                            }
+                        },
+                        iconTint = AppContentColors.secondaryText(),
                     )
                 }
                 AppPreferenceDivider()
@@ -2807,6 +2884,8 @@ internal enum class PlaybackMiniPlayerGroup(
         "playback.audio_spectrum_enabled",
         "playback.startup_auto_play_enabled",
         "playback.listen_video_auto_resume",
+        "playback.listen_video_visible_sections",
+        "playback.listen_video_default_section",
         "playback.music_player_ui_style",
         "playback.podcast_video_preview_enabled",
         "playback.music_lyrics_ui_style",

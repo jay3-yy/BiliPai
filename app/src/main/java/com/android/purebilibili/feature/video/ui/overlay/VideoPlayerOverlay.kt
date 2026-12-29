@@ -2632,6 +2632,9 @@ private fun OverlayPortraitMoreMenuHost(
         add(PortraitMoreMenuEntry.SEND_DANMAKU, action = actions.onDanmakuInputClick)
         add(PortraitMoreMenuEntry.DANMAKU_SETTINGS, action = onShowDanmakuSettings)
         if (state.bvid.isNotBlank()) {
+            if (portraitFullscreenChrome) {
+                actions.onNotInterested?.let { add(PortraitMoreMenuEntry.NOT_INTERESTED, action = it) }
+            }
             if (showDislikeAction) {
                 add(
                     PortraitMoreMenuEntry.DISLIKE,

@@ -574,6 +574,7 @@ data class VideoPlayerOverlayActions(
     val onToggleFollow: () -> Unit = {},
     val onToggleLike: () -> Unit = {},
     val onDislike: () -> Unit = {},
+    val onNotInterested: (() -> Unit)? = null,
     val onCoin: () -> Unit = {},
     val onToggleFavorite: () -> Unit = {},
     val onDrawerVideoClick: (String, android.os.Bundle?) -> Unit = { _, _ -> },

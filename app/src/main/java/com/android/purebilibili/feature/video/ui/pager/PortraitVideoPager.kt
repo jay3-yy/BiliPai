@@ -5,6 +5,7 @@
 
 package com.android.purebilibili.feature.video.ui.pager
 
+import com.android.purebilibili.core.store.withDislikedVideoFeedback
 import com.android.purebilibili.feature.video.ui.overlay.rememberPlayerQualityOptions
 import com.android.purebilibili.feature.video.ui.components.GlassSpeedNumber
 import com.android.purebilibili.feature.video.ui.components.PlayerFeedbackNumber
@@ -2235,6 +2236,34 @@ fun PortraitVideoPager(
                 },
                 onRequestVideoChange = handleRequestVideoChange,
                 onRequestCollectionItem = handleRequestCollectionItem,
+                onNotInterested = { targetBvid, targetTitle, creatorMid, creatorName ->
+                    val normalizedBvid = targetBvid.trim()
+                    if (normalizedBvid.isNotBlank()) {
+                        val appContext = context.applicationContext
+                        scope.launch(Dispatchers.IO) {
+                            val currentSnapshot = com.android.purebilibili.core.store.TodayWatchFeedbackStore
+                                .getSnapshot(appContext)
+                            val updated = currentSnapshot.withDislikedVideoFeedback(
+                                video = com.android.purebilibili.core.store.TodayWatchDislikedVideoSnapshot(
+                                    bvid = normalizedBvid,
+                                    title = targetTitle,
+                                    creatorMid = creatorMid,
+                                    creatorName = creatorName,
+                                    dislikedAtMillis = System.currentTimeMillis(),
+                                ),
+                                keywords = emptySet(),
+                                includeCreatorSignal = false,
+                            )
+                            com.android.purebilibili.core.store.TodayWatchFeedbackStore.saveSnapshot(appContext, updated)
+                        }
+                    }
+                    val nextPage = page + 1
+                    if (nextPage < pageItems.size) {
+                        scope.launch { pagerState.animateScrollToPage(nextPage) }
+                    } else if (recommendationsManagedExternally) {
+                        onLoadMoreRecommendations()
+                    }
+                },
                 sharedVideoSurface = sharedPortraitVideoSurface,
                 stageWidthDp = stageWidthDp,
             )
@@ -2953,6 +2982,7 @@ private fun VideoPageItem(
     onPortraitOverlayVisibleChange: (Boolean) -> Unit,
     onRequestVideoChange: (String) -> Unit,
     onRequestCollectionItem: (bvid: String, cid: Long, collectionContext: UgcSeason?) -> Unit,
+    onNotInterested: (bvid: String, title: String, creatorMid: Long, creatorName: String) -> Unit = { _, _, _, _ -> },
     sharedVideoSurface: @Composable (PortraitVideoSurfaceHostParams) -> Unit,
     stageWidthDp: Float? = null,
 ) {
@@ -4501,6 +4531,22 @@ private fun VideoPageItem(
             )
         }
 
+        // 竖屏单击暂停态中央播放图标提示
+        PortraitPausedCenterIndicator(
+            visible = isCurrentPage &&
+                !isPlaying &&
+                !exoPlayer.playWhenReady &&
+                exoPlayer.playbackState != Player.STATE_BUFFERING &&
+                !isLoading &&
+                !isInPipMode &&
+                !isSeekGesture &&
+                !isLongPressing &&
+                !seekFeedbackVisible &&
+                !portraitCleanScreen,
+            backdrop = portraitFeedbackBackdrop,
+            modifier = Modifier.align(Alignment.Center),
+        )
+
         // 双击左右区快进/后退视觉反馈
         LaunchedEffect(seekFeedbackGeneration) {
             if (seekFeedbackGeneration > 0L) {
@@ -4795,6 +4841,12 @@ private fun VideoPageItem(
                     if (canHandlePortraitInteraction) {
                         pageEngagementSession.toggleDislike()
                     }
+                },
+                onNotInterested = {
+                    val creatorMid = portraitDetailInfo?.owner?.mid?.takeIf { it > 0L } ?: authorMid
+                    val creatorName = portraitDetailInfo?.owner?.name?.takeIf { it.isNotBlank() } ?: authorName
+                    showPortraitFeedback(context.getString(R.string.w11_marked_not_interested))
+                    onNotInterested(bvid, title, creatorMid, creatorName)
                 },
                 onPipClick = {
                     val hostActivity = context.findActivity()
@@ -5387,6 +5439,38 @@ internal fun resolvePortraitOverlayControlsVisible(
 
 internal fun resolvePortraitOverlayVisibilityAfterTap(currentlyVisible: Boolean): Boolean {
     return !currentlyVisible
+}
+
+@Composable
+private fun PortraitPausedCenterIndicator(
+    visible: Boolean,
+    backdrop: top.yukonga.miuix.kmp.blur.Backdrop?,
+    modifier: Modifier = Modifier,
+) {
+    AnimatedVisibility(
+        visible = visible,
+        modifier = modifier,
+        enter = fadeIn(animationSpec = tween(120)),
+        exit = fadeOut(animationSpec = tween(120)),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(72.dp)
+                .playerFeedbackSurface(
+                    shape = androidx.compose.foundation.shape.CircleShape,
+                    fallback = Color.Black.copy(alpha = 0.45f),
+                    source = backdrop,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            AppIcon(
+                imageVector = com.android.purebilibili.core.ui.rememberAppPlayIcon(),
+                contentDescription = stringResource(R.string.vp_ov_play),
+                tint = Color.White.copy(alpha = 0.92f),
+                modifier = Modifier.size(36.dp),
+            )
+        }
+    }
 }
 
 internal fun resolvePortraitFavoriteAction(

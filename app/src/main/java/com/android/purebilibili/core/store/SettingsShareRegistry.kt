@@ -577,6 +577,8 @@ internal object SettingsShareRegistry {
             IntShareablePreferenceDefinition(KEY_SLEEP_TIMER_FADE_DURATION_SEC, SettingsShareSection.PLAYBACK),
             BooleanShareablePreferenceDefinition(KEY_AUDIO_SPECTRUM_ENABLED, SettingsShareSection.PLAYBACK),
             BooleanShareablePreferenceDefinition(KEY_LISTEN_VIDEO_AUTO_RESUME, SettingsShareSection.PLAYBACK),
+            StringShareablePreferenceDefinition(KEY_LISTEN_VIDEO_HIDDEN_SECTIONS, SettingsShareSection.PLAYBACK),
+            StringShareablePreferenceDefinition(KEY_LISTEN_VIDEO_DEFAULT_SECTION, SettingsShareSection.PLAYBACK),
             BooleanShareablePreferenceDefinition(KEY_AUDIO_NOW_PLAYING_BAR_ENABLED, SettingsShareSection.PLAYBACK),
             BooleanShareablePreferenceDefinition(KEY_VIDEO_AMBIENT_ENABLED, SettingsShareSection.PLAYBACK),
             IntShareablePreferenceDefinition(KEY_VIDEO_AMBIENT_STRENGTH, SettingsShareSection.PLAYBACK),

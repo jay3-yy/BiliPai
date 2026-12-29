@@ -4,6 +4,7 @@ import android.content.Context
 import com.android.purebilibili.R
 import com.android.purebilibili.core.store.ContentFilterRules
 import com.android.purebilibili.core.store.SettingsManager
+import com.android.purebilibili.feature.audio.library.displayTitle
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import com.android.purebilibili.core.util.localizedString
@@ -97,6 +98,35 @@ private fun buildPlaybackSettingDirectory(): List<PlaybackSettingItem> = listOf(
     PlaybackSettingItem("playback.bluetooth_media_button_behavior", localizedString(R.string.w10v_headset_media_buttons, "耳机上下曲按键"), SettingsRootCategory.PLAYBACK_QUALITY, SettingsSearchFocusIds.PLAYBACK_MINI_PLAYER, { context -> com.android.purebilibili.core.store.player.PiliPlayerMenuStore.bluetoothMediaButtonBehavior(context).map { it.label } }, aliases = listOf("蓝牙按键", "耳机双击", "耳机三击", "快进15秒", "切歌按键")),
     PlaybackSettingItem("playback.startup_auto_play_enabled", localizedString(R.string.pb_title_startup_auto_play_enabled, "重新打开后继续播放"), SettingsRootCategory.PLAYBACK_QUALITY, SettingsSearchFocusIds.PLAYBACK_MINI_PLAYER, { context -> com.android.purebilibili.core.store.SettingsManager .getStartupAutoPlayEnabled(context).map { if (it) localizedString(R.string.vp_ov_enable, "开启") else localizedString(R.string.w15_off, "关闭") } }),
     PlaybackSettingItem("playback.listen_video_auto_resume", localizedString(R.string.pb_title_listen_video_auto_resume, "进入听视频时自动续播"), SettingsRootCategory.PLAYBACK_QUALITY, SettingsSearchFocusIds.PLAYBACK_MINI_PLAYER, { context -> com.android.purebilibili.core.store.SettingsManager .getListenVideoAutoResume(context).map { if (it) localizedString(R.string.vp_ov_enable, "开启") else localizedString(R.string.w15_off, "关闭") } }),
+    PlaybackSettingItem(
+        "playback.listen_video_visible_sections",
+        "听歌页顶部分类",
+        SettingsRootCategory.PLAYBACK_QUALITY,
+        SettingsSearchFocusIds.PLAYBACK_MINI_PLAYER,
+        { context ->
+            com.android.purebilibili.core.store.SettingsManager.getListenVideoHiddenSectionsRaw(context).map { raw ->
+                val prefs = com.android.purebilibili.feature.audio.library.reconcileListenVideoSectionPreferences(raw, null)
+                com.android.purebilibili.feature.audio.library.formatListenVideoVisibleSectionsSummary(context, prefs.visibleSections)
+            }
+        },
+        aliases = listOf("听歌", "听视频", "顶部分类", "隐藏分类", "隐藏顶部分类", "本地歌曲", "播放列表", "专辑", "歌手"),
+    ),
+    PlaybackSettingItem(
+        "playback.listen_video_default_section",
+        "听歌页默认分类",
+        SettingsRootCategory.PLAYBACK_QUALITY,
+        SettingsSearchFocusIds.PLAYBACK_MINI_PLAYER,
+        { context ->
+            com.android.purebilibili.core.store.SettingsManager.getPlaybackPreferencesSettings(context).map { settings ->
+                val prefs = com.android.purebilibili.feature.audio.library.reconcileListenVideoSectionPreferences(
+                    settings.listenVideoHiddenSectionsRaw,
+                    settings.listenVideoDefaultSectionRaw,
+                )
+                prefs.defaultSection.displayTitle(context)
+            }
+        },
+        aliases = listOf("听歌", "听视频", "默认分类", "默认进入本地", "本地歌曲", "默认标签"),
+    ),
     PlaybackSettingItem("playback.pip_no_danmaku_enabled", localizedString(R.string.pb_title_pip_no_danmaku_enabled, "小窗中隐藏弹幕"), SettingsRootCategory.PLAYBACK_QUALITY, SettingsSearchFocusIds.PLAYBACK_MINI_PLAYER, { context -> com.android.purebilibili.core.store.SettingsManager .getPipNoDanmakuEnabled(context).map { if (it) localizedString(R.string.vp_ov_enable, "开启") else localizedString(R.string.w15_off, "关闭") } }),
     PlaybackSettingItem("playback.audio_mode_auto_pip_enabled", localizedString(R.string.pb_title_audio_mode_auto_pip_enabled, "听视频离开时自动进入画中画"), SettingsRootCategory.PLAYBACK_QUALITY, SettingsSearchFocusIds.PLAYBACK_MINI_PLAYER, { context -> com.android.purebilibili.core.store.SettingsManager .getAudioModeAutoPipEnabled(context).map { if (it) localizedString(R.string.vp_ov_enable, "开启") else localizedString(R.string.w15_off, "关闭") } }),
     PlaybackSettingItem("playback.player_diagnostic_logging_enabled", localizedString(R.string.pb_title_player_diagnostic_logging_enabled, "记录播放问题"), SettingsRootCategory.PLAYER_DIAGNOSTICS, SettingsSearchFocusIds.PLAYBACK_DEBUG, { context -> com.android.purebilibili.core.store.SettingsManager .getPlayerDiagnosticLoggingEnabled(context).map { if (it) localizedString(R.string.vp_ov_enable, "开启") else localizedString(R.string.w15_off, "关闭") } }),

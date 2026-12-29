@@ -85,6 +85,7 @@ internal class ListenVideoViewModel(
     private var lastDetailRequest: (suspend () -> Result<List<FavoriteData>>)? = null
     private val accountRequests = AccountScopedRequests(viewModelScope)
     private var isPageActive = false
+    private var hasUserSelectedSection = false
     private var needsAccountReload = false
     private var backgroundTrimJob: Job? = null
 
@@ -280,6 +281,26 @@ internal class ListenVideoViewModel(
     }
 
     fun selectSection(section: ListenVideoSection) {
+        hasUserSelectedSection = true
+        updateSection(section)
+    }
+
+    fun syncConfiguredSection(
+        defaultSection: ListenVideoSection,
+        visibleSections: List<ListenVideoSection>,
+    ) {
+        val current = _uiState.value.section
+        val target = when {
+            current !in visibleSections -> defaultSection
+            !hasUserSelectedSection -> defaultSection
+            else -> current
+        }
+        if (target != current) {
+            updateSection(target)
+        }
+    }
+
+    private fun updateSection(section: ListenVideoSection) {
         _uiState.update { it.copy(section = section) }
         if (sectionRequiresBiliIndex(section) && !indexCompleted) {
             indexLibrary()

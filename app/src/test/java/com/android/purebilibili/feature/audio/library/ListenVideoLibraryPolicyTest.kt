@@ -165,4 +165,34 @@ class ListenVideoLibraryPolicyTest {
         artistName = "Artist",
         artistAvatarUrl = "face"
     )
+
+    @Test
+    fun sectionPreferencesKeepAtLeastOneVisibleAndReconcileDefault() {
+        val defaultPrefs = reconcileListenVideoSectionPreferences(rawHidden = "", rawDefault = "")
+        assertEquals(ListenVideoSection.entries, defaultPrefs.visibleSections)
+        assertEquals(ListenVideoSection.PLAYLISTS, defaultPrefs.defaultSection)
+
+        val localOnlyHidden = setOf(
+            ListenVideoSection.PLAYLISTS,
+            ListenVideoSection.ALBUMS,
+            ListenVideoSection.ARTISTS,
+        )
+        val rawHidden = serializeHiddenListenVideoSections(localOnlyHidden)
+        val localOnly = reconcileListenVideoSectionPreferences(rawHidden = rawHidden, rawDefault = "PLAYLISTS")
+        assertEquals(listOf(ListenVideoSection.LOCAL), localOnly.visibleSections)
+        assertEquals(ListenVideoSection.LOCAL, localOnly.defaultSection)
+
+        // Cannot hide the last remaining visible section.
+        assertEquals(null, toggleListenVideoSectionVisibility(localOnlyHidden, ListenVideoSection.LOCAL, visible = false))
+
+        // Corrupt all-hidden raw value falls back to all visible sections.
+        val corrupt = reconcileListenVideoSectionPreferences("PLAYLISTS,ALBUMS,ARTISTS,LOCAL", "LOCAL")
+        assertEquals(ListenVideoSection.entries, corrupt.visibleSections)
+        assertEquals(ListenVideoSection.LOCAL, corrupt.defaultSection)
+
+        // Keeping playlists + local with default = LOCAL.
+        val mixed = reconcileListenVideoSectionPreferences("ALBUMS,ARTISTS", "LOCAL")
+        assertEquals(listOf(ListenVideoSection.PLAYLISTS, ListenVideoSection.LOCAL), mixed.visibleSections)
+        assertEquals(ListenVideoSection.LOCAL, mixed.defaultSection)
+    }
 }

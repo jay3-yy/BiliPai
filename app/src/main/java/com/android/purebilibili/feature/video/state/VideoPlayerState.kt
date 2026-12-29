@@ -384,13 +384,13 @@ internal fun createLocalFileLoadControl(): LoadControl =
 internal fun ExoPlayer.Builder.withLocalFileLoadControl(): ExoPlayer.Builder =
     setLoadControl(createLocalFileLoadControl())
 
-/** 直播流低延迟有界缓冲策略：缩短起播等待并限制前向缓存上限，避免沿用 50s 点播默认值。 */
+/** 直播流低延迟有界缓冲策略：缩短起播等待并限制前向缓存上限，同时为高码率原画保留足够的首播音视频对齐缓冲。 */
 internal fun createLiveLoadControl(): LoadControl =
     androidx.media3.exoplayer.DefaultLoadControl.Builder()
         .setBufferDurationsMs(
             /* minBufferMs = */ 4_000,
             /* maxBufferMs = */ 15_000,
-            /* bufferForPlaybackMs = */ 500,
+            /* bufferForPlaybackMs = */ 1_000,
             /* bufferForPlaybackAfterRebufferMs = */ 1_500,
         )
         .setTargetBufferBytes(16 * 1024 * 1024)
@@ -1338,6 +1338,8 @@ fun rememberVideoPlayerState(
     fallbackResumePositionMs: Long = 0L,
     linkStartPositionMs: Long? = null,
     startPaused: Boolean = false,
+    defaultAutoPlay: Boolean? = null,
+    forceAutoPlayOnEntry: Boolean = false,
     entryTransitionFinished: Boolean = true,
     relatedPublicationAllowed: Boolean = true,
     playbackSessionActive: Boolean = true,
@@ -1380,8 +1382,20 @@ fun rememberVideoPlayerState(
     val playerCreationKey = remember { System.currentTimeMillis() }
     
     // 只在新建媒体会话时读取一次点击偏好，小窗回接保留当前播放意图。
-    val entryPlayIntent = remember(context, bvid, cid, playbackSessionActive, reusedPlaybackIntentAtEntry) {
-        reusedPlaybackIntentAtEntry ?: (playbackSessionActive && SettingsManager.getClickToPlaySync(context))
+    val entryPlayIntent = remember(
+        context,
+        bvid,
+        cid,
+        playbackSessionActive,
+        reusedPlaybackIntentAtEntry,
+        defaultAutoPlay,
+        forceAutoPlayOnEntry,
+    ) {
+        when {
+            forceAutoPlayOnEntry -> playbackSessionActive
+            reusedPlaybackIntentAtEntry != null -> reusedPlaybackIntentAtEntry
+            else -> playbackSessionActive && (defaultAutoPlay ?: SettingsManager.getClickToPlaySync(context))
+        }
     }
     val player = remember(context, bvid, playerCreationKey) {
         // 如果小窗有这个视频的 player，直接复用
@@ -2014,10 +2028,13 @@ fun rememberVideoPlayerState(
             entryClickNs = detailEntryCover?.takeIf { it.bvid == bvid }?.takeLoadClickNs(),
             fallbackResumePositionMs = if (resumeSameRemoteItem) remoteResume?.positionMs ?: fallbackResumePositionMs else fallbackResumePositionMs,
             linkStartPositionMs = linkStartPositionMs,
-            autoPlay = if (resumeSameRemoteItem) remoteResume?.playing
-                else playbackReturnState.resolveAutoPlay(
+            autoPlay = when {
+                forceAutoPlayOnEntry -> true
+                resumeSameRemoteItem -> remoteResume?.playing
+                else -> playbackReturnState.resolveAutoPlay(
                     bvid, cid, entryPlayIntent
-                ),
+                )
+            },
         )
     }
 

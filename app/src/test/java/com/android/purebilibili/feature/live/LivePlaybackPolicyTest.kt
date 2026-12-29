@@ -397,6 +397,14 @@ class LivePlaybackPolicyTest {
         assertNull(resolveLivePlayback(LivePlayUrlData(durl = listOf(LiveDurl(" "))), 400))
     }
 
+    @Test
+    fun `live media item locks playback speed to 1x to prevent resampling av drift`() {
+        val item = buildLiveMediaItem("https://hls.example.com/live.m3u8")
+        assertEquals("https://hls.example.com/live.m3u8", item.localConfiguration?.uri?.toString())
+        assertEquals(1.0f, item.liveConfiguration.minPlaybackSpeed)
+        assertEquals(1.0f, item.liveConfiguration.maxPlaybackSpeed)
+    }
+
     private fun playbackData(
         streams: List<StreamInfo>,
         gQnDesc: List<LiveQuality> = emptyList(),

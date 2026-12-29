@@ -856,9 +856,12 @@ internal fun resolvePhoneVideoRequestedOrientation(
                 autoRotateEnabled = false
             )
         }
+    } else if (systemAutoRotateEnabled) {
+        // 系统自动旋转已开启且用户未手动锁竖屏或强制横屏时，交还系统方向（UNSPECIFIED），
+        // 由系统自然处理横竖屏双向切换，不再无条件锁死竖屏。
+        ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
     } else {
-        // 应用关闭自动横竖屏后，内嵌播放必须固定竖屏。USER 会继续跟随系统旋转，
-        // 绕过应用开关进入横屏，而自动返回竖屏的监听已关闭，导致单向切换。
+        // 系统与应用自动横竖屏均关闭时，内嵌播放固定竖屏并清理残留的横屏方向请求。
         ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
     }
 }

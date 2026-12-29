@@ -3018,8 +3018,18 @@ private fun rememberLivePlayer(roomId: String, miniPlayerManager: MiniPlayerMana
     return remember(dataSourceFactory) {
         // 与视频/番剧/小窗播放器一致：统一使用应用音频渲染工厂、音频焦点、拔耳机暂停与唤醒锁策略，
         // 避免熄屏后台听直播断流及缺失响度均衡 / FFmpeg 扩展音频解码。
+        val liveExtractorsFactory = androidx.media3.extractor.DefaultExtractorsFactory()
+            .setFragmentedMp4ExtractorFlags(
+                androidx.media3.extractor.mp4.FragmentedMp4Extractor.FLAG_WORKAROUND_IGNORE_EDIT_LISTS
+            )
         val created = ExoPlayer.Builder(context)
             .setLoadControl(com.android.purebilibili.feature.video.state.createLiveLoadControl())
+            .setLivePlaybackSpeedControl(
+                androidx.media3.exoplayer.DefaultLivePlaybackSpeedControl.Builder()
+                    .setFallbackMinPlaybackSpeed(1.0f)
+                    .setFallbackMaxPlaybackSpeed(1.0f)
+                    .build()
+            )
             .setRenderersFactory(
                 com.android.purebilibili.core.player.createAppAudioRenderersFactory(context)
                     .setExtensionRendererMode(
@@ -3027,7 +3037,7 @@ private fun rememberLivePlayer(roomId: String, miniPlayerManager: MiniPlayerMana
                     )
                     .withAppVideoDecoderPreference(context)
             )
-            .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory, liveExtractorsFactory))
             // Media3 1.11+ 默认开启动态调度；直播流对低延迟追帧更敏感，显式关闭以保留固定轮询追帧节奏。
             .experimentalSetDynamicSchedulingEnabled(false)
             .applyAppPlaybackDefaults(
@@ -3250,9 +3260,12 @@ private fun LiveRoomPlaybackEffects(
         if (!playUrl.isNullOrEmpty()) {
             CrashReporter.markLivePlaybackStage("prepare_media_source")
             try {
+                // 切换画质（如切到原画）或线路前先 stop，清空旧流 AudioTrack 缓冲与主时钟，
+                // 防止残留音频帧导致新流音画不同步。
+                exoPlayer.stop()
                 // 交给已配置的 DefaultMediaSourceFactory 按 URL/响应识别 HLS、fMP4 或 FLV；
                 // 非 m3u8 地址不再被一律强制标记成 FLV。
-                exoPlayer.setMediaItem(MediaItem.fromUri(playUrl))
+                exoPlayer.setMediaItem(buildLiveMediaItem(playUrl))
                 exoPlayer.prepare()
                 miniPlayerManager.updateMediaMetadata(
                     title = liveTitle.ifBlank { context.getString(R.string.sm_live_status_streaming) },

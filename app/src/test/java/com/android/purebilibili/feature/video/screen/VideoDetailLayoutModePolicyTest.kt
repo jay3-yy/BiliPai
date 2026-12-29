@@ -510,26 +510,38 @@ class VideoDetailLayoutModePolicyTest {
     }
 
     @Test
-    fun phoneOrientationPolicy_autoRotateDisabled_staysPortraitDespiteSystemRotation() {
-        for (systemRotation in listOf(false, true)) {
-            for (fullscreen in listOf(false, true)) {
-                for (mode in listOf(FullscreenMode.AUTO, FullscreenMode.HORIZONTAL)) {
-                    assertEquals(
-                        ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,
-                        resolvePhoneVideoRequestedOrientation(
-                            autoRotateEnabled = false,
-                            systemAutoRotateEnabled = systemRotation,
-                            fullscreenMode = mode,
-                            isCompactDevice = true,
-                            isOrientationDrivenFullscreen = true,
-                            isFullscreenMode = fullscreen,
-                            manualFullscreenRequested = false,
-                            // 包括关闭开关时残留的横屏配置与方向请求。
-                            isCurrentlyLandscape = fullscreen,
-                            currentRequestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
-                        )
+    fun phoneOrientationPolicy_autoRotateDisabled_followsSystemWhenEnabledAndLocksPortraitWhenOff() {
+        for (fullscreen in listOf(false, true)) {
+            for (mode in listOf(FullscreenMode.AUTO, FullscreenMode.HORIZONTAL)) {
+                assertEquals(
+                    ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
+                    resolvePhoneVideoRequestedOrientation(
+                        autoRotateEnabled = false,
+                        systemAutoRotateEnabled = true,
+                        fullscreenMode = mode,
+                        isCompactDevice = true,
+                        isOrientationDrivenFullscreen = true,
+                        isFullscreenMode = fullscreen,
+                        manualFullscreenRequested = false,
+                        isCurrentlyLandscape = fullscreen,
+                        currentRequestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
                     )
-                }
+                )
+                assertEquals(
+                    ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,
+                    resolvePhoneVideoRequestedOrientation(
+                        autoRotateEnabled = false,
+                        systemAutoRotateEnabled = false,
+                        fullscreenMode = mode,
+                        isCompactDevice = true,
+                        isOrientationDrivenFullscreen = true,
+                        isFullscreenMode = fullscreen,
+                        manualFullscreenRequested = false,
+                        // 系统与应用自动旋转均关闭时，清理残留横屏请求并锁定竖屏。
+                        isCurrentlyLandscape = fullscreen,
+                        currentRequestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
+                    )
+                )
             }
         }
     }

@@ -280,6 +280,8 @@ object SettingsManager {
     internal val KEY_AUDIO_SPECTRUM_ENABLED = booleanPreferencesKey("audio_spectrum_enabled")
     private val KEY_STARTUP_AUTO_PLAY_ENABLED = booleanPreferencesKey("startup_auto_play_enabled")
     internal val KEY_LISTEN_VIDEO_AUTO_RESUME = booleanPreferencesKey("listen_video_auto_resume")
+    internal val KEY_LISTEN_VIDEO_HIDDEN_SECTIONS = stringPreferencesKey("listen_video_hidden_sections")
+    internal val KEY_LISTEN_VIDEO_DEFAULT_SECTION = stringPreferencesKey("listen_video_default_section")
     internal val KEY_DYNAMIC_IMAGE_PREVIEW_TEXT_VISIBLE =
         booleanPreferencesKey("dynamic_image_preview_text_visible")
     internal val KEY_DYNAMIC_DETAIL_IMAGE_LAYOUT = intPreferencesKey("dynamic_detail_image_layout")
@@ -6467,6 +6469,8 @@ object SettingsManager {
             audioSpectrumEnabled = preferences[KEY_AUDIO_SPECTRUM_ENABLED] ?: false,
             startupAutoPlayEnabled = preferences[KEY_STARTUP_AUTO_PLAY_ENABLED] ?: false,
             listenVideoAutoResume = preferences[KEY_LISTEN_VIDEO_AUTO_RESUME] ?: false,
+            listenVideoHiddenSectionsRaw = preferences[KEY_LISTEN_VIDEO_HIDDEN_SECTIONS].orEmpty(),
+            listenVideoDefaultSectionRaw = preferences[KEY_LISTEN_VIDEO_DEFAULT_SECTION].orEmpty(),
             wifiQuality = preferences[KEY_WIFI_QUALITY] ?: 80,
             mobileQuality = preferences[KEY_MOBILE_QUALITY] ?: 64,
             autoHighestQualityEnabled = preferences[KEY_AUTO_HIGHEST_QUALITY] ?: false,
@@ -6770,6 +6774,27 @@ object SettingsManager {
     suspend fun setListenVideoAutoResume(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences ->
             preferences[KEY_LISTEN_VIDEO_AUTO_RESUME] = value
+        }
+    }
+
+    fun getListenVideoHiddenSectionsRaw(context: Context): Flow<String> =
+        context.settingsDataStore.data.map { preferences ->
+            preferences[KEY_LISTEN_VIDEO_HIDDEN_SECTIONS].orEmpty()
+        }.distinctUntilChanged()
+
+    fun getListenVideoDefaultSectionRaw(context: Context): Flow<String> =
+        context.settingsDataStore.data.map { preferences ->
+            preferences[KEY_LISTEN_VIDEO_DEFAULT_SECTION].orEmpty()
+        }.distinctUntilChanged()
+
+    suspend fun updateListenVideoSectionPreferences(
+        context: Context,
+        hiddenSectionsRaw: String,
+        defaultSectionRaw: String,
+    ) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[KEY_LISTEN_VIDEO_HIDDEN_SECTIONS] = hiddenSectionsRaw
+            preferences[KEY_LISTEN_VIDEO_DEFAULT_SECTION] = defaultSectionRaw
         }
     }
 
