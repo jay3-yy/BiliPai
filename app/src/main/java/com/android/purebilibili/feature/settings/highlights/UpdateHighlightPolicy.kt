@@ -1505,7 +1505,7 @@ internal val updateHighlightCatalog: List<UpdateHighlight>
         release0149Highlights(690) + release0150Highlights(692) + release0151Highlights(693) +
         release0152Highlights(694) + release0153Highlights(696) + release0154Highlights(697) +
         release0155Highlights(700) + release0156Highlights(701) + release0157Highlights(702) +
-        release0158Highlights(704)
+        release0158Highlights(704) + release0159Highlights(705)
 
 private fun supportAuthorHighlight(versionCode: Int): UpdateHighlight = UpdateHighlight(
     id = "support_author_polish_$versionCode",
@@ -1874,6 +1874,58 @@ private fun release0153Highlights(versionCode: Int): List<UpdateHighlight> = lis
         badge = localizedString(R.string.w16a_hl_home_settings_btn, "首页设置"),
         actionLabel = localizedString(R.string.w16a_hl_home_settings_btn, "首页设置"),
         icon = UpdateHighlightIcon.HOME,
+    ),
+)
+
+private fun release0159Highlights(versionCode: Int): List<UpdateHighlight> = listOf(
+    supportAuthorHighlight(versionCode),
+    UpdateHighlight(
+        id = "splash_3d_dof_0159_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release705_hl_splash_t, "开屏图标 3D 景深飞出动效"),
+        description = localizedString(R.string.release705_hl_splash_d, "启动图标退场重构为沿镜头推进的 3D 景深透视虚化效果，在无实时模糊设备上自动提供同心光晕回退。"),
+        badge = localizedString(R.string.release705_hl_splash_badge, "动效"),
+        action = UpdateHighlightAction.OPEN_APPEARANCE_SETTINGS,
+        actionLabel = localizedString(R.string.release655_hl_appearance_action, "外观设置"),
+        icon = UpdateHighlightIcon.AUTO_FIX_HIGH,
+    ),
+    UpdateHighlight(
+        id = "ai_assistant_tools_0159_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release705_hl_ai_t, "AI 助手搜播与动态摘要"),
+        description = localizedString(R.string.release705_hl_ai_d, "设置助手新增视频搜索、播放列表与今日关注动态摘要工具，支持关键词找回历史；视频伴读新增结构化洞察预览。"),
+        badge = localizedString(R.string.release705_hl_ai_badge, "AI"),
+        action = UpdateHighlightAction.OPEN_SETTINGS,
+        actionLabel = localizedString(R.string.release705_hl_ai_action, "前往设置"),
+        icon = UpdateHighlightIcon.VIDEO_COMPANION,
+    ),
+    UpdateHighlight(
+        id = "nearby_stage_0159_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release705_hl_nearby_t, "跨设备接力舞台与重扫升级"),
+        description = localizedString(R.string.release705_hl_nearby_d, "重构跨设备接力收发舞台与远端播控横幅，支持实时同步播放进度与一键重新扫描附近设备。"),
+        badge = localizedString(R.string.release705_hl_nearby_badge, "接力"),
+        icon = UpdateHighlightIcon.CAST,
+    ),
+    UpdateHighlight(
+        id = "listen_video_sections_0159_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release705_hl_listen_t, "听视频分区定制与默认分组"),
+        description = localizedString(R.string.release705_hl_listen_d, "支持自由隐藏或调整「听视频」展示分区并指定默认进入分组，设置项已接入播放设置与配置分享。"),
+        badge = localizedString(R.string.release705_hl_listen_badge, "听视频"),
+        action = UpdateHighlightAction.OPEN_LISTEN_VIDEO,
+        actionLabel = localizedString(R.string.release702_hl_audio_badge, "听视频"),
+        icon = UpdateHighlightIcon.HEADPHONES,
+    ),
+    UpdateHighlight(
+        id = "ui_polish_0159_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release705_hl_polish_t, "直播音画同步与细节排版优化"),
+        description = localizedString(R.string.release705_hl_polish_d, "锁定直播 1.0x 倍速减少原画音画漂移，新增纯数字模糊滚动动效，并收紧评论底栏、楼中楼与 MIUIX 设置页间距。"),
+        badge = localizedString(R.string.release705_hl_polish_badge, "体验"),
+        action = UpdateHighlightAction.OPEN_PLAYBACK_SETTINGS,
+        actionLabel = localizedString(R.string.release653_hl_player_action, "播放设置"),
+        icon = UpdateHighlightIcon.TUNE,
     ),
 )
 

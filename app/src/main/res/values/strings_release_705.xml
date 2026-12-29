@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release705_hl_splash_t">开屏图标 3D 景深飞出动效</string>
+    <string name="release705_hl_splash_d">启动图标退场重构为沿镜头推进的 3D 景深透视虚化效果，在无实时模糊设备上自动提供同心光晕回退。</string>
+    <string name="release705_hl_splash_badge">动效</string>
+    <string name="release705_hl_ai_t">AI 助手搜播与动态摘要</string>
+    <string name="release705_hl_ai_d">设置助手新增视频搜索、播放列表与今日关注动态摘要工具，支持关键词找回历史；视频伴读新增结构化洞察预览。</string>
+    <string name="release705_hl_ai_badge">AI</string>
+    <string name="release705_hl_ai_action">前往设置</string>
+    <string name="release705_hl_nearby_t">跨设备接力舞台与重扫升级</string>
+    <string name="release705_hl_nearby_d">重构跨设备接力收发舞台与远端播控横幅，支持实时同步播放进度与一键重新扫描附近设备。</string>
+    <string name="release705_hl_nearby_badge">接力</string>
+    <string name="release705_hl_listen_t">听视频分区定制与默认分组</string>
+    <string name="release705_hl_listen_d">支持自由隐藏或调整「听视频」展示分区并指定默认进入分组，设置项已接入播放设置与配置分享。</string>
+    <string name="release705_hl_listen_badge">听视频</string>
+    <string name="release705_hl_polish_t">直播音画同步与细节排版优化</string>
+    <string name="release705_hl_polish_d">锁定直播 1.0x 倍速减少原画音画漂移，新增纯数字模糊滚动动效，并收紧评论底栏、楼中楼与 MIUIX 设置页间距。</string>
+    <string name="release705_hl_polish_badge">体验</string>
+</resources>

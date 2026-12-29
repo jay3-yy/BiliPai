@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release705_hl_splash_t">3D depth-of-field splash fly-out</string>
+    <string name="release705_hl_splash_d">Rebuilt the startup icon exit into a Z-axis perspective approach with optical defocus blur and a concentric halo fallback.</string>
+    <string name="release705_hl_splash_badge">Motion</string>
+    <string name="release705_hl_ai_t">AI video search &amp; dynamic digest</string>
+    <string name="release705_hl_ai_d">Settings Assistant now supports video search, playlists, daily following digests, and history keyword recall, while Video Companion adds structured insight previews.</string>
+    <string name="release705_hl_ai_badge">AI</string>
+    <string name="release705_hl_ai_action">Settings</string>
+    <string name="release705_hl_nearby_t">Upgraded Nearby Handoff stage &amp; rescan</string>
+    <string name="release705_hl_nearby_d">Redesigned send/receive handoff overlays and the remote playback banner with live progress sync and one-tap LAN device rescan.</string>
+    <string name="release705_hl_nearby_badge">Handoff</string>
+    <string name="release705_hl_listen_t">Custom Listen Video sections</string>
+    <string name="release705_hl_listen_d">Hide or customize visible Listen Video sections and pick a default tab, synced with Playback Settings and config sharing.</string>
+    <string name="release705_hl_listen_badge">Audio</string>
+    <string name="release705_hl_polish_t">Live A/V sync &amp; layout polish</string>
+    <string name="release705_hl_polish_d">Locked live stream speed to 1.0x to curb A/V drift, added blurred numeric transitions, and tightened comment footer and Miuix settings spacing.</string>
+    <string name="release705_hl_polish_badge">Polish</string>
+</resources>

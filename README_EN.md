@@ -8,7 +8,7 @@
 
 [简体中文](README.md) · [English](README_EN.md)
 
-<img src="https://img.shields.io/badge/Source-0.15.8%20%28704%29-007AFF?style=flat-square" alt="Source 0.15.8 (704)" />
+<img src="https://img.shields.io/badge/Source-0.15.9%20%28705%29-007AFF?style=flat-square" alt="Source 0.15.9 (705)" />
 <img src="https://img.shields.io/badge/Android-8.0%2B-34C759?style=flat-square" alt="Android 8.0+" />
 <img src="https://img.shields.io/badge/License-GPLv3-FF3B30?style=flat-square" alt="GPLv3" />
 
@@ -97,13 +97,13 @@ Built-in plugins cover sponsor skipping, ad filtering, content filtering, Anime4
 
 Review the source and declared permissions before importing third-party extensions. The official plugin marketplace and developer documentation live in [BiliPai-Plugins](https://github.com/jay3-yy/BiliPai-Plugins) (default signed registry: `https://jay3-yy.github.io/BiliPai-Plugins/registry.json`). In-repo references: [extension development guide](docs-site/reference/spec.md), [official cookbook](plugins/bpx-cookbook/), [standalone community registry template](plugins/community-registry/README.md), and [legacy JS plugin generator](plugins/tools/create-plugin.js).
 
-## Recent Updates (v0.15.8)
+## Recent Updates (v0.15.9)
 
-- **Playback bandwidth limit & cache cap**: Added playback network rate limiting (adaptive ~1.35× bitrate and presets, optional data-saver scope) and configurable media cache size with usage and hit-rate readout.
-- **Line height & reading font size**: Added body line-height, dedicated comment/description reading font size, and a new Huge global text-size tier for easier long-form reading.
-- **PiP stash & floating-window playback**: Fixed playback pausing when system PiP is stashed to the edge or in OEM mini/floating windows, deduplicated PiP listeners, and improved local audio resume, keyboard shortcuts, and dynamic feed pagination.
-- **Telegram particle dissolve overhaul**: Consolidated particle dissolve onto a per-window shared GL overlay, fixed dialog-window occlusion, premature deletion loss on back navigation, and missing now-playing watchdogs, and enforced system Reduce Motion globally.
-- **Miuix detail tab slider fix**: Fixed screen flicker caused by non-glass Miuix intro/comment tab swipes triggering free-drag back return, and added direct drag-to-switch support on non-overflowing Miuix tabs.
+- **3D depth-of-field splash fly-out**: Rebuilt the startup icon fly-out into a Z-axis perspective approach with isotropic optical defocus blur and concentric halo fallback.
+- **AI assistant & video companion upgrades**: Added video search, playlist, and daily following dynamic digest tools with history keyword recall to Settings Assistant, plus structured insight previews in Video Companion.
+- **Nearby Handoff stage overhaul**: Redesigned send/receive handoff overlays and remote playback banner with live progress sync and manual LAN device rescan.
+- **Listen Video sections & live A/V sync**: Added customizable visible/default sections in Listen Video; locked live playback speed to 1.0x to prevent A/V drift and refined portrait gestures and shared-container back return.
+- **Comments, numeric blur motion & layout polish**: Added numeric-only blurred counter transitions, refined chat share cards, and tightened comment footer/thread wrapping, icon-button padding, and Miuix settings margins.
 
 See [CHANGELOG.md](CHANGELOG.md) for the full history.
 
@@ -156,6 +156,6 @@ This is an unofficial client and is not affiliated with BiliBili. Content belong
 
 <div align="center">
 
-<sub>Source version 0.15.8 (704) · Updated 2026-12-29 · Made by [YangY](https://x.com/YangY_0x00)</sub>
+<sub>Source version 0.15.9 (705) · Updated 2026-12-29 · Made by [YangY](https://x.com/YangY_0x00)</sub>
 
 </div>

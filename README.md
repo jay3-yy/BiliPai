@@ -8,7 +8,7 @@
 
 [简体中文](README.md) · [English](README_EN.md)
 
-<img src="https://img.shields.io/badge/Source-0.15.8%20%28704%29-007AFF?style=flat-square" alt="Source 0.15.8 (704)" />
+<img src="https://img.shields.io/badge/Source-0.15.9%20%28705%29-007AFF?style=flat-square" alt="Source 0.15.9 (705)" />
 <img src="https://img.shields.io/badge/Android-8.0%2B-34C759?style=flat-square" alt="Android 8.0+" />
 <img src="https://img.shields.io/badge/License-GPLv3-FF3B30?style=flat-square" alt="GPLv3" />
 
@@ -97,13 +97,13 @@
 
 导入第三方扩展前，请审查源码与权限声明。官方插件市场与开发者文档托管于 [BiliPai-Plugins](https://github.com/jay3-yy/BiliPai-Plugins)（默认已验签订阅源：`https://jay3-yy.github.io/BiliPai-Plugins/registry.json`）。仓库内说明见 [外部扩展开发指南](docs-site/reference/spec.md)、[官方扩展食谱](plugins/bpx-cookbook/)、[独立社区源模板](plugins/community-registry/README.md) 与 [传统 JS 插件脚手架](plugins/tools/create-plugin.js)。
 
-## 最近更新（v0.15.8）
+## 最近更新（v0.15.9）
 
-- **播放限速与缓存上限**：新增「限制播放网络速率」（自适应约 1.35× 码率与多档预设、可跟随省流量模式）与「播放缓存上限」调节，并展示缓存用量与命中率。
-- **正文行距与阅读字号**：外观设置新增「正文行距」「评论与简介字号」与全局「极大」字号，方便长文简介与评论区阅读。
-- **PiP 贴边与小窗播控**：修复系统 PiP 贴边隐藏及 OEM 自由小窗/迷你窗失焦停播问题，合并重复画中画监听，并优化本地音频续播、外接键盘快捷键与动态分页稳定性。
-- **全局电报粒子消散重构**：改为单窗口共享画布渲染以降低批量删除资源占用，修复楼中楼弹窗遮挡、退出页面丢删除与听视频横条缺兜底，并全局接入系统「减弱动效」。
-- **Miuix 详情页标签滑块修复**：修复非液态玻璃 Miuix 开启预测型返回时滑动「简介 / 评论」蓝色滑块误触跟手返回闪屏的问题，并支持直接横滑切换标签。
+- **3D 景深开屏飞出**：将启动图标飞出重构为沿 Z 轴向镜头推进的 3D 景深透视虚化动效，兼容无实时模糊设备的同心光晕回退。
+- **AI 助手与视频伴读增强**：设置助手新增视频搜索、播放列表与「今日关注动态」摘要工具，支持观看历史关键词找回；视频 AI 伴读新增结构化洞察预览。
+- **跨设备接力舞台升级**：重构跨设备接力收发舞台与远端播控横幅，支持实时同步进度与主动重新扫描附近设备。
+- **听视频分区定制与直播同步**：听视频支持自定义分区显示与默认分组；锁定直播 1.0x 播放倍速减少原画音画漂移，优化竖屏播控与共享容器跟手返回。
+- **评论、数字动效与设置排版打磨**：新增纯数字模糊滚动动效，优化私信分享卡片，收紧评论操作栏/楼中楼回复排版及 MIUIX 设置页与多处图标按钮间距。
 
 完整历史见 [CHANGELOG.md](CHANGELOG.md)。
 
@@ -156,6 +156,6 @@ Miuix 依赖从 GitHub Packages 获取，需在本机 `~/.gradle/gradle.properti
 
 <div align="center">
 
-<sub>源码版本 0.15.8（704） · 更新于 2026-12-29 · Made by [YangY](https://x.com/YangY_0x00)</sub>
+<sub>源码版本 0.15.9（705） · 更新于 2026-12-29 · Made by [YangY](https://x.com/YangY_0x00)</sub>
 
 </div>

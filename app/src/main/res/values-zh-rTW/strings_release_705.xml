@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release705_hl_splash_t">開屏圖示 3D 景深飛出動效</string>
+    <string name="release705_hl_splash_d">啟動圖示退場重構為沿鏡頭推進的 3D 景深透視虛化效果，在無即時模糊裝置上自動提供同心光暈回退。</string>
+    <string name="release705_hl_splash_badge">動效</string>
+    <string name="release705_hl_ai_t">AI 助手搜播與動態摘要</string>
+    <string name="release705_hl_ai_d">設定助手新增影片搜尋、播放清單與今日追蹤動態摘要工具，支援關鍵字找回歷史；影片伴讀新增結構化洞察預覽。</string>
+    <string name="release705_hl_ai_badge">AI</string>
+    <string name="release705_hl_ai_action">前往設定</string>
+    <string name="release705_hl_nearby_t">跨裝置接力舞台與重掃升級</string>
+    <string name="release705_hl_nearby_d">重構跨裝置接力收發舞台與遠端播控橫幅，支援即時同步播放進度與一鍵重新掃描附近裝置。</string>
+    <string name="release705_hl_nearby_badge">接力</string>
+    <string name="release705_hl_listen_t">聽影片分區自訂與預設分組</string>
+    <string name="release705_hl_listen_d">支援自由隱藏或調整「聽影片」顯示分區並指定預設進入分組，設定項已接入播放設定與組態分享。</string>
+    <string name="release705_hl_listen_badge">聽影片</string>
+    <string name="release705_hl_polish_t">直播音畫同步與細節排版最佳化</string>
+    <string name="release705_hl_polish_d">鎖定直播 1.0x 倍速減少原畫音畫漂移，新增純數字模糊滾動動效，並收緊評論底欄、樓中樓與 MIUIX 設定頁間距。</string>
+    <string name="release705_hl_polish_badge">體驗</string>
+</resources>
