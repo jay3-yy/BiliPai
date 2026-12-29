@@ -208,7 +208,8 @@ private fun AppSearchFieldDock(
         modifier = modifier,
         backdrop = backdrop,
         reuseEnabled = true,
-        elasticFeedbackEnabled = true,
+        // 可编辑搜索框禁用外层按压弹性缩放，避免点击已有文字定位光标时因容器形变导致光标闪烁跳动。
+        elasticFeedbackEnabled = false,
         elasticFeedbackStrength = APP_SEARCH_ELASTIC_FEEDBACK_STRENGTH,
         useNeutralLiquidContainer = true,
         drawShellLens = true,

@@ -131,6 +131,109 @@ class VideoCardMorphPhysicsTest {
         )
     }
 
+    @Test
+    fun miuixCloseBounceOvershootsOnlyPositionWhileSizeAndReturnLifetimeStayMonotonic() {
+        val hero = resolveVideoHeroMotionSpec(
+            baseDurationMillis = 360,
+            allowClosePositionBounce = true,
+        )
+        val springs = VideoCardMorphSprings.forHeroMotionSpec(hero)
+        assertTrue(springs.closePosition.dampingRatio < 1f)
+        assertTrue(springs.closeSize.dampingRatio >= 1f)
+        assertTrue(springs.closeCorner.dampingRatio >= 1f)
+        assertTrue(springs.returnLifetime.dampingRatio >= 1f)
+        assertEquals(VIDEO_CARD_CLOSE_POSITION_OVERSHOOT_MAX_DP, springs.maxClosePositionOvershootDp, 0.0001f)
+
+        val physics = VideoCardMorphPhysics()
+        physics.sample(1f, null, 1f, 0, false, 1_000_000_000, springs = springs)
+        val commit = Any()
+        var minPosition = 1f
+        for (ms in 0..420 step 10) {
+            val elapsed = ms * 1_000_000L
+            val frame = physics.sample(
+                driverDepth = (1f - ms / 420f).coerceIn(0f, 1f),
+                settlement = commit,
+                targetDepth = 0f,
+                elapsedNanos = elapsed,
+                gestureActive = false,
+                frameNanos = 1_000_000_000L + elapsed,
+                springs = springs,
+            )
+            minPosition = minOf(minPosition, frame.position)
+            assertTrue("size must never undershoot 0 at ${ms}ms", frame.size >= 0f)
+            assertTrue("corner must never undershoot 0 at ${ms}ms", frame.corner >= 0f)
+            assertTrue("effects must never undershoot 0 at ${ms}ms", frame.effects >= 0f)
+            assertTrue("mask must never undershoot 0 at ${ms}ms", frame.mask >= 0f)
+            if (ms in 40..100) {
+                assertTrue("size should lead position during flight at ${ms}ms", frame.size < frame.position)
+            }
+        }
+        assertTrue("position should mildly overshoot below 0 during landing", minPosition < -0.005f)
+        assertFrameEquals(
+            VideoCardMorphFrame.at(0f),
+            physics.sample(0f, commit, 0f, 3_000_000_000, false, 4_000_000_000, springs = springs),
+        )
+    }
+
+    @Test
+    fun closeBounceDisabledForMaterial3ReducedMotionAndElegantCurve() {
+        val md3Springs = VideoCardMorphSprings.forHeroMotionSpec(
+            resolveVideoHeroMotionSpec(baseDurationMillis = 360, allowClosePositionBounce = false),
+        )
+        assertEquals(0f, md3Springs.maxClosePositionOvershootDp, 0.0001f)
+        assertTrue(md3Springs.closePosition.dampingRatio >= 1f)
+
+        val reducedHero = resolveVideoHeroMotionSpec(
+            baseDurationMillis = 360,
+            reducedMotion = true,
+            allowClosePositionBounce = true,
+        )
+        assertFalse(reducedHero.allowClosePositionBounce)
+        assertEquals(0f, VideoCardMorphSprings.forHeroMotionSpec(reducedHero).maxClosePositionOvershootDp, 0.0001f)
+
+        val elegantSprings = VideoCardMorphSprings.forHeroMotionSpec(
+            resolveVideoHeroMotionSpec(
+                baseDurationMillis = 360,
+                motionConfig = com.android.purebilibili.core.store.CardTransitionMotionConfig.Standard.copy(
+                    curve = com.android.purebilibili.core.store.CardTransitionCurve.ELEGANT,
+                ),
+                allowClosePositionBounce = true,
+            ),
+        )
+        assertEquals(0f, elegantSprings.maxClosePositionOvershootDp, 0.0001f)
+        assertTrue(elegantSprings.closePosition.dampingRatio >= 1f)
+    }
+
+    @Test
+    fun fastFlingWithCloseBounceStaysWithinSafetyFloorAndSettlesCleanly() {
+        val springs = VideoCardMorphSprings.forHeroMotionSpec(
+            resolveVideoHeroMotionSpec(baseDurationMillis = 360, allowClosePositionBounce = true),
+        )
+        val physics = VideoCardMorphPhysics()
+        physics.sample(1f, null, 1f, 0, false, 1_000_000_000, springs = springs)
+        physics.sample(.7f, null, 0f, 0, true, 1_016_000_000, springs = springs)
+        val commit = Any()
+        physics.sample(.7f, commit, 0f, 0, false, 1_016_000_000, springs = springs, releaseVelocity = 12f)
+        for (ms in 10..420 step 10) {
+            val frame = physics.sample(
+                driverDepth = 0.2f,
+                settlement = commit,
+                targetDepth = 0f,
+                elapsedNanos = ms * 1_000_000L,
+                gestureActive = false,
+                frameNanos = 1_016_000_000L + ms * 1_000_000L,
+                springs = springs,
+                releaseVelocity = 12f,
+            )
+            assertTrue(frame.position in -0.15f..1f)
+            assertTrue(frame.size in 0f..1f)
+        }
+        assertFrameEquals(
+            VideoCardMorphFrame.at(0f),
+            physics.sample(0f, commit, 0f, 3_000_000_000, false, 4_016_000_000, springs = springs, releaseVelocity = 12f),
+        )
+    }
+
     private fun assertFrameEquals(expected: VideoCardMorphFrame, actual: VideoCardMorphFrame) {
         assertEquals(expected.position, actual.position, .00001f)
         assertEquals(expected.size, actual.size, .00001f)

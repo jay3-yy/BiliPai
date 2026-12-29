@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import com.android.purebilibili.core.ui.AppSemanticIconFamily
@@ -45,6 +46,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,6 +67,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
@@ -88,6 +91,20 @@ import top.yukonga.miuix.kmp.blur.blur
 import top.yukonga.miuix.kmp.blur.colorControls
 import top.yukonga.miuix.kmp.blur.drawBackdrop
 import kotlin.math.abs
+import kotlin.math.ceil
+
+/**
+ * 将撤销倒计时进度（`1f -> 0f`）映射为展示整秒数（如 5s 倒计时输出 `5 -> 4 -> 3 -> 2 -> 1`），
+ * 仅在整秒跨越时变化，配合 `derivedStateOf` 避免 60/120Hz 逐帧重组。
+ */
+internal fun resolveAppBulletinCountdownSeconds(
+    durationMs: Long,
+    progressFraction: Float,
+): Int {
+    if (durationMs <= 0L) return 0
+    val remainingMs = durationMs * progressFraction.coerceIn(0f, 1f)
+    return ceil(remainingMs / 1000.0).toInt().coerceAtLeast(1)
+}
 
 enum class AppBulletinTone {
     Neutral,
@@ -298,18 +315,31 @@ private fun AppFloatingBulletinCard(
     }
 
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val resumed = lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
     val progressActive = spec.showUndoProgress &&
         spec.durationMs > 0L &&
-        !reduceMotion &&
-        lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
+        resumed
     val undoProgress = remember(spec.id) { Animatable(1f) }
-    LaunchedEffect(spec.id, progressActive) {
+    LaunchedEffect(spec.id, progressActive, reduceMotion) {
         if (!progressActive) return@LaunchedEffect
+        if (reduceMotion) {
+            val totalSeconds = resolveAppBulletinCountdownSeconds(spec.durationMs, undoProgress.value)
+            for (sec in totalSeconds downTo 1) {
+                undoProgress.snapTo((sec.toFloat() * 1000f / spec.durationMs.toFloat()).coerceIn(0f, 1f))
+                if (sec > 1) delay(1_000L)
+            }
+            return@LaunchedEffect
+        }
         val remainingMs = (spec.durationMs * undoProgress.value).toInt().coerceAtLeast(1)
         undoProgress.animateTo(
             targetValue = 0f,
             animationSpec = tween(durationMillis = remainingMs, easing = LinearEasing),
         )
+    }
+    val countdownSeconds by remember(spec.id, spec.durationMs) {
+        derivedStateOf {
+            resolveAppBulletinCountdownSeconds(spec.durationMs, undoProgress.value)
+        }
     }
 
     val isDark = isAppInDarkTheme()
@@ -379,8 +409,8 @@ private fun AppFloatingBulletinCard(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (spec.showUndoProgress) {
-                Box(modifier = Modifier.size(26.dp), contentAlignment = Alignment.Center) {
-                    Canvas(modifier = Modifier.size(26.dp)) {
+                Box(modifier = Modifier.size(28.dp), contentAlignment = Alignment.Center) {
+                    Canvas(modifier = Modifier.size(28.dp)) {
                         val stroke = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
                         drawArc(
                             color = accentTint.copy(alpha = 0.2f),
@@ -404,6 +434,27 @@ private fun AppFloatingBulletinCard(
                             tint = accentTint,
                             modifier = Modifier.size(15.dp),
                         )
+                    } else if (countdownSeconds > 0) {
+                        Box(
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clip(CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            AppBlurredNumericText(
+                                text = countdownSeconds.toString(),
+                                color = accentTint,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    lineHeight = 13.sp,
+                                    fontFeatureSettings = "tnum",
+                                ),
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Visible,
+                            )
+                        }
                     }
                 }
             } else if (spec.leadingIcon != null) {

@@ -40,7 +40,7 @@ internal fun RenderAppSettingsNavigationDestination(
     onSystemBack: () -> Unit,
     onPushKey: (BiliPaiNavKey) -> Unit,
     onPushTarget: (BiliPaiNavKey) -> Unit,
-    onNavigateToVideo: (String, Long, String) -> Unit,
+    onNavigateToVideo: com.android.purebilibili.feature.settings.AssistantVideoNavigation,
     privacyLocked: Boolean = false,
     onRequestPrivacyUnlock: ((onUnlocked: () -> Unit) -> Unit)? = null,
 ) {
@@ -388,7 +388,7 @@ internal fun RenderAppSettingsNavigationDestination(
             ) {
                 com.android.purebilibili.feature.settings.screen.ContentFilterHistoryScreen(
                     onBack = onSystemBack,
-                    onVideoClick = { bvid -> onNavigateToVideo(bvid, 0L, "") },
+                    onVideoClick = { bvid -> onNavigateToVideo(bvid, 0L, "", null) },
                     onDynamicClick = { dynamicId -> onPushKey(BiliPaiNavKey.DynamicDetail(dynamicId)) },
                 )
             }

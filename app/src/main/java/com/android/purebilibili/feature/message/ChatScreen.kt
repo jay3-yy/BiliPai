@@ -164,7 +164,7 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import com.android.purebilibili.core.ui.AppDialogAction
 
-private const val MESSAGE_LARGE_VIDEO_COVER_ASPECT_RATIO = 4f / 3f
+private const val MESSAGE_LARGE_VIDEO_COVER_ASPECT_RATIO = 16f / 9f
 private val CHAT_INPUT_DOCK_HEIGHT = AppSpacingTokens.TripleExtraLarge + AppSpacingTokens.Small
 private val CHAT_INPUT_VERTICAL_PADDING = AppSpacingTokens.Small
 private val CHAT_MESSAGE_LIST_BOTTOM_PADDING = CHAT_INPUT_DOCK_HEIGHT +
@@ -1241,17 +1241,23 @@ fun MessageBubble(
         }
 
         if (isLargeVideoMessage && parsedCard != null) {
-            MessageLargeVideoCard(
-                preview = parsedCard,
+            BoxWithConstraints(
                 modifier = Modifier.fillMaxWidth(),
-                onClick = {
-                    when {
-                        parsedCard.bvid.isNotBlank() -> onVideoClick?.invoke(parsedCard.bvid)
-                        parsedCard.targetUrl.isNotBlank() -> onLinkClick?.invoke(parsedCard.targetUrl)
-                    }
-                },
-                onLongPress = onLongPress,
-            )
+                contentAlignment = if (isOwnMessage) Alignment.TopEnd else Alignment.TopStart,
+            ) {
+                MessageLargeVideoCard(
+                    preview = parsedCard,
+                    isOwnMessage = isOwnMessage,
+                    modifier = Modifier.width(resolveMessageShareCardMaxWidth(maxWidth)),
+                    onClick = {
+                        when {
+                            parsedCard.bvid.isNotBlank() -> onVideoClick?.invoke(parsedCard.bvid)
+                            parsedCard.targetUrl.isNotBlank() -> onLinkClick?.invoke(parsedCard.targetUrl)
+                        }
+                    },
+                    onLongPress = onLongPress,
+                )
+            }
         } else if (!shouldUseLargeVideoLinkCard) {
             // 消息气泡
             BoxWithConstraints(
@@ -1417,11 +1423,18 @@ fun MessageBubble(
         // 视频链接预览卡片
         linkedVideoPreviews.forEach { (bvid, preview) ->
             Spacer(modifier = Modifier.height(AppSpacingTokens.ExtraSmall))
-            VideoLinkPreviewCard(
-                preview = preview,
-                onLongPress = onLongPress,
-                onClick = { onVideoClick?.invoke(bvid) }
-            )
+            BoxWithConstraints(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = if (isOwnMessage) Alignment.TopEnd else Alignment.TopStart,
+            ) {
+                VideoLinkPreviewCard(
+                    preview = preview,
+                    isOwnMessage = isOwnMessage,
+                    modifier = Modifier.width(resolveMessageShareCardMaxWidth(maxWidth)),
+                    onLongPress = onLongPress,
+                    onClick = { onVideoClick?.invoke(bvid) },
+                )
+            }
         }
 
 
@@ -1429,23 +1442,39 @@ fun MessageBubble(
 }
 
 /**
- * Full-width video message card matching the large stacked presentation used by the chat design.
- * It keeps the cover ratio, duration treatment, typography and theme-aware surface from the feed.
+ * Compact bubble-aligned video share card matching chat sender alignment and container tint.
  */
 @Composable
 private fun MessageLargeVideoCard(
     preview: MessageCardPreview,
+    isOwnMessage: Boolean = false,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     onLongPress: (() -> Unit)? = null,
 ) {
-    val cardShape = AppShapes.container(ContainerLevel.ProminentCard)
-    val cardCorner = AppShapes.containerCornerDp(ContainerLevel.ProminentCard)
+    val cardShape = AppShapes.container(ContainerLevel.Card)
+    val cardCorner = AppShapes.containerCornerDp(ContainerLevel.Card)
+    val coverShape = AppShapes.container(ContainerLevel.Chip)
     val contentTypography = feedContentTypography(FeedTitleHierarchy.Standard)
     val glassContentColors = rememberMessageGlassContentColors(
         defaultOnSurface = AppContentColors.primaryText(),
         defaultOnSurfaceVariant = AppContentColors.secondaryText(),
     )
+    val containerColor = if (isOwnMessage) {
+        AppContentColors.accent()
+    } else {
+        AppSurfaceTokens.cardContainer()
+    }
+    val titleColor = if (isOwnMessage) {
+        AppContentColors.onAccent()
+    } else {
+        glassContentColors.titleColor
+    }
+    val subtitleColor = if (isOwnMessage) {
+        AppContentColors.onAccent().copy(alpha = 0.82f)
+    } else {
+        glassContentColors.subtitleColor
+    }
 
     val sourceRoute = LocalVideoCardSharedElementSourceRoute.current
     val density = LocalDensity.current
@@ -1503,19 +1532,27 @@ private fun MessageLargeVideoCard(
             )
             .then(nativeSnapshot.modifier)
             .clip(cardShape)
-            .messageGlassContainer(
-                defaultContainerColor = AppSurfaceTokens.cardContainer(),
-                shape = cardShape,
+            .then(
+                if (isOwnMessage) {
+                    Modifier.background(containerColor, cardShape)
+                } else {
+                    Modifier.messageGlassContainer(
+                        defaultContainerColor = containerColor,
+                        shape = cardShape,
+                    )
+                },
             )
             .appCombinedClickable(onClick = openVideo, onLongClick = onLongPress)
-            .messageSecondaryClick { onLongPress?.invoke() },
+            .messageSecondaryClick { onLongPress?.invoke() }
+            .padding(AppSpacingTokens.Small),
+        verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.Small),
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(MESSAGE_LARGE_VIDEO_COVER_ASPECT_RATIO)
                 .onPlaced { coverCoordinates.value = it }
-                .clip(AppShapes.topRounded(cardCorner))
+                .clip(coverShape)
                 .background(MaterialTheme.colorScheme.surfaceVariant),
         ) {
             if (preview.cover.isNotBlank()) {
@@ -1537,15 +1574,15 @@ private fun MessageLargeVideoCard(
                         text = formatDuration(preview.duration),
                         modifier = Modifier
                             .align(Alignment.BottomStart)
-                            .padding(AppSpacingTokens.Small),
+                            .padding(AppSpacingTokens.ExtraSmall),
                     )
                 }
 
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(AppSpacingTokens.Small)
-                        .size(AppSpacingTokens.TripleExtraLarge),
+                        .padding(AppSpacingTokens.ExtraSmall)
+                        .size(28.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     AppIcon(
@@ -1562,19 +1599,14 @@ private fun MessageLargeVideoCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .onPlaced { infoCoordinates.value = it }
-                .clip(AppShapes.bottomRounded(cardCorner))
-                .background(AppSurfaceTokens.cardContainer())
-                .padding(
-                    horizontal = AppSpacingTokens.Medium,
-                    vertical = AppSpacingTokens.Small,
-                ),
-            verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.ExtraSmall),
+                .padding(horizontal = AppSpacingTokens.ExtraSmall),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             AppText(
                 text = preview.title.ifBlank { preview.kind.label },
                 tapToCopyEnabled = false,
                 style = contentTypography.title,
-                color = glassContentColors.titleColor,
+                color = titleColor,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.fillMaxWidth(),
@@ -1584,7 +1616,7 @@ private fun MessageLargeVideoCard(
                     text = subtitle,
                     tapToCopyEnabled = false,
                     style = contentTypography.author,
-                    color = glassContentColors.subtitleColor,
+                    color = subtitleColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.fillMaxWidth(),
@@ -1687,6 +1719,7 @@ private fun MessageHorizontalVideoCard(
 @Composable
 fun VideoLinkPreviewCard(
     preview: VideoPreviewInfo,
+    isOwnMessage: Boolean = false,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     onLongPress: (() -> Unit)? = null,
@@ -1714,7 +1747,8 @@ fun VideoLinkPreviewCard(
             bvid = preview.bvid,
             duration = preview.duration,
         ),
-        modifier = modifier.fillMaxWidth(),
+        isOwnMessage = isOwnMessage,
+        modifier = modifier,
         onClick = onClick,
         onLongPress = onLongPress,
     )

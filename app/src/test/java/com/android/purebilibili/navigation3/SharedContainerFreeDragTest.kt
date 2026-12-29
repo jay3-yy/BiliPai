@@ -858,4 +858,92 @@ class SharedContainerFreeDragTest {
         )
         assertTrue("2D fling speed should drive landing impulse ($speed)", speed > 2.4f)
     }
+
+    @Test
+    fun systemPredictiveBackNeverEntersFreeDragAndEdgeSwipesYield() {
+        val systemGesture = NavGesture(
+            progress = 0.25f,
+            swipeEdge = NavSwipeEdge.Left,
+            touchX = 180f,
+            touchY = 1200f,
+            initialTouchX = 12f,
+            initialTouchY = 1200f,
+            freeDrag = false,
+        )
+        assertFalse(
+            isGestureEligibleForFreeDrag(
+                gesture = systemGesture,
+                freeDragEnabled = true,
+                isVideoMediaCard = true,
+                hasOpened = true,
+                reducedMotion = false,
+            ),
+        )
+        // Left system edge inset yields to system predictive back.
+        assertEquals(
+            VideoFreeDragArbitrationResult.Yield,
+            resolveVideoFreeDragClaim(
+                enabled = true,
+                downY = 1200f,
+                playerBottomPx = 680,
+                totalDx = 80f,
+                totalDy = 0f,
+                touchSlop = 24f,
+                childConsumed = false,
+                allowHorizontalSwipe = true,
+                allowPullDown = true,
+                postScrollUnconsumedX = 0f,
+                postScrollUnconsumedY = 0f,
+                density = 3f,
+                downLocalX = 18f,
+                hostWidthPx = 1080f,
+                leftSystemGestureInsetPx = 72f,
+                rightSystemGestureInsetPx = 72f,
+            ),
+        )
+        // Right system edge inset yields to system predictive back.
+        assertEquals(
+            VideoFreeDragArbitrationResult.Yield,
+            resolveVideoFreeDragClaim(
+                enabled = true,
+                downY = 1200f,
+                playerBottomPx = 680,
+                totalDx = -80f,
+                totalDy = 0f,
+                touchSlop = 24f,
+                childConsumed = false,
+                allowHorizontalSwipe = true,
+                allowPullDown = true,
+                postScrollUnconsumedX = 0f,
+                postScrollUnconsumedY = 0f,
+                density = 3f,
+                downLocalX = 1050f,
+                hostWidthPx = 1080f,
+                leftSystemGestureInsetPx = 72f,
+                rightSystemGestureInsetPx = 72f,
+            ),
+        )
+        // Interior drag outside system gesture insets still claims.
+        assertEquals(
+            VideoFreeDragArbitrationResult.Claim,
+            resolveVideoFreeDragClaim(
+                enabled = true,
+                downY = 1200f,
+                playerBottomPx = 680,
+                totalDx = 80f,
+                totalDy = 0f,
+                touchSlop = 24f,
+                childConsumed = false,
+                allowHorizontalSwipe = true,
+                allowPullDown = true,
+                postScrollUnconsumedX = 0f,
+                postScrollUnconsumedY = 0f,
+                density = 3f,
+                downLocalX = 320f,
+                hostWidthPx = 1080f,
+                leftSystemGestureInsetPx = 72f,
+                rightSystemGestureInsetPx = 72f,
+            ),
+        )
+    }
 }

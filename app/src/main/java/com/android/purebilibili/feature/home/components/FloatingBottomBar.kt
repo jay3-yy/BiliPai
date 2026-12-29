@@ -1743,6 +1743,8 @@ fun FloatingBottomBar(
                 isLiquidGlassMode = isLiquidGlassMode,
                 isLtr = isLtr,
                 density = density,
+                pressProgressProvider = { dampedDragAnimation.pressProgress },
+                baseHighlight = baseHighlight,
                 content = content,
             )
         }
@@ -2047,12 +2049,17 @@ private fun BoxScope.FloatingBottomBarGlassCaptureLayer(
     isLiquidGlassMode: Boolean,
     isLtr: Boolean,
     density: Density,
+    pressProgressProvider: () -> Float,
+    baseHighlight: androidx.compose.runtime.State<top.yukonga.miuix.kmp.material.EdgeStroke>?,
     content: @Composable RowScope.() -> Unit,
 ) {
-    // No inverse stretch or extra press zoom in the exported labels. The lens
-    // applies the same single transform as the home top dock's capture path.
+    val latestPressProgress = rememberUpdatedState(pressProgressProvider)
+    val maxTabPressScale = resolveCompactDockTabPressScale(shellHeight.value)
+    val tabPressScaleProvider = remember(maxTabPressScale) {
+        { lerp(1f, maxTabPressScale, latestPressProgress.value().coerceIn(0f, 1f)) }
+    }
     CompositionLocalProvider(
-        LocalFloatingBottomBarTabScale provides IdentityFloatProvider,
+        LocalFloatingBottomBarTabScale provides tabPressScaleProvider,
         LocalFloatingBottomBarContentColor provides colors.activeContentColor,
         LocalFloatingBottomBarSelectedContentColor provides colors.activeContentColor,
         LocalFloatingBottomBarActiveContent provides true,
@@ -2117,9 +2124,10 @@ private fun BoxScope.FloatingBottomBarGlassCaptureLayer(
                                     if (targetDownscale > downscaleFactor) {
                                         downscaleFactor = targetDownscale
                                     }
+                                    val pressProgress = latestPressProgress.value().coerceIn(0f, 1f)
                                     lens(
-                                        refractionHeight = shellRefractionHeightPx,
-                                        refractionAmount = shellRefractionAmountPx,
+                                        refractionHeight = shellRefractionHeightPx * pressProgress,
+                                        refractionAmount = shellRefractionAmountPx * pressProgress,
                                         chromaticAberration =
                                             liquidGlassTuning.shellChromaticAberrationAmount,
                                         qualityTier = qualityTier,
@@ -2137,7 +2145,17 @@ private fun BoxScope.FloatingBottomBarGlassCaptureLayer(
                                     )
                                 }
                             },
-                        ),
+                        )
+                        .drawGlassFrontRim {
+                            if (!hasParentGlass) {
+                                val alpha = latestPressProgress.value().coerceIn(0f, 1f)
+                                if (alpha > 0.001f) {
+                                    baseHighlight?.value?.let {
+                                        drawGlassEdgeStroke(indicatorShape, it, alpha)
+                                    }
+                                }
+                            }
+                        },
                 ) {
                     if (shellOverlay != null) {
                         Box(

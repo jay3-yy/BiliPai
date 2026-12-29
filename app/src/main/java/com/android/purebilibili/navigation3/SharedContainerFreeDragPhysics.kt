@@ -205,12 +205,12 @@ internal fun isGestureEligibleForFreeDrag(
     if (!freeDragEnabled || !hasOpened || reducedMotion || gesture == null) {
         return false
     }
+    // 系统边缘预测返回（freeDrag == false）始终走标准共享容器返回动画，
+    // 不混入自由跟手拖拽，避免系统事件坐标抖动导致两种返回动画随机切换。
+    if (!gesture.freeDrag) return false
     if (!gesture.touchX.isFinite() || !gesture.initialTouchX.isFinite()) return false
     if (!gesture.touchY.isFinite() || !gesture.initialTouchY.isFinite()) return false
-    if (gesture.freeDrag || engaged) return true
-    val dx = gesture.touchX - gesture.initialTouchX
-    val dy = gesture.touchY - gesture.initialTouchY
-    return abs(dx) > 0.5f || abs(dy) > 0.5f
+    return true
 }
 
 /** 按导航进度同步位置与尺寸，松手时只叠加短暂的二维惯性，终点严格对齐来源。 */

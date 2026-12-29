@@ -14,6 +14,9 @@ import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.sqrt
 
+internal const val VIDEO_CARD_CLOSE_POSITION_OVERSHOOT_MAX_DP = 2.5f
+private const val VIDEO_CARD_CLOSE_POSITION_MIN_PROGRESS = -0.15f
+
 internal data class VideoCardMorphSpringSet(
     val openPosition: SpringSpec<Float>,
     val openSize: SpringSpec<Float>,
@@ -33,6 +36,7 @@ internal data class VideoCardMorphSpringSet(
     val openMaskTween: TweenSpec<Float>? = null,
     val closeEffectsTween: TweenSpec<Float>? = null,
     val closeMaskTween: TweenSpec<Float>? = null,
+    val maxClosePositionOvershootDp: Float = 0f,
 )
 
 /** 参数集中在视频开合范围内，不改变其他页面及原生控件的运动。 */
@@ -88,7 +92,12 @@ internal object VideoCardMorphSprings {
         val closeScale = if (hero.returnSpringResponseScale.isFinite()) hero.returnSpringResponseScale.coerceIn(0.60f, 2.60f) else openScale
         val curve = hero.motionConfig.curve
         val blurRhythm = hero.motionConfig.blurRhythm
+        val closeBounce = hero.allowClosePositionBounce &&
+            !hero.reducedMotion &&
+            !hero.usesExplicitReturnCurveTween &&
+            curve != CardTransitionCurve.ELEGANT
         if (
+            !closeBounce &&
             !hero.usesExplicitCurveTween && curve == CardTransitionCurve.STANDARD &&
             blurRhythm == CardTransitionBlurRhythm.FOLLOW_PRESET &&
             abs(openScale - 1f) < 0.001f &&
@@ -101,6 +110,7 @@ internal object VideoCardMorphSprings {
             closeScale = closeScale,
             curve = curve,
             blurRhythm = blurRhythm,
+            allowClosePositionBounce = closeBounce,
         )
         if (!hero.usesExplicitCurveTween) return base
         val enterMs = hero.enterDurationMillis.coerceAtLeast(1)
@@ -141,6 +151,7 @@ internal object VideoCardMorphSprings {
         closeScale: Float,
         curve: CardTransitionCurve,
         blurRhythm: CardTransitionBlurRhythm = CardTransitionBlurRhythm.FOLLOW_PRESET,
+        allowClosePositionBounce: Boolean = false,
     ): VideoCardMorphSpringSet {
         val (openPosDamp, openPosResp, openSizeDamp, openSizeResp) = when (curve) {
             CardTransitionCurve.ELEGANT -> Quad(1.12f, .235f, 1.14f, .265f)
@@ -150,13 +161,36 @@ internal object VideoCardMorphSprings {
             CardTransitionCurve.LINEAR,
             CardTransitionCurve.CUSTOM_BEZIER -> Quad(1.02f, .215f, 1.04f, .250f)
         }
-        val (closePosDamp, closePosResp, closeSizeDamp, closeSizeResp) = when (curve) {
-            CardTransitionCurve.ELEGANT -> Quad(1.08f, .285f, 1.08f, .260f)
-            CardTransitionCurve.SNAPPY -> Quad(1.00f, .240f, 1.00f, .218f)
-            CardTransitionCurve.FLUID -> Quad(1.00f, .280f, 1.00f, .238f)
-            CardTransitionCurve.STANDARD,
-            CardTransitionCurve.LINEAR,
-            CardTransitionCurve.CUSTOM_BEZIER -> Quad(1.00f, .275f, 1.00f, .248f)
+        // 开启落位微回弹（仅 Miuix 非优雅档）时：尺寸/圆角仍为临界阻尼且先于中心收敛，
+        // 仅位置通道采用轻欠阻尼越过槽位后回弹，returnLifetime 保持临界阻尼单调收尾。
+        val bounceEnabled = allowClosePositionBounce && curve != CardTransitionCurve.ELEGANT
+        val (closePosDamp, closePosResp, closeSizeDamp, closeSizeResp) = if (bounceEnabled) {
+            when (curve) {
+                CardTransitionCurve.SNAPPY -> Quad(0.76f, .240f, 1.00f, .192f)
+                CardTransitionCurve.FLUID -> Quad(0.75f, .280f, 1.00f, .218f)
+                CardTransitionCurve.STANDARD,
+                CardTransitionCurve.LINEAR,
+                CardTransitionCurve.CUSTOM_BEZIER,
+                CardTransitionCurve.ELEGANT -> Quad(0.78f, .275f, 1.00f, .215f)
+            }
+        } else {
+            when (curve) {
+                CardTransitionCurve.ELEGANT -> Quad(1.08f, .285f, 1.08f, .260f)
+                CardTransitionCurve.SNAPPY -> Quad(1.00f, .240f, 1.00f, .218f)
+                CardTransitionCurve.FLUID -> Quad(1.00f, .280f, 1.00f, .238f)
+                CardTransitionCurve.STANDARD,
+                CardTransitionCurve.LINEAR,
+                CardTransitionCurve.CUSTOM_BEZIER -> Quad(1.00f, .275f, 1.00f, .248f)
+            }
+        }
+        val returnLifetimeResp = if (bounceEnabled) {
+            when (curve) {
+                CardTransitionCurve.SNAPPY -> .255f
+                CardTransitionCurve.FLUID -> .295f
+                else -> .290f
+            }
+        } else {
+            closePosResp
         }
         val effectsDamp = when {
             blurRhythm == CardTransitionBlurRhythm.GENTLE -> 1.08f
@@ -167,6 +201,11 @@ internal object VideoCardMorphSprings {
         val maskFactor = blurRhythm.maskResponseScale
         val scaledOpenSize = spec(openSizeDamp, openSizeResp * openScale)
         val scaledClosePosition = spec(closePosDamp, closePosResp * closeScale)
+        val scaledReturnLifetime = if (bounceEnabled) {
+            spec(1f, returnLifetimeResp * closeScale)
+        } else {
+            scaledClosePosition
+        }
         return VideoCardMorphSpringSet(
             openPosition = spec(openPosDamp, openPosResp * openScale),
             openSize = scaledOpenSize,
@@ -179,7 +218,8 @@ internal object VideoCardMorphSprings {
             closeEffects = spec(effectsDamp, .15f * closeScale * effectsFactor),
             closeMask = spec(1f, .17f * closeScale * maskFactor),
             enterLifetime = scaledOpenSize,
-            returnLifetime = scaledClosePosition,
+            returnLifetime = scaledReturnLifetime,
+            maxClosePositionOvershootDp = if (bounceEnabled) VIDEO_CARD_CLOSE_POSITION_OVERSHOOT_MAX_DP else 0f,
         )
     }
 
@@ -216,9 +256,11 @@ internal class VideoCardMorphPhysics {
 
         fun retarget(target: Float, spec: AnimationSpec<Float>, initialVelocityOverride: Float = Float.NaN) {
             val rawVelocity = if (initialVelocityOverride.isFinite()) initialVelocityOverride else velocity
-            // 关闭提交时对临界阻尼施加与导航驱动一致的防过冲速度下限，防止属性提前越过 0 被硬裁断。
-            val seededVelocity = if (spec is SpringSpec<Float> && target <= 0f && spec.dampingRatio >= 1f && rawVelocity < 0f) {
-                val floor = -sqrt(spec.stiffness) * value.coerceAtLeast(0f)
+            // 关闭提交时对临界阻尼施加与导航驱动一致的防过冲速度下限；欠阻尼位置通道则柔限极端甩手速度，
+            // 避免过冲幅度长时间顶在 dp 上限上形成平顶停顿。
+            val seededVelocity = if (spec is SpringSpec<Float> && target <= 0f && rawVelocity < 0f) {
+                val baseFloor = -sqrt(spec.stiffness) * value.coerceAtLeast(0f)
+                val floor = if (spec.dampingRatio >= 1f) baseFloor else baseFloor * 1.35f
                 rawVelocity.coerceAtLeast(floor)
             } else {
                 rawVelocity
@@ -226,9 +268,9 @@ internal class VideoCardMorphPhysics {
             animation = TargetBasedAnimation(spec, Float.VectorConverter, value, target, AnimationVector1D(seededVelocity))
             hasGestureVelocity = false
         }
-        fun sample(nanos: Long) {
+        fun sample(nanos: Long, minValue: Float = 0f) {
             val active = animation ?: return
-            value = active.getValueFromNanos(nanos).coerceIn(0f, 1f)
+            value = active.getValueFromNanos(nanos).coerceIn(minValue, 1f)
             velocity = active.getVelocityVectorFromNanos(nanos).value
         }
         fun isFinished(nanos: Long): Boolean = animation?.isFinishedFromNanos(nanos) ?: true
@@ -341,7 +383,14 @@ internal class VideoCardMorphPhysics {
                     mask.retarget(targetDepth, if (opening) springs.openMask else springs.closeMask, handoffVelocity)
                 }
             }
-            position.sample(elapsedNanos)
+            val allowPositionNegativeOvershoot = targetDepth <= 0f &&
+                springs.maxClosePositionOvershootDp > 0f &&
+                springs.closePosition.dampingRatio < 1f &&
+                springs.closeCurveTween == null
+            position.sample(
+                elapsedNanos,
+                minValue = if (allowPositionNegativeOvershoot) VIDEO_CARD_CLOSE_POSITION_MIN_PROGRESS else 0f,
+            )
             size.sample(elapsedNanos)
             corner.sample(elapsedNanos)
             effects.sample(elapsedNanos)

@@ -114,9 +114,11 @@ import top.yukonga.miuix.kmp.nav.transition.NavTransition
 import top.yukonga.miuix.kmp.nav.transition.NavTransitionScope
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.math.tanh
 
 private const val SETTINGS_SHARED_DRAW_TAG = "SettingsSharedDraw"
 private const val SHARED_CONTAINER_BACKGROUND_ZOOM = 0.10f
@@ -254,10 +256,18 @@ internal class SettingsSharedContainerTransition(
         )
     } else this
 
-    private val entry = enterMotion.withPreview()
-    private val exit = returnMotion?.withPreview()
+    private val standardEntry = enterMotion
+    private val standardExit = returnMotion
+    private val freeDragEntry = enterMotion.withPreview()
+    private val freeDragExit = returnMotion?.withPreview()
+    internal var freeDragMotionActive by mutableStateOf(false)
     override val motion: NavMotion
-        get() = if (exit != null && returning()) exit else entry
+        get() {
+            val useFreeDragMotion = freeDragPreview && freeDragMotionActive
+            val activeEntry = if (useFreeDragMotion) freeDragEntry else standardEntry
+            val activeExit = if (useFreeDragMotion) freeDragExit else standardExit
+            return if (activeExit != null && returning()) activeExit else activeEntry
+        }
 
     override fun scrimFraction(scope: NavTransitionScope): Float = 0f
 
@@ -271,8 +281,8 @@ internal class SettingsSharedContainerTransition(
                 val density = scope.density.density
                 val rhythm = cardTiming?.config?.blurRhythm
                 val preview = freeDragPreview && (
-                    scope.gesture != null || scope.settle?.phase == NavSettlePhase.Cancel ||
-                        scope.settle?.phase == NavSettlePhase.Commit
+                    scope.gesture?.freeDrag == true ||
+                        origin.sharedBounds?.freeDragHidesSourceCard(scope) == true
                     )
                 val blurProgress = if (realtimeBlurEnabled && tier != MotionTier.Reduced) {
                     val depth = containerEffectProgress(covered, rhythm?.effectsResponseScale ?: 1f)
@@ -1115,6 +1125,8 @@ internal fun resolveSimpleVideoCardInfoRect(
 /**
  * 纯几何容器插值：完全由导航深度 open ∈ [0, 1] 与实测来源矩形决定，
  * 不依赖 Lookahead/MFR 状态机，避免详情页折叠或切 Tab 后返回路线漂移。
+ * 返回落位尾段（仅位置通道允许轻微欠阻尼过冲时）按屏幕密度以 tanh 平滑钳位至
+ * `maxLandingOvershootDp` 以内，且尺寸收敛后锁定 1:1 并整像素平移以避免文字与封面发糊。
  */
 internal fun resolveDeterministicSharedContainerGeometry(
     source: Rect,
@@ -1126,19 +1138,49 @@ internal fun resolveDeterministicSharedContainerGeometry(
     staggerAxes: Boolean = false,
     positionProgress: Float = open,
     sizeProgress: Float = open,
+    density: Float = 1f,
+    maxLandingOvershootDp: Float = 0f,
 ): DeterministicSharedContainerGeometry {
     val w = destinationWidth.coerceAtLeast(1f)
     val h = destinationHeight.coerceAtLeast(1f)
-    val posP = if (positionProgress.isFinite()) positionProgress.coerceIn(0f, 1f) else open.coerceIn(0f, 1f)
+    val rawPosP = if (positionProgress.isFinite()) positionProgress else open
     val sizeP = if (sizeProgress.isFinite()) sizeProgress.coerceIn(0f, 1f) else open.coerceIn(0f, 1f)
-    val current = if (!staggerAxes) {
+    val safeMaxOvershootDp = if (maxLandingOvershootDp.isFinite()) maxLandingOvershootDp.coerceAtLeast(0f) else 0f
+    val dx = w * 0.5f - source.center.x
+    val dy = h * 0.5f - source.center.y
+    val posP = if (returning && safeMaxOvershootDp > 0f && rawPosP < 0f) {
+        val travelPx = hypot(dx, dy)
+        val maxOvershootPx = safeMaxOvershootDp * (if (density.isFinite()) density.coerceAtLeast(0.5f) else 1f)
+        if (travelPx > 1e-3f && maxOvershootPx > 0f) {
+            val rawOvershootPx = travelPx * (-rawPosP)
+            val clampedOvershootPx = maxOvershootPx * tanh((rawOvershootPx / maxOvershootPx).toDouble()).toFloat()
+            -(clampedOvershootPx / travelPx)
+        } else {
+            0f
+        }
+    } else {
+        rawPosP.coerceIn(0f, 1f)
+    }
+    val landingBounceTailLocked = returning && safeMaxOvershootDp > 0f && posP < 0f && sizeP <= 0.002f
+    val current = if (landingBounceTailLocked) {
+        val centerX = source.center.x + dx * posP
+        val centerY = source.center.y + dy * posP
+        val left = (centerX - source.width * 0.5f).roundToInt().toFloat()
+        val top = (centerY - source.height * 0.5f).roundToInt().toFloat()
+        Rect(
+            left = left,
+            top = top,
+            right = left + source.width,
+            bottom = top + source.height,
+        )
+    } else if (!staggerAxes) {
         if (abs(posP - sizeP) <= 1e-5f) {
             lerpRect(source, Rect(0f, 0f, w, h), sizeP)
         } else {
             val currentWidth = source.width + (w - source.width) * sizeP
             val currentHeight = source.height + (h - source.height) * sizeP
-            val centerX = source.center.x + (w * 0.5f - source.center.x) * posP
-            val centerY = source.center.y + (h * 0.5f - source.center.y) * posP
+            val centerX = source.center.x + dx * posP
+            val centerY = source.center.y + dy * posP
             Rect(
                 left = centerX - currentWidth * 0.5f,
                 top = centerY - currentHeight * 0.5f,
@@ -1150,8 +1192,8 @@ internal fun resolveDeterministicSharedContainerGeometry(
         val axis = resolveSharedContainerAxisProgress(sizeP, returning = returning, staggerAxes = true)
         val currentWidth = source.width + (w - source.width) * axis.x
         val currentHeight = source.height + (h - source.height) * axis.y
-        val centerX = source.center.x + (w * 0.5f - source.center.x) * posP
-        val centerY = source.center.y + (h * 0.5f - source.center.y) * posP
+        val centerX = source.center.x + dx * posP
+        val centerY = source.center.y + dy * posP
         Rect(
             left = centerX - currentWidth * 0.5f,
             top = centerY - currentHeight * 0.5f,
@@ -1577,6 +1619,9 @@ internal class SettingsSharedContainerBounds(
         }
         val geometry = freeDragSample?.geometry ?: if (morphing && hasValidSource) {
             val staggerAxes = shouldStaggerSharedContainerAxes(sourceRect, isVideoMediaCard = isVideoMediaCard)
+            val maxLandingOvershootDp = if (useMultiChannelPhysics && useReturnCurve) {
+                morphSprings.maxClosePositionOvershootDp
+            } else 0f
             resolveDeterministicSharedContainerGeometry(
                 source = sourceRect,
                 destinationWidth = destinationWidth,
@@ -1587,6 +1632,8 @@ internal class SettingsSharedContainerBounds(
                 staggerAxes = staggerAxes,
                 positionProgress = positionProgress,
                 sizeProgress = sizeProgress,
+                density = scope.density.density,
+                maxLandingOvershootDp = maxLandingOvershootDp,
             )
         } else null
         val effectiveCornerProgress = freeDragSample?.cornerProgress ?: cornerProgress

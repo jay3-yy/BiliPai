@@ -94,6 +94,7 @@ internal data class VideoHeroMotionSpec(
     val springResponseScale: Float = 1f,
     val returnSpringResponseScale: Float = springResponseScale,
     val motionConfig: CardTransitionMotionConfig = CardTransitionMotionConfig.Standard,
+    val allowClosePositionBounce: Boolean = false,
 ) {
     val enterSpatialSpec: Easing get() =
         if (reducedMotion) VIDEO_CARD_SPATIAL_EASING else resolveCardTransitionEnterEasing(motionConfig)
@@ -143,8 +144,10 @@ internal fun resolveVideoHeroMotionSpec(
     reducedMotion: Boolean = false,
     adaptiveInfo: VideoTransitionAdaptiveInfo = VideoTransitionAdaptiveInfo(),
     motionConfig: CardTransitionMotionConfig = CardTransitionMotionConfig.Standard,
+    allowClosePositionBounce: Boolean = false,
 ): VideoHeroMotionSpec {
     val safeConfig = motionConfig.normalized()
+    val effectiveCloseBounce = allowClosePositionBounce && !reducedMotion
     val deviceResponseScale = resolveVideoCardMorphResponseScale(
         adaptiveInfo = adaptiveInfo,
         sourceBounds = sourceBounds,
@@ -161,11 +164,12 @@ internal fun resolveVideoHeroMotionSpec(
             springResponseScale = deviceResponseScale,
             returnSpringResponseScale = deviceResponseScale,
             motionConfig = safeConfig,
+            allowClosePositionBounce = false,
         )
     }
     if (reducedMotion) {
         val duration = VideoCardTransitionVisualTimeline.REDUCED_MOTION_DURATION_MILLIS
-        return VideoHeroMotionSpec(duration, duration, duration, true, 1f, 1f, safeConfig)
+        return VideoHeroMotionSpec(duration, duration, duration, true, 1f, 1f, safeConfig, false)
     }
     // 将用户过渡速度/自定义时长按当前设备标准档归一化后乘入弹簧 response，避免与大屏/折叠系数重复缩放。
     val standardDurationForDevice = resolveVideoSharedTransitionDurationMillis(
@@ -196,6 +200,7 @@ internal fun resolveVideoHeroMotionSpec(
         springResponseScale = responseScale,
         returnSpringResponseScale = returnResponseScale,
         motionConfig = safeConfig,
+        allowClosePositionBounce = effectiveCloseBounce,
     )
 }
 

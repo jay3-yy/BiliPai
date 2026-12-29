@@ -17,6 +17,13 @@ class MessageGlassSurfacePolicyTest {
     }
 
     @Test
+    fun shareCardWidthStaysCompactAndLeavesRoomForSenderAlignment() {
+        assertEquals(0.dp, resolveMessageShareCardMaxWidth(0.dp))
+        assertEquals(244.8f, resolveMessageShareCardMaxWidth(360.dp).value, 0.01f)
+        assertEquals(268.dp, resolveMessageShareCardMaxWidth(600.dp))
+    }
+
+    @Test
     fun yFractionClampsToVisibleScreen() {
         assertEquals(0.5f, resolveMessageGlassYFraction(positionY = Float.NaN, screenHeightPx = 1000f))
         assertEquals(0.5f, resolveMessageGlassYFraction(positionY = 100f, screenHeightPx = 0f))

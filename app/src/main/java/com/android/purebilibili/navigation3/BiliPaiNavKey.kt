@@ -559,6 +559,7 @@ internal sealed interface BiliPaiNavKey : NavKey {
         val collectionMediaId: Long = 0L,
         val collectionSeasonId: Long = 0L,
         val collectionTitle: String = "",
+        val autoPlayOnEntry: Boolean = false,
     ) : BiliPaiNavKey {
         override val routeBase: String = "audio_mode"
         override val wallpaperZone: WallpaperPageZone get() = WallpaperPageZone.EXCLUDED

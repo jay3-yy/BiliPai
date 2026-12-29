@@ -73,4 +73,17 @@ class AppBulletinControllerTest {
         controller.dismiss(id)
         assertNull(controller.current)
     }
+
+    @Test
+    fun undoCountdownSecondsStepDownCleanlyWithoutFlashingZero() {
+        assertEquals(5, resolveAppBulletinCountdownSeconds(durationMs = 5_000L, progressFraction = 1f))
+        assertEquals(5, resolveAppBulletinCountdownSeconds(durationMs = 5_000L, progressFraction = 0.81f))
+        assertEquals(4, resolveAppBulletinCountdownSeconds(durationMs = 5_000L, progressFraction = 0.80f))
+        assertEquals(4, resolveAppBulletinCountdownSeconds(durationMs = 4_000L, progressFraction = 1f))
+        assertEquals(3, resolveAppBulletinCountdownSeconds(durationMs = 4_000L, progressFraction = 0.75f))
+        assertEquals(2, resolveAppBulletinCountdownSeconds(durationMs = 4_000L, progressFraction = 0.50f))
+        assertEquals(1, resolveAppBulletinCountdownSeconds(durationMs = 4_000L, progressFraction = 0.25f))
+        assertEquals(1, resolveAppBulletinCountdownSeconds(durationMs = 4_000L, progressFraction = 0.01f))
+        assertEquals(0, resolveAppBulletinCountdownSeconds(durationMs = 0L, progressFraction = 1f))
+    }
 }

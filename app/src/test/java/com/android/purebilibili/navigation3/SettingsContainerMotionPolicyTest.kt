@@ -1753,4 +1753,58 @@ class SettingsContainerMotionPolicyTest {
         assertTrue(settingsTransition.scaleDestinationToWidth)
     }
 
+    @Test
+    fun returningPositionOvershootClampsToDensityBudgetAndLocksExactCardSizeWithIntegerTranslation() {
+        val source = Rect(40f, 180f, 520f, 520f)
+        val destW = 1080f
+        val destH = 2400f
+        val density = 3f
+        val maxOvershootDp = 2.5f
+        val maxOvershootPx = maxOvershootDp * density
+
+        val bounced = resolveDeterministicSharedContainerGeometry(
+            source = source,
+            destinationWidth = destW,
+            destinationHeight = destH,
+            open = 0.02f,
+            scaleDestinationToWidth = true,
+            returning = true,
+            staggerAxes = true,
+            positionProgress = -0.10f,
+            sizeProgress = 0.001f,
+            density = density,
+            maxLandingOvershootDp = maxOvershootDp,
+        )
+        // 尺寸已收敛到 1:1 源卡尺寸，避免落位回弹尾段继续缩放发糊。
+        assertEquals(source.width / destW, bounced.outerScaleX, 0.0001f)
+        assertEquals(source.height / destH, bounced.outerScaleY, 0.0001f)
+        // 尾段平移对齐整像素。
+        assertEquals(kotlin.math.round(bounced.translationX), bounced.translationX, 0.0001f)
+        assertEquals(kotlin.math.round(bounced.translationY), bounced.translationY, 0.0001f)
+        // 越过源卡中心的位移严格沿归槽方向（左上偏离屏幕中心），且受密度预算（<= 2.5dp）约束。
+        val dx = bounced.translationX - source.left
+        val dy = bounced.translationY - source.top
+        val dist = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
+        assertTrue(dx < 0f && dy < 0f, "card should overshoot past source along arrival direction")
+        assertTrue(dist <= maxOvershootPx + 0.75f, "overshoot should stay within 2.5dp (+0.75px rounding)")
+
+        // MD3（maxLandingOvershootDp = 0）严禁中心越过源卡槽位。
+        val md3Clamped = resolveDeterministicSharedContainerGeometry(
+            source = source,
+            destinationWidth = destW,
+            destinationHeight = destH,
+            open = 0.02f,
+            scaleDestinationToWidth = true,
+            returning = true,
+            positionProgress = -0.10f,
+            sizeProgress = 0.001f,
+            density = density,
+            maxLandingOvershootDp = 0f,
+        )
+        val md3CenterX = md3Clamped.translationX + md3Clamped.outerScaleX * destW * 0.5f
+        val md3CenterY = md3Clamped.translationY + md3Clamped.outerScaleY * destH * 0.5f
+        assertEquals(source.center.x, md3CenterX, 0.01f)
+        assertEquals(source.center.y, md3CenterY, 0.01f)
+    }
+
 }

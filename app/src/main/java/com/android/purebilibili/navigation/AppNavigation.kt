@@ -2277,7 +2277,10 @@ fun AppNavigation(
                     fullscreen = fullscreen, startAudio = startAudio, autoPortrait = autoPortrait,
                     resumePositionMs = resumePositionMs, initialVertical = navigationVertical,
                     directPortraitEntry = directPortraitEntry, sourceRoute = sourceRoute,
-                ))) return
+                ))) {
+                onNavigationCommitted?.invoke()
+                return
+            }
             val transitionSession = pendingTransitionSession ?: captureVideoCardNavigationSession(
                 bvid = bvid,
                 sourceRoute = sourceRoute,
@@ -3215,6 +3218,11 @@ fun AppNavigation(
                 if (!canReturnToNowPlayingBar(source, target) ||
                     miniPlayerMotion?.hasReturnSource(player) != true
                 ) return false
+                // 安卓共享元素容器已绑定当前详情页时，不在手势途中通过 nowPlayingBackPreview 卸载共享容器，
+                // 避免预测返回预览失效以及取消返回时重挂载容器导致闪屏；提交返回仍由 interceptVideoBackForPlaybackHandoff 接管。
+                if (sharedContainerFallbackEnabled && source in navigationSharedSources.sources) {
+                    return false
+                }
                 // 预测阶段保留页面预览。播放条封面在提交返回后才可测量。
                 nowPlayingBackPreview = true
                 return true
@@ -3973,7 +3981,8 @@ fun AppNavigation(
                                 BiliPaiNavKey.AudioMode(
                                     sourceBvid = bvid,
                                     sourceCid = cid,
-                                    sourceResumePositionMs = positionMs
+                                    sourceResumePositionMs = positionMs,
+                                    autoPlayOnEntry = true,
                                 )
                             )
                         },
@@ -3983,6 +3992,7 @@ fun AppNavigation(
                                     collectionMediaId = mediaId,
                                     collectionSeasonId = seasonId,
                                     collectionTitle = title,
+                                    autoPlayOnEntry = true,
                                 )
                             )
                         },
@@ -4008,7 +4018,8 @@ fun AppNavigation(
                                 pushNavigation3Key(
                                     BiliPaiNavKey.AudioMode(
                                         sourceBvid = clickedBvid,
-                                        sourceCid = clickedTrack?.cid ?: 0L
+                                        sourceCid = clickedTrack?.cid ?: 0L,
+                                        autoPlayOnEntry = true,
                                     )
                                 )
                             }
@@ -4033,6 +4044,7 @@ fun AppNavigation(
                                     BiliPaiNavKey.AudioMode(
                                         sourceBvid = target.bvid,
                                         sourceCid = target.cid,
+                                        autoPlayOnEntry = true,
                                     )
                                 )
                             }
@@ -5435,6 +5447,7 @@ fun AppNavigation(
                             initialBvid = bvid,
                             initialCid = cid,
                             initialResumePositionMs = initialLoadRequest?.resumePositionMs ?: 0L,
+                            autoPlayOnEntry = audioModeKey.autoPlayOnEntry,
                             titleOverride = audioModeKey.collectionTitle.takeIf { bvid.isBlank() && it.isNotBlank() },
                         )
                     }
@@ -6014,8 +6027,12 @@ fun AppNavigation(
                                 onSystemBack = performSystemBackAction,
                                 onPushKey = { pushNavigation3Key(it) },
                                 onPushTarget = { pushNavigation3Target(it) },
-                                onNavigateToVideo = { bvid, cid, coverUrl ->
-                                    navigateToVideoInNavigation3(bvid, cid, coverUrl)
+                                onNavigateToVideo = { bvid, cid, coverUrl, onCommitted ->
+                                    navigateToVideoInNavigation3(
+                                        bvid, cid, coverUrl,
+                                        skipPortraitStoryResolution = onCommitted != null,
+                                        onNavigationCommitted = onCommitted,
+                                    )
                                 },
                                 privacyLocked = privacyAuthenticationEnabled && !privacySessionUnlocked,
                                 onRequestPrivacyUnlock = { onUnlocked ->

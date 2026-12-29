@@ -73,6 +73,61 @@ fun resolveAnimatedCounterDiff(
     )
 }
 
+/**
+ * 仅在“同结构文案的纯数字/时间段发生变化”时返回差异切片（如 `全部(5) → 全部(4)`、`03:12 → 03:13`、`· 2 台 → · 1 台`）；
+ * 避免普通文本切换或“无数字 → 首次出现数字”（如 `全部 → 全部(4)`）误触发数字模糊滚动。
+ */
+fun resolveNumericOnlyBlurredDiff(
+    previous: String,
+    current: String,
+    animate: Boolean = true,
+    reducedMotion: Boolean = false,
+): AppAnimatedCounterDiff {
+    val diff = resolveAnimatedCounterDiff(
+        previous = previous,
+        current = current,
+        animate = animate,
+        reducedMotion = reducedMotion,
+    )
+    if (!diff.hasChange || diff.oldChanging.isEmpty() || diff.newChanging.isEmpty()) {
+        return AppAnimatedCounterDiff(
+            commonPrefix = current,
+            oldChanging = "",
+            newChanging = "",
+            commonSuffix = "",
+            direction = 0,
+        )
+    }
+    if (!isNumericOrTimeSegment(diff.oldChanging) || !isNumericOrTimeSegment(diff.newChanging)) {
+        return AppAnimatedCounterDiff(
+            commonPrefix = current,
+            oldChanging = "",
+            newChanging = "",
+            commonSuffix = "",
+            direction = 0,
+        )
+    }
+    val oldDigits = diff.oldChanging.filter(Char::isDigit).toLongOrNull()
+    val newDigits = diff.newChanging.filter(Char::isDigit).toLongOrNull()
+    val direction = when {
+        oldDigits != null && newDigits != null && oldDigits != newDigits -> if (newDigits > oldDigits) 1 else -1
+        else -> diff.direction
+    }
+    return diff.copy(direction = direction)
+}
+
+private fun isNumericOrTimeSegment(segment: String): Boolean {
+    var hasDigit = false
+    for (ch in segment) {
+        when {
+            ch in '0'..'9' -> hasDigit = true
+            ch == ':' || ch == '.' -> Unit
+            else -> return false
+        }
+    }
+    return hasDigit
+}
+
 internal fun resolveAnimatedCounterDirection(
     previous: String,
     current: String,

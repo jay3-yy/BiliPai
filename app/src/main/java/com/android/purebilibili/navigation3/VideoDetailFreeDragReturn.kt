@@ -2,10 +2,13 @@ package com.android.purebilibili.navigation3
 
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.systemGestures
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -17,6 +20,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChangeIgnoreConsumed
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import top.yukonga.miuix.kmp.nav.gesture.NavFreeDragDriver
@@ -142,8 +146,22 @@ internal fun resolveVideoFreeDragClaim(
     downLocalY: Float = downY,
     horizontalSwipeMode: FreeDragHorizontalSwipeMode = FreeDragHorizontalSwipeMode.BIDIRECTIONAL,
     isRtl: Boolean = false,
+    downLocalX: Float = Float.NaN,
+    hostWidthPx: Float = 0f,
+    leftSystemGestureInsetPx: Float = 0f,
+    rightSystemGestureInsetPx: Float = 0f,
 ): VideoFreeDragArbitrationResult {
     if (!enabled) return VideoFreeDragArbitrationResult.Yield
+    if (downLocalX.isFinite()) {
+        if (leftSystemGestureInsetPx > 0f && downLocalX < leftSystemGestureInsetPx) {
+            return VideoFreeDragArbitrationResult.Yield
+        }
+        if (rightSystemGestureInsetPx > 0f && hostWidthPx > 0f &&
+            downLocalX > hostWidthPx - rightSystemGestureInsetPx
+        ) {
+            return VideoFreeDragArbitrationResult.Yield
+        }
+    }
     if (playerBottomPx > 0 && downY <= playerBottomPx.toFloat()) {
         return VideoFreeDragArbitrationResult.Yield
     }
@@ -243,14 +261,32 @@ internal fun Modifier.videoDetailFreeDragReturnHost(
     driver: NavFreeDragDriver?,
     regionState: VideoFreeDragRegionState,
     hostOriginYProvider: () -> Float = { 0f },
+    onFreeDragSessionStart: () -> Unit = {},
 ): Modifier = composed {
     if (!enabled || driver == null) return@composed this
     val stableRegion = remember(regionState) { regionState }
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val composeDensity = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
+    val systemGestures = WindowInsets.systemGestures
+    val leftEdgeInsetPx = rememberUpdatedState(
+        systemGestures.getLeft(composeDensity, layoutDirection).toFloat(),
+    )
+    val rightEdgeInsetPx = rememberUpdatedState(
+        systemGestures.getRight(composeDensity, layoutDirection).toFloat(),
+    )
     this.pointerInput(enabled, driver, stableRegion, isRtl) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
             stableRegion.resetPostScroll()
+            val leftInset = leftEdgeInsetPx.value
+            val rightInset = rightEdgeInsetPx.value
+            if ((leftInset > 0f && down.position.x < leftInset) ||
+                (rightInset > 0f && down.position.x > size.width.toFloat() - rightInset)
+            ) {
+                stableRegion.pointerBelowPlayer = false
+                return@awaitEachGesture
+            }
             val downRootY = down.position.y + hostOriginYProvider()
             val belowPlayer = stableRegion.isEffectivelyEnabled &&
                 (stableRegion.playerBottomPx <= 0 || downRootY > stableRegion.playerBottomPx.toFloat())
@@ -327,6 +363,7 @@ internal fun Modifier.videoDetailFreeDragReturnHost(
                 stableRegion.pointerBelowPlayer = false
                 return@awaitEachGesture
             }
+            onFreeDragSessionStart()
             val hostW = size.width.toFloat().coerceAtLeast(1f)
             val hostH = size.height.toFloat().coerceAtLeast(1f)
             var lastX = anchorX

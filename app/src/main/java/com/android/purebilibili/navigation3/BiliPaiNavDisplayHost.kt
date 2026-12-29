@@ -211,6 +211,9 @@ internal fun BiliPaiNavDisplayHost(
         Rect(0f, 0f, constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
     } else null
     val speedSettings = LocalVideoSharedTransitionSpeedSettings.current
+    val appThemeConfig = com.android.purebilibili.core.ui.LocalAppThemeConfig.current
+    val allowClosePositionBounce =
+        com.android.purebilibili.core.theme.LocalAppUiStyle.current == com.android.purebilibili.core.theme.AppUiStyle.MIUIX
     // Resolve geometry once in host-local px. Never independently retime individual layers.
     val heroMotion = remember(
         sourceMetadata.sourceBounds,
@@ -220,6 +223,7 @@ internal fun BiliPaiNavDisplayHost(
         reduceMotion,
         videoTransitionAdaptiveInfo,
         speedSettings.motionConfig,
+        allowClosePositionBounce,
     ) {
         resolveVideoHeroMotionSpec(
             baseDurationMillis = videoSharedTransitionDurationMillis,
@@ -229,6 +233,7 @@ internal fun BiliPaiNavDisplayHost(
             reducedMotion = reduceMotion,
             adaptiveInfo = videoTransitionAdaptiveInfo,
             motionConfig = speedSettings.motionConfig,
+            allowClosePositionBounce = allowClosePositionBounce,
         )
     }
     val videoCardMorphSprings = remember(heroMotion) {
@@ -238,9 +243,7 @@ internal fun BiliPaiNavDisplayHost(
     val application = context.applicationContext as Application
     val visualGuard = com.android.purebilibili.core.ui.performance.LocalRuntimeVisualGuard.current
     val navBackButtonMorphRegistry = remember(hostView) { NavBackButtonMorphRegistry(hostView) }
-    val liquidGlassEnabledState = rememberUpdatedState(
-        com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled,
-    )
+    val liquidGlassEnabledState = rememberUpdatedState(appThemeConfig.liquidGlassEnabled)
     val lowBlurBudgetState = com.android.purebilibili.core.ui.blur.LocalAppLowBlurBudgetForced.current
     val reducedMotionState = rememberUpdatedState(reduceMotion)
     val videoFreeDragReturnEnabledState = rememberUpdatedState(videoFreeDragReturnEnabled)
@@ -1435,8 +1438,20 @@ internal fun BiliPaiNavDisplayHost(
                                     motionTier = navBlurMotionTierProvider,
                                     reducedMotion = reducedMotionState.value,
                                 )
+                            } else if (settingsTransition != null && videoMiniPlayerDeparture) {
+                                Modifier.graphicsLayer {
+                                    alpha = (1f + navScope.relativeDepth.coerceAtMost(0f)).coerceIn(0f, 1f)
+                                }
                             } else Modifier
                             val chatSpaceOwnsOuterBacking = chatSpace != null
+                            LaunchedEffect(settingsTransition, navScope) {
+                                val transition = settingsTransition ?: return@LaunchedEffect
+                                snapshotFlow {
+                                    transition.freeDragMotionActive && !navScope.isRunning && !navScope.isGestureActive
+                                }.collect { shouldReset ->
+                                    if (shouldReset) transition.freeDragMotionActive = false
+                                }
+                            }
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
@@ -1447,6 +1462,9 @@ internal fun BiliPaiNavDisplayHost(
                                         hostOriginYProvider = {
                                             if (navigationOwnsSharedContainer) navigationSharedSources.hostOrigin.y
                                             else settingsContainerSources.hostOrigin.y
+                                        },
+                                        onFreeDragSessionStart = {
+                                            settingsTransition?.freeDragMotionActive = true
                                         },
                                     ),
                             ) {

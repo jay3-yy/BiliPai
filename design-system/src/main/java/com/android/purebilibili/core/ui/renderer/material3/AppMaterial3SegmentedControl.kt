@@ -237,7 +237,7 @@ internal fun <T> AppMaterial3SegmentedControl(
                             }
                         },
                     ) {
-                        Text(
+                        com.android.purebilibili.core.ui.components.AppBlurredNumericText(
                             text = option.label,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -350,7 +350,7 @@ internal fun <T> AppMaterial3TabRow(
                 selectedContentColor = AppContentColors.link(),
                 unselectedContentColor = AppContentColors.secondaryText(),
                 text = {
-                    Text(
+                    com.android.purebilibili.core.ui.components.AppBlurredNumericText(
                         text = option.label,
                         modifier = Modifier.then(
                             if (effectiveAllowLabelOverflow) {

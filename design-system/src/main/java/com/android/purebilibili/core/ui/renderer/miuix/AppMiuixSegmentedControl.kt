@@ -524,7 +524,7 @@ private fun <T> AppMiuixContentSizedNonGlassTabs(
                         .padding(horizontal = 12.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    AppText(
+                    com.android.purebilibili.core.ui.components.AppBlurredNumericText(
                         text = option.label,
                         modifier = Modifier.wrapContentWidth(unbounded = true),
                         color = if (selected) {
@@ -785,10 +785,10 @@ private fun <T> AppMiuixSizedTabs(
                                     .then(itemBorder),
                             )
                         }
-                        AppText(
+                        com.android.purebilibili.core.ui.components.AppBlurredNumericText(
                             text = option.label,
                             modifier = Modifier.padding(horizontal = 12.dp),
-                            color = ColorProducer {
+                            colorProducer = ColorProducer {
                                 if (selectionProgress != null) {
                                     lerp(
                                         tabColors.contentColor,

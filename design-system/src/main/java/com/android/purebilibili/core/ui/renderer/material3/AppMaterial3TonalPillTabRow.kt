@@ -314,7 +314,7 @@ private fun TonalPillTabItem(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
+        com.android.purebilibili.core.ui.components.AppBlurredNumericText(
             text = label,
             color = animatedLabelColor,
             maxLines = 1,
