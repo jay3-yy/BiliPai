@@ -3,9 +3,9 @@ package com.android.purebilibili.feature.video.ui.components
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,22 +30,6 @@ import com.android.purebilibili.core.ui.rememberAppChevronUpIcon
 
 private val SubReplyConnectorWidth = 1.5.dp
 
-internal fun Modifier.subReplyRootConnector(
-    color: Color,
-    startBelowAvatar: Boolean = false,
-): Modifier = drawWithCache {
-    val layout = resolveReplyItemLayoutPolicy()
-    val avatarDiameter = layout.avatarSizeDp.dp.toPx()
-    val start = layout.horizontalPaddingDp.dp.toPx() + avatarDiameter / 2f
-    val x = if (layoutDirection == LayoutDirection.Ltr) start else size.width - start
-    val y = if (startBelowAvatar) ReplyItemTopPadding.toPx() + avatarDiameter + 2.dp.toPx() else 0f
-    val strokeWidth = SubReplyConnectorWidth.toPx()
-    onDrawWithContent {
-        drawContent()
-        drawLine(color, Offset(x, y), Offset(x, size.height), strokeWidth)
-    }
-}
-
 private fun Modifier.subReplyThreadConnectors(
     row: SubReplyThreadRow,
     indent: Dp,
@@ -64,14 +48,15 @@ private fun Modifier.subReplyThreadConnectors(
     fun railX(level: Int): Float = fromStart(avatarStart + avatarRadius + step * level)
 
     val parentRail = visibleDepth - 1
-    val parentX = railX(parentRail)
-    val elbowEnd = fromStart(avatarStart + step * visibleDepth - 2.dp.toPx())
-    val fullHeightRails = if (row.hasNextSibling && row.depth <= maxIndent) {
+    val showsElbow = row.showsParentElbow(maxIndent)
+    val fullHeightRails = if (row.hasNextSibling && showsElbow) {
         row.continuingRails or (1 shl parentRail)
     } else {
         row.continuingRails
     }
-    val elbow = if (row.showsParentElbow(maxIndent)) Path().apply {
+    val elbow = if (showsElbow) Path().apply {
+        val parentX = railX(parentRail)
+        val elbowEnd = fromStart(avatarStart + step * visibleDepth - 2.dp.toPx())
         val bendY = avatarCenterY - 9.dp.toPx()
         if ((fullHeightRails and (1 shl parentRail)) == 0) {
             moveTo(parentX, 0f)
@@ -125,10 +110,10 @@ internal fun SubReplyThreadRowContent(
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
     maxIndent: Int = MAX_SUB_REPLY_THREAD_INDENT,
-    content: @Composable (Dp) -> Unit,
+    content: @Composable (Dp, (@Composable () -> Unit)?) -> Unit,
 ) {
     if (row == null) {
-        content(0.dp)
+        content(0.dp, null)
         return
     }
 
@@ -146,15 +131,16 @@ internal fun SubReplyThreadRowContent(
             color = lineColor,
         ),
     ) {
-        content(indent)
-        if (hasBranch) {
-            val actionStart = indent + resolveReplyItemLayoutPolicy().dividerStartPaddingDp.dp
+        if (!hasBranch) {
+            content(indent, null)
+            return@Column
+        }
+        content(indent) {
             Row(
                 modifier = Modifier
-                    .padding(start = actionStart)
-                    .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                    .appActionClickable(role = Role.Button, onClick = onToggle)
-                    .padding(end = 8.dp),
+                    .fillMaxWidth()
+                    .heightIn(min = ReplyFooterMinHeight)
+                    .appActionClickable(role = Role.Button, onClick = onToggle),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
