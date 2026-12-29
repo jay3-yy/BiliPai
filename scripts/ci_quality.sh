@@ -17,8 +17,8 @@ case "$MODE" in
         --tests 'com.android.purebilibili.lint.PerformanceDetectorTest'
         --tests 'com.android.purebilibili.lint.OversizedComposableDetectorTest'
         --tests 'com.android.purebilibili.lint.ModelStabilityDetectorTest'
-      :app:lintDebug -Pbili.ciChecks=performance
-      :app:testDebugUnitTest
+      :app:lintStandardDebug -Pbili.ciChecks=performance
+      :app:testStandardDebugUnitTest
         --tests 'com.android.purebilibili.core.ui.transition.BlurRenderEffectCacheTest'
         --tests 'com.android.purebilibili.core.ui.performance.AppDisplayModePreferenceTest'
         --tests 'com.android.purebilibili.core.ui.performance.RuntimeVisualGuardTrackerTest'
@@ -29,7 +29,7 @@ case "$MODE" in
     ;;
   correctness)
     GRADLE_TASKS=(
-      :app:testDebugUnitTest
+      :app:testStandardDebugUnitTest
         --tests 'com.android.purebilibili.feature.settings.AppUpdateCheckerTest'
         --tests 'com.android.purebilibili.core.store.SerializedSettingsCacheWriterTest'
         --tests 'com.android.purebilibili.core.store.AppNavigationSettingsMappingPolicyTest.gestureRotationAndTranslationPreferencesAreIndependent'
@@ -41,7 +41,7 @@ case "$MODE" in
     GRADLE_TASKS=(
       :ci-lint:test
         --tests 'com.android.purebilibili.lint.StyleDetectorTest'
-      :app:lintDebug -Pbili.ciChecks=style
+      :app:lintStandardDebug -Pbili.ciChecks=style
     )
     ;;
   *)

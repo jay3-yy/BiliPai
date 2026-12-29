@@ -636,6 +636,8 @@ class PureApplication :
                 } catch (e: Exception) {
                     Logger.e("MessageNotification", "Unable to restore notification scheduling", e)
                 }
+                // 官方推送（小米推送通道，仅 mipush 版本生效）：默认开启，账号/自定义推送配置变化时自动同步。
+                com.android.purebilibili.core.push.official.OfficialPushManager.start(this@PureApplication)
             }
             "playlist_restore" -> initPlaylistRestoreNow()
             "telemetry_init" -> initTelemetryNow()

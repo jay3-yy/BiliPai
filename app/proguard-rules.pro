@@ -75,3 +75,8 @@
 -keep class com.android.purebilibili.feature.video.OplusAnimationCallbackBridge { *; }
 -dontwarn com.oplus.animation.OplusViewSeamless
 -dontwarn com.oplus.animation.OplusViewSeamless$AnimationCallback
+
+# 小米推送（MiPush）SDK 与官方推送回调：组件名/广播接收器在 manifest 中声明，按名实例化。
+-keep class com.xiaomi.** { *; }
+-dontwarn com.xiaomi.**
+-keep class com.android.purebilibili.core.push.official.** { *; }
