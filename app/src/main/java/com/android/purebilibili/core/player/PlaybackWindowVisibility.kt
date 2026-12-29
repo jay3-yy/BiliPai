@@ -44,6 +44,27 @@ internal fun rememberIsInMultiWindowPlaybackMode(): Boolean {
     return inMultiWindow
 }
 
+@Composable
+internal fun rememberIsInPipMode(): Boolean {
+    val activity = LocalActivity.current
+    var inPipMode by remember(activity) {
+        mutableStateOf(activity?.isInPictureInPictureMode == true)
+    }
+    if (activity is ComponentActivity) {
+        DisposableEffect(activity) {
+            val pipListener = Consumer<PictureInPictureModeChangedInfo> { info ->
+                inPipMode = info.isInPictureInPictureMode
+            }
+            activity.addOnPictureInPictureModeChangedListener(pipListener)
+            inPipMode = activity.isInPictureInPictureMode
+            onDispose {
+                activity.removeOnPictureInPictureModeChangedListener(pipListener)
+            }
+        }
+    }
+    return inPipMode
+}
+
 internal fun playbackWindowMinimumLifecycle(
     inMultiWindowPlayback: Boolean,
     isInPipMode: Boolean = false,
@@ -55,7 +76,10 @@ internal fun playbackWindowMinimumLifecycle(
 
 @Composable
 internal fun rememberPlaybackWindowMinimumLifecycle(): Lifecycle.State =
-    playbackWindowMinimumLifecycle(rememberIsInMultiWindowPlaybackMode())
+    playbackWindowMinimumLifecycle(
+        inMultiWindowPlayback = rememberIsInMultiWindowPlaybackMode(),
+        isInPipMode = rememberIsInPipMode(),
+    )
 
 /** 播放内容跟随可见窗口，分屏失焦后继续更新，页面离屏后停止。 */
 @Composable
