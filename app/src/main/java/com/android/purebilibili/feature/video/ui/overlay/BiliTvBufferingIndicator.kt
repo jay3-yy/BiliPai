@@ -60,7 +60,10 @@ internal fun rememberPlaybackNetworkSpeed(player: Player?): Long? {
                 totalBytesLoaded: Long,
                 bitrateEstimate: Long,
             ) {
-                if (bitrateEstimate > 0L) {
+                val measured = com.android.purebilibili.core.player.PlaybackBandwidthLimiter.snapshotRealtimeBytesPerSec()
+                if (measured > 0L) {
+                    bytesPerSecond = measured
+                } else if (bitrateEstimate > 0L) {
                     bytesPerSecond = (bitrateEstimate / 8L).coerceAtLeast(1L)
                 }
             }
@@ -120,6 +123,21 @@ internal fun BiliTvAnimatedBufferingIndicator(
         },
         onError = { failed = true },
     )
+}
+
+internal fun formatPlaybackBandwidthTelemetryLabel(
+    forwardBufferMs: Long,
+    realtimeBytesPerSec: Long,
+    limitBytesPerSec: Long,
+): String {
+    val bufferSec = (forwardBufferMs.coerceAtLeast(0L) / 1000.0)
+    val speedLabel = formatPlaybackNetworkSpeed(realtimeBytesPerSec.takeIf { it > 0L }) ?: "0 KB/s"
+    val limitLabel = formatPlaybackNetworkSpeed(limitBytesPerSec.takeIf { it > 0L })
+    return if (limitLabel != null) {
+        String.format(Locale.US, "限速 %s · 缓冲 %.1fs · %s", limitLabel, bufferSec, speedLabel)
+    } else {
+        String.format(Locale.US, "缓冲 %.1fs · %s", bufferSec, speedLabel)
+    }
 }
 
 internal fun formatPlayerLoadingText(

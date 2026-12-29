@@ -554,6 +554,100 @@ SettingsItemAnchor("playback.data_saver_mode") {
                                 iconTint = AppContentColors.secondaryText()
                             )
                             }
+
+                        AppPreferenceDivider()
+
+                        val bandwidthLimitPreset = playbackPreferences.playbackBandwidthLimitPreset
+                        val bandwidthLimitScope = playbackPreferences.playbackBandwidthLimitScope
+                        val bandwidthPresetOptions = listOf(
+                            AppSegmentOption(com.android.purebilibili.core.store.PlaybackBandwidthLimitPreset.OFF, stringResource(R.string.pb_bw_limit_off)),
+                            AppSegmentOption(com.android.purebilibili.core.store.PlaybackBandwidthLimitPreset.AUTO_BITRATE, stringResource(R.string.pb_bw_limit_auto)),
+                            AppSegmentOption(com.android.purebilibili.core.store.PlaybackBandwidthLimitPreset.KB_200, "200 KB/s"),
+                            AppSegmentOption(com.android.purebilibili.core.store.PlaybackBandwidthLimitPreset.KB_500, "500 KB/s"),
+                            AppSegmentOption(com.android.purebilibili.core.store.PlaybackBandwidthLimitPreset.MB_1, "1 MB/s"),
+                            AppSegmentOption(com.android.purebilibili.core.store.PlaybackBandwidthLimitPreset.MB_2, "2 MB/s"),
+                        )
+                        SettingsItemAnchor("playback.bandwidth_limit_preset") {
+                            SettingsSingleChoicePreference(
+                                icon = rememberSettingsSemanticIcon(SettingsIconRole.PERFORMANCE_CAPTURE),
+                                title = playbackSettingTitle("playback.bandwidth_limit_preset", context),
+                                subtitle = stringResource(R.string.pb_bw_limit_desc),
+                                options = bandwidthPresetOptions,
+                                selectedValue = bandwidthLimitPreset,
+                                onSelectionChange = { preset ->
+                                    scope.launch {
+                                        com.android.purebilibili.core.store.SettingsManager
+                                            .setPlaybackBandwidthLimitPreset(context, preset)
+                                    }
+                                }
+                            )
+                        }
+
+                        if (bandwidthLimitPreset != com.android.purebilibili.core.store.PlaybackBandwidthLimitPreset.OFF) {
+                            AppPreferenceDivider()
+                            val bandwidthScopeOptions = listOf(
+                                AppSegmentOption(com.android.purebilibili.core.store.PlaybackBandwidthLimitScope.FOLLOW_DATA_SAVER, stringResource(R.string.pb_bw_scope_follow_saver)),
+                                AppSegmentOption(com.android.purebilibili.core.store.PlaybackBandwidthLimitScope.MOBILE_ONLY, stringResource(R.string.pb_data_saver_mobile_only)),
+                                AppSegmentOption(com.android.purebilibili.core.store.PlaybackBandwidthLimitScope.ALWAYS, stringResource(R.string.pb_data_saver_always)),
+                            )
+                            SettingsItemAnchor("playback.bandwidth_limit_scope") {
+                                SettingsSingleChoicePreference(
+                                    icon = rememberSettingsSemanticIcon(SettingsIconRole.FEED_API),
+                                    title = playbackSettingTitle("playback.bandwidth_limit_scope", context),
+                                    subtitle = stringResource(R.string.pb_bw_scope_desc),
+                                    options = bandwidthScopeOptions,
+                                    selectedValue = bandwidthLimitScope,
+                                    onSelectionChange = { newScope ->
+                                        scope.launch {
+                                            com.android.purebilibili.core.store.SettingsManager
+                                                .setPlaybackBandwidthLimitScope(context, newScope)
+                                        }
+                                    }
+                                )
+                            }
+                        }
+
+                        AppPreferenceDivider()
+
+                        val mediaCacheLimitPreset = playbackPreferences.playbackMediaCacheLimitPreset
+                        var mediaCacheUsedBytes by remember { mutableLongStateOf(-1L) }
+                        LaunchedEffect(mediaCacheLimitPreset) {
+                            mediaCacheUsedBytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                com.android.purebilibili.core.player.PlaybackMediaCache.estimateBytes(context)
+                            }
+                        }
+                        val mediaCacheStats = remember(mediaCacheUsedBytes, mediaCacheLimitPreset) {
+                            com.android.purebilibili.core.player.PlaybackMediaCache.snapshotStats()
+                        }
+                        val mediaCacheSubtitle = if (mediaCacheUsedBytes >= 0L) {
+                            val usedText = android.text.format.Formatter.formatShortFileSize(context, mediaCacheUsedBytes)
+                            val hitRate = mediaCacheStats.hitRatePercent
+                            if (hitRate != null) {
+                                stringResource(R.string.pb_media_cache_usage_hit_fmt, usedText, mediaCacheLimitPreset.label, hitRate)
+                            } else {
+                                stringResource(R.string.pb_media_cache_usage_fmt, usedText, mediaCacheLimitPreset.label)
+                            }
+                        } else {
+                            stringResource(R.string.pb_media_cache_limit_desc)
+                        }
+                        val mediaCacheOptions = com.android.purebilibili.core.store.PlaybackMediaCacheLimitPreset.entries.map {
+                            AppSegmentOption(it, it.label)
+                        }
+                        SettingsItemAnchor("playback.media_cache_limit_mb") {
+                            SettingsSingleChoicePreference(
+                                icon = rememberSettingsSemanticIcon(SettingsIconRole.CACHE_CAPACITY_LIMIT),
+                                title = playbackSettingTitle("playback.media_cache_limit_mb", context),
+                                subtitle = mediaCacheSubtitle,
+                                options = mediaCacheOptions,
+                                selectedValue = mediaCacheLimitPreset,
+                                onSelectionChange = { preset ->
+                                    scope.launch {
+                                        com.android.purebilibili.core.store.SettingsManager
+                                            .setPlaybackMediaCacheLimitPreset(context, preset)
+                                    }
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -3344,7 +3438,7 @@ SettingsItemAnchor("playback.seek_backward_seconds") {
         val playerConfiguration = rememberSettingsPlayerConfiguration()
         val collectionSwipeSwitchEnabled by remember(context) {
             SettingsManager.getCollectionSwipeSwitchEnabled(context)
-        }.collectAsStateWithLifecycle(initialValue = true)
+        }.collectAsStateWithLifecycle(initialValue = false)
         val centerSwipeToFullscreenEnabled = playerConfiguration.centerSwipeToFullscreenEnabled
         val slideVolumeBrightnessEnabled = playerConfiguration.slideVolumeBrightnessEnabled
         val setSystemBrightnessEnabled = playerConfiguration.setSystemBrightnessEnabled

@@ -372,6 +372,9 @@ internal object SettingsShareRegistry {
             IntShareablePreferenceDefinition(KEY_DYNAMIC_DETAIL_IMAGE_LAYOUT, SettingsShareSection.APPEARANCE),
             IntShareablePreferenceDefinition(KEY_DYNAMIC_FEED_LAYOUT_MODE, SettingsShareSection.APPEARANCE),
             IntShareablePreferenceDefinition(KEY_APP_FONT_SIZE_PRESET, SettingsShareSection.APPEARANCE),
+            IntShareablePreferenceDefinition(KEY_APP_FONT_WEIGHT, SettingsShareSection.APPEARANCE),
+            IntShareablePreferenceDefinition(KEY_APP_LINE_HEIGHT_PRESET, SettingsShareSection.APPEARANCE),
+            IntShareablePreferenceDefinition(KEY_APP_READING_FONT_SIZE_PRESET, SettingsShareSection.APPEARANCE),
             IntShareablePreferenceDefinition(KEY_APP_UI_SCALE_PRESET, SettingsShareSection.APPEARANCE),
             StringShareablePreferenceDefinition(KEY_SETTINGS_ICON_GLYPHS, SettingsShareSection.APPEARANCE),
             BooleanShareablePreferenceDefinition(KEY_HEADER_BLUR_ENABLED, SettingsShareSection.APPEARANCE),
@@ -636,6 +639,9 @@ internal object SettingsShareRegistry {
             BooleanShareablePreferenceDefinition(KEY_SPONSOR_BLOCK_ENABLED, SettingsShareSection.PLAYBACK),
             BooleanShareablePreferenceDefinition(KEY_SPONSOR_BLOCK_AUTO_SKIP, SettingsShareSection.PLAYBACK),
             IntShareablePreferenceDefinition(KEY_DATA_SAVER_MODE, SettingsShareSection.PLAYBACK),
+            IntShareablePreferenceDefinition(KEY_PLAYBACK_MEDIA_CACHE_LIMIT_MB, SettingsShareSection.PLAYBACK),
+            IntShareablePreferenceDefinition(KEY_PLAYBACK_BANDWIDTH_LIMIT_PRESET, SettingsShareSection.PLAYBACK),
+            IntShareablePreferenceDefinition(KEY_PLAYBACK_BANDWIDTH_LIMIT_SCOPE, SettingsShareSection.PLAYBACK),
             BooleanShareablePreferenceDefinition(KEY_PORTRAIT_FULLSCREEN_ENABLED, SettingsShareSection.PLAYBACK),
             BooleanShareablePreferenceDefinition(KEY_VIDEO_PAGE_STORY, SettingsShareSection.PLAYBACK),
             BooleanShareablePreferenceDefinition(KEY_AUTO_PORTRAIT_FULLSCREEN, SettingsShareSection.PLAYBACK),
@@ -1192,9 +1198,19 @@ internal object SettingsShareRegistry {
             imported(KEY_APP_LIST_ITEM_STYLE, resolveAppListItemStylePreference(null).name)?.let { putString("app_list_item_style", it) }
             imported(KEY_SETTINGS_ICON_GLYPHS, SettingsIconGlyphs.fromStorageValue(null).name)?.let { putString(KEY_SETTINGS_ICON_GLYPHS.name, it) }
         }.apply()
-        imported(KEY_DATA_SAVER_MODE, DataSaverMode.OFF.value)?.let {
-            context.getSharedPreferences("data_saver", Context.MODE_PRIVATE).edit().putInt("mode", it).apply()
-        }
+        val dataSaverPrefs = context.getSharedPreferences("data_saver", Context.MODE_PRIVATE)
+        dataSaverPrefs.edit().apply {
+            imported(KEY_DATA_SAVER_MODE, DataSaverMode.OFF.value)?.let { putInt("mode", it) }
+            imported(KEY_PLAYBACK_MEDIA_CACHE_LIMIT_MB, PlaybackMediaCacheLimitPreset.DEFAULT_LIMIT_MB)?.let {
+                putInt("playback_media_cache_limit_mb", it)
+            }
+            imported(KEY_PLAYBACK_BANDWIDTH_LIMIT_PRESET, PlaybackBandwidthLimitPreset.OFF.value)?.let {
+                putInt("playback_bandwidth_limit_preset", it)
+            }
+            imported(KEY_PLAYBACK_BANDWIDTH_LIMIT_SCOPE, PlaybackBandwidthLimitScope.FOLLOW_DATA_SAVER.value)?.let {
+                putInt("playback_bandwidth_limit_scope", it)
+            }
+        }.apply()
         imported(KEY_HW_DECODE, true)?.let { PlayerSettingsCache.setHwDecodeEnabled(context, it) }
         imported(KEY_RESUME_PLAYBACK_PROMPT_ENABLED, true)?.let {
             context.getSharedPreferences(RESUME_PROMPT_CACHE_PREFS, Context.MODE_PRIVATE).edit()

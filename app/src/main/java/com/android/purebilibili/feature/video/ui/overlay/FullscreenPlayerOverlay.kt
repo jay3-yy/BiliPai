@@ -13,7 +13,8 @@ import com.android.purebilibili.feature.video.danmaku.rememberDanmakuManager
 import com.android.purebilibili.feature.video.danmaku.configureAsPassiveDanmakuOverlay
 import com.android.purebilibili.feature.video.playback.policy.shouldHoldPlaybackTransitionPosition
 import com.android.purebilibili.feature.video.player.MiniPlayerManager
-import com.android.purebilibili.feature.video.player.rememberPlayerKeyboardFocusRequester
+import com.android.purebilibili.feature.video.player.playerKeyboardFocusTarget
+import com.android.purebilibili.feature.video.player.rememberPlayerKeyboardFocusHandle
 import com.android.purebilibili.feature.video.ui.section.isInSeekCancelEscapeZone
 import com.android.purebilibili.feature.video.ui.section.resolveHorizontalSeekDeltaMs
 import com.android.purebilibili.feature.video.ui.section.rebindPlayerSurfaceIfNeeded
@@ -314,7 +315,7 @@ private fun FullscreenPlayerOverlayContent(
         ?.takeIf { it.frame.player === player }
     val waitingForLandscape = rememberFullscreenRotationWait(fullscreenExpansion)
     val visualWorkActive = com.android.purebilibili.core.ui.rememberVisualWorkActive()
-    val rootFocusRequester = rememberPlayerKeyboardFocusRequester(
+    val rootFocusHandle = rememberPlayerKeyboardFocusHandle(
         shouldRequestFocus = visualWorkActive && !waitingForLandscape,
     )
     val tabletopLayoutPolicy = fullscreenTabletopLayout(appWindowAdaptiveInfo, configuration, density.density)
@@ -719,7 +720,7 @@ private fun FullscreenPlayerOverlayContent(
             }
             .background(Color.Black)
             .hazeSourceCompat(overlayHazeState)
-            .focusRequester(rootFocusRequester)
+            .playerKeyboardFocusTarget(rootFocusHandle)
             .onPreviewKeyEvent { event ->
                 val nativeEvent = event.nativeKeyEvent
                 val action = resolveFullscreenKeyboardAction(

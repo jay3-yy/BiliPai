@@ -38,6 +38,8 @@ import com.android.purebilibili.core.store.player.longPressSpeedPreferenceKey
 import com.android.purebilibili.core.store.player.playbackSpeedOptionsPreferenceKey
 import com.android.purebilibili.core.theme.AppFontWeightPreset
 import com.android.purebilibili.core.theme.AppFontSizePreset
+import com.android.purebilibili.core.theme.AppLineHeightPreset
+import com.android.purebilibili.core.theme.AppReadingFontSizePreset
 import com.android.purebilibili.core.ui.components.AppTagChipSize
 import com.android.purebilibili.core.theme.AppUiScalePreset
 import com.android.purebilibili.core.theme.AndroidNativeVariant
@@ -231,7 +233,9 @@ object SettingsManager {
     private val KEY_LAST_PLAYBACK_SPEED = floatPreferencesKey("last_playback_speed")
     internal val KEY_THEME_COLOR_INDEX = intPreferencesKey("theme_color_index")
     internal val KEY_APP_FONT_SIZE_PRESET = intPreferencesKey("app_font_size_preset")
-private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
+    internal val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
+    internal val KEY_APP_LINE_HEIGHT_PRESET = intPreferencesKey("app_line_height_preset")
+    internal val KEY_APP_READING_FONT_SIZE_PRESET = intPreferencesKey("app_reading_font_size_preset")
     private val KEY_APP_FONT_FILE_NAME = stringPreferencesKey("app_font_file_name")
     private val KEY_APP_FONT_DISPLAY_NAME = stringPreferencesKey("app_font_display_name")
     internal val KEY_APP_UI_SCALE_PRESET = intPreferencesKey("app_ui_scale_preset")
@@ -922,7 +926,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             pinchZoomSnapAndBadgeEnabled = preferences[KEY_PINCH_ZOOM_SNAP_AND_BADGE_ENABLED] ?: true,
             twoFingerChapterSkipEnabled = preferences[KEY_TWO_FINGER_CHAPTER_SKIP_ENABLED] ?: true,
             portraitSwipeDownMinimizeEnabled = preferences[KEY_PORTRAIT_SWIPE_DOWN_MINIMIZE_ENABLED] ?: true,
-            collectionSwipeSwitchEnabled = preferences[KEY_COLLECTION_SWIPE_SWITCH_ENABLED] ?: true
+            collectionSwipeSwitchEnabled = preferences[KEY_COLLECTION_SWIPE_SWITCH_ENABLED] ?: false
         )
     }
 
@@ -1394,6 +1398,12 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             ),
             appFontWeightPreset = AppFontWeightPreset.fromValue(
                 preferences[KEY_APP_FONT_WEIGHT] ?: AppFontWeightPreset.FOLLOW_THEME.value
+            ),
+            appLineHeightPreset = AppLineHeightPreset.fromValue(
+                preferences[KEY_APP_LINE_HEIGHT_PRESET] ?: AppLineHeightPreset.STANDARD.value
+            ),
+            appReadingFontSizePreset = AppReadingFontSizePreset.fromValue(
+                preferences[KEY_APP_READING_FONT_SIZE_PRESET] ?: AppReadingFontSizePreset.FOLLOW_APP.value
             ),
             appFontFileName = preferences[KEY_APP_FONT_FILE_NAME].orEmpty(),
             appUiScalePreset = AppUiScalePreset.fromValue(
@@ -1920,6 +1930,32 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     suspend fun setAppFontWeightPreset(context: Context, preset: AppFontWeightPreset) {
         context.settingsDataStore.edit { preferences ->
             preferences[KEY_APP_FONT_WEIGHT] = preset.value
+        }
+    }
+
+    fun getAppLineHeightPreset(context: Context): Flow<AppLineHeightPreset> = context.settingsDataStore.data
+        .map { preferences ->
+            AppLineHeightPreset.fromValue(
+                preferences[KEY_APP_LINE_HEIGHT_PRESET] ?: AppLineHeightPreset.STANDARD.value
+            )
+        }.distinctUntilChanged()
+
+    suspend fun setAppLineHeightPreset(context: Context, preset: AppLineHeightPreset) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[KEY_APP_LINE_HEIGHT_PRESET] = preset.value
+        }
+    }
+
+    fun getAppReadingFontSizePreset(context: Context): Flow<AppReadingFontSizePreset> = context.settingsDataStore.data
+        .map { preferences ->
+            AppReadingFontSizePreset.fromValue(
+                preferences[KEY_APP_READING_FONT_SIZE_PRESET] ?: AppReadingFontSizePreset.FOLLOW_APP.value
+            )
+        }.distinctUntilChanged()
+
+    suspend fun setAppReadingFontSizePreset(context: Context, preset: AppReadingFontSizePreset) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[KEY_APP_READING_FONT_SIZE_PRESET] = preset.value
         }
     }
 
@@ -6437,6 +6473,15 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             videoCodecPreference = preferences[KEY_VIDEO_CODEC] ?: "hev1",
             videoSecondCodecPreference = preferences[KEY_VIDEO_SECOND_CODEC] ?: "avc1",
             dataSaverMode = DataSaverMode.fromValue(preferences[KEY_DATA_SAVER_MODE] ?: DataSaverMode.OFF.value),
+            playbackMediaCacheLimitPreset = PlaybackMediaCacheLimitPreset.fromLimitMb(
+                preferences[KEY_PLAYBACK_MEDIA_CACHE_LIMIT_MB] ?: PlaybackMediaCacheLimitPreset.DEFAULT_LIMIT_MB
+            ),
+            playbackBandwidthLimitPreset = PlaybackBandwidthLimitPreset.fromValue(
+                preferences[KEY_PLAYBACK_BANDWIDTH_LIMIT_PRESET] ?: PlaybackBandwidthLimitPreset.OFF.value
+            ),
+            playbackBandwidthLimitScope = PlaybackBandwidthLimitScope.fromValue(
+                preferences[KEY_PLAYBACK_BANDWIDTH_LIMIT_SCOPE] ?: PlaybackBandwidthLimitScope.FOLLOW_DATA_SAVER.value
+            ),
             defaultAudioQuality = preferences[com.android.purebilibili.core.store.player.defaultAudioQualityPreferenceKey] ?: com.android.purebilibili.core.store.player.DEFAULT_AUDIO_QUALITY_FOLLOW_LAST,
             superIslandMediaShareEnabled = preferences[KEY_SUPER_ISLAND_MEDIA_SHARE_ENABLED] ?: true,
         )
@@ -7301,6 +7346,9 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     // ========== 📉 省流量模式 ==========
     
     internal val KEY_DATA_SAVER_MODE = intPreferencesKey("data_saver_mode")
+    internal val KEY_PLAYBACK_MEDIA_CACHE_LIMIT_MB = intPreferencesKey("playback_media_cache_limit_mb")
+    internal val KEY_PLAYBACK_BANDWIDTH_LIMIT_PRESET = intPreferencesKey("playback_bandwidth_limit_preset")
+    internal val KEY_PLAYBACK_BANDWIDTH_LIMIT_SCOPE = intPreferencesKey("playback_bandwidth_limit_scope")
     
     /**
      *  省流量模式
@@ -7360,6 +7408,58 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
      */
     fun isDataSaverActive(context: Context): Boolean {
         return DataSaverState.get(context).active.value
+    }
+
+    fun getPlaybackMediaCacheLimitPreset(context: Context): Flow<PlaybackMediaCacheLimitPreset> =
+        context.settingsDataStore.data
+            .map { preferences ->
+                PlaybackMediaCacheLimitPreset.fromLimitMb(
+                    preferences[KEY_PLAYBACK_MEDIA_CACHE_LIMIT_MB] ?: PlaybackMediaCacheLimitPreset.DEFAULT_LIMIT_MB
+                )
+            }
+            .distinctUntilChanged()
+
+    suspend fun setPlaybackMediaCacheLimitPreset(context: Context, preset: PlaybackMediaCacheLimitPreset) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[KEY_PLAYBACK_MEDIA_CACHE_LIMIT_MB] = preset.limitMb
+        }
+        context.getSharedPreferences("data_saver", Context.MODE_PRIVATE)
+            .edit().putInt("playback_media_cache_limit_mb", preset.limitMb).apply()
+        com.android.purebilibili.core.player.PlaybackMediaCache.updateMaxBytes(preset.maxBytes)
+    }
+
+    fun getPlaybackBandwidthLimitPreset(context: Context): Flow<PlaybackBandwidthLimitPreset> =
+        context.settingsDataStore.data
+            .map { preferences ->
+                PlaybackBandwidthLimitPreset.fromValue(
+                    preferences[KEY_PLAYBACK_BANDWIDTH_LIMIT_PRESET] ?: PlaybackBandwidthLimitPreset.OFF.value
+                )
+            }
+            .distinctUntilChanged()
+
+    suspend fun setPlaybackBandwidthLimitPreset(context: Context, preset: PlaybackBandwidthLimitPreset) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[KEY_PLAYBACK_BANDWIDTH_LIMIT_PRESET] = preset.value
+        }
+        context.getSharedPreferences("data_saver", Context.MODE_PRIVATE)
+            .edit().putInt("playback_bandwidth_limit_preset", preset.value).apply()
+    }
+
+    fun getPlaybackBandwidthLimitScope(context: Context): Flow<PlaybackBandwidthLimitScope> =
+        context.settingsDataStore.data
+            .map { preferences ->
+                PlaybackBandwidthLimitScope.fromValue(
+                    preferences[KEY_PLAYBACK_BANDWIDTH_LIMIT_SCOPE] ?: PlaybackBandwidthLimitScope.FOLLOW_DATA_SAVER.value
+                )
+            }
+            .distinctUntilChanged()
+
+    suspend fun setPlaybackBandwidthLimitScope(context: Context, scope: PlaybackBandwidthLimitScope) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[KEY_PLAYBACK_BANDWIDTH_LIMIT_SCOPE] = scope.value
+        }
+        context.getSharedPreferences("data_saver", Context.MODE_PRIVATE)
+            .edit().putInt("playback_bandwidth_limit_scope", scope.value).apply()
     }
     
     //  [新增] --- 底栏顺序配置 ---
@@ -8202,7 +8302,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getCollectionSwipeSwitchEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_COLLECTION_SWIPE_SWITCH_ENABLED] ?: true }.distinctUntilChanged()
+        .map { preferences -> preferences[KEY_COLLECTION_SWIPE_SWITCH_ENABLED] ?: false }.distinctUntilChanged()
 
     suspend fun setCollectionSwipeSwitchEnabled(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
