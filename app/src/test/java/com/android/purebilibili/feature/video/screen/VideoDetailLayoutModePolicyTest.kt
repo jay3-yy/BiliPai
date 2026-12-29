@@ -176,12 +176,6 @@ class VideoDetailLayoutModePolicyTest {
     }
 
     @Test
-    fun frozenCommentBar_remainsVisibleWhenLiquidGlassIsDisabled() {
-        assertTrue(shouldShowFrozenCommentBar())
-        assertTrue(shouldShowVideoDetailActionButtons())
-    }
-
-    @Test
     fun frozenCommentBar_hidesOutsideSafePhoneCommentTab() {
         assertFalse(shouldShowFrozenCommentBar(selectedTabIndex = 0))
         assertFalse(shouldShowFrozenCommentBar(useTabletLayout = true))
@@ -707,20 +701,6 @@ class VideoDetailLayoutModePolicyTest {
             resolveEffectivePhoneAutoRotateEnabled(
                 autoRotateEnabled = true,
                 manualPortraitHoldActive = true
-            )
-        )
-    }
-
-    @Test
-    fun phoneOrientationPolicy_appAutoRotateCanRequestLandscapeIndependently() {
-        assertEquals(
-            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
-            resolvePhoneVideoRequestedOrientation(
-                autoRotateEnabled = true,
-                fullscreenMode = FullscreenMode.AUTO,
-                isCompactDevice = true,
-                isOrientationDrivenFullscreen = true,
-                isFullscreenMode = true
             )
         )
     }

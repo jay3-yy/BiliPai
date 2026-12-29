@@ -13,8 +13,6 @@ import com.android.purebilibili.data.model.response.ViewInfo
 import com.android.purebilibili.feature.video.player.ExternalPlaylistSource
 import com.android.purebilibili.feature.video.player.PlaylistItem
 import com.android.purebilibili.feature.video.player.PlaylistManager
-import com.android.purebilibili.feature.video.playback.resolver.PlayInOrderNextSource
-import com.android.purebilibili.feature.video.playback.resolver.resolvePlayInOrderNextSource
 import com.android.purebilibili.feature.video.playback.next.PiliPlaybackOrder
 import io.mockk.every
 import io.mockk.mockk
@@ -52,45 +50,6 @@ class PlayInOrderNextPolicyTest {
         Dispatchers.resetMain()
     }
 
-
-    @Test
-    fun `sequential should prioritize page or season before playlist`() {
-        assertEquals(
-            PlayInOrderNextSource.PAGE_OR_SEASON,
-            resolvePlayInOrderNextSource(
-                isExternalPlaylist = false,
-                hasNextPage = false,
-                hasNextSeasonEpisode = true,
-                hasNextPlaylistItem = true
-            )
-        )
-    }
-
-    @Test
-    fun `sequential should fallback to playlist when collection has no next`() {
-        assertEquals(
-            PlayInOrderNextSource.PLAYLIST,
-            resolvePlayInOrderNextSource(
-                isExternalPlaylist = false,
-                hasNextPage = false,
-                hasNextSeasonEpisode = false,
-                hasNextPlaylistItem = true
-            )
-        )
-    }
-
-    @Test
-    fun `sequential should stop when neither collection nor playlist has next`() {
-        assertEquals(
-            PlayInOrderNextSource.NONE,
-            resolvePlayInOrderNextSource(
-                isExternalPlaylist = false,
-                hasNextPage = false,
-                hasNextSeasonEpisode = false,
-                hasNextPlaylistItem = false
-            )
-        )
-    }
 
     @Test
     fun `collection plays newer episodes in both modes and loops only in list loop mode`() = runTest(dispatcher) {

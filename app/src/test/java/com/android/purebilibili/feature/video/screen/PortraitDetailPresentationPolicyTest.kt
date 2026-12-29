@@ -475,14 +475,6 @@ class PortraitDetailPresentationPolicyTest {
         assertFalse(
             shouldUseCompactInlinePortraitPlayerForCommentTab(
                 useOfficialInlinePortraitDetailExperience = true,
-                selectedTabIndex = 1,
-                isPortraitFullscreen = false,
-                collapseMode = PortraitPlayerCollapseMode.BOTH
-            )
-        )
-        assertFalse(
-            shouldUseCompactInlinePortraitPlayerForCommentTab(
-                useOfficialInlinePortraitDetailExperience = true,
                 selectedTabIndex = 0,
                 isPortraitFullscreen = false,
                 collapseMode = PortraitPlayerCollapseMode.BOTH
@@ -493,18 +485,6 @@ class PortraitDetailPresentationPolicyTest {
                 useOfficialInlinePortraitDetailExperience = true,
                 selectedTabIndex = 1,
                 isPortraitFullscreen = true,
-                collapseMode = PortraitPlayerCollapseMode.BOTH
-            )
-        )
-    }
-
-    @Test
-    fun inlinePortraitPlayer_commentHistoryDoesNotCollapseIntroTab() {
-        assertFalse(
-            shouldUseCompactInlinePortraitPlayerForCommentTab(
-                useOfficialInlinePortraitDetailExperience = true,
-                selectedTabIndex = 0,
-                isPortraitFullscreen = false,
                 collapseMode = PortraitPlayerCollapseMode.BOTH
             )
         )

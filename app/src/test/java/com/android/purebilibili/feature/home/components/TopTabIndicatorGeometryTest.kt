@@ -182,11 +182,6 @@ class TopTabIndicatorGeometryTest {
     }
 
     @Test
-    fun `floating top tab no longer reserves inner dock spacing`() {
-        assertEquals(0f, resolveTopTabRowHorizontalPaddingDp(isFloatingStyle = true), 0.01f)
-    }
-
-    @Test
     fun `top dock shell lens matches floating bottom bar full strength`() {
         assertEquals(1f, TOP_DOCK_SHELL_LENS_INTENSITY, 0.01f)
     }

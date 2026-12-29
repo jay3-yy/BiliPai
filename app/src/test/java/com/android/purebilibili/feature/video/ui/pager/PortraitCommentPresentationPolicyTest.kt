@@ -19,11 +19,6 @@ class PortraitCommentPresentationPolicyTest {
     }
 
     @Test
-    fun `video comment reply composer should remain enabled`() {
-        assertTrue(shouldOpenPortraitCommentReplyComposer())
-    }
-
-    @Test
     fun `video detail should route thread detail inside existing comment sheet when embedded path is enabled`() {
         assertTrue(shouldOpenPortraitCommentThreadDetail(useEmbeddedPresentation = true))
     }

@@ -71,17 +71,7 @@ class SplashExitAnimationPolicyTest {
     }
 
     @Test
-    fun allowsCustomSplashOverlayWhenFlyoutEnabledAndDataPresent() {
-        assertTrue(
-            shouldShowCustomSplashOverlay(
-                customSplashEnabled = true,
-                splashUri = "content://splash.jpg"
-            )
-        )
-    }
-
-    @Test
-    fun allowsCustomSplashOverlayWhenFlyoutDisabledAndDataPresent() {
+    fun allowsCustomSplashOverlayWhenEnabledAndDataPresent() {
         assertTrue(
             shouldShowCustomSplashOverlay(
                 customSplashEnabled = true,

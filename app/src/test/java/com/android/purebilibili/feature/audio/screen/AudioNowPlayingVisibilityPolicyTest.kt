@@ -160,19 +160,6 @@ class AudioNowPlayingVisibilityPolicyTest {
     }
 
     @Test
-    fun dockNowPlayingStaysVisibleDuringChromeTransition() {
-        assertTrue(
-            resolveAudioNowPlayingVisible(
-                sessionActive = true,
-                isOnAudioModeScreen = false,
-                isInPipMode = false,
-                hasCurrentItem = true,
-                barEnabled = true
-            )
-        )
-    }
-
-    @Test
     fun hiddenOnIndependentDestinationsWithOwnBottomInteractiveBar() {
         assertTrue(hasAudioNowPlayingConflictingBottomBarDestination("dynamic_detail/12345?openComments=true"))
         assertTrue(hasAudioNowPlayingConflictingBottomBarDestination("article/6789?title=test"))

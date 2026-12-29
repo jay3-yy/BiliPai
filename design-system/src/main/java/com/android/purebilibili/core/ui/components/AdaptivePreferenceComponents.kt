@@ -193,6 +193,9 @@ data class AdaptiveListVisualCapabilities(
     val showExplicitActionChevron: Boolean,
 )
 
+private const val PREFERENCE_GROUP_HORIZONTAL_MARGIN_DP = 12
+private const val MIUIX_PREFERENCE_HORIZONTAL_PADDING_DP = 14
+
 internal fun resolveAdaptiveListComponentVisualSpec(
     uiStyle: AppUiStyle,
 ): AdaptiveListComponentVisualSpec {
@@ -200,7 +203,7 @@ internal fun resolveAdaptiveListComponentVisualSpec(
     val compactChrome = resolveCompactCapsuleChromeSpec(uiStyle)
     return if (uiStyle == AppUiStyle.MIUIX) {
         AdaptiveListComponentVisualSpec(
-            sectionStartPaddingDp = chromeTokens.denseHorizontalSpacingDp,
+            sectionStartPaddingDp = PREFERENCE_GROUP_HORIZONTAL_MARGIN_DP,
             groupCornerRadiusDp = 16,
             groupTonalElevationDp = chromeTokens.tonalSurfaceElevationDp,
             iconCornerRadiusDp = 10,
@@ -211,7 +214,7 @@ internal fun resolveAdaptiveListComponentVisualSpec(
             searchBarCornerRadiusDp = compactChrome.primaryCornerRadiusDp,
             searchBarHeightDp = compactChrome.primaryHeightDp,
             dividerThicknessDp = 0f,
-            dividerStartIndentDp = chromeTokens.denseHorizontalSpacingDp
+            dividerStartIndentDp = MIUIX_PREFERENCE_HORIZONTAL_PADDING_DP
         )
     } else {
         AdaptiveListComponentVisualSpec(
@@ -297,11 +300,10 @@ private fun AdaptivePreferenceRowTextBlock(
 internal fun resolveAdaptiveListRowVisualSpec(
     uiStyle: AppUiStyle,
 ): AdaptiveListRowVisualSpec {
-    // Miuix rows use native internal spacing under either material; MD3 keeps its app spacing.
     // Native renderers retain their intrinsic content height; long text can grow the row.
     return if (uiStyle == AppUiStyle.MIUIX) {
         AdaptiveListRowVisualSpec(
-            insideHorizontalPaddingDp = 16,
+            insideHorizontalPaddingDp = MIUIX_PREFERENCE_HORIZONTAL_PADDING_DP,
             insideVerticalPaddingDp = 16,
             trailingIconSizeDp = 14,
             trailingSpacingDp = AppChromeSizeTokens.MiuixPreferenceActionGapDp,
@@ -668,6 +670,7 @@ fun AdaptivePreferenceGroupRenderer(
     val defaultShape = RoundedCornerShape(visualSpec.groupCornerRadiusDp.dp)
     val appliedShape = shape ?: defaultShape
     val resolvedContainerColor = adaptivePreferenceGroupContainerColor()
+    val groupMargin = PREFERENCE_GROUP_HORIZONTAL_MARGIN_DP.dp
 
     if (segment != AppPreferenceGroupSegment.WHOLE) {
         // 连续的懒列表分组只在首尾裁切圆角，中间段保留原有边距和容器色。
@@ -696,7 +699,7 @@ fun AdaptivePreferenceGroupRenderer(
             Column(
                 modifier = modifier
                     .fillMaxWidth()
-                    .padding(horizontal = if (uiStyle == AppUiStyle.MIUIX) 16.dp else 12.dp)
+                    .padding(horizontal = groupMargin)
                     .then(segmentSurface),
                 content = content,
             )
@@ -714,7 +717,7 @@ fun AdaptivePreferenceGroupRenderer(
             com.android.purebilibili.core.ui.renderer.glass.AppGlassTokens.cardRimColor(),
         )
         Surface(
-            modifier = modifier.padding(horizontal = 16.dp),
+            modifier = modifier.padding(horizontal = if (uiStyle == AppUiStyle.MIUIX) groupMargin else 16.dp),
             shape = glassShape,
             color = resolvedContainerColor,
             shadowElevation = 0.dp,
@@ -731,7 +734,7 @@ fun AdaptivePreferenceGroupRenderer(
     if (uiStyle == AppUiStyle.MIUIX) {
         val miuixCornerRadius = visualSpec.groupCornerRadiusDp.dp
         MiuixCard(
-            modifier = modifier.padding(horizontal = 16.dp),
+            modifier = modifier.padding(horizontal = groupMargin),
             cornerRadius = miuixCornerRadius,
             insideMargin = PaddingValues(0.dp),
             colors = MiuixCardDefaults.defaultColors(color = resolvedContainerColor)
@@ -744,7 +747,7 @@ fun AdaptivePreferenceGroupRenderer(
     }
 
     Surface(
-        modifier = modifier.padding(horizontal = 12.dp),
+        modifier = modifier.padding(horizontal = groupMargin),
         shape = appliedShape,
         color = resolvedContainerColor,
         shadowElevation = 0.dp,

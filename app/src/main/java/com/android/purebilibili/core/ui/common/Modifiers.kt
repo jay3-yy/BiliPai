@@ -5,6 +5,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -19,7 +21,13 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.hypot
 import com.android.purebilibili.R
 import com.android.purebilibili.core.util.localizedString
+import com.android.purebilibili.core.ui.AppChromeSizeTokens
 import com.android.purebilibili.core.ui.AppStatusPillBus
+
+/** 为相邻操作留出独立的横向触控空间，按钮本身使用当前主题的原生尺寸。 */
+internal val CompactIconButtonSlot = Modifier
+    .width(AppChromeSizeTokens.MinimumTouchTarget)
+    .wrapContentWidth()
 
 /** 列表场景长按复制默认超时：高于系统 ~400ms，降低滑动停留误触。 */
 internal const val LIST_LONG_PRESS_COPY_TIMEOUT_MS = 700L

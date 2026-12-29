@@ -2,6 +2,7 @@ package com.android.purebilibili.core.ui.components
 
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.R
+import com.android.purebilibili.core.ui.common.CompactIconButtonSlot
 import com.android.purebilibili.core.ui.components.appHorizontalScroll as horizontalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -424,7 +425,7 @@ fun PlaybackSpeedOptionsPreferenceControl(
                         AppIconButton(
                             onClick = { onRemoveSpeed(speed) },
                             enabled = speed != 1f,
-                            modifier = Modifier.size(48.dp)
+                            modifier = CompactIconButtonSlot
                         ) {
                             AppIcon(
                                 imageVector = Icons.Default.Close,
