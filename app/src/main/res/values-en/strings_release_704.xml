@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release704_hl_bandwidth_t">Playback rate limit &amp; cache cap</string>
+    <string name="release704_hl_bandwidth_d">Added playback network rate limiting (adaptive ~1.35× bitrate or custom presets) and configurable media cache size to cut excess buffering.</string>
+    <string name="release704_hl_bandwidth_badge">Playback</string>
+    <string name="release704_hl_typography_t">Line height &amp; reading font size</string>
+    <string name="release704_hl_typography_d">Added body line-height, dedicated comment/description reading font size, and a Huge global text tier for easier long-form reading.</string>
+    <string name="release704_hl_typography_badge">Appearance</string>
+    <string name="release704_hl_pip_t">Steadier PiP stash &amp; floating windows</string>
+    <string name="release704_hl_pip_d">Fixed playback pausing when system PiP is stashed or in OEM floating windows, and refined local audio resume, keyboard shortcuts, and power use.</string>
+    <string name="release704_hl_pip_badge">PiP</string>
+    <string name="release704_hl_particles_t">Shared particle dissolve &amp; reduce motion</string>
+    <string name="release704_hl_particles_d">Moved dissolve rendering to a shared per-window GL overlay, fixed dialog occlusion and back-navigation data loss, and enforced Reduce Motion globally.</string>
+    <string name="release704_hl_particles_badge">Motion</string>
+    <string name="release704_hl_tab_swipe_t">Fixed Miuix intro/comment slider flicker</string>
+    <string name="release704_hl_tab_swipe_d">Swiping across the non-glass Miuix intro/comment tabs now switches tabs directly without triggering free-drag back return flicker.</string>
+    <string name="release704_hl_tab_swipe_badge">Interaction</string>
+</resources>

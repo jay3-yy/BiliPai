@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release704_hl_bandwidth_t">播放限速與快取上限可調</string>
+    <string name="release704_hl_bandwidth_d">新增「限制播放網路速率」（自適應約 1.35× 碼率或自訂限速）與「播放快取上限」調整，減少超前緩衝流量浪費。</string>
+    <string name="release704_hl_bandwidth_badge">播放</string>
+    <string name="release704_hl_typography_t">正文行距與評論閱讀字級</string>
+    <string name="release704_hl_typography_d">外觀設定新增「正文行距」「評論與簡介字級」與全域「極大」字級，長文簡介與評論區閱讀更舒適。</string>
+    <string name="release704_hl_typography_badge">外觀</string>
+    <string name="release704_hl_pip_t">子母畫面貼邊與小窗播控更穩</string>
+    <string name="release704_hl_pip_d">修復系統 PiP 貼邊隱藏及自由小窗失焦誤停播，最佳化本機音訊續播、鍵盤快速鍵與背景省電體驗。</string>
+    <string name="release704_hl_pip_badge">子母畫面</string>
+    <string name="release704_hl_particles_t">粒子消散重構與全域減少動態效果</string>
+    <string name="release704_hl_particles_d">改為單視窗共享畫布算繪以降低批次刪除開銷，修復樓中樓遮擋與退頁遺失刪除，並全域遵守系統減少動態效果。</string>
+    <string name="release704_hl_particles_badge">動效</string>
+    <string name="release704_hl_tab_swipe_t">修復 Miuix 簡介/評論滑塊閃屏</string>
+    <string name="release704_hl_tab_swipe_d">非液態玻璃 Miuix 下在影片詳情頁「簡介 / 評論」滑塊橫滑可直接切頁，不再誤觸跟手返回導致閃屏。</string>
+    <string name="release704_hl_tab_swipe_badge">互動</string>
+</resources>
