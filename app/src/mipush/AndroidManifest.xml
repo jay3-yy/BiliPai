@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <!-- B 站官方推送 payload 的点击目标（notify_effect=2 + class_name 指向官方这个类名），
+             缺它 SDK 会判 not resolve activity 并把点击丢掉；由同名 Activity 接住再转 OfficialPushClickRouter。 -->
+        <activity
+            android:name="com.bilibili.lib.push.MiPushMessageActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <!-- 小米推送（MiPush）：接收 B 站官方推送（回复/点赞/@ 等），仅 mipush flavor 带此组件 -->
+        <!-- category DEFAULT：SDK 的 PushMessageHandler 用 queryBroadcastReceivers(..., MATCH_DEFAULT_ONLY) 找接收器，
+             过滤器里没有 DEFAULT 会查不到（点击回调就被丢弃）。MESSAGE_ARRIVED 是到达广播的另一个 action。 -->
+        <receiver
+            android:name=".core.push.official.BiliPaiMiPushReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.xiaomi.mipush.RECEIVE_MESSAGE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="com.xiaomi.mipush.MESSAGE_ARRIVED" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="com.xiaomi.mipush.ERROR" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </receiver>
+    </application>
+
+</manifest>

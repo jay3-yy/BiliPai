@@ -182,6 +182,18 @@ android {
         }
     }
 
+    // 两个形态：standard（常规 BiliPai，不含任何 MiPush 组件）与 mipush（接入 B 站官方推送，
+    // 复用官方客户端的小米推送 AppId；小米服务端按 packagename 校验，applicationId 在 onVariants 里覆盖为 tv.danmaku.bili）。
+    flavorDimensions += "push"
+    productFlavors {
+        create("standard") {
+            dimension = "push"
+        }
+        create("mipush") {
+            dimension = "push"
+        }
+    }
+
     val releaseStoreFile = providers.environmentVariable("BILI_RELEASE_STORE_FILE").orNull
     val releaseStorePassword = providers.environmentVariable("BILI_RELEASE_STORE_PASSWORD").orNull
     val releaseKeyAlias = providers.environmentVariable("BILI_RELEASE_KEY_ALIAS").orNull
@@ -358,19 +370,24 @@ androidComponents {
     }
 
     onVariants(selector().all()) { variant ->
-        val variantName = variant.name.lowercase()
-        if (variantName == "release" || variantName == "dev") {
+        val flavorName = variant.flavorName
+        val buildType = variant.buildType
+        if (flavorName == "mipush") {
+            // 小米推送按官方 AppId 注册时服务端校验 packagename 必须是 tv.danmaku.bili，
+            // 这里覆盖 defaultConfig/applicationIdSuffix（含 debug 的 .debug 后缀）拼出的结果。
+            variant.applicationId.set("tv.danmaku.bili")
+        }
+        val flavorSuffix = if (flavorName == "mipush") "-mipush" else ""
+        val buildTypeSuffix = if (buildType == "release") "" else "-$buildType"
+        val deliveryFileName = "BiliPai-$biliApkVersionName$flavorSuffix$buildTypeSuffix.apk"
+        // 中间产物直接用规范名，不带 AGP 默认的 -release 后缀（archivesName 已含完整 versionName）。
+        variant.outputs.forEach { output ->
+            output.outputFileName.set(deliveryFileName)
+        }
+        if (buildType == "release" || buildType == "dev") {
+            val variantName = variant.name.lowercase()
             val capitalizedVariantName = variant.name.replaceFirstChar { character ->
                 character.uppercaseChar()
-            }
-            val deliveryFileName = when (variantName) {
-                "release" -> "BiliPai-$biliApkVersionName.apk"
-                else -> "BiliPai-$biliApkVersionName-$variantName.apk"
-            }
-            // 中间产物直接用规范名：beta 等预发布版本不应带 AGP 默认的 -release 后缀
-            // （archivesName 已含完整 versionName）。AGP 9 VariantOutput.outputFileName。
-            variant.outputs.forEach { output ->
-                output.outputFileName.set(deliveryFileName)
             }
             val exportTask = tasks.register<ExportBiliPaiApkTask>(
                 "export${capitalizedVariantName}Apk"
@@ -409,9 +426,14 @@ ksp {
 }
 
 // 每个 KSP 任务仅准备自己的目录；其他构建类型的生成文件不参与本任务的输出检查。
-val prepareKspGeneratedDirsByTaskName = listOf("debug", "release", "dev", "smooth")
-    .flatMap { buildType ->
-        listOf("", "UnitTest", "AndroidTest").map { suffix -> "$buildType$suffix" }
+val prepareKspGeneratedDirsByTaskName = listOf("standard", "mipush")
+    .flatMap { flavor ->
+        listOf("debug", "release", "dev", "smooth").map { buildType ->
+            flavor + buildType.replaceFirstChar { it.uppercaseChar() }
+        }
+    }
+    .flatMap { variantName ->
+        listOf("", "UnitTest", "AndroidTest").map { suffix -> "$variantName$suffix" }
     }
     .associate { variantName ->
         val capitalizedVariantName = variantName.replaceFirstChar { it.uppercaseChar() }
@@ -455,6 +477,8 @@ dependencies {
     // System callback declarations are compile-time types, never APK implementations.
     compileOnly(project(":system-animation-stubs"))
     implementation("gsai.sdk:sharedview-kit:1.0.0.6@aar")
+    // 小米推送（MiPush）客户端 SDK：仅 mipush flavor 打入，用于接收 B 站官方推送
+    add("mipushImplementation", files("libs/MiPush_SDK_Client_6_0_1-C.aar"))
     lintChecks(project(":ci-lint"))
     implementation(project(":brand-motion"))
     val material3AdaptiveVersion = "1.3.0"
