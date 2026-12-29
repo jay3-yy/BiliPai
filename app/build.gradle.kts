@@ -420,6 +420,17 @@ kotlin {
     }
 }
 
+// flavor 化后旧名字（compileDebugKotlin / lintDebug）会变成歧义名，这里保留为聚合入口。
+tasks.register("compileDebugKotlin") {
+    group = "build"
+    dependsOn("compileStandardDebugKotlin", "compileMipushDebugKotlin")
+}
+
+tasks.register("lintDebug") {
+    group = "verification"
+    dependsOn("lintStandardDebug", "lintMipushDebug")
+}
+
 ksp {
     arg("room.incremental", "true")
     arg("room.generateKotlin", "true")
