@@ -29,6 +29,7 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.android.purebilibili.R
 import com.android.purebilibili.core.store.SettingsManager
 import com.android.purebilibili.data.model.response.ReplyContent
 import com.android.purebilibili.data.model.response.ReplyItem
@@ -168,33 +169,36 @@ class SubReplyDetailUiRegressionTest {
             }
         }
 
-        val delete = composeTestRule.onNodeWithContentDescription("删除")
+        val resources = InstrumentationRegistry.getInstrumentation().targetContext.resources
+        val delete = composeTestRule.onNodeWithContentDescription(resources.getString(R.string.common_delete))
         delete.assertIsDisplayed()
         val deleteBounds = delete.fetchSemanticsNode().boundsInRoot
-        val likeBounds = composeTestRule.onNodeWithContentDescription("Like", useUnmergedTree = true)
+        val likeBounds = composeTestRule.onNodeWithContentDescription(resources.getString(R.string.w9v_like))
             .fetchSemanticsNode().boundsInRoot
-        val hateBounds = composeTestRule.onNodeWithContentDescription("点踩评论", useUnmergedTree = true)
+        val hateBounds = composeTestRule.onNodeWithContentDescription(resources.getString(R.string.vp_cmt_dislike))
             .fetchSemanticsNode().boundsInRoot
+        assertEquals(likeBounds.center.y, deleteBounds.center.y, 1f)
+        assertEquals(likeBounds.center.y, hateBounds.center.y, 1f)
         assertTrue(deleteBounds.right <= likeBounds.left)
         assertTrue(likeBounds.right <= hateBounds.left)
         delete.performClick()
         composeTestRule.runOnIdle { assertEquals(1, deleteCount) }
 
-        composeTestRule.onNodeWithContentDescription("评论操作").performClick()
-        composeTestRule.onNodeWithText("复制全部").assertIsDisplayed()
-        composeTestRule.onNodeWithText("删除").assertDoesNotExist()
-        composeTestRule.onNodeWithText("删除评论").assertDoesNotExist()
-        composeTestRule.onNodeWithText("复制用户名").performClick()
+        composeTestRule.onNodeWithContentDescription(resources.getString(R.string.vp_cmt_actions_desc)).performClick()
+        composeTestRule.onNodeWithText(resources.getString(R.string.vp_cmt_act_copy_all)).assertIsDisplayed()
+        composeTestRule.onNodeWithText(resources.getString(R.string.common_delete)).assertDoesNotExist()
+        composeTestRule.onNodeWithText(resources.getString(R.string.w10v_delete_comment)).assertDoesNotExist()
+        composeTestRule.onNodeWithText(resources.getString(R.string.vp_cmt_act_copy_username)).performClick()
 
         // A dynamic's owner is still not allowed to delete somebody else's comment.
         composeTestRule.runOnIdle { currentMid.value = 99L }
-        composeTestRule.onNodeWithContentDescription("删除").assertDoesNotExist()
+        delete.assertDoesNotExist()
         composeTestRule.runOnIdle { currentMid.value = 77L }
-        composeTestRule.onNodeWithContentDescription("删除").assertDoesNotExist()
+        delete.assertDoesNotExist()
         composeTestRule.runOnIdle { currentMid.value = 0L }
-        composeTestRule.onNodeWithContentDescription("删除").assertDoesNotExist()
+        delete.assertDoesNotExist()
         composeTestRule.runOnIdle { currentMid.value = null }
-        composeTestRule.onNodeWithContentDescription("删除").assertDoesNotExist()
+        delete.assertDoesNotExist()
     }
 
     @Test
