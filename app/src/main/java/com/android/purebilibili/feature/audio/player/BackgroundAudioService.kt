@@ -166,6 +166,7 @@ class BackgroundAudioService : MediaLibraryService() {
                 setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
                     .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), audioEffectPrefs.audioFocusEnabled)
                 setHandleAudioBecomingNoisy(true)
+                setWakeMode(C.WAKE_MODE_NETWORK)
                 trackSelectionParameters = trackSelectionParameters.buildUpon()
                     .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true).build()
                 addListener(listener)
@@ -321,13 +322,19 @@ class BackgroundAudioService : MediaLibraryService() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (taskRemoved || nativeReleased) return START_NOT_STICKY
         if (intent?.action == ACTION_PROMOTE || intent == null) {
-            val manager = getSystemService(NotificationManager::class.java)
-            manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, getString(R.string.w13_aud_bg_channel), NotificationManager.IMPORTANCE_LOW))
-            ServiceCompat.startForeground(this, NOTIFICATION_ID,
-                NotificationCompat.Builder(this, CHANNEL_ID).setSmallIcon(resolveAppNotificationSmallIconRes(this))
-                    .setContentTitle("BiliPai").setContentText(getString(R.string.w13_aud_preparing_bg))
-                    .setSilent(true).setOngoing(true).build(),
-                if (android.os.Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0)
+            try {
+                val manager = getSystemService(NotificationManager::class.java)
+                manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, getString(R.string.w13_aud_bg_channel), NotificationManager.IMPORTANCE_LOW))
+                ServiceCompat.startForeground(this, NOTIFICATION_ID,
+                    NotificationCompat.Builder(this, CHANNEL_ID).setSmallIcon(resolveAppNotificationSmallIconRes(this))
+                        .setContentTitle("BiliPai").setContentText(getString(R.string.w13_aud_preparing_bg))
+                        .setSilent(true).setOngoing(true).build(),
+                    if (android.os.Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0)
+            } catch (e: Exception) {
+                Logger.e("BackgroundAudioService", "Failed to promote background audio service to foreground", e)
+                stopSelf()
+                return START_NOT_STICKY
+            }
         }
         if (intent == null && snapshot == null) restoring = scope.launch {
             val saved = stateStore.data.first()[snapshotKey]?.let {

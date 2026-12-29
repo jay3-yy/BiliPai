@@ -32,6 +32,7 @@
     <string name="ds_font_size_larger">更大</string>
     <string name="ds_font_size_extra_large">特大</string>
     <string name="ds_font_size_extra_extra_large">超大</string>
+    <string name="ds_font_size_huge">极大</string>
     <string name="ds_font_weight_follow_theme">跟随默认</string>
     <string name="ds_font_weight_medium">中黑</string>
     <string name="ds_font_weight_semi_bold">半粗</string>

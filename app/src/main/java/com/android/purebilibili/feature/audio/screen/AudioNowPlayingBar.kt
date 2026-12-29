@@ -74,6 +74,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
@@ -258,6 +259,7 @@ internal fun AudioNowPlayingBar(
         val coverCornerRadius = 6.dp
         val dissolveContext = LocalContext.current
         val artworkGate = com.android.purebilibili.core.ui.rememberDecorativeAnimationGate()
+        val visualWorkActive = com.android.purebilibili.core.ui.rememberVisualWorkActive()
         val reduceMotion = LocalSystemReduceMotion.current
         val cancelCaptureJob = remember { arrayOfNulls<Job>(1) }
 
@@ -265,6 +267,7 @@ internal fun AudioNowPlayingBar(
         // 点按取消立即暂停；粒子首帧隐藏本体，消散完成后再关闭会话。
         val dismissAfterCancel by rememberUpdatedState(onDismiss)
         var cancelDissolving by remember(state.bvid, state.cid) { mutableStateOf(false) }
+        var cancelDismissDispatched by remember(state.bvid, state.cid) { mutableStateOf(false) }
         var dissolveContentHidden by remember(state.bvid, state.cid) { mutableStateOf(false) }
         var dissolveEffectView by remember { mutableStateOf<ThanosEffectView?>(null) }
 
@@ -277,13 +280,20 @@ internal fun AudioNowPlayingBar(
             // 关闭过程保持锁定；退出组合（或切换视频）后才重置。
         }
 
+        fun completeCancelDissolveOnce() {
+            if (cancelDismissDispatched) return
+            cancelDismissDispatched = true
+            finishCancelDissolveCleanup()
+            dismissAfterCancel()
+        }
+
         val handleCancelClick: () -> Unit = {
             if (!cancelDissolving) {
                 cancelDissolving = true
                 onCancelPlayback()
                 val hostWindow = dissolveContext.findHostActivity()?.window
-                if (hostWindow == null || !artworkGate.active || !isThanosEffectSupported(dissolveContext)) {
-                    dismissAfterCancel()
+                if (hostWindow == null || reduceMotion || !visualWorkActive || !isThanosEffectSupported(dissolveContext)) {
+                    completeCancelDissolveOnce()
                 } else {
                     cancelCaptureJob[0] = snapshotScope.launch {
                         try {
@@ -297,8 +307,7 @@ internal fun AudioNowPlayingBar(
                                 null
                             }
                             if (snapshot == null) {
-                                finishCancelDissolveCleanup()
-                                dismissAfterCancel()
+                                completeCancelDissolveOnce()
                                 return@launch
                             }
                             val bitmap = snapshot.bitmap
@@ -311,36 +320,34 @@ internal fun AudioNowPlayingBar(
                                 originInWindow = closeCoordsRef[0]?.takeIf { it.isAttached }
                                     ?.boundsInWindow()?.center?.let { android.graphics.PointF(it.x, it.y) },
                                 onFirstFrame = { dissolveContentHidden = true },
-                                onComplete = {
-                                    finishCancelDissolveCleanup()
-                                    dismissAfterCancel()
-                                },
+                                onComplete = { completeCancelDissolveOnce() },
                             )
                             if (dissolveEffectView == null) {
                                 if (!bitmap.isRecycled) bitmap.recycle()
-                                finishCancelDissolveCleanup()
-                                dismissAfterCancel()
+                                completeCancelDissolveOnce()
+                                return@launch
                             }
+                            // 防止 SurfaceTexture 回调缺失时小横条卡死在隐藏锁定态。
+                            delay(5_000L)
+                            completeCancelDissolveOnce()
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (error: Exception) {
                             com.android.purebilibili.core.util.Logger.w(
                                 "AudioNowPlayingBar", "Cancel dissolve failed: ${error.message}",
                             )
-                            finishCancelDissolveCleanup()
-                            dismissAfterCancel()
+                            completeCancelDissolveOnce()
                         }
                     }
                 }
             }
         }
 
-        LaunchedEffect(artworkGate.active, cancelDissolving, state.bvid, state.cid) {
-            // 关闭已开始而窗口不再呈现时，直接结束粒子和截图任务，不能在后台逐帧运行。
-            if (!artworkGate.active && cancelDissolving) {
+        LaunchedEffect(visualWorkActive, reduceMotion, cancelDissolving, state.bvid, state.cid) {
+            // 关闭已开始而窗口不再呈现或系统减弱动效开启时，直接结束粒子和截图任务，不能在后台逐帧运行。
+            if ((!visualWorkActive || reduceMotion) && cancelDissolving) {
                 cancelCaptureJob[0]?.cancel()
-                finishCancelDissolveCleanup()
-                dismissAfterCancel()
+                completeCancelDissolveOnce()
             }
         }
         DisposableEffect(state.bvid, state.cid) {

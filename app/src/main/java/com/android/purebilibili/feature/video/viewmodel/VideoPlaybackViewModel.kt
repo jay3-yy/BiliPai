@@ -2911,13 +2911,25 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         val context = appContext ?: com.android.purebilibili.core.network.NetworkModule.appContext
         val player = exoPlayer
         val currentSuccess = _uiState.value as? VideoPlaybackUiState.Success
+        val miniPlayerManager = context?.let { MiniPlayerManager.getInstance(it) }
         val isPlayerHealthy = player != null &&
             player.playbackState in listOf(Player.STATE_READY, Player.STATE_BUFFERING) &&
             player.playerError == null
-        if (!force && currentSuccess != null && currentSuccess.info.bvid == trackId && isPlayerHealthy &&
-            currentBvid == trackId
+        val reuseActiveLocalPlayback = shouldReuseActiveLocalAudioPlayback(
+            trackId = trackId,
+            force = force,
+            ignoreSavedProgress = ignoreSavedProgress,
+            isPlayerHealthy = isPlayerHealthy,
+            currentBvid = currentBvid,
+            uiBvid = currentSuccess?.info?.bvid,
+            miniPlayerBvid = miniPlayerManager?.currentBvid,
+            miniPlayerActive = miniPlayerManager?.isActive == true,
+            isRemoteBackgroundAudioActive = miniPlayerManager?.isRemoteAudioActive == true,
+        )
+        if (reuseActiveLocalPlayback && currentSuccess != null && currentSuccess.info.bvid == trackId &&
+            currentBvid == trackId && player != null
         ) {
-            val shouldAutoPlay = autoPlay ?: player.playWhenReady
+            val shouldAutoPlay = autoPlay ?: (player.playWhenReady || player.isPlaying)
             com.android.purebilibili.core.player.PlayerVolumeController.applyPreferredVolume(player)
             if (shouldAutoPlay && !player.isPlaying) player.play() else if (!shouldAutoPlay) player.pause()
             return
@@ -2928,7 +2940,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
             recordCreatorWatchProgressSnapshot()
             saveCurrentPosition()
         }
-        if (currentBvid != trackId) {
+        if (currentBvid != trackId && !reuseActiveLocalPlayback) {
             haltPlaybackForPendingMediaSwitch()
         }
 
@@ -3022,8 +3034,18 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 pic = coverUri,
                 owner = Owner(mid = 0L, name = artist, face = ""),
             )
+            val activePlayer = exoPlayer
+            val stillReusingActiveLocalPlayback = reuseActiveLocalPlayback &&
+                activePlayer != null &&
+                activePlayer.playbackState in listOf(Player.STATE_READY, Player.STATE_BUFFERING) &&
+                activePlayer.playerError == null &&
+                miniPlayerManager?.isActive == true &&
+                miniPlayerManager.currentBvid == trackId &&
+                !miniPlayerManager.isRemoteAudioActive
             val cachedPosition = if (ignoreSavedProgress) 0L else playbackUseCase.getCachedPosition(trackId, 0L)
-            val startPos = if (ignoreSavedProgress) {
+            val startPos = if (stillReusingActiveLocalPlayback && activePlayer != null) {
+                activePlayer.currentPosition.coerceAtLeast(0L)
+            } else if (ignoreSavedProgress) {
                 0L
             } else {
                 fallbackResumePositionMs.takeIf { it > 0L } ?: cachedPosition.coerceAtLeast(0L)
@@ -3042,14 +3064,22 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
             }
             publishSubjectSnapshot(successState)
             _uiState.value = successState
-            exoPlayer?.let { activePlayer ->
+            if (activePlayer != null) {
                 PlayerHistorySessions.forPlayer(activePlayer).bindMedia(trackId, 0L, preserveStarted = true)
             }
-            playbackUseCase.playVideo(
-                url = contentUri,
-                seekTo = startPos,
-                playWhenReady = shouldAutoPlay,
-            )
+            if (stillReusingActiveLocalPlayback && activePlayer != null) {
+                com.android.purebilibili.core.player.PlayerVolumeController.applyPreferredVolume(activePlayer)
+                val keepPlaying = autoPlay ?: (activePlayer.playWhenReady || activePlayer.isPlaying)
+                if (keepPlaying && !activePlayer.isPlaying) {
+                    activePlayer.play()
+                }
+            } else {
+                playbackUseCase.playVideo(
+                    url = contentUri,
+                    seekTo = startPos,
+                    playWhenReady = shouldAutoPlay,
+                )
+            }
         }
     }
 

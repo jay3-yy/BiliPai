@@ -23,6 +23,9 @@ internal data class PlaybackPreferencesSettings(
     val videoSecondCodecPreference: String,
     val defaultAudioQuality: Int,
     val dataSaverMode: SettingsManager.DataSaverMode,
+    val playbackMediaCacheLimitPreset: PlaybackMediaCacheLimitPreset = PlaybackMediaCacheLimitPreset.MB_256,
+    val playbackBandwidthLimitPreset: PlaybackBandwidthLimitPreset = PlaybackBandwidthLimitPreset.OFF,
+    val playbackBandwidthLimitScope: PlaybackBandwidthLimitScope = PlaybackBandwidthLimitScope.FOLLOW_DATA_SAVER,
     val superIslandMediaShareEnabled: Boolean = true,
 )
 

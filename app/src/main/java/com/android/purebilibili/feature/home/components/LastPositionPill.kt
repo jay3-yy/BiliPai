@@ -37,7 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInWindow
 import com.android.purebilibili.core.ui.AppChromeSizeTokens
-import com.android.purebilibili.core.ui.animation.DissolvableVideoCard
+import com.android.purebilibili.core.ui.animation.MaybeDissolvableVideoCard
 import com.android.purebilibili.core.ui.animation.DissolveAnimationPreset
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppText
@@ -135,7 +135,7 @@ internal fun LastPositionPill(
                 }
             },
     ) {
-        DissolvableVideoCard(
+        MaybeDissolvableVideoCard(
             isDissolving = dissolving,
             onDissolveComplete = onDismiss,
             cardId = "old-content-locator-$refreshKey",

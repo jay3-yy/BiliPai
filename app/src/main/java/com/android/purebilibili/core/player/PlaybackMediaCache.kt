@@ -9,11 +9,12 @@ import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.TransferListener
 import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.CacheEvictor
 import androidx.media3.datasource.cache.CacheKeyFactory
+import androidx.media3.datasource.cache.CacheSpan
 import androidx.media3.datasource.cache.CacheWriter
 import androidx.media3.datasource.cache.ContentMetadata
 import androidx.media3.datasource.cache.ContentMetadataMutations
-import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import com.android.purebilibili.feature.plugin.CdnPlaybackDataSource
@@ -23,6 +24,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
@@ -54,12 +56,95 @@ private const val PLAYBACK_MEDIA_CACHE_DIR = "playback_media_cache"
 internal data class PlaybackMediaCacheStats(
     val upstreamBytes: Long,
     val cachedBytes: Long,
-    val ignoredCount: Int
-)
+    val ignoredCount: Int,
+    val maxBytes: Long = resolvePlaybackMediaCacheMaxBytes(),
+) {
+    val totalReadBytes: Long
+        get() = (upstreamBytes + cachedBytes).coerceAtLeast(0L)
 
-// 128MB：跨会话分片缓存只服务「回看刚看过的片段」，不需要装下整个视频；
-// 512MB 上限曾让 cache 目录轻松涨到 500MB+（用户反馈缓存过大、跳看流量浪费）。
-internal fun resolvePlaybackMediaCacheMaxBytes(): Long = 128L * 1024L * 1024L
+    val hitRatePercent: Int?
+        get() = if (totalReadBytes <= 0L) null else ((cachedBytes * 100L) / totalReadBytes).toInt().coerceIn(0, 100)
+}
+
+internal const val DEFAULT_PLAYBACK_MEDIA_CACHE_LIMIT_MB = 256
+internal const val MIN_PLAYBACK_MEDIA_CACHE_LIMIT_MB = 128
+internal const val MAX_PLAYBACK_MEDIA_CACHE_LIMIT_MB = 1024
+
+internal fun resolvePlaybackMediaCacheMaxBytes(
+    limitMb: Int = DEFAULT_PLAYBACK_MEDIA_CACHE_LIMIT_MB,
+): Long = limitMb.coerceIn(MIN_PLAYBACK_MEDIA_CACHE_LIMIT_MB, MAX_PLAYBACK_MEDIA_CACHE_LIMIT_MB).toLong() * 1024L * 1024L
+
+/**
+ * 支持运行时动态调整容量上限的 LRU 淘汰器：用户修改「播放缓存上限」时无需关闭/重建
+ * [SimpleCache]（避免与正在播放的播放器冲突），调小后立即淘汰最久未用的旧分片。
+ */
+@UnstableApi
+internal class ConfigurableLruCacheEvictor(
+    initialMaxBytes: Long,
+) : CacheEvictor {
+    @Volatile
+    private var maxBytes: Long = initialMaxBytes.coerceAtLeast(resolvePlaybackMediaCacheMaxBytes(MIN_PLAYBACK_MEDIA_CACHE_LIMIT_MB))
+    private val leastRecentlyUsed = java.util.TreeSet<CacheSpan> { lhs, rhs ->
+        val diff = lhs.lastTouchTimestamp - rhs.lastTouchTimestamp
+        if (diff == 0L) lhs.compareTo(rhs) else if (diff < 0L) -1 else 1
+    }
+    private var currentSize: Long = 0L
+
+    fun currentMaxBytes(): Long = maxBytes
+
+    fun updateMaxBytes(newMaxBytes: Long, cache: Cache?) {
+        val clamped = newMaxBytes.coerceAtLeast(resolvePlaybackMediaCacheMaxBytes(MIN_PLAYBACK_MEDIA_CACHE_LIMIT_MB))
+        synchronized(this) {
+            maxBytes = clamped
+            if (cache != null) {
+                evictCacheLocked(cache, 0L)
+            }
+        }
+    }
+
+    override fun requiresCacheSpanTouches(): Boolean = true
+
+    override fun onCacheInitialized() = Unit
+
+    override fun onStartFile(cache: Cache, key: String, position: Long, length: Long) {
+        if (length != androidx.media3.common.C.LENGTH_UNSET.toLong()) {
+            synchronized(this) {
+                evictCacheLocked(cache, length)
+            }
+        }
+    }
+
+    override fun onSpanAdded(cache: Cache, span: CacheSpan) {
+        synchronized(this) {
+            leastRecentlyUsed.add(span)
+            currentSize += span.length
+            evictCacheLocked(cache, 0L)
+        }
+    }
+
+    override fun onSpanRemoved(cache: Cache, span: CacheSpan) {
+        synchronized(this) {
+            if (leastRecentlyUsed.remove(span)) {
+                currentSize = (currentSize - span.length).coerceAtLeast(0L)
+            }
+        }
+    }
+
+    override fun onSpanTouched(cache: Cache, oldSpan: CacheSpan, newSpan: CacheSpan) {
+        synchronized(this) {
+            onSpanRemoved(cache, oldSpan)
+            onSpanAdded(cache, newSpan)
+        }
+    }
+
+    private fun evictCacheLocked(cache: Cache, requiredSpace: Long) {
+        val limit = maxBytes
+        while (currentSize + requiredSpace > limit && leastRecentlyUsed.isNotEmpty()) {
+            val oldest = leastRecentlyUsed.first()
+            cache.removeSpan(oldest)
+        }
+    }
+}
 
 internal fun shouldUsePlaybackMediaCache(uri: Uri): Boolean {
     return shouldUsePlaybackMediaCache(uri.toString())
@@ -241,6 +326,30 @@ internal object PlaybackMediaCache {
     @Volatile
     private var simpleCache: SimpleCache? = null
 
+    @Volatile
+    private var cacheEvictor: ConfigurableLruCacheEvictor? = null
+
+    @Volatile
+    private var configuredMaxBytes: Long = resolvePlaybackMediaCacheMaxBytes()
+
+    fun updateMaxBytes(maxBytes: Long) {
+        val clamped = maxBytes.coerceAtLeast(resolvePlaybackMediaCacheMaxBytes(MIN_PLAYBACK_MEDIA_CACHE_LIMIT_MB))
+        configuredMaxBytes = clamped
+        val evictor = cacheEvictor
+        val cache = simpleCache
+        if (evictor != null) {
+            if (cache != null) {
+                com.android.purebilibili.core.coroutines.AppScope.ioScope.launch {
+                    runCatching { evictor.updateMaxBytes(clamped, cache) }
+                }
+            } else {
+                evictor.updateMaxBytes(clamped, null)
+            }
+        }
+    }
+
+    fun currentMaxBytes(): Long = cacheEvictor?.currentMaxBytes() ?: configuredMaxBytes
+
     fun buildCachedDataSourceFactory(
         context: Context,
         upstreamFactory: DataSource.Factory
@@ -250,9 +359,11 @@ internal object PlaybackMediaCache {
         // shared cache only when playback/prefetch first asks for a data source.
         val delegate: DataSource.Factory by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
             val monitoredUpstreamFactory = DataSource.Factory {
-                CdnPlaybackDataSource(upstreamFactory.createDataSource()).apply {
-                    addTransferListener(upstreamTransferListener)
-                }
+                ThrottledMediaDataSource(
+                    CdnPlaybackDataSource(upstreamFactory.createDataSource()).apply {
+                        addTransferListener(upstreamTransferListener)
+                    }
+                )
             }
             val cache = getOrCreateCache(appContext)
             if (cache == null) {
@@ -389,6 +500,7 @@ internal object PlaybackMediaCache {
         runCatching {
             simpleCache?.release()
             simpleCache = null
+            cacheEvictor = null
             val directory = cacheDir(context)
             check(!directory.exists() || directory.deleteRecursively()) { localizedString(R.string.w17_cache_media_partial, "部分媒体分片缓存无法清理") }
             Logger.d(TAG, "播放器媒体缓存已清理")
@@ -419,7 +531,8 @@ internal object PlaybackMediaCache {
         return PlaybackMediaCacheStats(
             upstreamBytes = upstreamBytes.get(),
             cachedBytes = cachedBytes.get(),
-            ignoredCount = ignoredCount.get().toInt()
+            ignoredCount = ignoredCount.get().toInt(),
+            maxBytes = currentMaxBytes(),
         )
     }
 
@@ -442,12 +555,21 @@ internal object PlaybackMediaCache {
         simpleCache?.let { return it }
         return synchronized(this) {
             simpleCache ?: runCatching {
+                val persistedLimitMb = runCatching {
+                    context.getSharedPreferences("data_saver", Context.MODE_PRIVATE)
+                        .getInt("playback_media_cache_limit_mb", DEFAULT_PLAYBACK_MEDIA_CACHE_LIMIT_MB)
+                }.getOrDefault(DEFAULT_PLAYBACK_MEDIA_CACHE_LIMIT_MB)
+                val initialMaxBytes = resolvePlaybackMediaCacheMaxBytes(persistedLimitMb)
+                configuredMaxBytes = initialMaxBytes
+                val evictor = ConfigurableLruCacheEvictor(initialMaxBytes)
                 cacheDir(context).mkdirs()
                 @Suppress("DEPRECATION")
                 SimpleCache(
                     cacheDir(context),
-                    LeastRecentlyUsedCacheEvictor(resolvePlaybackMediaCacheMaxBytes())
-                )
+                    evictor
+                ).also {
+                    cacheEvictor = evictor
+                }
             }.onSuccess {
                 simpleCache = it
             }.onFailure { error ->

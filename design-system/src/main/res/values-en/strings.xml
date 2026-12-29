@@ -32,6 +32,7 @@
     <string name="ds_font_size_larger">Larger</string>
     <string name="ds_font_size_extra_large">Extra Large</string>
     <string name="ds_font_size_extra_extra_large">Largest</string>
+    <string name="ds_font_size_huge">Huge</string>
     <string name="ds_font_weight_follow_theme">Follow Default</string>
     <string name="ds_font_weight_medium">Medium</string>
     <string name="ds_font_weight_semi_bold">Semi-Bold</string>

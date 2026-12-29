@@ -40,7 +40,12 @@ internal class DataSaverState private constructor(context: Context) {
 
     // SharedPreferences 只弱引用监听器；由进程级 holder 保留其强引用。
     private val preferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == "mode" || key == null) {
+        if (key == "mode" ||
+            key == "playback_bandwidth_limit_preset" ||
+            key == "playback_bandwidth_limit_scope" ||
+            key == "playback_media_cache_limit_mb" ||
+            key == null
+        ) {
             if (Looper.myLooper() == Looper.getMainLooper()) {
                 refreshMode()
             } else {
@@ -101,7 +106,12 @@ internal class DataSaverState private constructor(context: Context) {
     }
 
     private fun publish() {
-        activeState.value = resolveActive()
+        val activeNow = resolveActive()
+        activeState.value = activeNow
+        com.android.purebilibili.core.player.PlaybackBandwidthLimiter.updateNetworkState(
+            isDataSaverActive = activeNow,
+            isOnWifi = isOnWifi,
+        )
     }
 
     @Synchronized
@@ -109,6 +119,20 @@ internal class DataSaverState private constructor(context: Context) {
         mode = SettingsManager.DataSaverMode.fromValue(
             preferences.getInt("mode", SettingsManager.DataSaverMode.OFF.value)
         )
+        val bandwidthPreset = PlaybackBandwidthLimitPreset.fromValue(
+            preferences.getInt("playback_bandwidth_limit_preset", PlaybackBandwidthLimitPreset.OFF.value)
+        )
+        val bandwidthScope = PlaybackBandwidthLimitScope.fromValue(
+            preferences.getInt("playback_bandwidth_limit_scope", PlaybackBandwidthLimitScope.FOLLOW_DATA_SAVER.value)
+        )
+        com.android.purebilibili.core.player.PlaybackBandwidthLimiter.updateConfig(
+            preset = bandwidthPreset,
+            scope = bandwidthScope,
+        )
+        val cacheLimitPreset = PlaybackMediaCacheLimitPreset.fromLimitMb(
+            preferences.getInt("playback_media_cache_limit_mb", PlaybackMediaCacheLimitPreset.DEFAULT_LIMIT_MB)
+        )
+        com.android.purebilibili.core.player.PlaybackMediaCache.updateMaxBytes(cacheLimitPreset.maxBytes)
         publish()
     }
 

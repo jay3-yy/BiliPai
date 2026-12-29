@@ -7,6 +7,8 @@ import com.android.purebilibili.core.ui.components.AppSingleChoicePresentation
 import com.android.purebilibili.core.store.navigation.PhoneDockPlacement
 import com.android.purebilibili.core.theme.AppFontWeightPreset
 import com.android.purebilibili.core.theme.AppFontSizePreset
+import com.android.purebilibili.core.theme.AppLineHeightPreset
+import com.android.purebilibili.core.theme.AppReadingFontSizePreset
 import com.android.purebilibili.core.theme.AppUiScalePreset
 import com.android.purebilibili.core.theme.AndroidNativeVariant
 import com.android.purebilibili.core.theme.AppUiStyle
@@ -1365,6 +1367,8 @@ data class AppThemeSettings(
     val themeColorIndex: Int = 0,
     val appFontSizePreset: AppFontSizePreset = AppFontSizePreset.DEFAULT,
     val appFontWeightPreset: AppFontWeightPreset = AppFontWeightPreset.FOLLOW_THEME,
+    val appLineHeightPreset: AppLineHeightPreset = AppLineHeightPreset.STANDARD,
+    val appReadingFontSizePreset: AppReadingFontSizePreset = AppReadingFontSizePreset.FOLLOW_APP,
     val appFontFileName: String = "",
     val appUiScalePreset: AppUiScalePreset = AppUiScalePreset.STANDARD,
     val appDpiOverridePercent: Int = 0,
@@ -2008,5 +2012,57 @@ data class PlayerInteractionSettings(
     val pinchZoomSnapAndBadgeEnabled: Boolean = true,
     val twoFingerChapterSkipEnabled: Boolean = true,
     val portraitSwipeDownMinimizeEnabled: Boolean = true,
-    val collectionSwipeSwitchEnabled: Boolean = true
+    val collectionSwipeSwitchEnabled: Boolean = false
 )
+
+enum class PlaybackMediaCacheLimitPreset(
+    val limitMb: Int,
+    val label: String,
+) {
+    MB_128(128, "128 MB"),
+    MB_256(256, "256 MB"),
+    MB_512(512, "512 MB"),
+    GB_1(1024, "1 GB");
+
+    val maxBytes: Long
+        get() = limitMb.toLong() * 1024L * 1024L
+
+    companion object {
+        const val DEFAULT_LIMIT_MB = 256
+
+        fun fromLimitMb(limitMb: Int): PlaybackMediaCacheLimitPreset =
+            entries.find { it.limitMb == limitMb } ?: MB_256
+    }
+}
+
+enum class PlaybackBandwidthLimitPreset(
+    val value: Int,
+    val label: String,
+    val bytesPerSec: Long,
+) {
+    OFF(0, "不限速", 0L),
+    AUTO_BITRATE(-1, "自适应（约 1.35× 码率）", -1L),
+    KB_200(200, "200 KB/s", 200L * 1024L),
+    KB_500(500, "500 KB/s", 500L * 1024L),
+    MB_1(1024, "1 MB/s", 1024L * 1024L),
+    MB_2(2048, "2 MB/s", 2048L * 1024L);
+
+    companion object {
+        fun fromValue(value: Int): PlaybackBandwidthLimitPreset =
+            entries.find { it.value == value } ?: OFF
+    }
+}
+
+enum class PlaybackBandwidthLimitScope(
+    val value: Int,
+    val label: String,
+) {
+    FOLLOW_DATA_SAVER(0, "跟随省流量模式"),
+    MOBILE_ONLY(1, "仅移动数据"),
+    ALWAYS(2, "始终开启");
+
+    companion object {
+        fun fromValue(value: Int): PlaybackBandwidthLimitScope =
+            entries.find { it.value == value } ?: FOLLOW_DATA_SAVER
+    }
+}

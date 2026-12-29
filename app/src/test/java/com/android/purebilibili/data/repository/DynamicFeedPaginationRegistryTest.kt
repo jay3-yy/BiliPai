@@ -236,4 +236,42 @@ class DynamicFeedPaginationRegistryTest {
             )
         )
     }
+
+    @Test
+    fun update_count_query_reusesPersistedBaselineAndAllowsColdStartBadgePolling() {
+        assertEquals(
+            "in_mem_100",
+            resolveDynamicUpdateCountQueryBaseline(
+                inMemoryBaseline = "in_mem_100",
+                persistedBaseline = "disk_90",
+            )
+        )
+        assertEquals(
+            "disk_90",
+            resolveDynamicUpdateCountQueryBaseline(
+                inMemoryBaseline = "",
+                persistedBaseline = "disk_90",
+            )
+        )
+        // Cold-start bottom-bar unread polling (requireBaseline = false) must not skip when blank
+        assertFalse(
+            shouldSkipDynamicUpdateCountQuery(
+                updateBaseline = "",
+                requireBaseline = false,
+            )
+        )
+        // Return auto-refresh check (requireBaseline = true) skips until Dynamic feed established a baseline
+        assertTrue(
+            shouldSkipDynamicUpdateCountQuery(
+                updateBaseline = "",
+                requireBaseline = true,
+            )
+        )
+        assertFalse(
+            shouldSkipDynamicUpdateCountQuery(
+                updateBaseline = "disk_90",
+                requireBaseline = true,
+            )
+        )
+    }
 }

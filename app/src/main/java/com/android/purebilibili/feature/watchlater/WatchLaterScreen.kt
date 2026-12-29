@@ -1870,6 +1870,7 @@ fun WatchLaterScreen(
                                                     onDissolveComplete = { viewModel.completeVideoDissolve(item.bvid) },
                                                     cardId = item.bvid,
                                                     preset = dissolveMode.animationPreset,
+                                                    publishGlobalDissolveState = false,
                                                 ) {
                                                     WatchLaterVideoCard(
                                                         item = item,

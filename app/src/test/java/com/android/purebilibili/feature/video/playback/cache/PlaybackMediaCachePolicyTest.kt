@@ -1,10 +1,15 @@
 package com.android.purebilibili.feature.video.playback.cache
 
+import com.android.purebilibili.core.player.DEFAULT_PLAYBACK_MEDIA_CACHE_LIMIT_MB
+import com.android.purebilibili.core.player.PlaybackMediaCacheStats
 import com.android.purebilibili.core.player.buildPlaybackCacheKey
+import com.android.purebilibili.core.player.resolvePlaybackMediaCacheMaxBytes
 import com.android.purebilibili.core.player.shouldUsePlaybackMediaCache
+import com.android.purebilibili.feature.video.state.resolvePlayerBufferPolicy
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class PlaybackMediaCachePolicyTest {
@@ -74,6 +79,28 @@ class PlaybackMediaCachePolicyTest {
         assertTrue(shouldUsePlaybackMediaCache("http://example.com/video.m4s"))
         assertFalse(shouldUsePlaybackMediaCache("file:///tmp/local.mpd"))
         assertFalse(shouldUsePlaybackMediaCache("content://media/external/video/media/42"))
+    }
+
+    @Test
+    fun playbackMediaCacheMaxBytes_usesConfigurableLimitAndComputesHitRate() {
+        assertEquals(
+            DEFAULT_PLAYBACK_MEDIA_CACHE_LIMIT_MB.toLong() * 1024L * 1024L,
+            resolvePlaybackMediaCacheMaxBytes()
+        )
+        assertEquals(128L * 1024L * 1024L, resolvePlaybackMediaCacheMaxBytes(64))
+        assertEquals(512L * 1024L * 1024L, resolvePlaybackMediaCacheMaxBytes(512))
+        assertEquals(1024L * 1024L * 1024L, resolvePlaybackMediaCacheMaxBytes(4096))
+
+        assertNull(PlaybackMediaCacheStats(upstreamBytes = 0L, cachedBytes = 0L, ignoredCount = 0).hitRatePercent)
+        assertEquals(
+            75,
+            PlaybackMediaCacheStats(upstreamBytes = 250L, cachedBytes = 750L, ignoredCount = 0).hitRatePercent
+        )
+
+        val normalPolicy = resolvePlayerBufferPolicy(isOnWifi = true, isLowRamDevice = false)
+        val lowRamPolicy = resolvePlayerBufferPolicy(isOnWifi = true, isLowRamDevice = true)
+        assertEquals(15_000, normalPolicy.backBufferMs)
+        assertEquals(5_000, lowRamPolicy.backBufferMs)
     }
 
 }

@@ -8,7 +8,7 @@
 
 [简体中文](README.md) · [English](README_EN.md)
 
-<img src="https://img.shields.io/badge/Source-0.15.7%20%28703%29-007AFF?style=flat-square" alt="Source 0.15.7 (703)" />
+<img src="https://img.shields.io/badge/Source-0.15.8%20%28704%29-007AFF?style=flat-square" alt="Source 0.15.8 (704)" />
 <img src="https://img.shields.io/badge/Android-8.0%2B-34C759?style=flat-square" alt="Android 8.0+" />
 <img src="https://img.shields.io/badge/License-GPLv3-FF3B30?style=flat-square" alt="GPLv3" />
 
@@ -97,13 +97,13 @@ Built-in plugins cover sponsor skipping, ad filtering, content filtering, Anime4
 
 Review the source and declared permissions before importing third-party extensions. The official plugin marketplace and developer documentation live in [BiliPai-Plugins](https://github.com/jay3-yy/BiliPai-Plugins) (default signed registry: `https://jay3-yy.github.io/BiliPai-Plugins/registry.json`). In-repo references: [extension development guide](docs-site/reference/spec.md), [official cookbook](plugins/bpx-cookbook/), [standalone community registry template](plugins/community-registry/README.md), and [legacy JS plugin generator](plugins/tools/create-plugin.js).
 
-## Recent Updates (v0.15.7)
+## Recent Updates (v0.15.8)
 
-- **Landscape creator bar & uploads drawer**: Added creator avatar, name and Follow/Following button to the landscape fullscreen top bar; tapping the avatar opens the creator's video list in the right-side drawer.
-- **Audio mode & local music**: Added local music scanning (browse by track/folder/album/artist) and mixed local + BiliBili playlists; added high-refresh frame interpolation with lifecycle gating for classic lyrics; fixed background audio pausing shortly after screen-off.
-- **Content filtering & recommendation dedupe**: Added toggles to block course/classroom videos, charging-exclusive videos and category keywords; streamlined keyword editors into count dialogs with batched lookups; fixed duplicate recommendation counting after background resume.
-- **Comments & danmaku**: Styled comment IP location and gender as compact rounded pills on the timestamp row, preserved `@` mentions and drafts, and compacted narrow-screen action rows; fixed `ArrayList.removeLast()` crash on Android 14 and below and improved dense danmaku hit testing.
-- **Live, web links & playback**: Added same-category live switching and resizable landscape chat windows; improved rich link previews with an isolated anonymous web process; fixed portrait feed auto-advancing into unactivated collections.
+- **Playback bandwidth limit & cache cap**: Added playback network rate limiting (adaptive ~1.35× bitrate and presets, optional data-saver scope) and configurable media cache size with usage and hit-rate readout.
+- **Line height & reading font size**: Added body line-height, dedicated comment/description reading font size, and a new Huge global text-size tier for easier long-form reading.
+- **PiP stash & floating-window playback**: Fixed playback pausing when system PiP is stashed to the edge or in OEM mini/floating windows, deduplicated PiP listeners, and improved local audio resume, keyboard shortcuts, and dynamic feed pagination.
+- **Telegram particle dissolve overhaul**: Consolidated particle dissolve onto a per-window shared GL overlay, fixed dialog-window occlusion, premature deletion loss on back navigation, and missing now-playing watchdogs, and enforced system Reduce Motion globally.
+- **Miuix detail tab slider fix**: Fixed screen flicker caused by non-glass Miuix intro/comment tab swipes triggering free-drag back return, and added direct drag-to-switch support on non-overflowing Miuix tabs.
 
 See [CHANGELOG.md](CHANGELOG.md) for the full history.
 
@@ -156,6 +156,6 @@ This is an unofficial client and is not affiliated with BiliBili. Content belong
 
 <div align="center">
 
-<sub>Source version 0.15.7 (703) · Updated 2026-12-28 · Made by [YangY](https://x.com/YangY_0x00)</sub>
+<sub>Source version 0.15.8 (704) · Updated 2026-12-29 · Made by [YangY](https://x.com/YangY_0x00)</sub>
 
 </div>

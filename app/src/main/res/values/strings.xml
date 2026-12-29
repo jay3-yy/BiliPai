@@ -1055,6 +1055,8 @@
     <string name="appearance_section_text_size">文字与大小</string>
     <string name="appearance_font_size_summary">仅调整应用内文字比例</string>
     <string name="appearance_font_weight_summary">统一调整全部文字的粗细</string>
+    <string name="appearance_line_height_summary">调整正文、简介与评论区的行距</string>
+    <string name="appearance_reading_font_size_summary">单独放大评论区与视频简介正文，方便长文阅读</string>
     <string name="appearance_font_file_title">应用字体</string>
     <string name="appearance_font_file_import_summary">使用系统默认字体，或从本地导入 .ttf / .otf / .ttc</string>
     <string name="appearance_font_file_current_summary">当前：%1$s</string>
@@ -1082,6 +1084,7 @@
     <string name="appearance_font_size_larger">更大</string>
     <string name="appearance_font_size_extra_large">特大</string>
     <string name="appearance_font_size_extra_extra_large">超大</string>
+    <string name="appearance_font_size_huge">极大</string>
     <string name="appearance_font_weight_follow">跟随默认</string>
     <string name="appearance_font_weight_medium">中黑</string>
     <string name="appearance_font_weight_semibold">半粗</string>
@@ -1092,6 +1095,16 @@
     <string name="appearance_ui_scale_large">更大</string>
     <string name="appearance_setting_font_size_title">应用字体大小</string>
     <string name="appearance_setting_font_weight_title">应用字体粗细</string>
+    <string name="appearance_setting_line_height_title">正文行距</string>
+    <string name="appearance_setting_reading_font_size_title">评论与简介字号</string>
+    <string name="appearance_line_height_compact">紧凑</string>
+    <string name="appearance_line_height_standard">标准</string>
+    <string name="appearance_line_height_comfortable">舒适</string>
+    <string name="appearance_line_height_relaxed">宽松</string>
+    <string name="appearance_reading_font_size_follow">跟随全局</string>
+    <string name="appearance_reading_font_size_large">偏大</string>
+    <string name="appearance_reading_font_size_larger">更大</string>
+    <string name="appearance_reading_font_size_extra_large">超大</string>
     <string name="appearance_setting_ui_scale_title">界面缩放</string>
     <string name="appearance_display_scale_title_percent">显示缩放：%1$d%%</string>
 

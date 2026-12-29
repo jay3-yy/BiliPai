@@ -279,7 +279,8 @@ import com.android.purebilibili.feature.video.usecase.seekPlayerFromUserAction
 import com.android.purebilibili.feature.video.usecase.togglePlayerPlaybackFromUserAction
 import com.android.purebilibili.feature.video.player.PlayerKeyAction
 import com.android.purebilibili.feature.video.player.calculateSeekTargetPositionMs
-import com.android.purebilibili.feature.video.player.rememberPlayerKeyboardFocusRequester
+import com.android.purebilibili.feature.video.player.playerKeyboardFocusTarget
+import com.android.purebilibili.feature.video.player.rememberPlayerKeyboardFocusHandle
 import com.android.purebilibili.feature.video.player.resolvePlayerKeyAction
 import com.android.purebilibili.feature.video.ui.components.rememberVideoScreenshotAction
 import com.android.purebilibili.feature.video.playback.session.PlaybackSeekSessionState
@@ -3307,14 +3308,14 @@ private fun rememberVideoPlayerKeyboardModifier(
     if (!inputDevicePolicy.enableKeyboardNavigation) return rootModifier
     val keyboardShortcutOverrides = com.android.purebilibili.core.ui.adaptive.LocalKeyboardShortcutOverrides.current
     val theaterModeController = com.android.purebilibili.feature.video.screen.LocalTabletTheaterModeController.current
-    val keyboardFocusRequester = rememberPlayerKeyboardFocusRequester(
+    val keyboardFocusHandle = rememberPlayerKeyboardFocusHandle(
         shouldRequestFocus = playerVisualWorkActive && !isInPipMode && !isPortraitFullscreen &&
             !suppressTransientOverlaysForTransition && !danmakuComposerVisible &&
             !landscapeCommentPanelVisible && !showEndDrawer && !showFullscreenRelatedDrawer,
     )
     return rootModifier
         .focusGroup()
-        .focusRequester(keyboardFocusRequester)
+        .playerKeyboardFocusTarget(keyboardFocusHandle)
         .onKeyEvent { event ->
             handleVideoPlayerKeyEvent(
                 event = event,

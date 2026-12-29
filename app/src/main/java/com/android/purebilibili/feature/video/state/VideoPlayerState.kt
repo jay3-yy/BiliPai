@@ -101,6 +101,8 @@ internal data class PlayerBufferPolicy(
     /** Forward-buffer target in wall-clock milliseconds, converted to media time at playback speed. */
     val earlyPlaybackMaxBufferMs: Int,
     val targetBufferBytes: Int = NORMAL_PLAYER_TARGET_BUFFER_BYTES,
+    /** Retained back-buffer in RAM so short backward seeks resume immediately without re-downloading. */
+    val backBufferMs: Int = 15_000,
 )
 
 internal fun resolvePlayerBufferPolicy(
@@ -113,6 +115,7 @@ internal fun resolvePlayerBufferPolicy(
     } else {
         NORMAL_PLAYER_TARGET_BUFFER_BYTES
     }
+    val backBufferMs = if (isLowRamDevice) 5_000 else 15_000
     val normal = if (isOnWifi) {
         PlayerBufferPolicy(
             minBufferMs = 10000,
@@ -121,6 +124,7 @@ internal fun resolvePlayerBufferPolicy(
             bufferForPlaybackAfterRebufferMs = 1400,
             earlyPlaybackMaxBufferMs = 6000,
             targetBufferBytes = baseTargetBytes,
+            backBufferMs = backBufferMs,
         )
     } else {
         PlayerBufferPolicy(
@@ -130,6 +134,7 @@ internal fun resolvePlayerBufferPolicy(
             bufferForPlaybackAfterRebufferMs = 2200,
             earlyPlaybackMaxBufferMs = 4000,
             targetBufferBytes = baseTargetBytes,
+            backBufferMs = backBufferMs,
         )
     }
     return if (!resilient) normal else normal.copy(
@@ -334,6 +339,7 @@ internal fun createVideoLoadControl(policy: PlayerBufferPolicy): LoadControl {
                 policy.bufferForPlaybackMs,
                 policy.bufferForPlaybackAfterRebufferMs,
             )
+            .setBackBuffer(policy.backBufferMs, /* retainBackBufferFromKeyframe = */ true)
             .setTargetBufferBytes(policy.targetBufferBytes)
             .setPrioritizeTimeOverSizeThresholds(false)
             .build(),
@@ -401,6 +407,7 @@ internal fun shouldReuseMiniPlayerAtEntry(
 ): Boolean {
     if (!isMiniPlayerActive || !hasMiniPlayerInstance) return false
     if (miniPlayerBvid != requestBvid) return false
+    if (com.android.purebilibili.core.store.isLocalAudioId(requestBvid)) return true
     if (requestCid <= 0L) return miniPlayerCid > 0L
     return miniPlayerCid > 0L && miniPlayerCid == requestCid
 }
@@ -452,6 +459,7 @@ internal fun shouldRestoreCachedUiState(
     requestCid: Long
 ): Boolean {
     if (cachedBvid != requestBvid) return false
+    if (com.android.purebilibili.core.store.isLocalAudioId(requestBvid)) return true
     if (requestCid <= 0L) return cachedCid > 0L
     return cachedCid > 0L && cachedCid == requestCid
 }
@@ -1687,7 +1695,31 @@ fun rememberVideoPlayerState(
                 recover()
             }
         }
+        val seedBitrateBps = (player.videoFormat?.bitrate?.takeIf { it > 0 }?.toLong() ?: 0L) +
+            (player.audioFormat?.bitrate?.takeIf { it > 0 }?.toLong() ?: 0L)
+        com.android.purebilibili.core.player.PlaybackBandwidthLimiter.updateActiveBitrateBps(seedBitrateBps)
         val listener = object : Player.Listener {
+            override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+                var totalBitrateBps = 0L
+                for (group in tracks.groups) {
+                    if (!group.isSelected) continue
+                    for (i in 0 until group.length) {
+                        if (group.isTrackSelected(i)) {
+                            val br = group.getTrackFormat(i).bitrate
+                            if (br > 0) totalBitrateBps += br.toLong()
+                        }
+                    }
+                }
+                if (totalBitrateBps <= 0L) {
+                    val v = player.videoFormat?.bitrate?.takeIf { it > 0 }?.toLong() ?: 0L
+                    val a = player.audioFormat?.bitrate?.takeIf { it > 0 }?.toLong() ?: 0L
+                    totalBitrateBps = v + a
+                }
+                if (totalBitrateBps > 0L) {
+                    com.android.purebilibili.core.player.PlaybackBandwidthLimiter.updateActiveBitrateBps(totalBitrateBps)
+                }
+            }
+
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                 cancelRecovery()
                 if (!recoverySessionActive) return

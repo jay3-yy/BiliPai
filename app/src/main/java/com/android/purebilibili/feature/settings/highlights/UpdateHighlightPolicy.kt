@@ -1504,7 +1504,8 @@ internal val updateHighlightCatalog: List<UpdateHighlight>
     release0145Highlights(686) + release0146Highlights(687) + release0147Highlights(688) +
         release0149Highlights(690) + release0150Highlights(692) + release0151Highlights(693) +
         release0152Highlights(694) + release0153Highlights(696) + release0154Highlights(697) +
-        release0155Highlights(700) + release0156Highlights(701) + release0157Highlights(702)
+        release0155Highlights(700) + release0156Highlights(701) + release0157Highlights(702) +
+        release0158Highlights(704)
 
 private fun supportAuthorHighlight(versionCode: Int): UpdateHighlight = UpdateHighlight(
     id = "support_author_polish_$versionCode",
@@ -1873,6 +1874,54 @@ private fun release0153Highlights(versionCode: Int): List<UpdateHighlight> = lis
         badge = localizedString(R.string.w16a_hl_home_settings_btn, "首页设置"),
         actionLabel = localizedString(R.string.w16a_hl_home_settings_btn, "首页设置"),
         icon = UpdateHighlightIcon.HOME,
+    ),
+)
+
+private fun release0158Highlights(versionCode: Int): List<UpdateHighlight> = listOf(
+    supportAuthorHighlight(versionCode),
+    UpdateHighlight(
+        id = "bandwidth_cache_0158_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release704_hl_bandwidth_t, "播放限速与缓存上限可调"),
+        description = localizedString(R.string.release704_hl_bandwidth_d, "新增「限制播放网络速率」（自适应约 1.35× 码率或自定义限速）与「播放缓存上限」调节，减少超前缓冲流量浪费。"),
+        badge = localizedString(R.string.release704_hl_bandwidth_badge, "播放"),
+        action = UpdateHighlightAction.OPEN_PLAYBACK_SETTINGS,
+        actionLabel = localizedString(R.string.release653_hl_player_action, "播放设置"),
+        icon = UpdateHighlightIcon.SPEED,
+    ),
+    UpdateHighlight(
+        id = "typography_0158_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release704_hl_typography_t, "正文行距与评论阅读字号"),
+        description = localizedString(R.string.release704_hl_typography_d, "外观设置新增「正文行距」「评论与简介字号」与全局「极大」字号，长文简介和评论区阅读更舒适。"),
+        badge = localizedString(R.string.release704_hl_typography_badge, "外观"),
+        action = UpdateHighlightAction.OPEN_APPEARANCE_SETTINGS,
+        actionLabel = localizedString(R.string.release655_hl_appearance_action, "外观设置"),
+        icon = UpdateHighlightIcon.TUNE,
+    ),
+    UpdateHighlight(
+        id = "pip_floating_0158_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release704_hl_pip_t, "画中画贴边与小窗播控更稳"),
+        description = localizedString(R.string.release704_hl_pip_d, "修复系统 PiP 贴边隐藏及自由小窗失焦误停播，优化本地音频续播、键盘快捷键与后台省电体验。"),
+        badge = localizedString(R.string.release704_hl_pip_badge, "画中画"),
+        icon = UpdateHighlightIcon.PLAY_CIRCLE,
+    ),
+    UpdateHighlight(
+        id = "particles_0158_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release704_hl_particles_t, "粒子消散重构与全局减弱动效"),
+        description = localizedString(R.string.release704_hl_particles_d, "改为单窗口共享画布渲染以降低批量删除开销，修复楼中楼遮挡与退页丢删除，并全局遵守系统减弱动效。"),
+        badge = localizedString(R.string.release704_hl_particles_badge, "动效"),
+        icon = UpdateHighlightIcon.AUTO_FIX_HIGH,
+    ),
+    UpdateHighlight(
+        id = "miuix_tab_swipe_0158_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release704_hl_tab_swipe_t, "修复 Miuix 简介/评论滑块闪屏"),
+        description = localizedString(R.string.release704_hl_tab_swipe_d, "非液态玻璃 Miuix 下在视频详情页「简介 / 评论」滑块横滑可直接切页，不再误触跟手返回导致闪屏。"),
+        badge = localizedString(R.string.release704_hl_tab_swipe_badge, "交互"),
+        icon = UpdateHighlightIcon.SWIPE_COLLAPSE,
     ),
 )
 

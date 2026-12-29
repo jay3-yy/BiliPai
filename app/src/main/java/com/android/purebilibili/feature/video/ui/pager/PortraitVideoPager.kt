@@ -476,7 +476,7 @@ fun PortraitVideoPager(
     val latestVerticalVideoRatio by rememberUpdatedState(portraitVerticalVideoRatio)
     val collectionSwipeSwitchEnabled by remember(context) {
         SettingsManager.getCollectionSwipeSwitchEnabled(context)
-    }.collectAsStateWithLifecycle(initialValue = true)
+    }.collectAsStateWithLifecycle(initialValue = false)
     val latestCollectionSwipeSwitchEnabled by rememberUpdatedState(collectionSwipeSwitchEnabled)
     val danmakuManager = rememberIsolatedDanmakuManager(
         sessionKey = "portrait_danmaku_$initialBvid"

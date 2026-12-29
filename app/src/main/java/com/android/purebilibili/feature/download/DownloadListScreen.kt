@@ -21,8 +21,10 @@ import androidx.compose.ui.semantics.Role
 import com.android.purebilibili.core.ui.components.AppCheckbox
 import com.android.purebilibili.core.ui.components.AppTextButton
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.withContext
 
 import com.android.purebilibili.core.ui.components.VideoListLayoutToggle
@@ -97,6 +99,8 @@ import com.android.purebilibili.navigation3.rememberSystemWindowNavigationContro
 import com.android.purebilibili.core.ui.AppStatusPillBus
 import com.android.purebilibili.core.ui.AppDialogAction
 import com.android.purebilibili.core.ui.AppDialogActionTone
+
+private val downloadDeletionPersistenceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
 /**
  *  离线缓存列表页面
@@ -985,17 +989,24 @@ fun DownloadListScreen(
                                 com.android.purebilibili.core.ui.animation.MaybeDissolvableVideoCard(
                                     isDissolving = isDissolving,
                                     onDissolveComplete = {
-                                        actionScope.launch {
+                                        val appContext = context.applicationContext
+                                        val failText = context.getString(R.string.sm_dl_delete_failed_retry)
+                                        // 已确认的删除不随页面退出取消，避免动画期间返回导致任务残留。
+                                        downloadDeletionPersistenceScope.launch {
                                             try {
                                                 DownloadManager.removeTask(task.id)
                                             } catch (cancelled: CancellationException) {
                                                 throw cancelled
                                             } catch (error: Exception) {
                                                 android.util.Log.e("DownloadList", "Failed to delete cache task ${task.id}", error)
-                                                AppStatusPillBus.showOrToast(context, context.getString(R.string.sm_dl_delete_failed_retry))
+                                                withContext(Dispatchers.Main.immediate) {
+                                                    AppStatusPillBus.showOrToast(appContext, failText)
+                                                }
                                             } finally {
-                                                dissolvingTaskIds = dissolvingTaskIds - task.id
-                                                deletingTaskId = null
+                                                withContext(Dispatchers.Main.immediate) {
+                                                    dissolvingTaskIds = dissolvingTaskIds - task.id
+                                                    deletingTaskId = null
+                                                }
                                             }
                                         }
                                     },

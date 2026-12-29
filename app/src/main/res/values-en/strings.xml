@@ -1053,6 +1053,8 @@
     <string name="appearance_section_text_size">Text and size</string>
     <string name="appearance_font_size_summary">Changes text size only within the app.</string>
     <string name="appearance_font_weight_summary">Adjusts text weight throughout the app.</string>
+    <string name="appearance_line_height_summary">Adjusts line spacing for body text, descriptions, and comments.</string>
+    <string name="appearance_reading_font_size_summary">Separately enlarges comment and video description text for easier long-form reading.</string>
     <string name="appearance_font_file_title">App font</string>
     <string name="appearance_font_file_import_summary">Use the system font or import a local .ttf, .otf, or .ttc file.</string>
     <string name="appearance_font_file_current_summary">Current: %1$s</string>
@@ -1080,6 +1082,7 @@
     <string name="appearance_font_size_larger">Larger</string>
     <string name="appearance_font_size_extra_large">Extra large</string>
     <string name="appearance_font_size_extra_extra_large">Largest</string>
+    <string name="appearance_font_size_huge">Huge</string>
     <string name="appearance_font_weight_follow">Follow default</string>
     <string name="appearance_font_weight_medium">Medium</string>
     <string name="appearance_font_weight_semibold">Semibold</string>
@@ -1090,6 +1093,16 @@
     <string name="appearance_ui_scale_large">Larger</string>
     <string name="appearance_setting_font_size_title">App font size</string>
     <string name="appearance_setting_font_weight_title">App font weight</string>
+    <string name="appearance_setting_line_height_title">Body line spacing</string>
+    <string name="appearance_setting_reading_font_size_title">Comment &amp; description size</string>
+    <string name="appearance_line_height_compact">Compact</string>
+    <string name="appearance_line_height_standard">Standard</string>
+    <string name="appearance_line_height_comfortable">Comfortable</string>
+    <string name="appearance_line_height_relaxed">Relaxed</string>
+    <string name="appearance_reading_font_size_follow">Follow global</string>
+    <string name="appearance_reading_font_size_large">Large</string>
+    <string name="appearance_reading_font_size_larger">Larger</string>
+    <string name="appearance_reading_font_size_extra_large">Extra large</string>
     <string name="appearance_setting_ui_scale_title">Interface scale</string>
     <string name="appearance_display_scale_title_percent">Display scale: %1$d%%</string>
 

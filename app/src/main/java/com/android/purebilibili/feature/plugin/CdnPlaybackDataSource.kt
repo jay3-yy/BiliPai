@@ -95,14 +95,18 @@ internal class CdnPlaybackDataSource(
             dataSpec.httpBody == null &&
             dataSpec.position >= 0
 
-        val finiteParallel = candidates.isNotEmpty() &&
+        val bandwidthLimited =
+            com.android.purebilibili.core.player.PlaybackBandwidthLimiter.currentLimitBytesPerSec() > 0L
+        val finiteParallel = !bandwidthLimited &&
+            candidates.isNotEmpty() &&
             CdnTransferRuntime.parallelEnabled &&
             networkAllowed &&
             getWithoutBody &&
             dataSpec.length >= CDN_MIN_PARALLEL_BYTES &&
             dataSpec.length - 1 <= Long.MAX_VALUE - dataSpec.position
 
-        val openEndedProbe = !finiteParallel &&
+        val openEndedProbe = !bandwidthLimited &&
+            !finiteParallel &&
             !background &&
             candidates.isNotEmpty() &&
             CdnTransferRuntime.parallelEnabled &&

@@ -41,6 +41,8 @@ import androidx.compose.ui.unit.dp
 import com.android.purebilibili.R
 import com.android.purebilibili.core.theme.AppFontSizePreset
 import com.android.purebilibili.core.theme.AppFontWeightPreset
+import com.android.purebilibili.core.theme.AppLineHeightPreset
+import com.android.purebilibili.core.theme.AppReadingFontSizePreset
 import com.android.purebilibili.core.theme.AppUiScalePreset
 import com.android.purebilibili.navigation3.BiliPaiNavKey
 import com.android.purebilibili.core.ui.adaptiveSquircleBackground
@@ -259,6 +261,7 @@ internal fun rememberSettingsSearchCurrentValue(
                 AppFontSizePreset.LARGER -> R.string.appearance_font_size_larger
                 AppFontSizePreset.EXTRA_LARGE -> R.string.appearance_font_size_extra_large
                 AppFontSizePreset.EXTRA_EXTRA_LARGE -> R.string.appearance_font_size_extra_extra_large
+                AppFontSizePreset.HUGE -> R.string.appearance_font_size_huge
             },
         )
         "appearance.app_font_weight_preset" -> stringResource(
@@ -267,6 +270,22 @@ internal fun rememberSettingsSearchCurrentValue(
                 AppFontWeightPreset.MEDIUM -> R.string.appearance_font_weight_medium
                 AppFontWeightPreset.SEMI_BOLD -> R.string.appearance_font_weight_semibold
                 AppFontWeightPreset.BOLD -> R.string.appearance_font_weight_bold
+            },
+        )
+        "appearance.app_line_height_preset" -> stringResource(
+            when (settingsState.appLineHeightPreset) {
+                AppLineHeightPreset.COMPACT -> R.string.appearance_line_height_compact
+                AppLineHeightPreset.STANDARD -> R.string.appearance_line_height_standard
+                AppLineHeightPreset.COMFORTABLE -> R.string.appearance_line_height_comfortable
+                AppLineHeightPreset.RELAXED -> R.string.appearance_line_height_relaxed
+            },
+        )
+        "appearance.app_reading_font_size_preset" -> stringResource(
+            when (settingsState.appReadingFontSizePreset) {
+                AppReadingFontSizePreset.FOLLOW_APP -> R.string.appearance_reading_font_size_follow
+                AppReadingFontSizePreset.LARGE -> R.string.appearance_reading_font_size_large
+                AppReadingFontSizePreset.LARGER -> R.string.appearance_reading_font_size_larger
+                AppReadingFontSizePreset.EXTRA_LARGE -> R.string.appearance_reading_font_size_extra_large
             },
         )
         "appearance.app_ui_scale_preset" -> if (settingsState.appDpiOverridePercent > 0) {

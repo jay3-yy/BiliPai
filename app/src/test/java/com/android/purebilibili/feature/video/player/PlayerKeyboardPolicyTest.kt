@@ -309,4 +309,63 @@ class PlayerKeyboardPolicyTest {
         assertFalse(isSafeTwoPaneFallbackPlayerKeyAction(arrowLeft, PlayerKeyAction.SeekRelative(-5_000L)))
         assertFalse(isSafeTwoPaneFallbackPlayerKeyAction(enter, PlayerKeyAction.ToggleFullscreen))
     }
+
+    @Test
+    fun focusSettleStep_retriesWhenUnfocusedAndSettlesAfterStableHoldOrBudget() {
+        assertEquals(
+            PlayerKeyboardFocusSettleStep.REQUEST_FOCUS,
+            resolvePlayerKeyboardFocusSettleStep(
+                hasFocus = false,
+                elapsedMs = 0L,
+                heldFocusMs = 0L,
+                attempts = 0,
+            )
+        )
+        assertEquals(
+            PlayerKeyboardFocusSettleStep.WAIT_STABILITY,
+            resolvePlayerKeyboardFocusSettleStep(
+                hasFocus = true,
+                elapsedMs = 120L,
+                heldFocusMs = 100L,
+                attempts = 1,
+            )
+        )
+        // Focus stolen back by closing dialog / previous page triggers re-request within budget
+        assertEquals(
+            PlayerKeyboardFocusSettleStep.REQUEST_FOCUS,
+            resolvePlayerKeyboardFocusSettleStep(
+                hasFocus = false,
+                elapsedMs = 260L,
+                heldFocusMs = 0L,
+                attempts = 2,
+            )
+        )
+        assertEquals(
+            PlayerKeyboardFocusSettleStep.SETTLED,
+            resolvePlayerKeyboardFocusSettleStep(
+                hasFocus = true,
+                elapsedMs = 500L,
+                heldFocusMs = PLAYER_KEYBOARD_FOCUS_STABLE_HOLD_MS,
+                attempts = 2,
+            )
+        )
+        assertEquals(
+            PlayerKeyboardFocusSettleStep.SETTLED,
+            resolvePlayerKeyboardFocusSettleStep(
+                hasFocus = false,
+                elapsedMs = PLAYER_KEYBOARD_FOCUS_MAX_SETTLE_MS,
+                heldFocusMs = 0L,
+                attempts = 4,
+            )
+        )
+        assertEquals(
+            PlayerKeyboardFocusSettleStep.SETTLED,
+            resolvePlayerKeyboardFocusSettleStep(
+                hasFocus = false,
+                elapsedMs = 400L,
+                heldFocusMs = 0L,
+                attempts = PLAYER_KEYBOARD_FOCUS_MAX_ATTEMPTS,
+            )
+        )
+    }
 }

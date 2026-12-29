@@ -181,7 +181,8 @@ internal fun resolveHandleAudioFocusByPolicy(audioFocusEnabled: Boolean): Boolea
 internal fun shouldKeepPlaybackForAudioNowPlayingBar(
     sessionActive: Boolean,
     barEnabled: Boolean = true,
-): Boolean = sessionActive && barEnabled
+    isAudioModeHostActive: Boolean = false,
+): Boolean = isAudioModeHostActive || (sessionActive && barEnabled)
 
 internal fun shouldClearPlaybackNotificationOnNavigationExit(
     mode: SettingsManager.MiniPlayerMode,
@@ -1761,7 +1762,13 @@ class MiniPlayerManager private constructor(private val context: Context) :
         val shouldKeepBackgroundAudio = shouldContinueBackgroundAudio()
         // 播放器创建后可能在菜单里开启后台播放，锁屏/小窗收起前同步本次会话的唤醒与前台服务保活策略。
         if (shouldKeepBackgroundAudio) {
-            currentPlayer.setWakeMode(resolvePlaybackWakeMode(getCurrentMode(), stopPlaybackOnExit = false))
+            currentPlayer.setWakeMode(
+                resolvePlaybackWakeMode(
+                    getCurrentMode(),
+                    stopPlaybackOnExit = false,
+                    forBackgroundAudio = true,
+                )
+            )
             if (currentPlayer.isPlaying || currentPlayer.playWhenReady) {
                 refreshMediaSessionBinding()
             }
@@ -2186,8 +2193,13 @@ class MiniPlayerManager private constructor(private val context: Context) :
             backgroundLongIdleTeardownJob = null
             if (didApplyIdlePlaybackRelease) {
                 didApplyIdlePlaybackRelease = false
+                val keepBackgroundAudio = shouldContinueBackgroundAudio()
                 currentPlayer.setWakeMode(
-                    resolvePlaybackWakeMode(getCurrentMode(), stopPlaybackOnExit = !shouldContinueBackgroundAudio())
+                    resolvePlaybackWakeMode(
+                        getCurrentMode(),
+                        stopPlaybackOnExit = !keepBackgroundAudio,
+                        forBackgroundAudio = keepBackgroundAudio,
+                    )
                 )
                 if (currentPlayer.mediaItemCount > 0 && currentPlayer.playbackState == Player.STATE_IDLE) {
                     currentPlayer.prepare()
@@ -2524,6 +2536,12 @@ class MiniPlayerManager private constructor(private val context: Context) :
     private var detachedAudioTrackParameters: SavedVideoTrackParameters? = null
     private var detachedVideoTrackDisableJob: Job? = null
     private var audioModeTrackParameters: SavedVideoTrackParameters? = null
+    @Volatile
+    private var isAudioModeHostActive = false
+
+    fun setAudioModeHostActive(active: Boolean) {
+        isAudioModeHostActive = active
+    }
 
     private fun cancelDetachedVideoTrackDisableJob() {
         detachedVideoTrackDisableJob?.cancel()
@@ -3144,8 +3162,31 @@ class MiniPlayerManager private constructor(private val context: Context) :
             keepForAudioNowPlaying = shouldKeepPlaybackForAudioNowPlayingBar(
                 sessionActive = AudioNowPlayingSession.active.value,
                 barEnabled = SettingsManager.getAudioNowPlayingBarEnabledSync(context),
+                isAudioModeHostActive = isAudioModeHostActive,
             ),
         )
+    }
+
+    /**
+     * 趁 Activity 仍处于 onPause 前台窗口期提前同步唤醒策略、前台播放服务绑定与独立音频进程交接。
+     * 息屏等路径不触发 onUserLeaveHint()，若等到 ProcessLifecycleOwner.ON_STOP（滞后约 700ms）再启动前台服务，
+     * Android 12+ 与严格定制系统会抛出 ForegroundServiceStartNotAllowedException 导致后台停播。
+     */
+    fun prepareForBackgroundTransition() {
+        if (remoteAudio.active || !isActive) return
+        if (shouldKeepPlaybackForPipTransition()) return
+        val currentPlayer = player ?: return
+        if (!currentPlayer.isPlaying && !currentPlayer.playWhenReady) return
+        if (!shouldContinueBackgroundAudio()) return
+        currentPlayer.setWakeMode(
+            resolvePlaybackWakeMode(
+                getCurrentMode(),
+                stopPlaybackOnExit = false,
+                forBackgroundAudio = true,
+            )
+        )
+        refreshMediaSessionBinding()
+        tryTransferDetachedAudio()
     }
 
     fun refreshMediaSessionBinding() {
