@@ -19,6 +19,24 @@ private const val MAX_PERSISTED_ANSWER_CHARS = 12_000
 private const val MAX_PERSISTED_REASONING_CHARS = 6_000
 
 @Serializable
+internal data class AssistantPersistedVideo(
+    val bvid: String,
+    val title: String,
+    val author: String = "",
+    val duration: Int = 0,
+    val cover: String = "",
+    val cid: Long = 0L,
+    val dateLabel: String = "",
+)
+
+@Serializable
+internal data class AssistantPersistedVideoCard(
+    val heading: String,
+    val videos: List<AssistantPersistedVideo> = emptyList(),
+    val playlist: Boolean = false,
+)
+
+@Serializable
 internal data class AssistantPersistedTurn(
     val id: Long,
     val question: String,
@@ -32,6 +50,8 @@ internal data class AssistantPersistedTurn(
     val loadedSkills: List<String> = emptyList(),
     val toolActivities: List<String> = emptyList(),
     val usedNativeTools: Boolean = false,
+    val videoCard: AssistantPersistedVideoCard? = null,
+    val hadPersonalVideoCard: Boolean = false,
 )
 
 @Serializable
@@ -55,28 +75,70 @@ internal fun deriveAssistantSessionTitle(firstQuestion: String): String {
     return if (clean.length <= 28) clean else clean.take(28) + "…"
 }
 
-internal fun AssistantTurn.toPersistedTurn(): AssistantPersistedTurn = AssistantPersistedTurn(
-    id = id,
-    question = question.take(2_000),
-    answer = answer.take(MAX_PERSISTED_ANSWER_CHARS),
-    reasoning = reasoning.take(MAX_PERSISTED_REASONING_CHARS),
-    modelLabel = modelLabel.take(80),
-    statusName = when (status) {
-        AssistantStatus.GENERATING -> AssistantStatus.STOPPED.name
-        else -> status.name
-    },
-    truncated = truncated,
-    attachedImageCount = attachedImageCount,
-    attachedPersonalContextLabel = attachedPersonalContextLabel?.take(80),
-    loadedSkills = loadedSkills.take(4),
-    toolActivities = toolActivities.take(12),
-    usedNativeTools = usedNativeTools,
-)
+internal fun AssistantTurn.toPersistedTurn(): AssistantPersistedTurn {
+    val publicCard = videoCard?.takeUnless { it.personal }?.let { card ->
+        val safeVideos = card.videos.take(10)
+            .filterNot { containsSensitiveAiSecret(it.title, it.author) }
+            .map { video ->
+                AssistantPersistedVideo(
+                    bvid = video.bvid,
+                    title = video.title.take(96),
+                    author = video.author.take(32),
+                    duration = video.duration.coerceAtLeast(0),
+                    cover = video.cover.take(256),
+                    cid = video.cid,
+                    dateLabel = video.dateLabel.take(32),
+                )
+            }
+        AssistantPersistedVideoCard(
+            heading = card.heading.take(64),
+            videos = safeVideos,
+            playlist = card.playlist,
+        )
+    }
+    return AssistantPersistedTurn(
+        id = id,
+        question = question.take(2_000),
+        answer = answer.take(MAX_PERSISTED_ANSWER_CHARS),
+        reasoning = reasoning.take(MAX_PERSISTED_REASONING_CHARS),
+        modelLabel = modelLabel.take(80),
+        statusName = when (status) {
+            AssistantStatus.GENERATING -> AssistantStatus.STOPPED.name
+            else -> status.name
+        },
+        truncated = truncated,
+        attachedImageCount = attachedImageCount,
+        attachedPersonalContextLabel = attachedPersonalContextLabel?.take(80),
+        loadedSkills = loadedSkills.take(4),
+        toolActivities = toolActivities.take(12),
+        usedNativeTools = usedNativeTools,
+        videoCard = publicCard,
+        hadPersonalVideoCard = videoCard?.personal == true || personalVideoCardOmitted,
+    )
+}
 
 internal fun AssistantPersistedTurn.toLiveTurn(): AssistantTurn {
     val parsedStatus = AssistantStatus.entries.firstOrNull { it.name == statusName }
         ?.takeUnless { it == AssistantStatus.GENERATING }
         ?: AssistantStatus.COMPLETE
+    val restoredCard = videoCard?.let { card ->
+        AssistantVideoCard(
+            heading = card.heading,
+            videos = card.videos.map { video ->
+                AssistantVideo(
+                    bvid = video.bvid,
+                    title = video.title,
+                    author = video.author,
+                    duration = video.duration,
+                    cover = video.cover,
+                    cid = video.cid,
+                    dateLabel = video.dateLabel,
+                )
+            },
+            personal = false,
+            playlist = card.playlist,
+        )
+    }
     return AssistantTurn(
         id = id,
         question = question,
@@ -89,6 +151,8 @@ internal fun AssistantPersistedTurn.toLiveTurn(): AssistantTurn {
         attachedPersonalContextLabel = attachedPersonalContextLabel,
         toolActivities = toolActivities,
         loadedSkills = loadedSkills,
+        videoCard = restoredCard,
+        personalVideoCardOmitted = hadPersonalVideoCard && restoredCard == null,
         usedNativeTools = usedNativeTools,
     )
 }

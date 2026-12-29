@@ -57,4 +57,6 @@ internal data class VideoCompanionPlaybackSnapshot(
     val tracks: List<CompanionTrack> = emptyList(),
     val loadSource: (suspend () -> Unit)? = null,
     val chapters: List<CompanionChapter> = emptyList(),
+    val aid: Long = 0L,
+    val upMid: Long = 0L,
 )

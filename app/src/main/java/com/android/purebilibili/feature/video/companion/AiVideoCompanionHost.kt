@@ -108,6 +108,8 @@ internal fun VideoCompanionOverlayHost(
         onStop = handle.controller::stopGenerating,
         onNewChat = handle.controller::newChat,
         onRefreshPosition = handle.controller::refreshSnapshotPosition,
+        onToggleSpoilerSafe = handle.controller::toggleSpoilerSafe,
+        onSelectInsight = handle.controller::selectInsight,
         onToggleVideoInfo = handle.controller::toggleAttachVideoInfo,
         onToggleSubtitles = handle.controller::toggleAttachSubtitles,
         onCaptureFrame = handle.controller::captureCurrentFrame,
@@ -116,6 +118,7 @@ internal fun VideoCompanionOverlayHost(
         onTogglePinnedSkill = handle.controller::togglePinnedSkill,
         onCycleReasoningEffort = handle.controller::cycleReasoningEffort,
         onSeekTimestampSec = handle.controller::seekToTimestampSec,
+        onBlockedSeek = handle.controller::notifySeekBlocked,
         onAppendToDraft = handle.controller::appendTurnToNoteDraft,
     )
 }

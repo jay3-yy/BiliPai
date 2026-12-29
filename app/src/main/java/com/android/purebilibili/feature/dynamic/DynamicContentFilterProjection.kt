@@ -12,7 +12,7 @@ import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
 
-private fun shouldKeepDynamicBySharedRules(
+internal fun shouldKeepDynamicBySharedRules(
     item: DynamicItem,
     rules: ContentFilterSnapshot,
 ): Boolean {

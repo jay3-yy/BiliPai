@@ -51,6 +51,7 @@ internal object AssistantPersonalContextLoader {
         granularity: PersonalContextGranularity = PersonalContextGranularity.SUMMARY_ONLY,
         historyWindow: PersonalContextHistoryWindow = PersonalContextHistoryWindow.LAST_30_DAYS,
         selectedFolderId: Long? = null,
+        historyQuery: String = "",
     ): Result<PersonalContextAttachment> = withContext(Dispatchers.IO) {
         try {
             TokenManager.awaitRestore()
@@ -68,7 +69,11 @@ internal object AssistantPersonalContextLoader {
                     mainMid = mainMid,
                     mainDisplayLabel = mainDisplayLabel,
                     window = historyWindow,
+                    historyQuery = historyQuery,
                     granularity = granularity,
+                )
+                PersonalContextSource.DYNAMIC_DIGEST -> loadAssistantDynamicDigest(
+                    app, expectedIdentity, mainDisplayLabel, granularity,
                 )
                 PersonalContextSource.FAVORITE_FOLDERS -> loadFavorites(
                     expectedIdentity = expectedIdentity,
@@ -105,6 +110,7 @@ internal object AssistantPersonalContextLoader {
         mainMid: Long,
         mainDisplayLabel: String,
         window: PersonalContextHistoryWindow,
+        historyQuery: String,
         granularity: PersonalContextGranularity,
     ): PersonalContextAttachment {
         val purposeMid = AccountSessionStore.getPurposeAccountMid(app, AccountPurpose.WATCH_HISTORY)
@@ -114,6 +120,7 @@ internal object AssistantPersonalContextLoader {
         } else {
             null
         }
+        check(purposeSessionAccount?.mid == purposeMid) { "观看历史账号已变化，请重新授权" }
         val cookieSession = purposeSessionAccount?.let(AccountCookieSession::from)
         val effectiveMid = purposeSessionAccount?.mid ?: mainMid
         val accountLabel = if (purposeSessionAccount != null) {
@@ -137,6 +144,9 @@ internal object AssistantPersonalContextLoader {
         // 最多拉取 3 页（约 90 条），兼顾分析代表性与接口节制
         for (page in 0 until 3) {
             ensureIdentityUnchanged(expectedIdentity)
+            check(AccountSessionStore.getPurposeAccountMid(app, AccountPurpose.WATCH_HISTORY) == purposeMid) {
+                "观看历史账号已变化，请重新授权"
+            }
             val result = HistoryRepository.getHistoryList(
                 ps = 30,
                 max = cursorMax,
@@ -160,18 +170,19 @@ internal object AssistantPersonalContextLoader {
         // 若读取期间用途账号绑定被修改，立即放弃结果避免跨账号串用
         val latestPurposeMid = AccountSessionStore.getPurposeAccountMid(app, AccountPurpose.WATCH_HISTORY)
         if (latestPurposeMid != purposeMid) {
-            throw CancellationException("Watch history purpose account changed")
+            error("观看历史账号已变化，请重新授权")
         }
 
         return buildWatchHistoryPersonalContext(
             items = collected,
+            historyQuery = historyQuery,
             window = window,
             granularity = granularity,
             accountDisplayLabel = accountLabel,
             accountPurposeLabel = purposeLabel,
             dataAccountScope = scope,
             accountGeneration = expectedIdentity.generation,
-        )
+        ).copy(historyPurposeMid = purposeMid)
     }
 
     private suspend fun loadFavorites(

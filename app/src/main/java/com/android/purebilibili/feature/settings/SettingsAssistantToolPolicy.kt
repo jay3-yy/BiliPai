@@ -247,7 +247,7 @@ internal object BiliPaiHostAiTools {
     val personalRequestContextDescriptor = AiToolDescriptor(
         internalId = PERSONAL_REQUEST_CONTEXT_TOOL_INTERNAL_ID,
         adapterName = PERSONAL_REQUEST_CONTEXT_TOOL_ADAPTER_NAME,
-        description = "当用户主动要求分析其 B 站观看历史、公开收藏夹、个人关注或近期点赞，且本轮尚未附带个人数据快照时，向宿主发起一次性读取授权请求（绝不直接返回个人数据，由宿主展示授权卡并经用户本次确认后才读取）。",
+        description = "当用户主动要求分析其 B 站观看历史、今日关注动态、公开收藏夹、个人关注或近期点赞，且本轮尚未附带个人数据快照时，向宿主发起一次性读取授权请求（绝不直接返回个人数据，由宿主展示授权卡并经用户本次确认后才读取）。",
         dataScope = AiToolDataScope.ACCOUNT_PRIVATE_DATA,
         allowedSurfaces = setOf(AiToolEntrySurface.IN_APP_SETTINGS_ASSISTANT),
         requiresUserConfirmation = false, // 仅发起待确认请求本身不读取数据；实际读取由宿主一次性确认票据保护
@@ -257,8 +257,9 @@ internal object BiliPaiHostAiTools {
                 type = AiToolArgType.STRING,
                 required = true,
                 maxLength = 32,
-                allowedValues = setOf("watch_history", "favorite_folders", "followings", "liked_videos"),
+                allowedValues = setOf("watch_history", "dynamic_digest", "favorite_folders", "followings", "liked_videos"),
             ),
+            AiToolArgRule("history_query", AiToolArgType.STRING, maxLength = 60),
             AiToolArgRule(
                 name = "window",
                 type = AiToolArgType.STRING,
@@ -279,7 +280,11 @@ internal object BiliPaiHostAiTools {
             putJsonObject("properties") {
                 putJsonObject("source") {
                     put("type", "string")
-                    put("description", "请求解读的数据类型：watch_history（观看历史）、favorite_folders（公开收藏夹）、followings（个人关注）、liked_videos（近期点赞）")
+                    put("description", "请求解读的数据类型：watch_history（观看历史）、dynamic_digest（今日关注动态）、favorite_folders（公开收藏夹）、followings（个人关注）、liked_videos（近期点赞）")
+                }
+                putJsonObject("history_query") {
+                    put("type", "string")
+                    put("description", "仅找回看过的视频时填写，提取标题、UP 主或 BV 号关键词，空格分隔多个必须匹配的词，不含日期及问句")
                 }
                 putJsonObject("window") {
                     put("type", "string")
@@ -348,6 +353,8 @@ internal object BiliPaiHostAiTools {
     )
 
     val settingsAssistantTools: List<AiToolDescriptor> = listOf(
+        assistantSearchTool,
+        assistantPlaylistTool,
         settingsQueryDescriptor,
         settingsInspectDescriptor,
         settingsListWritableDescriptor,
@@ -358,17 +365,8 @@ internal object BiliPaiHostAiTools {
         uiRenderWidgetDescriptor,
     )
 
-    val registry: Map<String, AiToolDescriptor> = linkedMapOf(
-        settingsQueryDescriptor.internalId to settingsQueryDescriptor,
-        settingsInspectDescriptor.internalId to settingsInspectDescriptor,
-        settingsListWritableDescriptor.internalId to settingsListWritableDescriptor,
-        settingsProposeChangeDescriptor.internalId to settingsProposeChangeDescriptor,
-        personalRequestContextDescriptor.internalId to personalRequestContextDescriptor,
-        personalProposeOrganizationDescriptor.internalId to personalProposeOrganizationDescriptor,
-        skillLoadDescriptor.internalId to skillLoadDescriptor,
-        uiRenderWidgetDescriptor.internalId to uiRenderWidgetDescriptor,
-        publicBangumiTodayDescriptor.internalId to publicBangumiTodayDescriptor,
-    )
+    val registry: Map<String, AiToolDescriptor> =
+        (settingsAssistantTools + publicBangumiTodayDescriptor).associateBy { it.internalId }
 
     val nameMapper: AiToolNameMapper = AiToolNameMapper(
         registry.values.map { AiToolNameBinding(it.internalId, it.adapterName) }
@@ -407,6 +405,7 @@ internal data class NativeSettingsToolHandlers(
         ProposePersonalOrganizationOutcome.Rejected("UNSUPPORTED", "当前会话未启用个人整理提案")
     },
     val loadSkill: suspend (skillId: String) -> AiSkill? = { null },
+    val videoSession: AssistantVideoSession? = null,
 )
 
 internal data class NativeSettingsQueryItem(
@@ -480,6 +479,8 @@ private suspend fun dispatchAllowedSettingsTool(
     item: AiToolValidationResult.Valid,
     handlers: NativeSettingsToolHandlers,
 ): SettingsToolExecutionOutcome = when (item.internalId) {
+    VIDEO_SEARCH_TOOL_ID, VIDEO_PLAYLIST_TOOL_ID -> handlers.videoSession?.execute(item)
+        ?: SettingsToolExecutionOutcome(item.callId, item.adapterName, false, """{"error":"VIDEO_UNAVAILABLE"}""")
     SETTINGS_QUERY_TOOL_INTERNAL_ID -> {
         val query = item.normalizedArgs["query"]?.content.orEmpty()
         val category = item.normalizedArgs["category"]?.content
@@ -598,6 +599,9 @@ private suspend fun dispatchAllowedSettingsTool(
             val reason = item.normalizedArgs["reason"]?.content.orEmpty().trim().take(120)
             val authReq = PendingPersonalContextAuthRequest(
                 source = parsedSource,
+                historyQuery = if (parsedSource == PersonalContextSource.WATCH_HISTORY) {
+                    item.normalizedArgs["history_query"]?.content.orEmpty().trim()
+                } else "",
                 historyWindow = window,
                 reason = reason.ifBlank { "用于解答你当前关于${parsedSource.title}的分析提问" },
             )

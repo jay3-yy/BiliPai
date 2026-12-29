@@ -25,6 +25,8 @@ import com.android.purebilibili.core.ai.matchAutoTriggeredSkill
 import com.android.purebilibili.core.plugin.BuiltinPluginIds
 import com.android.purebilibili.core.plugin.PluginManager
 import com.android.purebilibili.core.plugin.bpx.BpxInstaller
+import com.android.purebilibili.core.store.AccountPurpose
+import com.android.purebilibili.core.store.AccountSessionStore
 import com.android.purebilibili.core.store.TokenManager
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
@@ -242,6 +244,7 @@ internal class SettingsAssistantViewModel(application: Application) : AndroidVie
     fun updatePrivacyLocked(locked: Boolean) {
         if (_state.value.privacyLocked == locked) return
         if (locked) {
+            if (_state.value.turns.lastOrNull()?.attachedPersonalContextLabel != null) stop()
             personalContextJob?.cancel()
             personalContextJob = null
             favoriteFoldersJob?.cancel()
@@ -249,7 +252,8 @@ internal class SettingsAssistantViewModel(application: Application) : AndroidVie
         }
         _state.update { state ->
             if (locked) {
-                val invalidatedTurns = state.turns.map { turn ->
+                val invalidatedTurns = state.turns.map { existing ->
+                    val turn = if (existing.videoCard?.personal == true) existing.copy(videoCard = null) else existing
                     val pending = turn.pendingPersonalContextRequest
                     if (pending != null && (pending.status == PersonalContextAuthStatus.PENDING || pending.status == PersonalContextAuthStatus.LOADING)) {
                         turn.copy(
@@ -317,10 +321,7 @@ internal class SettingsAssistantViewModel(application: Application) : AndroidVie
 
     private fun readPersonalContextAuthStateSnapshot(): Map<String, String> {
         val identity = TokenManager.accountIdentity.value
-        val historyPurposeMid = com.android.purebilibili.core.store.AccountSessionStore.getPurposeAccountMid(
-            getApplication(),
-            com.android.purebilibili.core.store.AccountPurpose.WATCH_HISTORY,
-        )
+        val historyPurposeMid = AccountSessionStore.getPurposeAccountMid(getApplication(), AccountPurpose.WATCH_HISTORY)
         return mapOf(
             "privacyLocked" to _state.value.privacyLocked.toString(),
             "accountMid" to (identity.mid?.toString() ?: "guest"),
@@ -412,6 +413,7 @@ internal class SettingsAssistantViewModel(application: Application) : AndroidVie
                                 granularity = granularity,
                                 historyWindow = pending.historyWindow,
                                 selectedFolderId = pending.selectedFolderId,
+                                historyQuery = pending.historyQuery,
                             )
                         },
                     )
@@ -576,6 +578,7 @@ internal class SettingsAssistantViewModel(application: Application) : AndroidVie
         granularity: PersonalContextGranularity = PersonalContextGranularity.SUMMARY_ONLY,
         historyWindow: PersonalContextHistoryWindow = PersonalContextHistoryWindow.LAST_30_DAYS,
         selectedFolderId: Long? = null,
+        historyQuery: String = "",
         onAttached: (() -> Unit)? = null,
     ) {
         val before = _state.value
@@ -613,6 +616,7 @@ internal class SettingsAssistantViewModel(application: Application) : AndroidVie
                 granularity = granularity,
                 historyWindow = historyWindow,
                 selectedFolderId = selectedFolderId,
+                historyQuery = historyQuery,
             )
             if (!isSessionCurrent(before) || _state.value.privacyLocked || TokenManager.accountIdentity.value != identity) {
                 return@launch
@@ -1632,10 +1636,8 @@ internal class SettingsAssistantViewModel(application: Application) : AndroidVie
         val config = explicitConfig ?: before.config ?: return
         if (!config.isReady || before.generating || question.isBlank()) return
         if (config.identity != TokenManager.accountIdentity.value) return
-        fun current(): Boolean = isSessionCurrent(before) && _state.value.config == config &&
-            config.identity == TokenManager.accountIdentity.value
-        if (!current()) return
-        val recentHistory = assistantHistory(history)
+        if (!isSessionCurrent(before) || before.config != config) return
+        val recentHistory = assistantHistory(history).filterNot { before.privacyLocked && it.attachedPersonalContextLabel != null }
         val pluginSummary = if (shouldAttachPluginSummary(question)) {
             buildPluginPermissionSummary(
                 builtinPlugins = PluginManager.pluginsFlow.value,
@@ -1650,6 +1652,16 @@ internal class SettingsAssistantViewModel(application: Application) : AndroidVie
             clearDraft -> before.personalContext?.takeIf { it.accountGeneration == before.generation }
             else -> null
         }
+        // The history loader has already initialized the in-memory purpose account snapshot.
+        fun historyScopeCurrent(): Boolean = attachedPersonal?.source != PersonalContextSource.WATCH_HISTORY ||
+            AccountSessionStore.getPurposeAccountMid(getApplication(), AccountPurpose.WATCH_HISTORY) == attachedPersonal.historyPurposeMid
+        if (!historyScopeCurrent()) {
+            _state.update { it.copy(personalContext = null, inlineWarning = "观看历史账号已变化，请重新选择历史记录。") }
+            return
+        }
+        fun current(): Boolean = isSessionCurrent(before) && _state.value.config == config &&
+            config.identity == TokenManager.accountIdentity.value && historyScopeCurrent() &&
+            (attachedPersonal == null || !_state.value.privacyLocked)
         val personalContextBlock = attachedPersonal?.let { renderPersonalContextForModel(it) }.orEmpty()
         val initialEntries = entries.take(6).map { it.copy(subtitle = it.subtitle.take(300)) }
         if (containsAssistantSecret(question, recentHistory, initialEntries, pluginSummary, personalContextBlock)) {
@@ -1678,7 +1690,13 @@ internal class SettingsAssistantViewModel(application: Application) : AndroidVie
                 null
             }
         val attachments = if (clearDraft) before.attachedImages else emptyList()
-        val handlers = buildNativeToolHandlers(settingsState, activeSkills)
+        val videoSession = AssistantVideoSession(
+            attachment = attachedPersonal,
+            question = question,
+            previousPublicVideos = recentHistory.lastOrNull()?.videoCard?.takeUnless { it.personal }?.videos.orEmpty(),
+            search = { request -> searchAssistantVideos(config.identity, request) },
+        )
+        val handlers = buildNativeToolHandlers(settingsState, activeSkills, videoSession)
 
         _state.update {
             it.copy(
@@ -1775,7 +1793,7 @@ internal class SettingsAssistantViewModel(application: Application) : AndroidVie
                             val token = confirmationRegistry.issue(
                                 surface = AiToolEntrySurface.IN_APP_SETTINGS_ASSISTANT,
                                 toolInternalId = PERSONAL_REQUEST_CONTEXT_TOOL_INTERNAL_ID,
-                                normalizedArgsJson = "${req.source.name}:${req.historyWindow.name}:${req.selectedFolderId ?: "all"}",
+                                normalizedArgsJson = "${req.source.name}:${req.historyWindow.name}:${req.selectedFolderId ?: "all"}:${req.historyQuery}",
                                 targetId = req.requestId,
                                 expectedStateSnapshot = stateSnap,
                                 accountGeneration = before.generation,
@@ -1791,7 +1809,9 @@ internal class SettingsAssistantViewModel(application: Application) : AndroidVie
                     if (!current()) return@launch
                     updateTurn(id) {
                         it.copy(
-                            answer = response.answer,
+                            answer = response.answer.ifBlank {
+                                if (videoSession.card != null) "请查看视频卡片。" else ""
+                            },
                             reasoning = response.reasoning.ifBlank { it.reasoning },
                             status = AssistantStatus.COMPLETE,
                             thinking = false,
@@ -1803,6 +1823,7 @@ internal class SettingsAssistantViewModel(application: Application) : AndroidVie
                             proposedOrganizationPlan = response.proposedOrganizationPlan?.takeUnless { _state.value.privacyLocked },
                             organizationPlanStatus = PersonalOrganizationPlanStatus.PROPOSED,
                             liveWidgets = response.liveWidgets.ifEmpty { it.liveWidgets },
+                            videoCard = videoSession.card?.takeUnless { card -> card.personal && _state.value.privacyLocked },
                             planStatus = AssistantChangePlanStatus.PROPOSED,
                             toolActivities = response.toolActivities,
                             loadedSkills = combinedSkills,
@@ -1821,8 +1842,15 @@ internal class SettingsAssistantViewModel(application: Application) : AndroidVie
                             status = AssistantStatus.FAILED,
                             errorRes = message,
                             thinking = false,
+                            videoCard = videoSession.card?.takeUnless { card -> card.personal && _state.value.privacyLocked },
                             activeToolHint = null,
                         )
+                    }
+                }
+            } finally {
+                if (!historyScopeCurrent()) {
+                    updateTurn(id) {
+                        it.copy(status = AssistantStatus.STOPPED, thinking = false, activeToolHint = null, videoCard = null)
                     }
                 }
             }
@@ -1832,9 +1860,11 @@ internal class SettingsAssistantViewModel(application: Application) : AndroidVie
     private fun buildNativeToolHandlers(
         settingsState: SettingsUiState,
         activeSkills: List<AiSkill>,
+        videoSession: AssistantVideoSession,
     ): NativeSettingsToolHandlers {
         val app = getApplication<Application>()
         return NativeSettingsToolHandlers(
+            videoSession = videoSession,
             querySettings = { query, rawCategory, limit ->
                 withContext(Dispatchers.IO) {
                     val categoryFilter = resolveSettingsCategoryFilter(rawCategory)

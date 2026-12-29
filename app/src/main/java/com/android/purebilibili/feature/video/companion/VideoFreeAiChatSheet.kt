@@ -87,6 +87,8 @@ internal fun VideoFreeAiChatSheet(
     onStop: () -> Unit,
     onNewChat: () -> Unit,
     onRefreshPosition: () -> Unit,
+    onToggleSpoilerSafe: () -> Unit,
+    onSelectInsight: (CompanionInsightKind?) -> Unit,
     onToggleVideoInfo: () -> Unit,
     onToggleSubtitles: () -> Unit,
     onCaptureFrame: () -> Unit,
@@ -95,11 +97,26 @@ internal fun VideoFreeAiChatSheet(
     onTogglePinnedSkill: (String) -> Unit,
     onCycleReasoningEffort: () -> Unit = {},
     onSeekTimestampSec: (Long) -> Unit,
+    onBlockedSeek: (String) -> Unit = {},
     onAppendToDraft: (Long) -> Unit,
 ) {
     if (!state.visible) return
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val listState = rememberLazyListState()
+    val insight = state.insight
+    val positionMs = state.snapshot?.positionMs ?: 0L
+    val visibleTurns = remember(state.spoilerSafe, state.turns, positionMs) {
+        if (state.spoilerSafe) {
+            state.turns.filter { it.protectedUntilMs != null && it.protectedUntilMs <= positionMs }
+        } else {
+            state.turns
+        }
+    }
+    val reversedVisibleTurns = remember(visibleTurns) { visibleTurns.asReversed() }
+    val previewState = rememberLazyListState()
+    var insightDrawerExpanded by remember { mutableStateOf(false) }
+    val canSend = state.config?.isReady == true && !state.generating &&
+        (insight?.ready ?: state.draft.isNotBlank())
     val keyboard = LocalSoftwareKeyboardController.current
     val configured = state.config?.isReady == true
     val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.85f).dp
@@ -109,8 +126,11 @@ internal fun VideoFreeAiChatSheet(
         if (uri != null) onAttachImageUri(uri)
     }
 
-    LaunchedEffect(state.turns.size) {
-        if (state.turns.isNotEmpty()) {
+    LaunchedEffect(insight?.kind) {
+        if (insight != null) previewState.scrollToItem(0)
+    }
+    LaunchedEffect(visibleTurns.size) {
+        if (visibleTurns.isNotEmpty()) {
             listState.scrollToItem(0)
         }
     }
@@ -130,24 +150,34 @@ internal fun VideoFreeAiChatSheet(
         ) {
             VideoFreeChatHeader(
                 config = state.config,
-                hasTurns = state.turns.isNotEmpty(),
+                hasTurns = visibleTurns.isNotEmpty(),
                 generating = state.generating,
                 onRefreshPosition = onRefreshPosition,
                 onNewChat = onNewChat,
             )
 
             AppLazyColumn(
-                state = listState,
+                state = if (insight != null) previewState else listState,
                 modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
-                reverseLayout = state.turns.isNotEmpty(),
+                reverseLayout = insight == null && visibleTurns.isNotEmpty(),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 contentPadding = PaddingValues(vertical = 4.dp),
             ) {
-                if (state.turns.isEmpty()) {
-                    item(key = "empty_intro") {
+                if (insight != null) {
+                    item(key = "insight_preview", contentType = "insight_preview") {
+                        CompanionInsightPreview(
+                            insight = insight,
+                            endpoint = state.config?.takeIf { it.isReady }?.endpoint,
+                            onSelect = onSelectInsight,
+                            onSeek = onSeekTimestampSec,
+                        )
+                    }
+                } else if (visibleTurns.isEmpty()) {
+                    item(key = "empty_intro", contentType = "intro") {
                         VideoFreeChatEmptyState(
                             configured = configured,
                             hasSubtitles = state.subtitleCount > 0,
+                            spoilerSafe = state.spoilerSafe,
                             onPickPrompt = { prompt ->
                                 if (configured) {
                                     keyboard?.hide()
@@ -159,10 +189,11 @@ internal fun VideoFreeAiChatSheet(
                         )
                     }
                 } else {
-                    items(state.turns.asReversed(), key = { it.id }) { turn ->
+                    items(reversedVisibleTurns, key = { it.id }, contentType = { "turn" }) { turn ->
                         VideoFreeChatTurnCard(
                             turn = turn,
                             onSeekTimestampSec = onSeekTimestampSec,
+                            onBlockedSeek = onBlockedSeek,
                             onAskFollowup = { prompt ->
                                 if (configured && !state.generating) {
                                     keyboard?.hide()
@@ -184,7 +215,7 @@ internal fun VideoFreeAiChatSheet(
                 )
             }
 
-            if (state.attachedImages.isNotEmpty()) {
+            if (!state.spoilerSafe && state.attachedImages.isNotEmpty()) {
                 VideoFreeChatAttachedImagesRow(
                     images = state.attachedImages,
                     enabled = !state.generating,
@@ -192,8 +223,63 @@ internal fun VideoFreeAiChatSheet(
                 )
             }
 
+            if (insightDrawerExpanded) {
+                val availableInsights = if (state.spoilerSafe) {
+                    SPOILER_SAFE_INSIGHTS
+                } else {
+                    CompanionInsightKind.entries
+                }
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    availableInsights.forEach { kind ->
+                        val selected = insight?.kind == kind
+                        AppFilterChip(
+                            selected = selected,
+                            enabled = !state.generating,
+                            onClick = {
+                                keyboard?.hide()
+                                onSelectInsight(if (selected) null else kind)
+                                insightDrawerExpanded = false
+                            },
+                            label = { AppText(kind.title, maxLines = 1) },
+                            modifier = Modifier.heightIn(min = 44.dp),
+                        )
+                    }
+                }
+            }
+
             VideoFreeChatContextCapsules(
-                state = state,
+                positionMs = state.snapshot?.positionMs,
+                loadingSubtitles = state.loadingSubtitles,
+                subtitleCount = state.subtitleCount,
+                spoilerSafe = state.spoilerSafe,
+                activeInsightKind = insight?.kind,
+                insightDrawerExpanded = insightDrawerExpanded,
+                attachVideoInfo = state.attachVideoInfo,
+                attachSubtitles = state.attachSubtitles,
+                attachedImageCount = state.attachedImages.size,
+                capturingFrame = state.capturingFrame,
+                generating = state.generating,
+                configReady = configured,
+                reasoningEffort = state.config?.reasoningEffort ?: AiReasoningEffort.AUTO,
+                skills = state.skills,
+                pinnedSkillId = state.pinnedSkillId,
+                onToggleSpoilerSafe = {
+                    insightDrawerExpanded = false
+                    onToggleSpoilerSafe()
+                },
+                onToggleInsightDrawer = {
+                    if (state.spoilerSafe) {
+                        keyboard?.hide()
+                        val peaksSelected = insight?.kind == CompanionInsightKind.PEAKS
+                        onSelectInsight(if (peaksSelected) null else CompanionInsightKind.PEAKS)
+                    } else {
+                        insightDrawerExpanded = !insightDrawerExpanded
+                    }
+                },
                 onToggleVideoInfo = onToggleVideoInfo,
                 onToggleSubtitles = onToggleSubtitles,
                 onCaptureFrame = onCaptureFrame,
@@ -214,13 +300,18 @@ internal fun VideoFreeAiChatSheet(
                 AppOutlinedTextField(
                     value = state.draft,
                     onValueChange = onEditDraft,
-                    placeholderText = if (configured) "结合视频/画面随便问，或聊任何话题…" else "请先在「设置 → 插件中心 → BiliPai AI」配置 API Key",
+                    placeholderText = when {
+                        !configured -> "请先在「设置 → 插件中心 → BiliPai AI」配置 API Key"
+                        insight != null -> insight.kind.prompt
+                        state.spoilerSafe -> "只问已播放内容，或输入想了解的梗…"
+                        else -> "结合视频、评论或弹幕提问…"
+                    },
                     enabled = configured && !state.generating,
                     maxLines = 3,
                     modifier = Modifier.weight(1f),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                     keyboardActions = KeyboardActions(onSend = {
-                        if (configured && state.draft.isNotBlank() && !state.generating) {
+                        if (canSend) {
                             keyboard?.hide()
                             onSend(null)
                         }
@@ -232,14 +323,14 @@ internal fun VideoFreeAiChatSheet(
                     }
                 } else {
                     AppButton(
-                        enabled = configured && state.draft.isNotBlank(),
+                        enabled = canSend,
                         onClick = {
                             keyboard?.hide()
                             onSend(null)
                         },
                         modifier = Modifier.heightIn(min = 48.dp),
                     ) {
-                        AppText("发送")
+                        AppText(if (insight?.ready == true) "发送分析" else "发送")
                     }
                 }
             }
@@ -326,12 +417,15 @@ private fun VideoFreeChatHeader(
 private fun VideoFreeChatEmptyState(
     configured: Boolean,
     hasSubtitles: Boolean,
+    spoilerSafe: Boolean,
     onPickPrompt: (String) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         AppText(
-            text = if (configured) {
-                "支持多模态画面识别、深度思考展开、字幕理解与 Skill 技能；下方胶囊可自由开关上下文。"
+            text = if (spoilerSafe) {
+                "防剧透已开启。只分析已播放范围内的字幕和高能点，暂不附带旧对话、图片、评论或弹幕原文。"
+            } else if (configured) {
+                "可对照热评与最新评论，查找高能点，或解释刚才的弹幕梗。样本可先预览再发送。"
             } else {
                 "请先前往「设置 → 插件中心 → BiliPai AI」导入你自己的 API Key，即可在任意视频页自由提问。"
             },
@@ -339,7 +433,9 @@ private fun VideoFreeChatEmptyState(
             color = AppContentColors.secondaryText(),
         )
         if (configured) {
-            val prompts = if (hasSubtitles) {
+            val prompts = if (spoilerSafe) {
+                listOf("只总结目前已播放的内容", "刚才这段提到了哪些概念？")
+            } else if (hasSubtitles) {
                 listOf("总结这个视频的核心内容", "刚才这一段在讲什么？", "整理成带时间点的笔记", "解释里面提到的专业概念")
             } else {
                 listOf("根据标题和简介说说这个视频讲什么", "帮我识别画面里的内容", "帮我起草一条互动评论")
@@ -414,9 +510,27 @@ private fun VideoFreeChatAttachedImagesRow(
     }
 }
 
+private val SPOILER_SAFE_INSIGHTS = listOf(CompanionInsightKind.PEAKS)
+
 @Composable
 private fun VideoFreeChatContextCapsules(
-    state: VideoFreeAiChatUiState,
+    positionMs: Long?,
+    loadingSubtitles: Boolean,
+    subtitleCount: Int,
+    spoilerSafe: Boolean,
+    activeInsightKind: CompanionInsightKind?,
+    insightDrawerExpanded: Boolean,
+    attachVideoInfo: Boolean,
+    attachSubtitles: Boolean,
+    attachedImageCount: Int,
+    capturingFrame: Boolean,
+    generating: Boolean,
+    configReady: Boolean,
+    reasoningEffort: AiReasoningEffort,
+    skills: List<com.android.purebilibili.core.ai.AiSkill>,
+    pinnedSkillId: String?,
+    onToggleSpoilerSafe: () -> Unit,
+    onToggleInsightDrawer: () -> Unit,
     onToggleVideoInfo: () -> Unit,
     onToggleSubtitles: () -> Unit,
     onCaptureFrame: () -> Unit,
@@ -424,16 +538,22 @@ private fun VideoFreeChatContextCapsules(
     onCycleReasoningEffort: () -> Unit,
     onTogglePinnedSkill: (String) -> Unit,
 ) {
-    val posLabel = state.snapshot?.let { formatVideoNoteTimestamp(it.positionMs / 1000L) } ?: "00:00"
+    val posLabel = remember(positionMs) {
+        positionMs?.let { formatVideoNoteTimestamp(it / 1000L) } ?: "00:00"
+    }
     val subtitleLabel = when {
-        state.loadingSubtitles -> "字幕加载中…"
-        state.subtitleCount > 0 -> "字幕 · ${state.subtitleCount}句"
+        loadingSubtitles -> "字幕加载中…"
+        subtitleCount > 0 -> "字幕 · ${subtitleCount}句"
         else -> "无字幕"
     }
-    val canAddImage = state.attachedImages.size < 2 && !state.capturingFrame && !state.generating
-    val effort = state.config?.reasoningEffort ?: AiReasoningEffort.AUTO
-    val videoSkills = remember(state.skills) {
-        state.skills.filter { it.enabled && (it.id == "visual-deep-dive" || !it.isBuiltin) }
+    val canAddImage = !spoilerSafe && attachedImageCount < 2 && !capturingFrame && !generating
+    val videoSkills = remember(skills) {
+        skills.filter { it.enabled && (it.id == "visual-deep-dive" || !it.isBuiltin) }
+    }
+    val insightChipLabel = when {
+        spoilerSafe -> CompanionInsightKind.PEAKS.title
+        activeInsightKind != null -> "分析 · ${activeInsightKind.title}"
+        else -> "评论/弹幕"
     }
     LazyRow(
         modifier = Modifier.fillMaxWidth(),
@@ -441,25 +561,33 @@ private fun VideoFreeChatContextCapsules(
     ) {
         item(key = "cap_video") {
             AppFilterChip(
-                selected = state.attachVideoInfo,
+                selected = attachVideoInfo,
                 onClick = onToggleVideoInfo,
-                label = { AppText("视频 · $posLabel", maxLines = 1) },
+                label = { AppText(if (spoilerSafe) "位置 · $posLabel" else "视频 · $posLabel", maxLines = 1) },
             )
         }
         item(key = "cap_sub") {
             AppFilterChip(
-                selected = state.attachSubtitles && state.subtitleCount > 0,
-                enabled = state.subtitleCount > 0 && !state.loadingSubtitles,
+                selected = attachSubtitles && subtitleCount > 0,
+                enabled = subtitleCount > 0 && !loadingSubtitles,
                 onClick = onToggleSubtitles,
                 label = { AppText(subtitleLabel, maxLines = 1) },
             )
         }
-        item(key = "cap_reasoning") {
+        item(key = "cap_insights", contentType = "toggle") {
             AppFilterChip(
-                selected = effort != AiReasoningEffort.AUTO,
-                enabled = !state.generating && state.config?.isReady == true,
-                onClick = onCycleReasoningEffort,
-                label = { AppText("思考·${effort.shortLabel}", maxLines = 1) },
+                selected = activeInsightKind != null || insightDrawerExpanded,
+                enabled = !generating,
+                onClick = onToggleInsightDrawer,
+                label = { AppText(insightChipLabel, maxLines = 1) },
+            )
+        }
+        item(key = "spoiler_safe", contentType = "toggle") {
+            AppFilterChip(
+                selected = spoilerSafe,
+                enabled = !generating,
+                onClick = onToggleSpoilerSafe,
+                label = { AppText(if (spoilerSafe) "防剧透 · 已开" else "防剧透", maxLines = 1) },
             )
         }
         item(key = "cap_frame") {
@@ -467,7 +595,7 @@ private fun VideoFreeChatContextCapsules(
                 selected = false,
                 enabled = canAddImage,
                 onClick = onCaptureFrame,
-                label = { AppText(if (state.capturingFrame) "截帧中…" else "+ 当前画面", maxLines = 1) },
+                label = { AppText(if (capturingFrame) "截帧中…" else "+ 当前画面", maxLines = 1) },
             )
         }
         item(key = "cap_gallery") {
@@ -478,10 +606,18 @@ private fun VideoFreeChatContextCapsules(
                 label = { AppText("+ 相册图片", maxLines = 1) },
             )
         }
+        item(key = "cap_reasoning") {
+            AppFilterChip(
+                selected = reasoningEffort != AiReasoningEffort.AUTO,
+                enabled = !generating && configReady,
+                onClick = onCycleReasoningEffort,
+                label = { AppText("思考·${reasoningEffort.shortLabel}", maxLines = 1) },
+            )
+        }
         items(videoSkills, key = { "skill_${it.id}" }) { skill ->
             AppFilterChip(
-                selected = state.pinnedSkillId == skill.id,
-                enabled = !state.generating,
+                selected = pinnedSkillId == skill.id,
+                enabled = !generating,
                 onClick = { onTogglePinnedSkill(skill.id) },
                 label = { AppText("Skill: ${skill.name}", maxLines = 1) },
             )
@@ -494,6 +630,7 @@ private fun VideoFreeChatContextCapsules(
 private fun VideoFreeChatTurnCard(
     turn: VideoFreeChatTurn,
     onSeekTimestampSec: (Long) -> Unit,
+    onBlockedSeek: (String) -> Unit,
     onAskFollowup: (String) -> Unit,
     onAppendToDraft: () -> Unit,
 ) {
@@ -524,6 +661,9 @@ private fun VideoFreeChatTurnCard(
                         style = MaterialTheme.typography.labelSmall,
                         color = AppSurfaceTokens.onPrimaryContainer().copy(alpha = 0.78f),
                     )
+                }
+                turn.insightSummary?.let { summary ->
+                    AppText(summary, style = MaterialTheme.typography.labelSmall, color = AppSurfaceTokens.onPrimaryContainer())
                 }
                 AppText(turn.question, color = AppSurfaceTokens.onPrimaryContainer())
             }
@@ -585,6 +725,7 @@ private fun VideoFreeChatTurnCard(
                         }
                     }
                 }
+                CompanionPeakButtons(turn.peaks, onSeekTimestampSec)
                 if (turn.answer.isNotEmpty()) {
                     AssistantMarkdownContent(
                         markdown = turn.answer,
@@ -594,7 +735,17 @@ private fun VideoFreeChatTurnCard(
                         turnStateKey = "video_turn_${turn.id}",
                         onIntelligentUiAction = { action ->
                             when (action) {
-                                is IntelligentUiAction.SeekVideo -> onSeekTimestampSec(action.timeSec)
+                                is IntelligentUiAction.SeekVideo -> {
+                                    val allowedByContext = (turn.protectedUntilMs == null && turn.insightSummary == null) ||
+                                        turn.peaks.any { it.startSec == action.timeSec } ||
+                                        (turn.protectedUntilMs != null && turn.insightSummary == null &&
+                                            action.timeSec <= turn.protectedUntilMs / 1000L)
+                                    if (allowedByContext) {
+                                        onSeekTimestampSec(action.timeSec)
+                                    } else {
+                                        onBlockedSeek("当前模式下仅允许跳转到已核验的时间点。")
+                                    }
+                                }
                                 is IntelligentUiAction.AskFollowup -> onAskFollowup(action.prompt)
                                 else -> Unit
                             }

@@ -133,7 +133,7 @@ internal fun SettingsAssistantScreen(
     settings: SettingsViewModel,
     onBack: () -> Unit,
     onNavigate: (BiliPaiNavKey) -> Unit,
-    onNavigateToVideo: ((String, Long, String) -> Unit)? = null,
+    onNavigateToVideo: AssistantVideoNavigation? = null,
     privacyLocked: Boolean = false,
     onRequestPrivacyUnlock: ((onUnlocked: () -> Unit) -> Unit)? = null,
 ) {
@@ -151,6 +151,7 @@ internal fun SettingsAssistantScreen(
     var showReasoningPicker by rememberSaveable { mutableStateOf(false) }
     var showHistorySheet by rememberSaveable { mutableStateOf(false) }
     var showPersonalContextPicker by rememberSaveable { mutableStateOf(false) }
+    var personalContextPickerInitialSource by rememberSaveable { mutableStateOf<PersonalContextSource?>(null) }
     var showPersonalContextPreview by rememberSaveable { mutableStateOf(false) }
     var regenerateTargetTurnId by rememberSaveable { mutableStateOf<Long?>(null) }
     var previewImageIndex by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -234,7 +235,26 @@ internal fun SettingsAssistantScreen(
                 },
                 onTogglePinnedSkill = assistant::togglePinnedSkill,
                 onOpenSkillPicker = { showSkillPicker = true },
-                onOpenPersonalContextPicker = { showPersonalContextPicker = true },
+                onOpenPersonalContextPicker = {
+                    personalContextPickerInitialSource = null
+                    showPersonalContextPicker = true
+                },
+                onOpenPersonalContextShortcut = { source, prompt ->
+                    val loggedIn = com.android.purebilibili.core.store.TokenManager.accountIdentity.value.mid?.let { it > 0L } == true
+                    if (source == PersonalContextSource.DYNAMIC_DIGEST &&
+                        loggedIn && !state.privacyLocked && state.config?.isReady == true && !state.generating
+                    ) {
+                        assistant.edit(prompt)
+                        assistant.attachPersonalContext(
+                            source = PersonalContextSource.DYNAMIC_DIGEST,
+                            granularity = PersonalContextGranularity.SCOPED_SAMPLE,
+                            onAttached = { showPersonalContextPreview = true },
+                        )
+                    } else {
+                        personalContextPickerInitialSource = source
+                        showPersonalContextPicker = true
+                    }
+                },
                 onOpenPersonalContextPreview = { showPersonalContextPreview = true },
                 onClearPersonalContext = assistant::clearPersonalContext,
                 onToggleEphemeralSession = assistant::toggleEphemeralSession,
@@ -406,6 +426,7 @@ internal fun SettingsAssistantScreen(
             errorMessage = state.personalContextError,
             ephemeralSession = state.ephemeralSession,
             currentAttachment = state.personalContext,
+            initialSource = personalContextPickerInitialSource,
             publicFolders = state.publicFavoriteFolders,
             loadingFolders = state.loadingFavoriteFolders,
             onLoadPublicFolders = assistant::loadPublicFavoriteFolders,
@@ -413,12 +434,13 @@ internal fun SettingsAssistantScreen(
             onRequestPrivacyUnlock = onRequestPrivacyUnlock?.let { unlock ->
                 { unlock { assistant.updatePrivacyLocked(false) } }
             },
-            onAttach = { source, granularity, window, folderId ->
+            onAttach = { source, granularity, window, folderId, historyQuery ->
                 assistant.attachPersonalContext(
                     source = source,
                     granularity = granularity,
                     historyWindow = window,
                     selectedFolderId = folderId,
+                    historyQuery = historyQuery,
                     onAttached = {
                         showPersonalContextPicker = false
                         showPersonalContextPreview = true
@@ -434,6 +456,7 @@ internal fun SettingsAssistantScreen(
     }
     val attachedPersonal = state?.personalContext
     if (showPersonalContextPreview && attachedPersonal != null && assistant != null && state != null) {
+        val canConfirmAndSend = state.config?.isReady == true && !state.generating
         AssistantPersonalContextPreviewDialog(
             attachment = attachedPersonal,
             endpoint = state.config?.endpoint.orEmpty(),
@@ -442,6 +465,13 @@ internal fun SettingsAssistantScreen(
             onToggleSampleItem = assistant::togglePersonalContextSampleItem,
             onSetAllSamples = assistant::setAllPersonalContextSampleItems,
             onRemove = assistant::clearPersonalContext,
+            onConfirmAndSend = if (canConfirmAndSend) {
+                {
+                    showPersonalContextPreview = false
+                    val effectiveQuestion = state.draft.trim().ifBlank { attachedPersonal.source.defaultPrompt }
+                    assistant.askPrompt(effectiveQuestion, emptyList(), emptyList(), settingsState)
+                }
+            } else null,
             onDismiss = { showPersonalContextPreview = false },
         )
     }
@@ -1105,6 +1135,7 @@ private fun AssistantChat(
     onTogglePinnedSkill: (String) -> Unit,
     onOpenSkillPicker: () -> Unit,
     onOpenPersonalContextPicker: () -> Unit,
+    onOpenPersonalContextShortcut: (PersonalContextSource, String) -> Unit,
     onOpenPersonalContextPreview: () -> Unit,
     onClearPersonalContext: () -> Unit,
     onToggleEphemeralSession: () -> Unit,
@@ -1121,7 +1152,7 @@ private fun AssistantChat(
     onOpenCatalog: () -> Unit,
     onConfigure: () -> Unit,
     onNavigate: (BiliPaiNavKey) -> Unit,
-    onNavigateToVideo: ((String, Long, String) -> Unit)? = null,
+    onNavigateToVideo: AssistantVideoNavigation? = null,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -1208,7 +1239,7 @@ private fun AssistantChat(
             }
             is IntelligentUiAction.OpenVideo -> {
                 keyboard?.hide()
-                onNavigateToVideo?.invoke(action.bvid, 0L, "")
+                onNavigateToVideo?.invoke(action.bvid, 0L, "", null)
             }
             is IntelligentUiAction.OpenSpace -> {
                 keyboard?.hide()
@@ -1327,6 +1358,10 @@ private fun AssistantChat(
                                 onApprovePersonalContextAuth(turn.id, granularity, previewFirst)
                             },
                             onCancelPersonalContextAuth = { onCancelPersonalContextAuth(turn.id) },
+                            onPlayVideos = { videos, replaceQueue ->
+                                keyboard?.hide()
+                                onNavigateToVideo?.let { openAssistantVideos(videos, replaceQueue, state.generation, it) }
+                            },
                             onIntelligentUiAction = { action -> handleIntelligentUiAction(turn.id, action) },
                         )
                         if (idx > 0) {
@@ -1342,6 +1377,14 @@ private fun AssistantChat(
                     AssistantEmptyWelcomeState(
                         configured = configured,
                         onPickPrompt = sendStarterPrompt,
+                        onPickPersonalShortcut = { source, prompt ->
+                            keyboard?.hide()
+                            if (configured && !state.generating) {
+                                onOpenPersonalContextShortcut(source, prompt)
+                            } else {
+                                onEdit(prompt)
+                            }
+                        },
                         onConfigure = onConfigure,
                         onOpenCatalog = onOpenCatalog,
                     )
@@ -1635,12 +1678,14 @@ private data class AssistantStarterPrompt(
     val prompt: String,
     val phosphorIcon: Int,
     val fallbackIcon: Int,
+    val personalShortcut: PersonalContextSource? = null,
 )
 
 @Composable
 private fun AssistantEmptyWelcomeState(
     configured: Boolean,
     onPickPrompt: (String) -> Unit,
+    onPickPersonalShortcut: (PersonalContextSource, String) -> Unit,
     onConfigure: () -> Unit,
     onOpenCatalog: () -> Unit,
 ) {
@@ -1652,6 +1697,36 @@ private fun AssistantEmptyWelcomeState(
                 prompt = "查一下我现在的外观和播放设置是怎么配的",
                 phosphorIcon = R.drawable.ph_sliders_24,
                 fallbackIcon = R.drawable.ms_tune_24,
+            ),
+            AssistantStarterPrompt(
+                title = "智能搜索",
+                subtitle = "按发布时间、时长和热度找视频",
+                prompt = "搜一下最近 7 天发布的摄影教程，每条不超过 20 分钟，按收藏量排序",
+                phosphorIcon = R.drawable.ph_magnifying_glass_24,
+                fallbackIcon = R.drawable.ms_search_24,
+            ),
+            AssistantStarterPrompt(
+                title = "历史寻回",
+                subtitle = "在最近看过的视频里找标题或 UP 主",
+                prompt = "帮我找近 30 天看过的标题里有「教程」的视频",
+                phosphorIcon = R.drawable.ph_clock_counter_clockwise_24,
+                fallbackIcon = R.drawable.ms_history_24,
+                personalShortcut = PersonalContextSource.WATCH_HISTORY,
+            ),
+            AssistantStarterPrompt(
+                title = "生成播放列表",
+                subtitle = "预览后再替换当前队列",
+                prompt = "站内搜索适合通勤听的科普视频，排成总时长不超过 40 分钟的播放列表",
+                phosphorIcon = R.drawable.ph_play_circle_24,
+                fallbackIcon = R.drawable.ms_video_settings_24,
+            ),
+            AssistantStarterPrompt(
+                title = "动态日报",
+                subtitle = "审阅今天的关注动态，归纳更新重点",
+                prompt = "整理今天关注的 UP 主动态日报，按作者归纳图文和视频更新",
+                phosphorIcon = R.drawable.ph_book_open_24,
+                fallbackIcon = R.drawable.ms_list_alt_24,
+                personalShortcut = PersonalContextSource.DYNAMIC_DIGEST,
             ),
             AssistantStarterPrompt(
                 title = "切到纯黑夜间并精简动画",
@@ -1675,6 +1750,11 @@ private fun AssistantEmptyWelcomeState(
                 fallbackIcon = R.drawable.ms_list_alt_24,
             ),
         )
+    }
+    val useTwoColumns = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 360 &&
+        androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.2f
+    val starterRows = remember(starters, useTwoColumns) {
+        if (useTwoColumns) starters.chunked(2) else starters.map { listOf(it) }
     }
 
     Column(
@@ -1709,7 +1789,7 @@ private fun AssistantEmptyWelcomeState(
                 textAlign = TextAlign.Center,
             )
             AppText(
-                text = "自由对话、看图问答，也能直接核对或修改 BiliPai 设置（修改前确认，支持一键撤销）",
+                text = "搜视频、找回观看历史、安排片单、读动态日报，也能看图问答和调整设置",
                 style = MaterialTheme.typography.bodySmall,
                 color = AppContentColors.secondaryText(),
                 textAlign = TextAlign.Center,
@@ -1762,11 +1842,27 @@ private fun AssistantEmptyWelcomeState(
                     AppText(stringResource(R.string.settings_ai_catalog_title))
                 }
             }
-            starters.forEach { starter ->
-                AssistantStarterPromptCard(
-                    starter = starter,
-                    onClick = { onPickPrompt(starter.prompt) },
-                )
+            starterRows.forEach { rowItems ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    rowItems.forEach { starter ->
+                        AssistantStarterPromptCard(
+                            starter = starter,
+                            compact = useTwoColumns,
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                val shortcut = starter.personalShortcut
+                                if (shortcut != null) onPickPersonalShortcut(shortcut, starter.prompt)
+                                else onPickPrompt(starter.prompt)
+                            },
+                        )
+                    }
+                    if (useTwoColumns && rowItems.size == 1) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+                }
             }
         }
     }
@@ -1775,55 +1871,96 @@ private fun AssistantEmptyWelcomeState(
 @Composable
 private fun AssistantStarterPromptCard(
     starter: AssistantStarterPrompt,
+    compact: Boolean = false,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     AppContentCard(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         containerColor = AppSurfaceTokens.surfaceContainer(),
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(horizontal = if (compact) 12.dp else 14.dp, vertical = if (compact) 10.dp else 12.dp),
         onClick = onClick,
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(AppSurfaceTokens.surfaceContainerHigh()),
-                contentAlignment = Alignment.Center,
-            ) {
-                AppIcon(
-                    imageVector = rememberSettingsVector(starter.phosphorIcon, starter.fallbackIcon),
-                    contentDescription = null,
-                    tint = AppContentColors.accent(),
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                AppText(
-                    text = starter.title,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                    color = AppContentColors.primaryText(),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+        if (compact) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(AppSurfaceTokens.surfaceContainerHigh()),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        AppIcon(
+                            imageVector = rememberSettingsVector(starter.phosphorIcon, starter.fallbackIcon),
+                            contentDescription = null,
+                            tint = AppContentColors.accent(),
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                    AppText(
+                        text = starter.title,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                        color = AppContentColors.primaryText(),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
                 AppText(
                     text = starter.subtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = AppContentColors.secondaryText(),
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            AppIcon(
-                imageVector = rememberSettingsVector(R.drawable.ph_caret_right_24, R.drawable.ms_keyboard_arrow_right_24),
-                contentDescription = null,
-                tint = AppContentColors.secondaryText(),
-                modifier = Modifier.size(16.dp),
-            )
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(AppSurfaceTokens.surfaceContainerHigh()),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    AppIcon(
+                        imageVector = rememberSettingsVector(starter.phosphorIcon, starter.fallbackIcon),
+                        contentDescription = null,
+                        tint = AppContentColors.accent(),
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    AppText(
+                        text = starter.title,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                        color = AppContentColors.primaryText(),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    AppText(
+                        text = starter.subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = AppContentColors.secondaryText(),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                AppIcon(
+                    imageVector = rememberSettingsVector(R.drawable.ph_caret_right_24, R.drawable.ms_keyboard_arrow_right_24),
+                    contentDescription = null,
+                    tint = AppContentColors.secondaryText(),
+                    modifier = Modifier.size(16.dp),
+                )
+            }
         }
     }
 }
@@ -2366,6 +2503,7 @@ private fun AssistantTurnCard(
     onToggleEphemeralSession: () -> Unit,
     onApprovePersonalContextAuth: (PersonalContextGranularity, Boolean) -> Unit,
     onCancelPersonalContextAuth: () -> Unit,
+    onPlayVideos: (List<AssistantVideo>, Boolean) -> Unit,
     onIntelligentUiAction: (IntelligentUiAction) -> Unit,
 ) {
     val context = LocalContext.current
@@ -2452,6 +2590,15 @@ private fun AssistantTurnCard(
                     onToggle = { showToolTrace = !showToolTrace },
                 )
             }
+            turn.videoCard?.let { card ->
+                AssistantVideoResults(card, onPlayVideos)
+            } ?: if (turn.personalVideoCardOmitted) {
+                AppText(
+                    text = "本轮个人明细视频卡片未写入本地历史",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = AppContentColors.secondaryText(),
+                )
+            } else Unit
             if (turn.liveWidgets.isNotEmpty()) {
                 turn.liveWidgets.forEachIndexed { idx, spec ->
                     AssistantIntelligentUiCard(

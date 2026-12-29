@@ -51,11 +51,16 @@ import com.android.purebilibili.core.ui.components.AppContentCard
 import com.android.purebilibili.core.ui.components.AppFilterChip
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppOutlinedButton
+import com.android.purebilibili.core.ui.components.AppOutlinedTextField
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
 
 @Composable
 internal fun personalContextSourceIcon(source: PersonalContextSource): ImageVector = when (source) {
+    PersonalContextSource.DYNAMIC_DIGEST -> rememberSettingsVector(
+        R.drawable.ph_book_open_24,
+        R.drawable.ms_list_alt_24,
+    )
     PersonalContextSource.WATCH_HISTORY -> rememberSettingsVector(
         R.drawable.ph_clock_counter_clockwise_24,
         R.drawable.ms_history_24,
@@ -209,6 +214,7 @@ internal fun AssistantPersonalContextPickerSheet(
     errorMessage: String?,
     ephemeralSession: Boolean,
     currentAttachment: PersonalContextAttachment?,
+    initialSource: PersonalContextSource? = null,
     publicFolders: List<PersonalFavoriteFolderOption>,
     loadingFolders: Boolean,
     onLoadPublicFolders: () -> Unit,
@@ -219,15 +225,23 @@ internal fun AssistantPersonalContextPickerSheet(
         granularity: PersonalContextGranularity,
         window: PersonalContextHistoryWindow,
         folderId: Long?,
+        historyQuery: String,
     ) -> Unit,
     onOpenPreview: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var selectedSource by rememberSaveable {
-        mutableStateOf(currentAttachment?.source ?: PersonalContextSource.WATCH_HISTORY)
+    var selectedSource by rememberSaveable(initialSource) {
+        mutableStateOf(currentAttachment?.source ?: initialSource ?: PersonalContextSource.WATCH_HISTORY)
     }
-    var selectedGranularity by rememberSaveable {
-        mutableStateOf(currentAttachment?.granularity ?: PersonalContextGranularity.SUMMARY_ONLY)
+    var selectedGranularity by rememberSaveable(initialSource) {
+        mutableStateOf(
+            currentAttachment?.granularity
+                ?: if (initialSource == PersonalContextSource.DYNAMIC_DIGEST) PersonalContextGranularity.SCOPED_SAMPLE
+                else PersonalContextGranularity.SUMMARY_ONLY
+        )
+    }
+    var historyQuery by rememberSaveable {
+        mutableStateOf(currentAttachment?.historyQuery.orEmpty())
     }
     var selectedWindow by rememberSaveable {
         mutableStateOf(currentAttachment?.historyWindow ?: PersonalContextHistoryWindow.LAST_30_DAYS)
@@ -326,7 +340,7 @@ internal fun AssistantPersonalContextPickerSheet(
                         contentPadding = PaddingValues(14.dp),
                     ) {
                         AppText(
-                            text = "当前未登录 B 站账号。登录后可选择观看历史、公开收藏夹、个人关注或近期点赞进行本地脱敏分析。",
+                            text = "当前未登录 B 站账号。登录后可选择观看历史、动态日报、公开收藏夹、个人关注或近期点赞进行本地脱敏分析。",
                             style = MaterialTheme.typography.bodySmall,
                             color = AppContentColors.secondaryText(),
                         )
@@ -365,6 +379,20 @@ internal fun AssistantPersonalContextPickerSheet(
                                     )
                                 }
                             }
+                            AppOutlinedTextField(
+                                value = historyQuery,
+                                onValueChange = { historyQuery = it.take(60) },
+                                modifier = Modifier.fillMaxWidth(),
+                                enabled = !loading,
+                                singleLine = true,
+                                labelText = "历史寻回（可选）",
+                                placeholderText = "标题、UP 主或 BV 号",
+                            )
+                            AppText(
+                                text = "在最近 90 条内查找，多个词用空格分隔。选择样本明细后可逐条审阅。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = AppContentColors.secondaryText(),
+                            )
                         }
                     } else if (selectedSource == PersonalContextSource.FAVORITE_FOLDERS) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -454,6 +482,7 @@ internal fun AssistantPersonalContextPickerSheet(
                                     selectedGranularity,
                                     selectedWindow,
                                     if (selectedSource == PersonalContextSource.FAVORITE_FOLDERS) selectedFolderId else null,
+                                    if (selectedSource == PersonalContextSource.WATCH_HISTORY) historyQuery.trim() else "",
                                 )
                             },
                             modifier = Modifier.weight(1f).heightIn(min = 48.dp),
@@ -609,6 +638,7 @@ internal fun AssistantPersonalContextPreviewDialog(
     onToggleSampleItem: (String) -> Unit,
     onSetAllSamples: (Boolean) -> Unit,
     onRemove: () -> Unit,
+    onConfirmAndSend: (() -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     var showRawText by rememberSaveable(attachment.source, attachment.fetchedAtMs) { mutableStateOf(false) }
@@ -653,62 +683,77 @@ internal fun AssistantPersonalContextPreviewDialog(
                         )
                     }
                 }
-                if (attachment.granularity == PersonalContextGranularity.SCOPED_SAMPLE && attachment.sampleItems.isNotEmpty()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        AppText(
-                            text = "已保留 ${attachment.includedSampleCount}/${attachment.sampleItems.size} 条样本（取消勾选即不发送）",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = AppContentColors.secondaryText(),
-                            modifier = Modifier.weight(1f),
-                        )
-                        val allIncluded = attachment.includedSampleCount == attachment.sampleItems.size
-                        AppTextButton(
-                            onClick = { onSetAllSamples(!allIncluded) },
-                            enabled = canEdit,
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                if (attachment.granularity == PersonalContextGranularity.SCOPED_SAMPLE) {
+                    if (attachment.sampleItems.isEmpty()) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = AppSurfaceTokens.surfaceContainerHigh(),
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
-                            AppText(if (allIncluded) "全不选" else "全选")
+                            AppText(
+                                text = "当前范围内未匹配到具体条目（${attachment.scopeLabel}）。可移除附带并调整筛选条件，或继续发送上方统计范围。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = AppContentColors.secondaryText(),
+                                modifier = Modifier.padding(10.dp),
+                            )
                         }
-                    }
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        attachment.sampleItems.forEach { item ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable(enabled = canEdit, role = Role.Checkbox) {
-                                        onToggleSampleItem(item.id)
-                                    }
-                                    .padding(vertical = 4.dp, horizontal = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            AppText(
+                                text = "已保留 ${attachment.includedSampleCount}/${attachment.sampleItems.size} 条样本（取消勾选即不发送）",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = AppContentColors.secondaryText(),
+                                modifier = Modifier.weight(1f),
+                            )
+                            val allIncluded = attachment.includedSampleCount == attachment.sampleItems.size
+                            AppTextButton(
+                                onClick = { onSetAllSamples(!allIncluded) },
+                                enabled = canEdit,
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
                             ) {
-                                AppCheckbox(
-                                    checked = item.included,
-                                    onCheckedChange = if (canEdit) {
-                                        { onToggleSampleItem(item.id) }
-                                    } else null,
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    AppText(
-                                        text = item.title,
-                                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                                        color = if (item.included) AppContentColors.primaryText() else AppContentColors.disabled(),
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
+                                AppText(if (allIncluded) "全不选" else "全选")
+                            }
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            attachment.sampleItems.forEach { item ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable(enabled = canEdit, role = Role.Checkbox) {
+                                            onToggleSampleItem(item.id)
+                                        }
+                                        .padding(vertical = 4.dp, horizontal = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    AppCheckbox(
+                                        checked = item.included,
+                                        onCheckedChange = if (canEdit) {
+                                            { onToggleSampleItem(item.id) }
+                                        } else null,
                                     )
-                                    if (item.subtitle.isNotBlank()) {
+                                    Column(modifier = Modifier.weight(1f)) {
                                         AppText(
-                                            text = item.subtitle,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = AppContentColors.secondaryText(),
-                                            maxLines = 1,
+                                            text = item.title,
+                                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                                            color = if (item.included) AppContentColors.primaryText() else AppContentColors.disabled(),
+                                            maxLines = 2,
                                             overflow = TextOverflow.Ellipsis,
                                         )
+                                        if (item.subtitle.isNotBlank()) {
+                                            AppText(
+                                                text = item.subtitle,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = AppContentColors.secondaryText(),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -750,8 +795,24 @@ internal fun AssistantPersonalContextPreviewDialog(
             }
         },
         confirmButton = {
-            AppDialogAction(onClick = onDismiss) {
-                AppText("确认保留")
+            if (onConfirmAndSend != null && canEdit) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AppDialogAction(onClick = onDismiss) {
+                        AppText("仅保留")
+                    }
+                    AppDialogAction(
+                        onClick = {
+                            onDismiss()
+                            onConfirmAndSend()
+                        },
+                    ) {
+                        AppText("确认并发送")
+                    }
+                }
+            } else {
+                AppDialogAction(onClick = onDismiss) {
+                    AppText("确认保留")
+                }
             }
         },
         dismissButton = {
@@ -782,7 +843,11 @@ internal fun AssistantPersonalContextAuthCard(
     val accent = AppContentColors.accent()
     val endpointNotice = remember(endpoint) { resolvePersonalContextEndpointNotice(endpoint) }
     var granularity by rememberSaveable(request.requestId) {
-        mutableStateOf(PersonalContextGranularity.SUMMARY_ONLY)
+        mutableStateOf(
+            if (request.source == PersonalContextSource.DYNAMIC_DIGEST || request.historyQuery.isNotBlank()) {
+                PersonalContextGranularity.SCOPED_SAMPLE
+            } else PersonalContextGranularity.SUMMARY_ONLY
+        )
     }
 
     Surface(
@@ -812,7 +877,8 @@ internal fun AssistantPersonalContextAuthCard(
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     val scopeSuffix = if (request.source == PersonalContextSource.WATCH_HISTORY) {
-                        "（${request.historyWindow.title}）"
+                        val query = request.historyQuery.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
+                        "（${request.historyWindow.title}$query）"
                     } else ""
                     AppText(
                         text = "请求仅本次读取 · ${request.source.title}$scopeSuffix",

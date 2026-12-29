@@ -32,6 +32,12 @@ internal enum class PersonalContextSource(
         description = "本地汇总观看频次、完播率、活跃时段与未看完长视频",
         defaultPrompt = "结合这份观看历史，分析我近期的观影偏好、活跃时段，并挑出值得继续看完的内容",
     ),
+    DYNAMIC_DIGEST(
+        title = "动态日报",
+        shortLabel = "动态日报",
+        description = "按本地日期汇总今天的关注动态，可审阅视频和图文节选",
+        defaultPrompt = "帮我整理今天的动态日报，按 UP 主归纳重点，列出值得看的视频",
+    ),
     FAVORITE_FOLDERS(
         title = "公开收藏夹",
         shortLabel = "公开收藏夹",
@@ -96,6 +102,7 @@ internal data class PersonalContextSampleItem(
     val mid: Long = 0L,
     val folderId: Long = 0L,
     val included: Boolean = true,
+    val video: AssistantVideo? = null,
 )
 
 @Immutable
@@ -128,6 +135,7 @@ internal data class PendingPersonalContextAuthRequest(
     val selectedFolderId: Long? = null,
     val reason: String = "",
     val originalQuestion: String = "",
+    val historyQuery: String = "",
     val accountGeneration: Long = 0L,
     val confirmationId: String = "",
     val status: PersonalContextAuthStatus = PersonalContextAuthStatus.PENDING,
@@ -178,6 +186,7 @@ internal object AssistantPersonalContextEntryBus {
 }
 
 internal fun parsePersonalContextSourceArg(raw: String): PersonalContextSource? = when (raw.trim().lowercase(Locale.ROOT)) {
+    "dynamic_digest" -> PersonalContextSource.DYNAMIC_DIGEST
     "watch_history", "history" -> PersonalContextSource.WATCH_HISTORY
     "favorite_folders", "favorites", "favorite" -> PersonalContextSource.FAVORITE_FOLDERS
     "followings", "following" -> PersonalContextSource.FOLLOWINGS
@@ -206,6 +215,8 @@ internal data class PersonalContextAttachment(
     val fetchedAtMs: Long,
     val selectedFolderId: Long? = null,
     val historyWindow: PersonalContextHistoryWindow? = null,
+    val historyPurposeMid: Long? = null,
+    val historyQuery: String = "",
 ) {
     val includedSampleCount: Int
         get() = sampleItems.count { it.included }
@@ -257,7 +268,7 @@ internal fun resolvePersonalContextEndpointNotice(endpoint: String): PersonalCon
             isLocal = false,
             hostLabel = host,
             summary = "将发往外部服务商（$host）",
-            detail = "默认仅发送本地聚合统计摘要，不含单条具体记录；切换到明细时可逐条剔除。",
+            detail = "统计摘要不含单条记录，选择明细后可在发送前逐条剔除。",
         )
     }
 }
@@ -286,11 +297,17 @@ internal fun buildWatchHistoryPersonalContext(
     accountGeneration: Long,
     nowMs: Long = System.currentTimeMillis(),
     zoneId: ZoneId = ZoneId.systemDefault(),
+    historyQuery: String = "",
 ): PersonalContextAttachment {
     val cutoffSec = (nowMs - window.days.toLong() * 86_400_000L) / 1000L
-    val inWindow = items.filter { it.view_at >= cutoffSec }
-    val effective = if (inWindow.isNotEmpty()) inWindow else items
-    val usedFallback = inWindow.isEmpty() && items.isNotEmpty()
+    val upperSec = nowMs / 1000L + 300L
+    val terms = historyQuery.trim().split(Regex("[\\s，,]+")).filter { it.isNotBlank() }
+    val effective = items.filter { item ->
+        item.view_at in cutoffSec..upperSec && terms.all { term ->
+            item.title.contains(term, ignoreCase = true) || item.author_name.contains(term, ignoreCase = true) ||
+                item.history?.bvid.equals(term, ignoreCase = true)
+        }
+    }
 
     val businessCounts = linkedMapOf<String, Int>()
     val timeBuckets = linkedMapOf(
@@ -361,9 +378,7 @@ internal fun buildWatchHistoryPersonalContext(
     val repeatedAuthorCount = authorCounts.count { it.value >= 2 }
 
     val summaryLines = buildList {
-        val windowDesc = if (usedFallback) "最近 ${total} 条（${window.title}内暂无记录，已回退至最近抽样）"
-        else "${window.title}内共抽样 ${total} 条记录"
-        add("样本范围：$windowDesc")
+        add("样本范围：${window.title}，最多检查最近 90 条，匹配 $total 条，明细最多 30 条")
         if (total > 0) {
             add("估算累计观看时长：约 ${formatMinutesSummary(totalMinutes)}，完播率约 ${completionPct}%（已看完 ${finishedCount} 条）")
             if (bizSummary.isNotEmpty()) add("内容形态分布：$bizSummary")
@@ -379,13 +394,16 @@ internal fun buildWatchHistoryPersonalContext(
         val cleanTitle = sanitizeInlineText(item.title, maxLen = 72)
         if (cleanTitle.isEmpty()) return@mapIndexedNotNull null
         val author = sanitizeInlineText(item.author_name, maxLen = 24)
+        if (containsSensitiveAiSecret(cleanTitle, author)) return@mapIndexedNotNull null
         val duration = item.duration.coerceAtLeast(0)
         val progressText = when {
             item.progress == -1 -> "已看完"
             duration > 0 && item.progress > 0 -> "已看 ${(item.progress * 100 / duration).coerceIn(1, 99)}%"
             else -> ""
         }
+        val watchedAt = Instant.ofEpochSecond(item.view_at).atZone(zoneId).toLocalDate().toString()
         val subtitle = listOfNotNull(
+            watchedAt,
             author.takeIf { it.isNotEmpty() },
             duration.takeIf { it > 0 }?.let(::formatDurationBrief),
             progressText.takeIf { it.isNotEmpty() },
@@ -399,6 +417,10 @@ internal fun buildWatchHistoryPersonalContext(
             badge = badge,
             bvid = bvid,
             aid = item.history?.oid ?: 0L,
+            video = if (bvid.isBlank()) null else AssistantVideo(
+                bvid, cleanTitle, author, duration, item.cover.ifBlank { item.pic },
+                item.history?.cid ?: 0L, "观看于 $watchedAt",
+            ),
             mid = item.author_mid,
             included = true,
         )
@@ -407,7 +429,8 @@ internal fun buildWatchHistoryPersonalContext(
     return PersonalContextAttachment(
         source = PersonalContextSource.WATCH_HISTORY,
         granularity = granularity,
-        scopeLabel = window.title,
+        scopeLabel = if (historyQuery.isBlank()) window.title else "${window.title} · 已按关键词筛选",
+        historyQuery = historyQuery,
         accountDisplayLabel = accountDisplayLabel,
         accountPurposeLabel = accountPurposeLabel,
         dataAccountScope = dataAccountScope,
@@ -763,6 +786,8 @@ internal fun renderPersonalContextForModel(
                         append(line).append('\n')
                     }
                 }
+            } else if (attachment.sampleItems.isEmpty()) {
+                append("（范围内没有可用明细，请说明查询范围，不要推测具体条目。）\n")
             } else {
                 append("（用户已手动取消全部明细样本，仅依据上方统计摘要分析。）\n")
             }
@@ -777,13 +802,13 @@ private fun isInvalidFavoriteItem(item: FavoriteData): Boolean {
     return item.attr == 9 || t.isEmpty() || t == "已失效视频" || t == "已删除视频"
 }
 
-private fun sanitizeInlineText(raw: String, maxLen: Int): String =
+internal fun sanitizeInlineText(raw: String, maxLen: Int): String =
     raw.replace(Regex("[\\r\\n\\t]+"), " ")
         .replace(Regex("\\s{2,}"), " ")
         .trim()
         .take(maxLen)
 
-private fun formatDurationBrief(seconds: Int): String {
+internal fun formatDurationBrief(seconds: Int): String {
     val safe = seconds.coerceAtLeast(0)
     val h = safe / 3600
     val m = (safe % 3600) / 60
