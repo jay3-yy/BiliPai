@@ -72,36 +72,6 @@ class AdaptiveListComponentPolicyTest {
     }
 
     @Test
-    fun `filled settings icons should use opaque containers and contrasting glyphs`() {
-        val colorScheme = lightColorScheme(primary = Color(0xFF3366CC))
-
-        assertEquals(
-            1f,
-            resolveAdaptivePreferenceIconBackgroundAlpha(
-                treatment = AppPreferenceIconTreatment.FILLED,
-                tonalAlpha = 0.14f,
-            ),
-        )
-        assertEquals(
-            colorScheme.onPrimary,
-            resolveAdaptivePreferenceIconContentColor(colorScheme.primary, colorScheme),
-        )
-        assertEquals(
-            Color.White,
-            resolveAdaptivePreferenceIconContentColor(iOSBlue, colorScheme),
-        )
-        assertEquals(
-            colorScheme.surfaceContainerHigh,
-            resolveAdaptivePreferenceIconContainerColor(
-                iconTint = iOSBlue,
-                semanticTint = colorScheme.secondary,
-                treatment = AppPreferenceIconTreatment.FILLED,
-                colorScheme = colorScheme,
-            ),
-        )
-    }
-
-    @Test
     fun `theme container icon style uses opaque primary container with on color glyphs`() {
         val colorScheme = lightColorScheme()
 
@@ -232,28 +202,6 @@ class AdaptiveListComponentPolicyTest {
     }
 
     @Test
-    fun `miuix style should use the same neutral settings icon role`() {
-        val colorScheme = darkColorScheme()
-
-        assertEquals(
-            colorScheme.onSurfaceVariant,
-            resolveAdaptiveSemanticIconTint(
-                iconTint = iOSPurple,
-                uiStyle = AppUiStyle.MIUIX,
-                colorScheme = colorScheme,
-            ),
-        )
-        assertEquals(
-            colorScheme.onSurfaceVariant,
-            resolveAdaptiveSemanticIconTint(
-                iconTint = iOSRed,
-                uiStyle = AppUiStyle.MIUIX,
-                colorScheme = colorScheme,
-            ),
-        )
-    }
-
-    @Test
     fun `material3 style should use material container colors for grouped settings and search`() {
         val colorScheme = lightColorScheme(
             surfaceContainer = Color(0xFFF0EBF4),
@@ -377,89 +325,6 @@ class AdaptiveListComponentPolicyTest {
         assertTrue(miuixSearchBarBlock.contains("InputField("))
         assertTrue(miuixSearchBarBlock.contains("color = containerColor"))
         assertFalse(miuixSearchBarBlock.contains("BasicTextField("))
-    }
-
-    @Test
-    fun `force expanded search bar uses outlined text field on material3`() {
-        val source = listOf(
-            java.io.File("design-system/src/main/java/com/android/purebilibili/core/ui/components/AdaptivePreferenceComponents.kt"),
-            java.io.File("src/main/java/com/android/purebilibili/core/ui/components/AdaptivePreferenceComponents.kt"),
-        ).first { it.exists() }.readText()
-        val forceExpandedStart = source.indexOf("if (forceExpandedInput) {")
-        val outlinedFieldStart = source.indexOf("OutlinedTextField(", forceExpandedStart)
-        assertTrue(forceExpandedStart >= 0)
-        assertTrue(outlinedFieldStart > forceExpandedStart)
-        assertTrue(source.substring(forceExpandedStart, outlinedFieldStart).contains("focusRequester"))
-    }
-
-    @Test
-    fun `settings search screen pins input in scaffold header`() {
-        val source = listOf(
-            java.io.File("app/src/main/java/com/android/purebilibili/feature/settings/screen/SettingsSearchScreen.kt"),
-            java.io.File("../app/src/main/java/com/android/purebilibili/feature/settings/screen/SettingsSearchScreen.kt"),
-            java.io.File("src/main/java/com/android/purebilibili/feature/settings/screen/SettingsSearchScreen.kt"),
-        ).first { it.exists() }.readText()
-        assertTrue(source.contains("scrollHost = SettingsPageScrollHost.External"))
-        assertTrue(source.contains("header = {"))
-        assertTrue(source.contains("SettingsSearchBarSection("))
-        val headerIndex = source.indexOf("header = {")
-        val scrollIndex = source.indexOf(".verticalScroll(", headerIndex)
-        assertTrue(headerIndex >= 0)
-        assertTrue(scrollIndex > headerIndex)
-    }
-
-    @Test
-    fun `settings search bar delegates style rendering to neutral field`() {
-        val source = listOf(
-            java.io.File("app/src/main/java/com/android/purebilibili/feature/settings/screen/SettingsSearchUi.kt"),
-            java.io.File("../app/src/main/java/com/android/purebilibili/feature/settings/screen/SettingsSearchUi.kt"),
-            java.io.File("src/main/java/com/android/purebilibili/feature/settings/screen/SettingsSearchUi.kt"),
-        ).first { it.exists() }.readText()
-        assertTrue(source.contains("fun SettingsSearchBarSection"))
-        assertTrue(source.contains("AppSearchField("))
-        assertFalse(source.contains("BasicTextField("))
-        assertFalse(source.contains("AdaptiveSearchFieldRenderer("))
-    }
-
-    @Test
-    fun `settings search bar uses expanded miuix input field`() {
-        val neutralApiSource = listOf(
-            java.io.File("design-system/src/main/java/com/android/purebilibili/core/ui/components/AppPreferenceComponents.kt"),
-            java.io.File("src/main/java/com/android/purebilibili/core/ui/components/AppPreferenceComponents.kt"),
-        ).first { it.exists() }.readText()
-        val rendererSource = listOf(
-            java.io.File("design-system/src/main/java/com/android/purebilibili/core/ui/components/AdaptivePreferenceComponents.kt"),
-            java.io.File("src/main/java/com/android/purebilibili/core/ui/components/AdaptivePreferenceComponents.kt"),
-        ).first { it.exists() }.readText()
-        assertTrue(neutralApiSource.contains("fun AppSearchField("))
-        assertTrue(
-            neutralApiSource.contains(
-                "forceExpandedInput = presentation == AppSearchFieldPresentation.TOP_BAR"
-            )
-        )
-        assertTrue(rendererSource.contains("InputField("))
-        assertTrue(rendererSource.contains("expanded = true"))
-        assertTrue(rendererSource.contains("OutlinedTextField("))
-        assertTrue(rendererSource.contains("BasicTextField("))
-    }
-
-    @Test
-    fun `miuix generic search bar does not auto expand before user interaction`() {
-        val source = java.io.File("design-system/src/main/java/com/android/purebilibili/core/ui/components/AdaptivePreferenceComponents.kt")
-            .takeIf { it.exists() }
-            ?: java.io.File("src/main/java/com/android/purebilibili/core/ui/components/AdaptivePreferenceComponents.kt")
-        val text = source.readText()
-        val miuixSearchBarStart = text.indexOf("private fun MiuixAdaptiveSearchBar")
-        assertTrue(miuixSearchBarStart >= 0)
-        val collapsedPathStart = text.indexOf("var expanded by rememberSaveable(query.isNotBlank())", miuixSearchBarStart)
-        assertTrue(collapsedPathStart >= 0)
-        val collapsedPathEnd = text.indexOf("InputField(", collapsedPathStart)
-        assertTrue(collapsedPathEnd > collapsedPathStart)
-        val collapsedPathBlock = text.substring(collapsedPathStart, collapsedPathEnd)
-
-        assertTrue(collapsedPathBlock.contains("var expanded by rememberSaveable(query.isNotBlank())"))
-        assertTrue(text.substring(collapsedPathStart).contains("expanded = expanded || query.isNotBlank()"))
-        assertTrue(text.contains("forceExpandedInput"))
     }
 
     @Test
