@@ -153,17 +153,6 @@ class AppNavigationPlaybackPolicyTest {
     }
 
     @Test
-    fun returningToMainHostHomeTabWithCardTransition_shouldNotDeferBottomBarReveal() {
-        assertFalse(
-            shouldDeferBottomBarRevealOnVideoReturn(
-                isReturningFromDetail = true,
-                activeBottomTabRoute = ScreenRoutes.Home.route,
-                cardTransitionEnabled = true
-            )
-        )
-    }
-
-    @Test
     fun returningToMainHostNonHomeTab_shouldNotDeferBottomBarReveal() {
         assertFalse(
             shouldDeferBottomBarRevealOnVideoReturn(

@@ -1,7 +1,6 @@
 package com.android.purebilibili.feature.settings
 
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.runtime.*
@@ -22,6 +21,7 @@ import com.android.purebilibili.core.store.ContentFilterRules
 import com.android.purebilibili.core.store.ContentFilterSnapshot
 import com.android.purebilibili.core.store.DualEngineDownloadSource
 import com.android.purebilibili.core.store.SettingsManager
+import com.android.purebilibili.core.ui.common.CompactIconButtonSlot
 import com.android.purebilibili.core.ui.components.AppLinearProgressIndicator
 import com.android.purebilibili.core.ui.components.AppPreference
 import com.android.purebilibili.core.ui.components.AppSegmentOption
@@ -159,9 +159,7 @@ internal fun AiReplyFilterPreference() {
         icon = rememberSettingsSemanticIcon(SettingsIconRole.AI_COMMENT_FILTER),
         titleTrailingContent = {
             AppIconButton(
-                modifier = Modifier
-                    .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                    .semantics { contentDescription = allowlistTitle },
+                modifier = CompactIconButtonSlot.semantics { contentDescription = allowlistTitle },
                 enabled = rules != null,
                 onClick = {
                     rules?.let { current ->

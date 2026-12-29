@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -26,14 +27,20 @@ class SystemWindowControlMotionUiTest {
             rule.activity.window.decorView,
             "home",
             rule.activity.resources.displayMetrics.density,
-        ).also { it.inViewport = true }
+        )
         rule.setContent {
             CompositionLocalProvider(
                 LocalComponentMotionEnabled provides true,
                 LocalSystemReduceMotion provides false,
             ) {
                 ObserveSystemWindowControlNeighbor(control, pageActive = true, returnHandledByOwner = false)
-                Box(Modifier.size(200.dp, 40.dp).then(control.modifier).testTag("search"))
+                Box(
+                    Modifier
+                        .size(200.dp, 40.dp)
+                        .onGloballyPositioned { control.coordinates = it }
+                        .then(control.modifier)
+                        .testTag("search"),
+                )
             }
         }
         rule.waitUntil { control.eligible }

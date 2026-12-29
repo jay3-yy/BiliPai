@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
@@ -29,6 +28,7 @@ import com.android.purebilibili.core.ui.AppModalPresentation
 import com.android.purebilibili.core.ui.AppSheetBackdropPolicy
 import com.android.purebilibili.core.ui.AppSpacingTokens
 import com.android.purebilibili.core.ui.LocalAppThemeConfig
+import com.android.purebilibili.core.ui.common.CompactIconButtonSlot
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppIconButton
 import com.android.purebilibili.core.ui.components.AppText
@@ -111,7 +111,7 @@ internal fun LiveRoomSheetHeader(
             AppIconButton(
                 onClick = onBack,
                 enabled = backEnabled,
-                modifier = Modifier.size(48.dp),
+                modifier = CompactIconButtonSlot,
             ) {
                 AppIcon(
                     imageVector = backIcon,
@@ -134,7 +134,7 @@ internal fun LiveRoomSheetHeader(
             AppIconButton(
                 onClick = onClose,
                 enabled = closeEnabled,
-                modifier = Modifier.size(48.dp),
+                modifier = CompactIconButtonSlot,
             ) {
                 AppIcon(
                     imageVector = Icons.Outlined.Close,

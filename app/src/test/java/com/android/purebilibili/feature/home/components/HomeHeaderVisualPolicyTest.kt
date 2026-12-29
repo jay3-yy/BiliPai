@@ -1344,15 +1344,7 @@ class HomeHeaderVisualPolicyTest {
     }
 
     @Test
-    fun `light mode top search content uses black like bottom bar`() {
-        assertEquals(
-            Color.Black,
-            resolveHomeTopForegroundColor(isLightMode = true)
-        )
-    }
-
-    @Test
-    fun `light mode top action icons use black like bottom bar`() {
+    fun `light mode top foreground uses black like bottom bar`() {
         assertEquals(
             Color.Black,
             resolveHomeTopForegroundColor(isLightMode = true)

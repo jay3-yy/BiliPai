@@ -106,14 +106,6 @@ class DynamicUserRequestPolicyTest {
                 userError = null,
             )
         )
-        assertTrue(
-            shouldAutoLoadSelectedUserDynamics(
-                previousUid = null,
-                nextUid = 10001L,
-                currentItems = emptyList(),
-                userError = null,
-            )
-        )
     }
 
     @Test

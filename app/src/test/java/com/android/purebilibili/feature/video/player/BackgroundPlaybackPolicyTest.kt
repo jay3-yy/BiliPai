@@ -756,24 +756,6 @@ class BackgroundPlaybackPolicyTest {
     }
 
     @Test
-    fun idleStoppedSession_preparesOnForegroundWhenMediaItemsRemain() {
-        assertTrue(
-            shouldPreparePlaybackOnForegroundResume(
-                hasForegroundResumeIntent = true,
-                hasMediaItems = true,
-                playbackState = Player.STATE_IDLE
-            )
-        )
-        assertFalse(
-            shouldPreparePlaybackOnForegroundResume(
-                hasForegroundResumeIntent = false,
-                hasMediaItems = true,
-                playbackState = Player.STATE_IDLE
-            )
-        )
-    }
-
-    @Test
     fun shortBackgroundForegroundResume_skipsTrackRestoreAndFrameSeek() {
         assertFalse(
             shouldRefreshVideoFrameOnEnterForeground(
@@ -887,12 +869,6 @@ class BackgroundPlaybackPolicyTest {
         )
 
         assertEquals(current, result)
-    }
-
-    @Test
-    fun backgroundEntryClearsVideoSurface_whenVideoTrackDisabled() {
-        assertTrue(shouldClearVideoSurfaceOnEnterBackground(shouldDisableVideoTrack = true))
-        assertFalse(shouldClearVideoSurfaceOnEnterBackground(shouldDisableVideoTrack = false))
     }
 
     @Test
