@@ -1,6 +1,7 @@
 package com.android.purebilibili.feature.web
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -77,7 +78,8 @@ internal fun shouldAutoFallbackInstantArticleError(error: Throwable): Boolean = 
 /**
  * A+B privacy-preserving external web launcher:
  * 0. If a native (non-browser) app handles the link, hand it to that app so the user's
- *    "open supported links" choice is honored instead of being forced into a browser tab.
+ *    "open supported links" choice is honored instead of being forced into a browser tab
+ *    (Android 11+: FLAG_ACTIVITY_REQUIRE_NON_BROWSER; older: filtered handler query).
  * 1. Prefer a verified external browser supporting Custom Tabs (no referrer leaked).
  * 2. When no Custom Tabs browser is available (or launch fails), fall back to the
  *    ephemeral, zero-cookie-sync `:web_public` [PublicWebFallbackActivity].
@@ -120,28 +122,36 @@ private fun launchNativeAppHandler(context: Context, url: String): Boolean {
     val pm = context.packageManager
     val uri = Uri.parse(url)
     val urlHandlers = queryViewHandlerPackages(pm, uri)
-    val nativeHandlers = resolveNativeAppHandlerPackages(
-        urlHandlerPackages = urlHandlers,
-        browserPackages = queryViewHandlerPackages(pm, Uri.parse(GENERIC_BROWSER_PROBE_URL)).toSet(),
-        selfPackage = context.packageName,
-    )
-    if (nativeHandlers.isEmpty()) return false
+    // Never bounce a link back into this app (its own filters are always visible to it).
+    if (context.packageName in urlHandlers) return false
 
-    val intent = Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE).apply {
-        when {
-            nativeHandlers.size == 1 -> setPackage(nativeHandlers.single())
-            // Several native apps (e.g. official YouTube and a patched client): let the system
-            // apply the user's link-handling preference, or show a chooser limited to apps.
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && context.packageName !in urlHandlers ->
-                addFlags(Intent.FLAG_ACTIVITY_REQUIRE_NON_BROWSER)
-            else -> return false
+    val intent = Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        // Package visibility hides apps whose filters name specific hosts (e.g. youtube.com)
+        // from queryIntentActivities, so let the system resolve: it honors the user's
+        // link-handling choice, shows a chooser limited to apps, or throws when only
+        // browsers match.
+        intent.addFlags(Intent.FLAG_ACTIVITY_REQUIRE_NON_BROWSER)
+    } else {
+        val nativeHandlers = resolveNativeAppHandlerPackages(
+            urlHandlerPackages = urlHandlers,
+            browserPackages = queryViewHandlerPackages(pm, Uri.parse(GENERIC_BROWSER_PROBE_URL)).toSet(),
+            selfPackage = context.packageName,
+        )
+        when (nativeHandlers.size) {
+            0 -> return false
+            1 -> intent.setPackage(nativeHandlers.single())
         }
-        if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
-    return runCatching {
+    if (context !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    return try {
         context.startActivity(intent)
         true
-    }.getOrDefault(false)
+    } catch (_: ActivityNotFoundException) {
+        false
+    } catch (_: SecurityException) {
+        false
+    }
 }
 
 private fun queryViewHandlerPackages(pm: PackageManager, uri: Uri): List<String> {
