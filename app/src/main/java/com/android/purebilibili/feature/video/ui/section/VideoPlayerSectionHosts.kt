@@ -16,6 +16,7 @@ import android.view.Surface
 import android.view.View
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -80,7 +81,9 @@ import com.android.purebilibili.feature.video.screen.TabletTheaterModeController
 import com.android.purebilibili.feature.video.state.VideoPlayerState
 import com.android.purebilibili.feature.video.ui.components.SleepTimerGoodnightOverlay
 import com.android.purebilibili.feature.video.ui.components.SponsorContributionOverlay
+import com.android.purebilibili.feature.video.ui.components.SponsorMuteBanner
 import com.android.purebilibili.feature.video.ui.components.SponsorSkipButton
+import com.android.purebilibili.feature.video.ui.components.SponsorUndoSkipBanner
 import com.android.purebilibili.feature.video.ui.components.VideoAspectRatio
 import com.android.purebilibili.feature.video.ui.components.resolvePlayerViewportAspectRatio
 import com.android.purebilibili.feature.video.ui.components.resolveVideoViewportLayout
@@ -965,10 +968,16 @@ internal fun BoxScope.VideoPlayerSuccessPostOverlayHost(
     activeDanmakuScope: com.android.purebilibili.core.store.DanmakuSettingsScope,
     sponsorSegment: SponsorSegment?,
     showSponsorSkipButton: Boolean,
+    sponsorUndoSkipState: com.android.purebilibili.feature.video.viewmodel.SponsorUndoSkipUiState?,
+    sponsorMuteBannerState: com.android.purebilibili.feature.video.viewmodel.SponsorMuteBannerUiState?,
     suppressTransientOverlaysForTransition: Boolean,
     onSponsorSkip: () -> Unit,
     onSponsorDismiss: () -> Unit,
     onSponsorVote: (Int) -> Unit,
+    onSponsorUndoSkip: () -> Unit,
+    onSponsorUndoSkipDismiss: () -> Unit,
+    onSponsorUndoSkipDownvote: () -> Unit,
+    onSponsorUnmuteNow: () -> Unit,
     sponsorContributionState: SponsorContributionUiState,
     onSponsorContributionEdit: (SponsorContributionEditorAction) -> Unit,
     onSponsorContributionSubmit: () -> Unit,
@@ -987,16 +996,32 @@ internal fun BoxScope.VideoPlayerSuccessPostOverlayHost(
     onReportDanmaku: (Long, Int) -> Unit,
     onDismissDanmakuPoolSheet: () -> Unit,
 ) {
-    SponsorSkipButton(
-        segment = sponsorSegment,
-        visible = showSponsorSkipButton && !suppressTransientOverlaysForTransition,
-        onSkip = onSponsorSkip,
-        onDismiss = onSponsorDismiss,
-        onVote = onSponsorVote,
+    Column(
         modifier = Modifier
             .align(Alignment.BottomEnd)
             .padding(bottom = 60.dp, end = 16.dp),
-    )
+        horizontalAlignment = Alignment.End,
+    ) {
+        SponsorMuteBanner(
+            state = sponsorMuteBannerState,
+            visible = !suppressTransientOverlaysForTransition,
+            onUnmute = onSponsorUnmuteNow,
+        )
+        SponsorUndoSkipBanner(
+            state = sponsorUndoSkipState,
+            visible = !suppressTransientOverlaysForTransition,
+            onUndo = onSponsorUndoSkip,
+            onDownvote = onSponsorUndoSkipDownvote,
+            onDismiss = onSponsorUndoSkipDismiss,
+        )
+        SponsorSkipButton(
+            segment = sponsorSegment,
+            visible = showSponsorSkipButton && !suppressTransientOverlaysForTransition,
+            onSkip = onSponsorSkip,
+            onDismiss = onSponsorDismiss,
+            onVote = onSponsorVote,
+        )
+    }
     if (sponsorContributionState.phase == SponsorContributionPhase.PREVIEWING) {
         AppSurface(
             modifier = Modifier.align(Alignment.TopCenter).padding(top = 16.dp),

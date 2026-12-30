@@ -741,6 +741,11 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
     private val _currentSponsorSegment = MutableStateFlow<SponsorSegment?>(null)
     val currentSponsorSegment = _currentSponsorSegment.asStateFlow()
     private val _sponsorSkipUiState = MutableStateFlow(SponsorSkipUiState())
+    private val _sponsorUndoSkipUiState = MutableStateFlow<SponsorUndoSkipUiState?>(null)
+    val sponsorUndoSkipUiState = _sponsorUndoSkipUiState.asStateFlow()
+    private val _sponsorMuteBannerUiState = MutableStateFlow<SponsorMuteBannerUiState?>(null)
+    val sponsorMuteBannerUiState = _sponsorMuteBannerUiState.asStateFlow()
+    private var sponsorUndoSkipDismissJob: Job? = null
     private val _sponsorProgressMarkers =
         MutableStateFlow<List<com.android.purebilibili.data.model.response.SponsorProgressMarker>>(emptyList())
     val sponsorProgressMarkers = _sponsorProgressMarkers.asStateFlow()
@@ -9709,6 +9714,24 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         }
         sponsorMutedOriginalVolume = null
         sponsorMuteRestoreAtMs = null
+        _sponsorMuteBannerUiState.value = null
+    }
+
+    private fun clearSponsorUndoSkipUi() {
+        sponsorUndoSkipDismissJob?.cancel()
+        sponsorUndoSkipDismissJob = null
+        _sponsorUndoSkipUiState.value = null
+    }
+
+    private fun showSponsorUndoSkipBanner(state: SponsorUndoSkipUiState) {
+        sponsorUndoSkipDismissJob?.cancel()
+        _sponsorUndoSkipUiState.value = state
+        sponsorUndoSkipDismissJob = viewModelScope.launch {
+            delay(5_000L)
+            if (_sponsorUndoSkipUiState.value?.segmentId == state.segmentId) {
+                _sponsorUndoSkipUiState.value = null
+            }
+        }
     }
 
     private fun onPlayerPluginSessionEnded(entry: PlayerPluginSessionEntry) {
@@ -9728,6 +9751,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         _sponsorProgressMarkers.value = emptyList()
         _sponsorSegmentInfo.value = emptyList()
         clearSponsorSkipUi()
+        clearSponsorUndoSkipUi()
         sponsorVideoLabels.value = emptyMap()
         _uiState.update { state ->
             if (state is VideoPlaybackUiState.Success && state.sponsorVideoLabel.isNotEmpty()) {
@@ -10078,7 +10102,20 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                                     endMs = resolvedTargetPositionMs,
                                     trigger = SponsorBlockSkipTrigger.AUTO
                                 )
-                                if (action.showToast) toast(action.reason)
+                                val showUndoBanner = (plugin as? SponsorBlockSessionApi)?.isSkipUndoBannerEnabled() == true
+                                val undoState = if (showUndoBanner) {
+                                    buildSponsorUndoSkipUiState(
+                                        segmentId = action.segmentId,
+                                        categoryName = action.categoryName,
+                                        startMs = action.startMs,
+                                        endMs = resolvedTargetPositionMs,
+                                    )
+                                } else null
+                                if (undoState != null) {
+                                    showSponsorUndoSkipBanner(undoState)
+                                } else if (action.showToast) {
+                                    toast(action.reason)
+                                }
                                 Logger.d(
                                     "PlayerVM",
                                     "Plugin ${entry.definition.name} skip: requested=${action.positionMs}ms, " +
@@ -10103,9 +10140,17 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                                 if (sponsorMutedOriginalVolume == null) {
                                     sponsorMutedOriginalVolume = exoPlayer?.volume
                                     exoPlayer?.volume = 0f
-                                    if (action.showToast) toast(action.reason)
                                 }
                                 sponsorMuteRestoreAtMs = action.untilMs
+                                val mutedSegment = (plugin as? SponsorBlockSessionApi)?.getSegments()
+                                    ?.firstOrNull { it.UUID == action.segmentId }
+                                val label = mutedSegment?.categoryName
+                                    ?: action.reason.substringAfter(":", action.reason).trim().ifBlank { "广告/恰饭" }
+                                _sponsorMuteBannerUiState.value = SponsorMuteBannerUiState(
+                                    segmentId = action.segmentId.orEmpty(),
+                                    categoryName = label,
+                                    untilMs = action.untilMs,
+                                )
                             }
                             SkipAction.None -> {
                                 clearSponsorSkipUi()
@@ -10130,9 +10175,48 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         clearSponsorSkipUi()
     }
 
+    fun undoLastSponsorSkip() {
+        val undoState = _sponsorUndoSkipUiState.value ?: return
+        clearSponsorUndoSkipUi()
+        val plugin = currentSponsorSessionEntry()?.session as? SponsorBlockSessionApi
+        plugin?.suppressAutoSkipForSession(undoState.segmentId)
+        playbackUseCase.seekTo(
+            position = undoState.startMs,
+            resumePlayback = shouldResumePlaybackAfterSponsorBlockSkip(
+                playWhenReadyBeforeSkip = exoPlayer?.playWhenReady == true
+            ),
+        )
+        notifyPluginsOfExplicitSeek(undoState.startMs)
+        toast(w10bStr(R.string.w9v_sponsor_undo_done, "已撤销跳过，回到片段起点"))
+    }
+
+    fun dismissSponsorUndoSkip() {
+        clearSponsorUndoSkipUi()
+    }
+
+    fun voteSponsorUndoSkip(voteType: Int) {
+        val segmentId = _sponsorUndoSkipUiState.value?.segmentId ?: return
+        clearSponsorUndoSkipUi()
+        voteSponsorSegmentById(segmentId, voteType)
+    }
+
+    fun unmuteSponsorSegmentNow() {
+        val muteState = _sponsorMuteBannerUiState.value
+        restoreSponsorMutedVolume()
+        if (muteState != null && muteState.segmentId.isNotBlank()) {
+            (currentSponsorSessionEntry()?.session as? SponsorBlockSessionApi)
+                ?.suppressAutoSkipForSession(muteState.segmentId)
+        }
+        toast(w10bStr(R.string.w9v_sponsor_unmuted_done, "已恢复本段声音"))
+    }
+
     /** Explicit voting is only available for the segment the user is currently reviewing. */
     fun voteCurrentSponsorSegment(voteType: Int) {
         val segmentId = _sponsorSkipUiState.value.segmentId ?: return
+        voteSponsorSegmentById(segmentId, voteType)
+    }
+
+    private fun voteSponsorSegmentById(segmentId: String, voteType: Int) {
         val entry = currentSponsorSessionEntry() ?: return
         val plugin = entry.session as SponsorBlockSessionApi
         val isLocalSegment = plugin.isLocalModeOnly() ||

@@ -472,7 +472,7 @@ class VideoDetailLayoutModePolicyTest {
     @Test
     fun compactPhoneIgnoresFoldablePortraitPreference() {
         assertEquals(
-            ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE,
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
             resolvePhoneVideoRequestedOrientation(
                 autoRotateEnabled = false,
                 fullscreenMode = FullscreenMode.AUTO,
@@ -581,17 +581,9 @@ class VideoDetailLayoutModePolicyTest {
 
     @Test
     fun phoneOrientationPolicy_manualFullscreenRequest_withAutoRotateDisabled_holdsLandscapeUntilConfigurationCatchesUp() {
-        // Regression: with auto-rotate OFF, pressing fullscreen applies SENSOR_LANDSCAPE
-        // directly. Before configuration flips to landscape, isFullscreenMode is still
-        // false. The orientation effect must honor manualFullscreenRequested and keep
-        // requesting landscape, otherwise it returns to USER and yanks the user
-        // back out of fullscreen (#782 class loop on auto-rotate off).
-        // autoRotate off → resolveStableOrientationWhenAutoRotateDisabled converts
-        // SENSOR_LANDSCAPE to a fixed LANDSCAPE side. The pre-fix branch returned
-        // PORTRAIT here and yanked the user
-        // back out of fullscreen.
+        // 窗口仍为竖屏，且尚未选定横屏侧。手动全屏应保留横屏请求并允许任一侧。
         assertEquals(
-            ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE,
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
             resolvePhoneVideoRequestedOrientation(
                 autoRotateEnabled = false,
                 fullscreenMode = FullscreenMode.AUTO,

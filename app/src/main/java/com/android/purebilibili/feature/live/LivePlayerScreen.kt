@@ -3,6 +3,7 @@ package com.android.purebilibili.feature.live
 import com.android.purebilibili.data.repository.LiveDanmakuPermission
 import androidx.lifecycle.LifecycleOwner
 import android.app.Activity
+import com.android.purebilibili.feature.video.screen.resolveSystemPlayerOrientationOverride
 import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.R
@@ -419,7 +420,8 @@ private fun LiveRoomScreen(
         val targetFullscreen = !fullscreenRequested
         if (!targetFullscreen) controls.interactionRequested = false
         manualFullscreenRequested = targetFullscreen
-        manualPortraitHoldActive = !targetFullscreen
+        manualPortraitHoldActive = !targetFullscreen && isLiveOrientationDriven && !isPortraitLive &&
+            !isLiveActivityInMultiWindowMode
         val orientationMode = resolveLiveRequestedOrientationMode(
             displayContext = displayContext,
             isFullscreen = targetFullscreen,
@@ -769,11 +771,13 @@ private fun LiveRoomScreen(
         isPortraitLive = isPortraitLive,
         isScreenLocked = controls.locked,
         isLiveOrientationDriven = isLiveOrientationDriven,
+        fullscreenRequested = fullscreenRequested,
         isFullscreen = isFullscreen,
         manualFullscreenRequested = manualFullscreenRequested,
         manualPortraitHoldActive = manualPortraitHoldActive,
         isLiveActivityInMultiWindowMode = isLiveActivityInMultiWindowMode,
         onReleaseManualPortraitHold = { manualPortraitHoldActive = false },
+        onClearManualFullscreenRequest = { manualFullscreenRequested = false },
         onSensorEnterLandscape = { fullscreenRequested = true },
         onSensorExitToPortrait = {
             controls.interactionRequested = false
@@ -2793,11 +2797,13 @@ private fun LiveRoomOrientationEffects(
     isPortraitLive: Boolean,
     isScreenLocked: Boolean,
     isLiveOrientationDriven: Boolean,
+    fullscreenRequested: Boolean,
     isFullscreen: Boolean,
     manualFullscreenRequested: Boolean,
     manualPortraitHoldActive: Boolean,
     isLiveActivityInMultiWindowMode: Boolean,
     onReleaseManualPortraitHold: () -> Unit,
+    onClearManualFullscreenRequest: () -> Unit,
     onSensorEnterLandscape: () -> Unit,
     onSensorExitToPortrait: () -> Unit,
 ) {
@@ -2834,12 +2840,29 @@ private fun LiveRoomOrientationEffects(
         }
         previousLiveDisplayRole = displayContext.foldableDisplayRole
     }
-    LaunchedEffect(activity, displayContext, liveRequestedOrientationMode, pipPresentation, isScreenLocked) {
+    val systemOrientation = resolveSystemPlayerOrientationOverride(
+        policy = appOrientationPolicy,
+        systemAutoRotateEnabled = systemAutoRotateEnabled,
+        orientationDriven = isLiveOrientationDriven && !isPortraitLive && !isLiveActivityInMultiWindowMode &&
+            !pipPresentation && displayContext.foldPosture != com.android.purebilibili.core.util.AppFoldPosture.Tabletop,
+        manualFullscreenRequested = manualFullscreenRequested,
+        manualPortraitHoldActive = manualPortraitHoldActive,
+        isScreenLocked = isScreenLocked,
+    )
+    val landscape = LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    LaunchedEffect(systemOrientation, landscape, isScreenLocked) {
+        if (!isScreenLocked && landscape != fullscreenRequested &&
+            systemOrientation == ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        ) {
+            if (landscape) onSensorEnterLandscape() else onSensorExitToPortrait()
+        }
+    }
+    LaunchedEffect(activity, displayContext, liveRequestedOrientationMode, pipPresentation, isScreenLocked, systemOrientation) {
         if (pipPresentation) return@LaunchedEffect
         val targetOrientation = if (isScreenLocked) {
             ActivityInfo.SCREEN_ORIENTATION_LOCKED
         } else {
-            liveRequestedOrientationMode.toActivityOrientation()
+            systemOrientation ?: liveRequestedOrientationMode.toActivityOrientation()
         }
         val effectiveOrientation = if (targetOrientation == ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE) {
             com.android.purebilibili.feature.video.screen.resolveCurrentExactLandscapeOrientation(
@@ -2855,6 +2878,7 @@ private fun LiveRoomOrientationEffects(
     }
 
     com.android.purebilibili.feature.video.screen.PhoneAutoRotateSensorEffect(
+        appOrientationPolicy = appOrientationPolicy,
         activity = activity,
         displayContext = displayContext,
         enabled = !pipPresentation && !isPortraitLive && !isScreenLocked,
@@ -2873,8 +2897,7 @@ private fun LiveRoomOrientationEffects(
         landscapeHoldEnabled = landscapeHoldEnabled,
         rotationSensitivity = rotationSensitivity,
         onReleaseManualPortraitHold = onReleaseManualPortraitHold,
-        // 主动请求的全屏由直播间退出操作结束，传感器仍可在两侧横屏之间切换。
-        onClearManualFullscreenRequest = {},
+        onClearManualFullscreenRequest = onClearManualFullscreenRequest,
         onSensorEnterLandscape = onSensorEnterLandscape,
         onSensorExitToPortrait = onSensorExitToPortrait,
     )

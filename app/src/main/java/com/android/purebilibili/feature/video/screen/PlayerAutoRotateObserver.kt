@@ -18,16 +18,22 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
+import com.android.purebilibili.core.store.AppOrientationPolicy
 import com.android.purebilibili.core.store.FullscreenMode
 import com.android.purebilibili.core.util.AppDisplayContext
 import com.android.purebilibili.core.util.PlayerRotationSensitivity
 import com.android.purebilibili.core.util.applyPlayerRequestedOrientation
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun rememberSystemAutoRotateEnabled(
@@ -63,11 +69,54 @@ internal fun rememberSystemAutoRotateEnabled(
     return state
 }
 
+// 同一保护期只安排一次唤醒。到期后按最新角度和当时的窗口状态重新判断。
+internal class PhoneRotationSettler(
+    private val scope: CoroutineScope,
+    private val reevaluate: (Int) -> Unit,
+) {
+    private var pending: Job? = null
+    private var latestDegrees = 0
+
+    fun deferIfNeeded(
+        degrees: Int,
+        candidate: Int?,
+        nowMs: Long,
+        lastLandscapeMs: Long?,
+        lastPortraitMs: Long?,
+    ): Boolean {
+        val remaining = resolvePhoneAutoRotateRemainingSettleMs(
+            candidateOrientation = candidate,
+            lastLandscapeAppliedAtMs = lastLandscapeMs,
+            lastPortraitAppliedAtMs = lastPortraitMs,
+            nowMs = nowMs,
+        )
+        if (remaining == 0L) {
+            cancel()
+            return false
+        }
+        latestDegrees = degrees
+        if (pending == null) {
+            pending = scope.launch {
+                delay(remaining)
+                pending = null
+                reevaluate(latestDegrees)
+            }
+        }
+        return true
+    }
+
+    fun cancel() {
+        pending?.cancel()
+        pending = null
+    }
+}
+
 @Composable
 internal fun PhoneAutoRotateSensorEffect(
     activity: Activity?,
     displayContext: AppDisplayContext,
     enabled: Boolean,
+    appOrientationPolicy: AppOrientationPolicy,
     autoRotateEnabled: Boolean,
     systemAutoRotateEnabled: Boolean,
     isOrientationDrivenFullscreen: Boolean,
@@ -121,11 +170,25 @@ internal fun PhoneAutoRotateSensorEffect(
     }
 
     val latestEnabled = rememberUpdatedState(enabled)
+    LaunchedEffect(appOrientationPolicy, systemAutoRotateEnabled, manualPortraitHoldActive) {
+        if (manualPortraitHoldActive && appOrientationPolicy == AppOrientationPolicy.FOLLOW_SYSTEM &&
+            !systemAutoRotateEnabled
+        ) {
+            onReleaseManualPortraitHold()
+        }
+    }
+    val latestHandBackToSystem = rememberUpdatedState(
+        shouldHandManualFullscreenBackToSystem(
+            appOrientationPolicy, systemAutoRotateEnabled, manualFullscreenRequested,
+        )
+    )
     val latestAutoRotateEnabled = rememberUpdatedState(autoRotateEnabled)
     val latestManualFullscreenRequested = rememberUpdatedState(manualFullscreenRequested)
     val latestManualPortraitHoldActive = rememberUpdatedState(manualPortraitHoldActive)
-    val latestLandscapeHoldEnabled = rememberUpdatedState(landscapeHoldEnabled)
-    val latestRotationSensitivity = rememberUpdatedState(rotationSensitivity)
+    val latestLandscapeHoldEnabled = rememberUpdatedState(autoRotateEnabled && landscapeHoldEnabled)
+    val latestRotationSensitivity = rememberUpdatedState(
+        if (autoRotateEnabled) rotationSensitivity else PlayerRotationSensitivity.STANDARD
+    )
     val latestOrientationDriven = rememberUpdatedState(isOrientationDrivenFullscreen)
     val latestDisplayContext = rememberUpdatedState(displayContext)
     val latestOnReleaseManualPortraitHold = rememberUpdatedState(onReleaseManualPortraitHold)
@@ -133,20 +196,29 @@ internal fun PhoneAutoRotateSensorEffect(
     val latestOnSensorEnterLandscape = rememberUpdatedState(onSensorEnterLandscape)
     val latestOnSensorExitToPortrait = rememberUpdatedState(onSensorExitToPortrait)
 
-    DisposableEffect(context, activity, shouldObserve) {
+    val scope = rememberCoroutineScope()
+    DisposableEffect(
+        context, activity, lifecycleOwner, shouldObserve, appOrientationPolicy, autoRotateEnabled,
+        systemAutoRotateEnabled, manualFullscreenRequested, manualPortraitHoldActive, fullscreenMode,
+    ) {
         val hostActivity = activity
         if (!shouldObserve || hostActivity == null) {
             return@DisposableEffect onDispose {}
         }
 
         val orientationListener = object : OrientationEventListener(context) {
+            val settler = PhoneRotationSettler(scope, ::onOrientationChanged)
+
             override fun onOrientationChanged(orientation: Int) {
                 if (
                     !latestEnabled.value ||
                     !lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) ||
                     !windowInfo.isWindowFocused ||
                     orientation == ORIENTATION_UNKNOWN
-                ) return
+                ) {
+                    settler.cancel()
+                    return
+                }
 
                 val thresholds = latestRotationSensitivity.value.thresholds
                 if (latestManualPortraitHoldActive.value) {
@@ -181,14 +253,29 @@ internal fun PhoneAutoRotateSensorEffect(
                     landscapeEnterMaxDegrees = thresholds.landscapeEnterMax,
                     landscapeKeepMinDegrees = thresholds.landscapeKeepMin,
                     landscapeKeepMaxDegrees = thresholds.landscapeKeepMax,
+                    manualFullscreenRequested = manualFullscreen,
                 )
+                // 保护期只推迟写入方向，横持动作必须立即确认，否则快速回正会被手动请求挡住。
+                val handBackToSystem = latestHandBackToSystem.value
+                val releaseManual = shouldReleaseManualFullscreenRequestAfterSensorTarget(
+                    manualFullscreenRequested = manualFullscreen,
+                    sensorTargetOrientation = candidate,
+                    autoRotateEnabled = sensorAutoRotate || handBackToSystem,
+                )
+                if (releaseManual) {
+                    latestOnClearManualFullscreenRequest.value()
+                    if (handBackToSystem) return
+                }
                 val nowMs = SystemClock.elapsedRealtime()
-                val targetToApply = resolvePhoneAutoRotateTargetToApply(
-                    candidateOrientation = candidate,
-                    lastLandscapeAppliedAtMs = lastLandscapeAppliedAtMsState.value,
+                val deferred = settler.deferIfNeeded(
+                    degrees = orientation,
+                    candidate = candidate,
                     nowMs = nowMs,
-                    lastPortraitAppliedAtMs = lastPortraitAppliedAtMsState.value,
-                ) ?: return
+                    lastLandscapeMs = lastLandscapeAppliedAtMsState.value,
+                    lastPortraitMs = lastPortraitAppliedAtMsState.value,
+                )
+                if (deferred) return
+                val targetToApply = candidate ?: return
 
                 val applied = hostActivity.applyPlayerRequestedOrientation(
                     requestedOrientation = targetToApply,
@@ -202,15 +289,6 @@ internal fun PhoneAutoRotateSensorEffect(
                         lastLandscapeAppliedAtMsState.value = null
                     }
                 } else if (isLandscapeRequestedOrientation(targetToApply)) {
-                    if (
-                        shouldReleaseManualFullscreenRequestAfterSensorTarget(
-                            manualFullscreenRequested = manualFullscreen,
-                            sensorTargetOrientation = targetToApply,
-                            autoRotateEnabled = sensorAutoRotate,
-                        )
-                    ) {
-                        latestOnClearManualFullscreenRequest.value()
-                    }
                     if (applied) {
                         if (sensorAutoRotate) {
                             latestOnSensorEnterLandscape.value?.invoke()
@@ -227,6 +305,7 @@ internal fun PhoneAutoRotateSensorEffect(
         }
 
         onDispose {
+            orientationListener.settler.cancel()
             orientationListener.disable()
         }
     }

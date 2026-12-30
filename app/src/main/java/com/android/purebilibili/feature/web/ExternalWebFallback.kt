@@ -64,6 +64,11 @@ internal fun resolveNativeAppHandlerPackages(
     .distinct()
     .filter { it != selfPackage && it !in browserPackages }
 
+internal fun shouldAttemptNativeAppLaunch(
+    rawUrl: String,
+    preferNativeApp: Boolean,
+): Boolean = preferNativeApp && isAllowedPublicExternalWebUrl(rawUrl)
+
 /**
  * Classifies Instant Reader failures that are better served by automatic browser fallback
  * (SPA shells, non-article layouts, WAF/403 challenges) vs transient offline/timeout errors.
@@ -93,10 +98,13 @@ internal fun openExternalWebWithPrivacyFallback(
     textColor: Int = if (darkTheme) Color.WHITE else Color.BLACK,
     accentColor: Int = textColor,
     miuix: Boolean = false,
+    preferNativeApp: Boolean = false,
 ): Boolean {
     val trimmedUrl = url.trim()
     if (!isAllowedPublicExternalWebUrl(trimmedUrl)) return false
-    if (launchNativeAppHandler(context, trimmedUrl)) return true
+    if (shouldAttemptNativeAppLaunch(trimmedUrl, preferNativeApp) && launchNativeAppHandler(context, trimmedUrl)) {
+        return true
+    }
     val customTabPkg = resolveCustomTabsBrowserPackage(context, trimmedUrl)
     return when (resolveExternalWebLaunchTarget(trimmedUrl, customTabPkg)) {
         ExternalWebLaunchTarget.REJECTED -> false
@@ -121,9 +129,8 @@ internal fun openExternalWebWithPrivacyFallback(
 private fun launchNativeAppHandler(context: Context, url: String): Boolean {
     val pm = context.packageManager
     val uri = Uri.parse(url)
-    val urlHandlers = queryViewHandlerPackages(pm, uri)
     // Never bounce a link back into this app (its own filters are always visible to it).
-    if (context.packageName in urlHandlers) return false
+    if (hasSelfViewHandler(pm, uri, context.packageName)) return false
 
     val intent = Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -132,26 +139,53 @@ private fun launchNativeAppHandler(context: Context, url: String): Boolean {
         // link-handling choice, shows a chooser limited to apps, or throws when only
         // browsers match.
         intent.addFlags(Intent.FLAG_ACTIVITY_REQUIRE_NON_BROWSER)
-    } else {
-        val nativeHandlers = resolveNativeAppHandlerPackages(
-            urlHandlerPackages = urlHandlers,
-            browserPackages = queryViewHandlerPackages(pm, Uri.parse(GENERIC_BROWSER_PROBE_URL)).toSet(),
-            selfPackage = context.packageName,
-        )
-        when (nativeHandlers.size) {
-            0 -> return false
-            1 -> intent.setPackage(nativeHandlers.single())
-        }
+        if (context !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return startExternalActivity(context, intent)
     }
-    if (context !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    return try {
-        context.startActivity(intent)
-        true
-    } catch (_: ActivityNotFoundException) {
-        false
-    } catch (_: SecurityException) {
-        false
+
+    val urlHandlers = queryViewHandlerPackages(pm, uri)
+    val nativeHandlers = resolveNativeAppHandlerPackages(
+        urlHandlerPackages = urlHandlers,
+        browserPackages = queryViewHandlerPackages(pm, Uri.parse(GENERIC_BROWSER_PROBE_URL)).toSet(),
+        selfPackage = context.packageName,
+    )
+    if (nativeHandlers.isEmpty()) return false
+
+    val defaultNativePackage = pm.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
+        ?.activityInfo?.packageName
+        ?.takeIf { it in nativeHandlers }
+    val targetPackage = defaultNativePackage ?: nativeHandlers.singleOrNull()
+    if (targetPackage != null) {
+        intent.setPackage(targetPackage)
+        if (context !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return startExternalActivity(context, intent)
     }
+
+    val primaryIntent = Intent(intent).setPackage(nativeHandlers.first())
+    val extraIntents = nativeHandlers.drop(1)
+        .map { pkg -> Intent(intent).setPackage(pkg) }
+        .toTypedArray()
+    val chooser = Intent.createChooser(primaryIntent, null).apply {
+        putExtra(Intent.EXTRA_INITIAL_INTENTS, extraIntents)
+        if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    return startExternalActivity(context, chooser)
+}
+
+private fun hasSelfViewHandler(pm: PackageManager, uri: Uri, selfPackage: String): Boolean {
+    val selfIntent = Intent(Intent.ACTION_VIEW, uri)
+        .addCategory(Intent.CATEGORY_BROWSABLE)
+        .setPackage(selfPackage)
+    return pm.resolveActivity(selfIntent, 0) != null
+}
+
+private fun startExternalActivity(context: Context, intent: Intent): Boolean = try {
+    context.startActivity(intent)
+    true
+} catch (_: ActivityNotFoundException) {
+    false
+} catch (_: SecurityException) {
+    false
 }
 
 private fun queryViewHandlerPackages(pm: PackageManager, uri: Uri): List<String> {

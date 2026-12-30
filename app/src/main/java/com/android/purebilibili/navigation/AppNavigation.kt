@@ -2844,6 +2844,7 @@ fun AppNavigation(
                         textColor = externalWebTextColor,
                         accentColor = externalWebAccentColor,
                         miuix = externalWebMiuix,
+                        preferNativeApp = true,
                     )
                     if (!opened) uriHandler.openUri(targetUrl)
                 },

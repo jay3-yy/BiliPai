@@ -72,6 +72,13 @@ class ExternalWebFallbackPolicyTest {
     }
 
     @Test
+    fun `native app launch is only attempted when preferred and url is public external web`() {
+        assertTrue(shouldAttemptNativeAppLaunch("https://www.youtube.com/watch?v=dQw4w9WgXcQ", preferNativeApp = true))
+        assertFalse(shouldAttemptNativeAppLaunch("https://www.youtube.com/watch?v=dQw4w9WgXcQ", preferNativeApp = false))
+        assertFalse(shouldAttemptNativeAppLaunch("https://www.bilibili.com/video/BV1xx411c7mD", preferNativeApp = true))
+    }
+
+    @Test
     fun `auto fallback triggers on spa extraction and waf errors but not on offline timeouts`() {
         assertTrue(shouldAutoFallbackInstantArticleError(InteractiveWebPageUnavailable("https://sv.socpk.com/s/1", "调查")))
         assertTrue(shouldAutoFallbackInstantArticleError(ArticleContentUnavailable("暂时无法提取原文正文")))

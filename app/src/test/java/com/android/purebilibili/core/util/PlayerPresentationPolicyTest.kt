@@ -71,11 +71,33 @@ class PlayerPresentationPolicyTest {
 
 
     @Test
-    fun `Pura X Max cover stays in-window across landscape, portrait grip, and letterboxed lock`() {
+    fun `Pura cover uses in-window fullscreen only for landscape-natural rotations`() {
+        val upright = puraCover(421, 616, Configuration.ORIENTATION_PORTRAIT, Surface.ROTATION_0)
+        assertEquals(AppFoldableDisplayRole.Cover, upright.foldableDisplayRole)
+        val inline = resolvePlayerPresentationPolicy(
+            displayContext = upright,
+            isLandscape = false,
+            userFullscreenIntent = false,
+            prefersManualFullscreen = false,
+            isInMultiWindowMode = false,
+        )
+        assertFalse(inline.usesInWindowFullscreen)
+        assertTrue(inline.isOrientationDriven)
+        assertFalse(inline.isFullscreen)
+        assertFalse(inline.shouldHandleBackAsExitFullscreen)
+        val rotated = resolvePlayerPresentationPolicy(
+            displayContext = puraCover(616, 421, Configuration.ORIENTATION_LANDSCAPE, Surface.ROTATION_90),
+            isLandscape = true,
+            userFullscreenIntent = false,
+            prefersManualFullscreen = false,
+            isInMultiWindowMode = false,
+        )
+        assertTrue(rotated.orientationGeneratedFullscreen)
+        assertTrue(rotated.shouldHandleBackAsExitFullscreen)
+
         listOf(
-            puraCover(widthDp = 616, heightDp = 421, orientation = Configuration.ORIENTATION_LANDSCAPE, rotation = Surface.ROTATION_0),
-            puraCover(widthDp = 421, heightDp = 616, orientation = Configuration.ORIENTATION_PORTRAIT, rotation = Surface.ROTATION_90),
-            puraCover(widthDp = 421, heightDp = 616, orientation = Configuration.ORIENTATION_PORTRAIT, rotation = Surface.ROTATION_0),
+            puraCover(616, 421, Configuration.ORIENTATION_LANDSCAPE, Surface.ROTATION_0),
+            puraCover(421, 616, Configuration.ORIENTATION_PORTRAIT, Surface.ROTATION_90),
         ).forEach { displayContext ->
             val presentation = resolvePlayerPresentationPolicy(
                 displayContext = displayContext,

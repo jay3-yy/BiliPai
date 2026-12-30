@@ -1019,8 +1019,14 @@ fun BangumiPlayerScreen(
         val activity = context.findActivity() ?: return
         val nextFullscreen = !isFullscreen
         userRequestedFullscreen = nextFullscreen
-        manualPortraitHoldActive = !nextFullscreen
-        val effectiveTarget = if (
+        manualPortraitHoldActive = !nextFullscreen && playerPresentation.isOrientationDriven &&
+            !isActivityInMultiWindowMode &&
+            com.android.purebilibili.feature.video.screen.shouldHoldPortraitAfterPhoneExit(
+                appOrientationPolicy, systemAutoRotateEnabled,
+            )
+        val effectiveTarget = if (manualPortraitHoldActive) {
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        } else if (
             !sensorAutoRotateEnabled &&
             !systemAutoRotateEnabled &&
             target == ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
@@ -1118,6 +1124,7 @@ fun BangumiPlayerScreen(
     LaunchedEffect(
         hostActivity,
         sensorAutoRotateEnabled,
+        manualPortraitHoldActive,
         systemAutoRotateEnabled,
         appOrientationPolicy,
         allowLandscapeSplitDetail,
@@ -1149,7 +1156,11 @@ fun BangumiPlayerScreen(
             !isPlayerScreenLocked &&
             appOrientationPolicy == com.android.purebilibili.core.store.AppOrientationPolicy.FOLLOW_SYSTEM
         ) {
-            val targetOrientation = if (userRequestedFullscreen) {
+            val targetOrientation = if (manualPortraitHoldActive && systemAutoRotateEnabled &&
+                playerPresentation.isOrientationDriven
+            ) {
+                ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            } else if (userRequestedFullscreen) {
                 com.android.purebilibili.feature.video.screen.resolveCurrentExactLandscapeOrientation(
                     hostActivity?.requestedOrientation
                 ) ?: ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
@@ -1200,6 +1211,7 @@ fun BangumiPlayerScreen(
 
     // 自动检测设备方向变化；统一复用共享旋转监听，播放器锁定时不再响应传感器。
     com.android.purebilibili.feature.video.screen.PhoneAutoRotateSensorEffect(
+        appOrientationPolicy = appOrientationPolicy,
         activity = hostActivity,
         displayContext = displayContext,
         enabled = !isInPipMode && !isPlayerScreenLocked && !allowLandscapeSplitDetail && !usesInWindowFullscreen,

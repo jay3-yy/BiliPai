@@ -1,6 +1,7 @@
 package com.android.purebilibili.feature.video.screen
 
 import android.content.pm.ActivityInfo
+import com.android.purebilibili.core.store.AppOrientationPolicy
 import com.android.purebilibili.core.store.FullscreenMode
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -9,6 +10,98 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class VideoDetailFullscreenOrientationPolicyTest {
+
+    private fun followSystemOrientation(manual: Boolean, hold: Boolean) =
+        resolvePhoneVideoRequestedOrientation(
+            autoRotateEnabled = false,
+            systemAutoRotateEnabled = true,
+            fullscreenMode = FullscreenMode.HORIZONTAL,
+            isCompactDevice = true,
+            isOrientationDrivenFullscreen = true,
+            isFullscreenMode = !hold,
+            isCurrentlyLandscape = true,
+            manualFullscreenRequested = manual,
+            manualPortraitHoldActive = hold,
+            appOrientationPolicy = AppOrientationPolicy.FOLLOW_SYSTEM,
+        )
+
+    @Test
+    fun followSystemShrinkOverridesLandscapeUntilUpright() {
+        val hold = shouldHoldPortraitAfterPhoneExit(AppOrientationPolicy.FOLLOW_SYSTEM, true)
+        assertTrue(hold)
+        assertFalse(resolveVideoDetailFullscreenMode(
+            isOrientationDrivenFullscreen = true,
+            isLandscape = true,
+            userRequestedFullscreen = false,
+            isInMultiWindowMode = false,
+            manualPortraitHoldActive = hold,
+        ))
+        assertFalse(shouldReleasePhoneManualPortraitHold(90))
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, followSystemOrientation(false, hold))
+        assertTrue(shouldReleasePhoneManualPortraitHold(0))
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, followSystemOrientation(false, false))
+    }
+
+    @Test
+    fun followSystemManualExpansionReleasesOnlyAfterPhysicalLandscape() {
+        val handBack = shouldHandManualFullscreenBackToSystem(
+            AppOrientationPolicy.FOLLOW_SYSTEM, systemAutoRotateEnabled = true,
+            manualFullscreenRequested = true,
+        )
+        assertTrue(handBack)
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, followSystemOrientation(true, false))
+        fun releasesAt(degrees: Int): Boolean {
+            val target = resolvePhoneAutoRotateRequestedOrientation(
+                orientationDegrees = degrees,
+                isCurrentlyLandscape = true,
+                manualFullscreenRequested = true,
+                allowPortraitTransitions = false,
+            )
+            return shouldReleaseManualFullscreenRequestAfterSensorTarget(true, target, handBack)
+        }
+        assertFalse(releasesAt(0))
+        assertFalse(releasesAt(45))
+        assertFalse(releasesAt(225))
+        assertTrue(releasesAt(90))
+        assertTrue(releasesAt(270))
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, followSystemOrientation(false, false))
+    }
+
+    @Test
+    fun liveAndOfflineReleaseTheWindowOnlyAfterManualRequestsEnd() {
+        fun orientation(
+            manual: Boolean = false,
+            hold: Boolean = false,
+            isScreenLocked: Boolean = false,
+            phone: Boolean = true,
+            systemRotation: Boolean = true,
+        ) = resolveSystemPlayerOrientationOverride(
+            policy = AppOrientationPolicy.FOLLOW_SYSTEM,
+            systemAutoRotateEnabled = systemRotation,
+            orientationDriven = phone,
+            manualFullscreenRequested = manual,
+            manualPortraitHoldActive = hold,
+            isScreenLocked = isScreenLocked,
+        )
+
+        assertNull(orientation(manual = true))
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, orientation())
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, orientation(hold = true))
+        assertNull(orientation(isScreenLocked = true))
+        assertNull(orientation(phone = false, hold = true))
+        assertNull(orientation(systemRotation = false))
+    }
+
+    @Test
+    fun systemLockAndNonSystemPoliciesDoNotHandBackManualFullscreen() {
+        val follow = AppOrientationPolicy.FOLLOW_SYSTEM
+        assertFalse(shouldHoldPortraitAfterPhoneExit(follow, false))
+        assertFalse(shouldHandManualFullscreenBackToSystem(follow, false, true))
+        assertTrue(shouldHandManualFullscreenBackToSystem(follow, true, true))
+        assertFalse(shouldHandManualFullscreenBackToSystem(follow, true, false))
+        assertFalse(shouldHandManualFullscreenBackToSystem(AppOrientationPolicy.AUTO, true, true))
+        assertFalse(shouldHoldPortraitAfterPhoneExit(AppOrientationPolicy.LOCK_LANDSCAPE, true))
+    }
 
     @Test
     fun nearSquareFullscreenStillProvidesCommentsOutsidePortraitPager() {

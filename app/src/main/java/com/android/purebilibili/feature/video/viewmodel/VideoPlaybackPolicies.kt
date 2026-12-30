@@ -86,6 +86,39 @@ data class SponsorSkipUiState(
     val label: String? = null
 )
 
+data class SponsorUndoSkipUiState(
+    val segmentId: String,
+    val categoryName: String,
+    val startMs: Long,
+    val endMs: Long,
+    val savedSeconds: Int,
+)
+
+data class SponsorMuteBannerUiState(
+    val segmentId: String,
+    val categoryName: String,
+    val untilMs: Long,
+)
+
+internal fun buildSponsorUndoSkipUiState(
+    segmentId: String?,
+    categoryName: String?,
+    startMs: Long?,
+    endMs: Long,
+): SponsorUndoSkipUiState? {
+    val id = segmentId?.takeIf { it.isNotBlank() } ?: return null
+    val start = startMs?.coerceAtLeast(0L) ?: return null
+    if (endMs <= start) return null
+    val savedSeconds = ((endMs - start) / 1_000L).coerceAtLeast(1L).toInt()
+    return SponsorUndoSkipUiState(
+        segmentId = id,
+        categoryName = categoryName.orEmpty().ifBlank { "广告/恰饭" },
+        startMs = start,
+        endMs = endMs,
+        savedSeconds = savedSeconds,
+    )
+}
+
 internal data class SponsorContributionRequest(
     val plugin: SponsorBlockSessionApi,
     val entry: PlayerPluginSessionEntry,
