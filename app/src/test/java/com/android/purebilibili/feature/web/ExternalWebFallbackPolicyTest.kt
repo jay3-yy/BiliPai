@@ -45,6 +45,33 @@ class ExternalWebFallbackPolicyTest {
     }
 
     @Test
+    fun `native app handlers exclude browsers and self so youtube links reach youtube clients`() {
+        val browsers = setOf("com.android.chrome", "mark.via.gp")
+        assertEquals(
+            listOf("com.google.android.youtube", "app.morphe.android.youtube"),
+            resolveNativeAppHandlerPackages(
+                urlHandlerPackages = listOf(
+                    "com.google.android.youtube",
+                    "app.morphe.android.youtube",
+                    "com.android.chrome",
+                    "mark.via.gp",
+                    "app.morphe.android.youtube",
+                ),
+                browserPackages = browsers,
+                selfPackage = "com.android.purebilibili",
+            ),
+        )
+        assertEquals(
+            emptyList<String>(),
+            resolveNativeAppHandlerPackages(
+                urlHandlerPackages = listOf("com.android.chrome", "mark.via.gp", "com.android.purebilibili"),
+                browserPackages = browsers,
+                selfPackage = "com.android.purebilibili",
+            ),
+        )
+    }
+
+    @Test
     fun `auto fallback triggers on spa extraction and waf errors but not on offline timeouts`() {
         assertTrue(shouldAutoFallbackInstantArticleError(InteractiveWebPageUnavailable("https://sv.socpk.com/s/1", "调查")))
         assertTrue(shouldAutoFallbackInstantArticleError(ArticleContentUnavailable("暂时无法提取原文正文")))

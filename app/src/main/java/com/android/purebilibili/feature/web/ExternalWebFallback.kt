@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import com.android.purebilibili.core.plugin.feed.ArticleContentUnavailable
 import com.android.purebilibili.core.plugin.feed.ArticleHttpFailure
@@ -21,6 +22,7 @@ private const val EXTRA_CUSTOM_TABS_SHARE_STATE = "androidx.browser.customtabs.e
 private const val CUSTOM_TABS_COLOR_SCHEME_LIGHT = 1
 private const val CUSTOM_TABS_COLOR_SCHEME_DARK = 2
 private const val CUSTOM_TABS_SHARE_STATE_ON = 1
+private const val GENERIC_BROWSER_PROBE_URL = "https://example.invalid/"
 
 internal enum class ExternalWebLaunchTarget {
     CUSTOM_TAB,
@@ -49,6 +51,19 @@ internal fun resolveExternalWebLaunchTarget(
 }
 
 /**
+ * Apps that can handle [rawUrl] but are not general-purpose browsers (e.g. YouTube or a
+ * patched YouTube client for youtube.com links). Browsers are the apps that also handle an
+ * arbitrary https URL; this app itself is never a target.
+ */
+internal fun resolveNativeAppHandlerPackages(
+    urlHandlerPackages: List<String>,
+    browserPackages: Set<String>,
+    selfPackage: String,
+): List<String> = urlHandlerPackages
+    .distinct()
+    .filter { it != selfPackage && it !in browserPackages }
+
+/**
  * Classifies Instant Reader failures that are better served by automatic browser fallback
  * (SPA shells, non-article layouts, WAF/403 challenges) vs transient offline/timeout errors.
  */
@@ -61,6 +76,8 @@ internal fun shouldAutoFallbackInstantArticleError(error: Throwable): Boolean = 
 
 /**
  * A+B privacy-preserving external web launcher:
+ * 0. If a native (non-browser) app handles the link, hand it to that app so the user's
+ *    "open supported links" choice is honored instead of being forced into a browser tab.
  * 1. Prefer a verified external browser supporting Custom Tabs (no referrer leaked).
  * 2. When no Custom Tabs browser is available (or launch fails), fall back to the
  *    ephemeral, zero-cookie-sync `:web_public` [PublicWebFallbackActivity].
@@ -76,6 +93,8 @@ internal fun openExternalWebWithPrivacyFallback(
     miuix: Boolean = false,
 ): Boolean {
     val trimmedUrl = url.trim()
+    if (!isAllowedPublicExternalWebUrl(trimmedUrl)) return false
+    if (launchNativeAppHandler(context, trimmedUrl)) return true
     val customTabPkg = resolveCustomTabsBrowserPackage(context, trimmedUrl)
     return when (resolveExternalWebLaunchTarget(trimmedUrl, customTabPkg)) {
         ExternalWebLaunchTarget.REJECTED -> false
@@ -95,6 +114,41 @@ internal fun openExternalWebWithPrivacyFallback(
             context, trimmedUrl, title, darkTheme, surfaceColor, textColor, accentColor, miuix,
         )
     }
+}
+
+private fun launchNativeAppHandler(context: Context, url: String): Boolean {
+    val pm = context.packageManager
+    val uri = Uri.parse(url)
+    val urlHandlers = queryViewHandlerPackages(pm, uri)
+    val nativeHandlers = resolveNativeAppHandlerPackages(
+        urlHandlerPackages = urlHandlers,
+        browserPackages = queryViewHandlerPackages(pm, Uri.parse(GENERIC_BROWSER_PROBE_URL)).toSet(),
+        selfPackage = context.packageName,
+    )
+    if (nativeHandlers.isEmpty()) return false
+
+    val intent = Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE).apply {
+        when {
+            nativeHandlers.size == 1 -> setPackage(nativeHandlers.single())
+            // Several native apps (e.g. official YouTube and a patched client): let the system
+            // apply the user's link-handling preference, or show a chooser limited to apps.
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && context.packageName !in urlHandlers ->
+                addFlags(Intent.FLAG_ACTIVITY_REQUIRE_NON_BROWSER)
+            else -> return false
+        }
+        if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    return runCatching {
+        context.startActivity(intent)
+        true
+    }.getOrDefault(false)
+}
+
+private fun queryViewHandlerPackages(pm: PackageManager, uri: Uri): List<String> {
+    val intent = Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE)
+    return pm.queryIntentActivities(intent, PackageManager.MATCH_ALL)
+        .mapNotNull { it.activityInfo?.packageName }
+        .distinct()
 }
 
 private fun resolveCustomTabsBrowserPackage(context: Context, url: String): String? {
