@@ -25,7 +25,10 @@ internal fun resolveBilibiliWebUserAgent(url: String, baseUserAgent: String): St
 internal const val BILIBILI_TOY_WEB_SHIM = """
 (function() {
   var path = (location.pathname || '').toLowerCase();
-  var isToy = path === '/toy' || path.indexOf('/toy/') === 0 || path.indexOf('/btoy/') === 0 || path.indexOf('/h5/btoy/') === 0;
+  var isToy = path === '/toy' || path.indexOf('/toy/') === 0 ||
+    path === '/btoy' || path.indexOf('/btoy/') === 0 ||
+    path === '/h5/toy' || path.indexOf('/h5/toy/') === 0 ||
+    path === '/h5/btoy' || path.indexOf('/h5/btoy/') === 0;
   if (!isToy) return;
   if (!window.biliInjectV2) {
     window.biliInjectV2 = {

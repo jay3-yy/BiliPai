@@ -6,6 +6,18 @@ import java.net.URI
 internal const val BILIBILI_WEB_COOKIE_TARGET = "https://www.bilibili.com"
 internal val BILIBILI_WEB_COOKIE_DOMAINS = listOf("bilibili.com", "biligame.com")
 
+internal data class BilibiliWebCookieEntry(
+    val targetUrl: String,
+    val header: String,
+)
+
+internal fun resolveBilibiliWebCookieTarget(domain: String): String? {
+    if (domain.isBlank() || domain.any { it <= ' ' || it == ';' || it == ',' || it == '=' || it == '/' }) {
+        return null
+    }
+    return "https://www.$domain"
+}
+
 internal fun buildBilibiliWebCookie(
     name: String,
     value: String,
@@ -14,8 +26,8 @@ internal fun buildBilibiliWebCookie(
     if (name.isBlank() || value.isBlank()) return null
     if (name.any { it <= ' ' || it == ';' || it == ',' || it == '=' }) return null
     if (value.any { it < ' ' || it == ';' }) return null
-    if (domain.isBlank() || domain.any { it <= ' ' || it == ';' || it == ',' || it == '=' }) return null
-    return "$name=$value; Domain=.$domain; Path=/; Secure; SameSite=Lax"
+    if (resolveBilibiliWebCookieTarget(domain) == null) return null
+    return "$name=$value; Domain=.$domain; Path=/; Secure; SameSite=None"
 }
 
 internal fun buildExpiredBilibiliWebCookie(
@@ -24,8 +36,31 @@ internal fun buildExpiredBilibiliWebCookie(
 ): String? {
     if (name.isBlank()) return null
     if (name.any { it <= ' ' || it == ';' || it == ',' || it == '=' }) return null
-    if (domain.isBlank() || domain.any { it <= ' ' || it == ';' || it == ',' || it == '=' }) return null
-    return "$name=; Domain=.$domain; Path=/; Secure; SameSite=Lax; Max-Age=0"
+    if (resolveBilibiliWebCookieTarget(domain) == null) return null
+    return "$name=; Domain=.$domain; Path=/; Secure; SameSite=None; Max-Age=0"
+}
+
+internal fun buildBilibiliWebCookieEntries(
+    cookies: Map<String, String?>,
+    loginCookieNames: Set<String>,
+    domains: List<String> = BILIBILI_WEB_COOKIE_DOMAINS,
+): List<BilibiliWebCookieEntry> = buildList {
+    for (domain in domains) {
+        val targetUrl = resolveBilibiliWebCookieTarget(domain) ?: continue
+        for ((name, value) in cookies) {
+            if (value == null) continue
+            buildBilibiliWebCookie(name, value, domain)?.let { header ->
+                add(BilibiliWebCookieEntry(targetUrl = targetUrl, header = header))
+            }
+        }
+        for (name in loginCookieNames) {
+            if (cookies[name].isNullOrBlank()) {
+                buildExpiredBilibiliWebCookie(name, domain)?.let { header ->
+                    add(BilibiliWebCookieEntry(targetUrl = targetUrl, header = header))
+                }
+            }
+        }
+    }
 }
 
 internal fun shouldEnableThirdPartyCookiesForBilibiliPage(url: String): Boolean {

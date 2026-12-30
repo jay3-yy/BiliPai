@@ -18,10 +18,17 @@ import kotlin.coroutines.resume
 
 private val cookieSyncLock = Mutex()
 
+internal fun resolveWebCookieManager(browser: WebView?): CookieManager =
+    if (browser != null && WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
+        WebViewCompat.getProfile(browser).cookieManager
+    } else {
+        CookieManager.getInstance()
+    }
+
 /** Resolve the current main account at page creation, including after an Activity is restored. */
 internal suspend fun syncBilibiliLoginCookies(context: Context, browser: WebView? = null) {
     cookieSyncLock.withLock {
-        val cookies = withContext(Dispatchers.IO) {
+        val cookiesBundle = withContext(Dispatchers.IO) {
             requireNotNull(context.contentResolver.call(
                 WebHostBridgeProvider.uri(context),
                 WebHostBridgeProvider.READ_COOKIES,
@@ -29,44 +36,46 @@ internal suspend fun syncBilibiliLoginCookies(context: Context, browser: WebView
                 null,
             ))
         }
-        withContext(Dispatchers.Main) {
-            val manager = if (browser != null &&
-                WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
-            ) {
-                WebViewCompat.getProfile(browser).cookieManager
-            } else {
-                CookieManager.getInstance()
+        val cookieMap = buildMap<String, String?> {
+            for (name in cookiesBundle.keySet()) {
+                put(name, cookiesBundle.getString(name))
             }
-            manager.setAcceptCookie(true)
-            val headers = buildList {
-                for (domain in BILIBILI_WEB_COOKIE_DOMAINS) {
-                    for (name in cookies.keySet()) {
-                        val value = cookies.getString(name) ?: continue
-                        buildBilibiliWebCookie(name, value, domain)?.let { add(it) }
-                    }
-                    for (name in WEB_LOGIN_COOKIE_NAMES) {
-                        if (cookies.getString(name).isNullOrBlank()) {
-                            buildExpiredBilibiliWebCookie(name, domain)?.let { add(it) }
-                        }
-                    }
-                }
-            }
-            for (header in headers) {
-                manager.setCookie(BILIBILI_WEB_COOKIE_TARGET, header)
-            }
+        }
+        val entries = buildBilibiliWebCookieEntries(
+            cookies = cookieMap,
+            loginCookieNames = WEB_LOGIN_COOKIE_NAMES,
+        )
+        val manager = withContext(Dispatchers.Main) {
+            val resolvedManager = resolveWebCookieManager(browser)
+            resolvedManager.setAcceptCookie(true)
+            writeCookieEntriesAndAwait(resolvedManager, entries)
+            resolvedManager
+        }
+        withContext(Dispatchers.IO) {
             manager.flush()
         }
     }
 }
 
-internal suspend fun writeCookiesAndAwait(manager: CookieManager, headers: List<String>): Boolean {
-    if (headers.isEmpty()) return false
+internal suspend fun writeCookiesAndAwait(manager: CookieManager, headers: List<String>): Boolean =
+    writeCookieEntriesAndAwait(
+        manager = manager,
+        entries = headers.map { header ->
+            BilibiliWebCookieEntry(targetUrl = BILIBILI_WEB_COOKIE_TARGET, header = header)
+        },
+    )
+
+internal suspend fun writeCookieEntriesAndAwait(
+    manager: CookieManager,
+    entries: List<BilibiliWebCookieEntry>,
+): Boolean {
+    if (entries.isEmpty()) return false
     return withTimeoutOrNull(2_000L) {
         coroutineScope {
-            headers.map { header ->
+            entries.map { entry ->
                 async {
                     suspendCancellableCoroutine<Boolean> { continuation ->
-                        manager.setCookie(BILIBILI_WEB_COOKIE_TARGET, header) { accepted ->
+                        manager.setCookie(entry.targetUrl, entry.header) { accepted ->
                             if (continuation.isActive) continuation.resume(accepted)
                         }
                     }

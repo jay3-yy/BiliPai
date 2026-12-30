@@ -146,6 +146,7 @@ open class IsolatedWebBrowserActivity : ComponentActivity() {
     }
 
     private var webView: BrowserWebView? = null
+    private val pendingPopupWebViews = linkedSetOf<BrowserWebView>()
     private var handlerFlags: Int = 0
     private var currentPageUrl: String = ""
     private val visibility by lazy { WebHostWindowVisibility(this) }
@@ -382,6 +383,7 @@ open class IsolatedWebBrowserActivity : ComponentActivity() {
         val shortReviewReport = isShortReviewReportUrl(initialUrl)
         val creatorWeeklyReport = isCreatorWeeklyReportUrl(initialUrl)
         val bilibiliWebPage = shouldEnableThirdPartyCookiesForBilibiliPage(currentPageUrl)
+        var toyDocumentStartScriptRegistered = false
         val browser = BrowserWebView(browserThemeContext(this, darkTheme)).apply {
             if (intent.getBooleanExtra(EXTRA_SCROLL_HAPTIC, false)) {
                 onScrollBoundary = {
@@ -457,7 +459,7 @@ open class IsolatedWebBrowserActivity : ComponentActivity() {
                         currentPageUrl = loadedUrl
                         if (shouldEnableThirdPartyCookiesForBilibiliPage(loadedUrl)) {
                             view.settings.userAgentString = resolveBilibiliWebUserAgent(loadedUrl, MOBILE_USER_AGENT)
-                            CookieManager.getInstance().setAcceptThirdPartyCookies(view, true)
+                            resolveWebCookieManager(view).setAcceptThirdPartyCookies(view, true)
                         }
                     }
                 }
@@ -470,7 +472,7 @@ open class IsolatedWebBrowserActivity : ComponentActivity() {
                 override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                     super.onPageStarted(view, url, favicon)
                     // 不支持 document start script 的 WebView 兜底
-                    if (url != null && isBilibiliToyPageUrl(url)) {
+                    if (!toyDocumentStartScriptRegistered && url != null && isBilibiliToyPageUrl(url)) {
                         view.evaluateJavascript(BILIBILI_TOY_WEB_SHIM, null)
                     }
                 }
@@ -502,13 +504,13 @@ open class IsolatedWebBrowserActivity : ComponentActivity() {
             }
         }
         if (bilibiliWebPage) {
-            CookieManager.getInstance().setAcceptThirdPartyCookies(browser, true)
+            resolveWebCookieManager(browser).setAcceptThirdPartyCookies(browser, true)
         }
         webView = browser
         if (bilibiliWebPage &&
             WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
         ) {
-            runCatching {
+            toyDocumentStartScriptRegistered = runCatching {
                 // 需早于 toy-host 初始化执行，否则它会认为 biliInjectV2 不可用
                 WebViewCompat.addDocumentStartJavaScript(
                     browser,
@@ -519,7 +521,7 @@ open class IsolatedWebBrowserActivity : ComponentActivity() {
                         "https://www.bebox.net",
                     ),
                 )
-            }
+            }.isSuccess
         }
         root.addView(browser)
         if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
@@ -535,6 +537,7 @@ open class IsolatedWebBrowserActivity : ComponentActivity() {
             finish()
             return
         }
+        if (isFinishing || isDestroyed || webView !== browser) return
         if (restoreHistory == null || !browser.restoreRequestedPage(restoreHistory, initialUrl)) {
             browser.loadRequestedUrl(currentPageUrl)
         } else {
@@ -573,6 +576,9 @@ open class IsolatedWebBrowserActivity : ComponentActivity() {
 
     override fun onDestroy() {
         WebViewProcessTimerBudget.deactivate(this)
+        val popups = pendingPopupWebViews.toList()
+        pendingPopupWebViews.clear()
+        popups.forEach { it.release() }
         webView?.release()
         webView = null
         super.onDestroy()
@@ -617,15 +623,23 @@ open class IsolatedWebBrowserActivity : ComponentActivity() {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
         }
+        pendingPopupWebViews.add(popup)
         var routed = false
+        var disposed = false
+        fun disposePopup(rendererGone: Boolean = false) {
+            if (disposed) return
+            disposed = true
+            pendingPopupWebViews.remove(popup)
+            popup.release(rendererGone = rendererGone)
+        }
         fun route(rawUrl: String?) {
             val url = rawUrl?.trim().orEmpty()
             if (routed || url.isEmpty() || url.startsWith("about:", true) || url.startsWith("javascript:", true)) return
             routed = true
             popup.stopLoading()
+            disposePopup()
             owner.post {
-                popup.destroy()
-                if (isFinishing) return@post
+                if (isFinishing || isDestroyed || webView !== owner) return@post
                 if (!interceptUrl(owner, url, hasUserGesture = true, creatorWeeklyReport = creatorWeeklyReport)) {
                     owner.loadUrl(url)
                 }
@@ -649,6 +663,11 @@ open class IsolatedWebBrowserActivity : ComponentActivity() {
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 super.onPageStarted(view, url, favicon)
                 route(url)
+            }
+
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                disposePopup(rendererGone = true)
+                return true
             }
         }
         transport.webView = popup
