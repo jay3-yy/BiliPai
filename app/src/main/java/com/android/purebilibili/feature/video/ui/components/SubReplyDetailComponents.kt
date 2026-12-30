@@ -1046,45 +1046,21 @@ internal fun SubReplyDetailContent(
                                             .padding(horizontal = 4.dp, vertical = 6.dp)
                                     )
                                 } else if (rootReply != null) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                                    ) {
-                                        SubReplyStyleToggleButton(
-                                            threaded = threadedRepliesEnabled,
-                                            enabled = !isLoading,
-                                            tint = appearance.sortTint,
-                                            onToggle = {
-                                                val nextThreaded = !threadedRepliesEnabled
-                                                styleMorphState.requestAnimatedToggle()
-                                                collapsedBranches = emptySet()
-                                                styleMorphScope.launch {
-                                                    SettingsManager.setSubReplyThreadedEnabled(context, nextThreaded)
-                                                }
-                                            },
-                                        )
-                                        Row(
-                                            modifier = Modifier
-                                                .testTag(SUB_REPLY_DETAIL_SORT_TAG)
-                                                .clickable(enabled = !isLoading) { onSortModeChange(sortMode.toggled()) }
-                                                .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                                                .padding(horizontal = 6.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            AppIcon(
-                                                imageVector = Icons.AutoMirrored.Outlined.Sort,
-                                                contentDescription = stringResource(R.string.w10v_switch_subreply_sort),
-                                                tint = appearance.sortTint,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                            AppText(
-                                                text = sortMode.label,
-                                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                                                color = appearance.sortTint
-                                            )
-                                        }
-                                    }
+                                    SubReplySectionActions(
+                                        threaded = threadedRepliesEnabled,
+                                        sortMode = sortMode,
+                                        enabled = !isLoading,
+                                        tint = appearance.sortTint,
+                                        onSortModeChange = onSortModeChange,
+                                        onToggle = {
+                                            val nextThreaded = !threadedRepliesEnabled
+                                            styleMorphState.requestAnimatedToggle()
+                                            collapsedBranches = emptySet()
+                                            styleMorphScope.launch {
+                                                SettingsManager.setSubReplyThreadedEnabled(context, nextThreaded)
+                                            }
+                                        },
+                                    )
                                 }
                             }
                             AppHorizontalDivider(
@@ -1451,6 +1427,49 @@ private fun Modifier.subReplyStyleMorphLayer(
             translationY = 0f
             alpha = 1f
             renderEffect = null
+        }
+    }
+}
+
+@Composable
+private fun SubReplySectionActions(
+    threaded: Boolean,
+    sortMode: SubReplySortMode,
+    enabled: Boolean,
+    tint: Color,
+    onSortModeChange: (SubReplySortMode) -> Unit,
+    onToggle: () -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        SubReplyStyleToggleButton(
+            threaded = threaded,
+            enabled = enabled,
+            tint = tint,
+            onToggle = onToggle,
+        )
+        Row(
+            modifier = Modifier
+                .testTag(SUB_REPLY_DETAIL_SORT_TAG)
+                .clickable(enabled = enabled) { onSortModeChange(sortMode.toggled()) }
+                .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                .padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            AppIcon(
+                imageVector = Icons.AutoMirrored.Outlined.Sort,
+                contentDescription = stringResource(R.string.w10v_switch_subreply_sort),
+                tint = tint,
+                modifier = Modifier.size(16.dp),
+            )
+            AppText(
+                text = sortMode.label,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                color = tint,
+            )
         }
     }
 }
