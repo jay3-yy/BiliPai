@@ -113,6 +113,7 @@ data class LiquidGlassAdvancedSettings(
     val contentReadability: Float = 0.62f,
     val chromaticAberration: Float = 0.56f,
     val contentDistortion: Float = 0.45f,
+    val fullEdgeDragDispersion: Boolean = true,
 )
 
 internal fun normalizeLiquidGlassAdvancedValue(value: Float, fallback: Float): Float =
@@ -169,12 +170,16 @@ internal fun resolveLiquidGlassAdvancedSettings(
     contentReadability: Float?,
     chromaticAberration: Float?,
     contentDistortion: Float?,
+    fullEdgeDragDispersion: Boolean? = null,
 ): LiquidGlassAdvancedSettings {
     val preset = presetValue
         ?.let(LiquidGlassAdvancedPreset::fromValue)
         ?: LiquidGlassAdvancedPreset.BALANCED
     val defaults = resolveLiquidGlassAdvancedPreset(preset)
-    if (preset != LiquidGlassAdvancedPreset.CUSTOM) return defaults
+    val resolvedFullEdgeDispersion = fullEdgeDragDispersion ?: defaults.fullEdgeDragDispersion
+    if (preset != LiquidGlassAdvancedPreset.CUSTOM) {
+        return defaults.copy(fullEdgeDragDispersion = resolvedFullEdgeDispersion)
+    }
     return defaults.copy(
         progressiveBlurRadius = normalizeLiquidGlassAdvancedValue(
             progressiveBlurRadius ?: defaults.progressiveBlurRadius,
@@ -200,6 +205,7 @@ internal fun resolveLiquidGlassAdvancedSettings(
             contentDistortion ?: defaults.contentDistortion,
             defaults.contentDistortion,
         ),
+        fullEdgeDragDispersion = resolvedFullEdgeDispersion,
     )
 }
 

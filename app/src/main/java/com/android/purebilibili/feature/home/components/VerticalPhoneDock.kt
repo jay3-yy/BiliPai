@@ -354,10 +354,12 @@ internal fun VerticalPhoneDock(
         liquidGlassEnabled = sharedLiquidGlassEnabled,
         blurEnabled = blurEnabled,
     )
+    val qualityTier = com.android.purebilibili.core.ui.liquidglass.policy.LocalGlassQualityTier.current.value
     val allowBackdrop = visualWorkAllowed &&
         LocalChromeBackdropRecordingAllowed.current &&
         !isLowBlurBudgetForced() &&
-        !forceLowBlurBudget
+        !forceLowBlurBudget &&
+        qualityTier.allowsRealtimeBackdrop
     val effectiveGlassEnabled = shouldRenderBottomBarLiquidGlassEffects(
         glassEnabled = glassEnabled,
         forceLowBlurBudget = forceLowBlurBudget,

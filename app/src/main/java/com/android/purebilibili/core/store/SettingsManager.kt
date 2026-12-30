@@ -548,6 +548,8 @@ object SettingsManager {
         floatPreferencesKey("liquid_glass_content_readability")
     internal val KEY_LIQUID_GLASS_CHROMATIC_ABERRATION =
         floatPreferencesKey("liquid_glass_chromatic_aberration")
+    internal val KEY_LIQUID_GLASS_FULL_EDGE_DRAG_DISPERSION =
+        booleanPreferencesKey("liquid_glass_full_edge_drag_dispersion")
     internal val KEY_LIQUID_GLASS_CONTENT_DISTORTION =
         floatPreferencesKey("liquid_glass_content_distortion")
     internal val KEY_PROGRESSIVE_TOP_BLUR_ENABLED =
@@ -666,6 +668,7 @@ object SettingsManager {
             contentReadability = preferences[KEY_LIQUID_GLASS_CONTENT_READABILITY],
             chromaticAberration = preferences[KEY_LIQUID_GLASS_CHROMATIC_ABERRATION],
             contentDistortion = preferences[KEY_LIQUID_GLASS_CONTENT_DISTORTION],
+            fullEdgeDragDispersion = preferences[KEY_LIQUID_GLASS_FULL_EDGE_DRAG_DISPERSION],
         )
         return HomeSettings(
             displayMode = preferences[KEY_DISPLAY_MODE] ?: 0,
@@ -4732,6 +4735,7 @@ object SettingsManager {
                 contentReadability = preferences[KEY_LIQUID_GLASS_CONTENT_READABILITY],
                 chromaticAberration = preferences[KEY_LIQUID_GLASS_CHROMATIC_ABERRATION],
                 contentDistortion = preferences[KEY_LIQUID_GLASS_CONTENT_DISTORTION],
+                fullEdgeDragDispersion = preferences[KEY_LIQUID_GLASS_FULL_EDGE_DRAG_DISPERSION],
             )
         }.distinctUntilChanged()
 
@@ -4739,6 +4743,7 @@ object SettingsManager {
         context: Context,
         settings: LiquidGlassAdvancedSettings,
         presetProgress: Float? = null,
+        preserveFullEdgeDragDispersion: Boolean = false,
     ) {
         context.settingsDataStore.edit { preferences ->
             // 一键预设同时提交材质与高级参数，避免出现半套配方。
@@ -4768,6 +4773,10 @@ object SettingsManager {
                 normalizeLiquidGlassAdvancedValue(settings.chromaticAberration, 0.56f)
             preferences[KEY_LIQUID_GLASS_CONTENT_DISTORTION] =
                 normalizeLiquidGlassAdvancedValue(settings.contentDistortion, 0.45f)
+            if (!preserveFullEdgeDragDispersion) {
+                preferences[KEY_LIQUID_GLASS_FULL_EDGE_DRAG_DISPERSION] =
+                    settings.fullEdgeDragDispersion
+            }
         }
     }
 

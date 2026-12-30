@@ -15,6 +15,8 @@ internal val dynamicCommentPreviewVisiblePreferencesKey =
 
 internal val dynamicUpListVisiblePreferencesKey = booleanPreferencesKey("dynamic_up_list_visible")
 
+internal val dynamicUpListShowSelfPreferencesKey = booleanPreferencesKey("dynamic_up_list_show_self")
+
 internal val dynamicUpListSortModePreferencesKey = intPreferencesKey("dynamic_up_list_sort_mode")
 
 internal val dynamicUpUpdateRedDotVisiblePreferencesKey =
@@ -88,6 +90,18 @@ object DynamicSettingsStore {
 
     suspend fun setUpListVisible(context: Context, visible: Boolean) {
         context.settingsDataStore.edit { it[dynamicUpListVisiblePreferencesKey] = visible }
+    }
+
+    internal fun resolveUpListShowSelf(preferences: Preferences): Boolean =
+        preferences[dynamicUpListShowSelfPreferencesKey] ?: true
+
+    fun observeUpListShowSelf(context: Context): Flow<Boolean> =
+        context.settingsDataStore.data
+            .map(::resolveUpListShowSelf)
+            .distinctUntilChanged()
+
+    suspend fun setUpListShowSelf(context: Context, visible: Boolean) {
+        context.settingsDataStore.edit { it[dynamicUpListShowSelfPreferencesKey] = visible }
     }
 
     fun observeUpListSortMode(context: Context): Flow<DynamicUpListSortMode> =

@@ -476,6 +476,34 @@ class DynamicScreenStatePolicyTest {
     }
 
     @Test
+    fun `disabling showSelf hides self cleanly without counting toward hidden toggle`() {
+        val author = SidebarUser(uid = 11L, name = "A", face = "a")
+
+        val hiddenOff = resolveDynamicUpPanelUsers(
+            users = listOf(author),
+            selfUid = 22L,
+            selfFace = "current",
+            hiddenUserIds = emptySet(),
+            showHidden = false,
+            showSelf = false,
+        )
+        val hiddenOn = resolveDynamicUpPanelUsers(
+            users = listOf(author),
+            selfUid = 22L,
+            selfFace = "current",
+            hiddenUserIds = setOf(22L),
+            showHidden = true,
+            showSelf = false,
+        )
+
+        assertEquals(listOf(DYNAMIC_UP_PANEL_ALL_UID, 11L), hiddenOff.map { it.uid })
+        assertEquals(listOf(DYNAMIC_UP_PANEL_ALL_UID, 11L), hiddenOn.map { it.uid })
+        assertEquals(0, resolveDynamicUpPanelHiddenCount(setOf(22L), selfUid = 22L, showSelf = false))
+        assertEquals(1, resolveDynamicUpPanelHiddenCount(setOf(22L, 33L), selfUid = 22L, showSelf = false))
+        assertEquals(1, resolveDynamicUpPanelHiddenCount(setOf(22L), selfUid = 22L, showSelf = true))
+    }
+
+    @Test
     fun `clicking the all shortcut clears the selected user`() {
         assertNull(
             resolveDynamicSelectedUserIdAfterClick(

@@ -37,6 +37,7 @@ data class LiquidGlassTuning(
     val indicatorChromaticAberrationAmount: Float,
     val scrollCoupledRefractionAmount: Float,
     val fixedResolutionBlur: Boolean = false,
+    val fullEdgeDragDispersion: Boolean = true,
 )
 
 private const val UPSTREAM_BALANCED_CHROMATIC_CONTROL = 0.56f
@@ -146,12 +147,16 @@ internal fun resolveLiquidGlassTuning(
         indicatorChromaticAberrationAmount = indicatorChromaticAmount,
         scrollCoupledRefractionAmount = if (classicFrosted) 0f else scrollCouplingAmount,
         fixedResolutionBlur = classicFrosted,
+        fullEdgeDragDispersion = advancedSettings.fullEdgeDragDispersion,
     )
 }
 
 internal fun resolveLiquidGlassIndicatorChromaticAberration(
     tuning: LiquidGlassTuning,
-): Float = if (tuning.indicatorChromaticAberrationAmount > LIQUID_GLASS_CHROMATIC_ABERRATION_DEADZONE) {
+): Float = if (
+    tuning.fullEdgeDragDispersion &&
+    tuning.indicatorChromaticAberrationAmount > LIQUID_GLASS_CHROMATIC_ABERRATION_DEADZONE
+) {
     (tuning.indicatorChromaticAberrationAmount * tuning.indicatorChromaticBoost)
         .coerceIn(0f, UPSTREAM_INDICATOR_CHROMATIC_ABERRATION)
 } else {

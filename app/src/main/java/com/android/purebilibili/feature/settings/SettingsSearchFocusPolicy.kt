@@ -148,6 +148,7 @@ internal fun isLiquidGlassAdvancedSetting(settingId: String?): Boolean = when (s
     "glass.progressive_blur_curve",
     "glass.content_readability",
     "glass.chromatic_aberration",
+    "glass.full_edge_drag_dispersion",
     "glass.content_distortion" -> true
     else -> false
 }

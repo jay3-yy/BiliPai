@@ -400,6 +400,30 @@ private fun rememberFloatingDockBackdropEffects(
 internal fun homeIndicatorOpticalScale(restHeightDp: Float): Float =
     (restHeightDp / com.android.purebilibili.core.ui.BottomBarReferenceIndicatorHeightDp).coerceIn(0f, 1f)
 
+/**
+ * 解析指示器色散边缘带宽度（单位 dp；`null` 表示沿用 shader 默认四角权重）：
+ * - 横向 dock 在 `gapOnlyDispersion = false` 时保持原有行为（`null`）；
+ * - 纵向侧栏指示器放大时主要沿左右边缘跨越壳体边界，四角 `x * y` 权重会在中段（`y = 0`）归零导致肉眼无色散，
+ *   因此显式切到水平边缘带（`chromaticBandHorizontal = true`）并给出随放大/按压进度展开的最小边缘带宽。
+ */
+internal fun resolveHomeIndicatorChromaticEdgeBandDp(
+    restHeightDp: Float,
+    progress: Float,
+    gapBandDp: Float,
+    chromaticAberration: Float,
+    chromaticBandHorizontal: Boolean,
+    gapOnlyDispersion: Boolean,
+): Float? {
+    if (chromaticAberration <= 0f) return null
+    if (gapOnlyDispersion) return gapBandDp.coerceAtLeast(0f)
+    if (!chromaticBandHorizontal) return null
+    val pressed = progress.coerceIn(0f, 1f)
+    if (pressed <= 0.001f) return 0f
+    val minVerticalEdgeBandDp = (restHeightDp * 0.22f * pressed).coerceAtLeast(0f)
+    return maxOf(gapBandDp.coerceAtLeast(0f), minVerticalEdgeBandDp)
+        .coerceAtMost(restHeightDp / 2f)
+}
+
 internal fun BackdropEffectScope.homeIndicatorLens(
     restHeightDp: Float,
     progress: Float,
@@ -419,12 +443,21 @@ internal fun BackdropEffectScope.homeIndicatorLens(
         shellScaleY = shellScaleY,
     )
     val reach = homeIndicatorOpticalScale(restHeightDp) * progress.coerceIn(0f, 1f)
+    val chromaticAberration = resolveLiquidGlassIndicatorChromaticAberration(tuning)
+    val chromaticEdgeBandDp = resolveHomeIndicatorChromaticEdgeBandDp(
+        restHeightDp = restHeightDp,
+        progress = progress,
+        gapBandDp = gapBandDp,
+        chromaticAberration = chromaticAberration,
+        chromaticBandHorizontal = chromaticBandHorizontal,
+        gapOnlyDispersion = gapOnlyDispersion,
+    )
     lens(
         refractionHeight = 10.dp.toPx() * reach * tuning.indicatorLensBoost * tuning.contentDistortionScale,
         refractionAmount = 14.dp.toPx() * reach * tuning.indicatorEdgeWarpBoost * tuning.contentDistortionScale,
         depthEffect = true,
-        chromaticAberration = resolveLiquidGlassIndicatorChromaticAberration(tuning),
-        chromaticEdgeBand = if (gapOnlyDispersion) gapBandDp.dp.toPx() else null,
+        chromaticAberration = chromaticAberration,
+        chromaticEdgeBand = chromaticEdgeBandDp?.dp?.toPx(),
         chromaticBandHorizontal = chromaticBandHorizontal,
         qualityTier = qualityTier,
         preferFastDispersion = preferFastDispersion,

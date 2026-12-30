@@ -107,7 +107,10 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -761,7 +764,7 @@ fun PartitionContent(
                         contentPadding = if (liquidGlassIndicatorEnabled) {
                             PaddingValues(
                                 horizontal = ((railOuterPadding + 4.dp) / 2 - 4.dp).coerceAtLeast(4.dp),
-                                // 竖向首末项与左右边沿共用 dock 的比例内缩，避免固定 8dp 多留一层空白。
+                                // 竖向首末项与左右边沿共用 dock 的比例内缩（约 4dp），保持四边等距同心。
                                 vertical = com.android.purebilibili.feature.home.components
                                     .resolveFloatingDockRestIndicatorVerticalInsetDp(
                                         (sideRailWidth - 8.dp).value,
@@ -966,9 +969,10 @@ internal fun PartitionSideRail(
     }
     val selectedIndex = partitions.indexOfFirst { it.id == selectedId }.coerceAtLeast(0)
     val density = LocalDensity.current
-    // 玻璃侧栏使用纵向胶囊槽位，随文字缩放保持纵向比例；原生 MD3/Miuix 沿用 48dp。
+    // 玻璃侧栏使用 72dp 竖向椭圆胶囊槽位（对齐 VerticalPhoneDock 与 LiquidGlassSideBar），
+    // 随文字缩放保持纵向比例；原生 MD3/Miuix 沿用 48dp。
     val railItemHeight = if (liquidGlassIndicatorEnabled) {
-        64.dp * density.fontScale.coerceIn(1f, 1.35f)
+        72.dp * density.fontScale.coerceIn(1f, 1.35f)
     } else PartitionSideRailItemHeight
     val animationScope = rememberCoroutineScope()
     val motionSpec = remember { resolveSegmentedControlMotionSpec() }
@@ -1308,9 +1312,12 @@ internal fun PartitionSideRail(
                     } else Modifier,
                 ),
         ) {
-            val recordGlass = liquidGlassIndicatorEnabled &&
-                com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed.current &&
-                !com.android.purebilibili.core.ui.performance.isLowBlurBudgetForced()
+            val qualityTier = com.android.purebilibili.core.ui.liquidglass.policy.LocalGlassQualityTier.current.value
+            val globalWallpaperSource = LocalGlobalWallpaperBackdropSource.current
+            val globalWallpaperVisible = LocalGlobalWallpaperBackdropVisible.current
+            val hasReadyWallpaper = globalWallpaperSource?.takeIf {
+                globalWallpaperVisible && it.isReady
+            } != null || LocalHomeWallpaperBackdrop.current != null
             val sideRailIndicatorActive by remember(dampedDragAnimation, animate, visualWorkActive) {
                 derivedStateOf(structuralEqualityPolicy()) {
                     animate && visualWorkActive && (
@@ -1321,17 +1328,25 @@ internal fun PartitionSideRail(
                         )
                 }
             }
-            val glassPageSource = if (recordGlass) {
+            val backdropPlan = resolvePartitionSideRailBackdropPlan(
+                liquidGlassEnabled = liquidGlassIndicatorEnabled,
+                recordingAllowed = com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed.current,
+                lowBlurBudgetForced = com.android.purebilibili.core.ui.performance.isLowBlurBudgetForced(),
+                allowsRealtimeBackdrop = qualityTier.allowsRealtimeBackdrop,
+                allowsRefraction = qualityTier.allowsRefraction,
+                hasWallpaperBackdrop = hasReadyWallpaper,
+                indicatorActive = sideRailIndicatorActive,
+            )
+            val recordGlass = backdropPlan.recordGlass
+            val glassPageSource = if (backdropPlan.recordFallbackPage) {
                 rememberChromeBackdropSource(drawContentToScreen = false)
             } else null
-            val glassContentSource = if (recordGlass) {
+            val glassContentSource = if (backdropPlan.allocateContentStripSource) {
                 rememberChromeBackdropSource(
                     drawContentToScreen = false,
-                    recordingEnabled = sideRailIndicatorActive,
+                    recordingEnabled = backdropPlan.recordContentStrip,
                 )
             } else null
-            val globalWallpaperSource = LocalGlobalWallpaperBackdropSource.current
-            val globalWallpaperVisible = LocalGlobalWallpaperBackdropVisible.current
             val wallpaperBackdrop = if (recordGlass) {
                 globalWallpaperSource?.takeIf {
                     globalWallpaperVisible && it.isReady
@@ -1340,12 +1355,13 @@ internal fun PartitionSideRail(
             // Only wallpaper/background siblings are safe sources: the enclosing page records
             // this indicator too. Keep the original native capture path when glass is disabled.
             val sampledPageBackdrop = wallpaperBackdrop ?: glassPageSource?.backdrop
-            val sampledContentBackdrop = if (sideRailIndicatorActive) glassContentSource?.backdrop else null
+            val sampledContentBackdrop = if (backdropPlan.recordContentStrip) glassContentSource?.backdrop else null
             val combinedBackdrop = if (sampledPageBackdrop != null && sampledContentBackdrop != null) {
                 rememberCombinedBackdrop(sampledPageBackdrop, sampledContentBackdrop)
             } else null
             // Reserve the same overflow as the home dock so the indicator lens can
             // sample pixels just outside the rail bounds without clipping.
+            // 不要把按压高光画进底层页面源：高光会被外壳顶部/底部半圆弧的强折射二次扭曲成黑弯月。
             if (glassPageSource != null) {
                 Box(
                     modifier = Modifier
@@ -1353,7 +1369,6 @@ internal fun PartitionSideRail(
                         .bottomBarMatchedCaptureOverflow(captureSafeInset)
                         .then(glassPageSource.modifier)
                         .background(AppSurfaceTokens.background())
-                        .then(railHighlight?.modifier ?: Modifier)
                 )
             }
 
@@ -1363,14 +1378,21 @@ internal fun PartitionSideRail(
                 val dockContainerColor = resolveAndroidNativeFloatingBottomBarContainerColor(
                     surfaceColor = AppSurfaceTokens.cardContainer(),
                     tuning = dockTuning,
-                    glassEnabled = true,
+                    glassEnabled = recordGlass,
                     blurEnabled = recordGlass,
                     blurIntensity = com.android.purebilibili.core.ui.blur.currentUnifiedBlurIntensity(),
                     liquidGlassPreset = liquidGlassPreset,
                     liquidGlassTuning = liquidGlassTuning,
+                    globalWallpaperVisible = globalWallpaperVisible,
                 )
                 // 外壳只采样独立背景源，不采样自身、分类文字或选中指示器。
-                // 窄侧栏以实际宽度限制折射强度，避免纵向胶囊两侧光学边沿相撞。
+                // 窄侧栏以实际宽度限制折射强度；无壁纸纯色背景时进一步收敛外壳折射，
+                // 避免顶部/底部半圆弧把外部黑边折成月牙状暗影。
+                val effectiveShellLensIntensity = if (wallpaperBackdrop != null) {
+                    dockShellLensIntensity
+                } else {
+                    dockShellLensIntensity * 0.45f
+                }
                 val shellBloomDp = resolveCompactDockPressBloomDp(railDockWidth.value) * DOCK_SHELL_ELASTIC_GAIN
                 Box(
                     Modifier
@@ -1380,7 +1402,8 @@ internal fun PartitionSideRail(
                             containerColor = dockContainerColor,
                             pressProgress = 0f,
                             shape = railIndicatorShape,
-                            lensIntensity = dockShellLensIntensity,
+                            enabled = sampledPageBackdrop != null,
+                            lensIntensity = effectiveShellLensIntensity,
                             liquidGlassTuning = liquidGlassTuning,
                             interactionLayerBlock = if (animate && visualWorkActive) {
                                 {
@@ -1389,12 +1412,13 @@ internal fun PartitionSideRail(
                                     )
                                 }
                             } else null,
+                            readabilitySurfaceColor = AppSurfaceTokens.background(),
                         ),
                 )
-                // 与顶部标签栏保持一致：隐藏采样带按完整侧栏宽度录制玻璃、文字与高光，
-                // 避免指示器横向缩放时在左右边沿采到壳外暗缝；条目内边距与可见列表 1:1 对齐。
+                // 与顶部标签栏保持一致：隐藏采样带按完整侧栏宽度录制玻璃、文字、高光与壳体边缘轮廓，
+                // 避免指示器放大后壳体左右亮边断裂或只采到纯灰导致色散不可见；条目内边距与可见列表 1:1 对齐。
                 // 此层不显示到屏幕，也不回采可见外壳或移动指示器。
-                if (glassContentSource != null && sampledPageBackdrop != null && sideRailIndicatorActive) Column(
+                if (glassContentSource != null && sampledPageBackdrop != null && backdropPlan.recordContentStrip) Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .wrapContentHeight(align = Alignment.Top, unbounded = true)
@@ -1410,6 +1434,27 @@ internal fun PartitionSideRail(
                             shape = railIndicatorShape,
                             liquidGlassTuning = liquidGlassTuning,
                         )
+                        .drawWithContent {
+                            drawContent()
+                            val strokePx = 1.5.dp.toPx()
+                            val rimColor = if (darkTheme) {
+                                Color.White.copy(alpha = 0.55f)
+                            } else {
+                                Color.White.copy(alpha = 0.72f)
+                            }
+                            drawLine(
+                                color = rimColor,
+                                start = Offset(strokePx * 0.5f, 0f),
+                                end = Offset(strokePx * 0.5f, size.height),
+                                strokeWidth = strokePx,
+                            )
+                            drawLine(
+                                color = rimColor,
+                                start = Offset(size.width - strokePx * 0.5f, 0f),
+                                end = Offset(size.width - strokePx * 0.5f, size.height),
+                                strokeWidth = strokePx,
+                            )
+                        }
                         .then(railHighlight?.modifier ?: Modifier),
                     verticalArrangement = Arrangement.spacedBy(PartitionSideRailItemSpacing),
                 ) {
@@ -1445,8 +1490,39 @@ internal fun PartitionSideRail(
                     .fillMaxSize()
                     .zIndex(if (liquidGlassIndicatorEnabled) 0f else 2f)
                     .then(
-                        if (liquidGlassIndicatorEnabled) Modifier.clip(railIndicatorShape)
-                        else Modifier
+                        if (liquidGlassIndicatorEnabled) {
+                            Modifier
+                                .clip(railIndicatorShape)
+                                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                                .drawWithContent {
+                                    drawContent()
+                                    val fadePx = 16.dp.toPx().coerceAtMost(size.height * 0.25f)
+                                    if (fadePx > 0f && listState.canScrollBackward) {
+                                        drawRect(
+                                            brush = Brush.verticalGradient(
+                                                colors = listOf(Color.Transparent, Color.Black),
+                                                startY = 0f,
+                                                endY = fadePx,
+                                            ),
+                                            size = androidx.compose.ui.geometry.Size(size.width, fadePx),
+                                            blendMode = BlendMode.DstIn,
+                                        )
+                                    }
+                                    if (fadePx > 0f && listState.canScrollForward) {
+                                        val startY = size.height - fadePx
+                                        drawRect(
+                                            brush = Brush.verticalGradient(
+                                                colors = listOf(Color.Black, Color.Transparent),
+                                                startY = startY,
+                                                endY = size.height,
+                                            ),
+                                            topLeft = Offset(0f, startY),
+                                            size = androidx.compose.ui.geometry.Size(size.width, fadePx),
+                                            blendMode = BlendMode.DstIn,
+                                        )
+                                    }
+                                }
+                        } else Modifier
                     )
                     .then(railHighlight?.modifier ?: Modifier),
                 contentPadding = railContentPadding,
@@ -1507,9 +1583,17 @@ internal fun PartitionSideRail(
                     ).clearAndSetSemantics {}
                 } else Modifier,
                 modifier = Modifier.matchParentSize().drawWithContent {
+                    // 横向允许按压放大跨出壳体左右边沿产生色散；纵向限制在侧栏胶囊范围内，
+                    // 防止列表滚动把选中项移出视口后，指示器飞出顶部盖住状态栏或飞出底部盖住底栏。
+                    val verticalOverflowPx = resolvePartitionSideRailIndicatorVerticalClipOverflowPx(
+                        pressProgress = dampedDragAnimation.pressProgress,
+                        indicatorHeightPx = itemHeightPx,
+                    )
                     clipRect(
-                        left = -size.width, right = size.width * 2f,
-                        top = -size.height, bottom = size.height * 2f,
+                        left = -size.width,
+                        right = size.width * 2f,
+                        top = -verticalOverflowPx,
+                        bottom = size.height + verticalOverflowPx,
                     ) {
                         this@drawWithContent.drawContent()
                     }
@@ -2029,4 +2113,59 @@ internal fun resolvePartitionRailEdgeScrollFraction(
 ): Float {
     val fraction = resolveDockDragEdgeScrollFraction(center, viewportHeight, edgeSize)
     return if ((fraction < 0f && canScrollBackward) || (fraction > 0f && canScrollForward)) fraction else 0f
+}
+
+internal data class PartitionSideRailBackdropPlan(
+    val recordGlass: Boolean,
+    val recordFallbackPage: Boolean,
+    val allocateContentStripSource: Boolean,
+    val recordContentStrip: Boolean,
+)
+
+/**
+ * 统一决策分区侧边栏的离屏录制计划：
+ * - 低预算或质量档位禁止实时背景时彻底停录；
+ * - 已有就绪全局壁纸时不再额外录制无消费者的纯色回退层；
+ * - 仅在允许折射且指示器运动活跃时录制内容采样带。
+ */
+internal fun resolvePartitionSideRailBackdropPlan(
+    liquidGlassEnabled: Boolean,
+    recordingAllowed: Boolean,
+    lowBlurBudgetForced: Boolean,
+    allowsRealtimeBackdrop: Boolean,
+    allowsRefraction: Boolean,
+    hasWallpaperBackdrop: Boolean,
+    indicatorActive: Boolean,
+): PartitionSideRailBackdropPlan {
+    val recordGlass = liquidGlassEnabled &&
+        recordingAllowed &&
+        !lowBlurBudgetForced &&
+        allowsRealtimeBackdrop
+    if (!recordGlass) {
+        return PartitionSideRailBackdropPlan(
+            recordGlass = false,
+            recordFallbackPage = false,
+            allocateContentStripSource = false,
+            recordContentStrip = false,
+        )
+    }
+    return PartitionSideRailBackdropPlan(
+        recordGlass = true,
+        recordFallbackPage = !hasWallpaperBackdrop,
+        allocateContentStripSource = allowsRefraction,
+        recordContentStrip = allowsRefraction && indicatorActive,
+    )
+}
+
+/**
+ * 静止时纵向裁切严格贴合侧栏胶囊（0px 溢出），防止选中项滑出视口后指示器飞到状态栏或底栏；
+ * 仅在按压放大期间允许少量纵向膨胀余量。
+ */
+internal fun resolvePartitionSideRailIndicatorVerticalClipOverflowPx(
+    pressProgress: Float,
+    indicatorHeightPx: Float,
+): Float {
+    val pressed = pressProgress.coerceIn(0f, 1f)
+    if (pressed <= 0.001f || indicatorHeightPx <= 0f) return 0f
+    return indicatorHeightPx * 0.22f * pressed
 }

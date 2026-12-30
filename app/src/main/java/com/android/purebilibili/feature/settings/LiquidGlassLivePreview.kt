@@ -366,7 +366,9 @@ internal fun LiquidGlassAdjustmentPanel(
                         com.android.purebilibili.core.ui.components.AppDropdownMenuItem(
                             text = { AppText(preset.label) },
                             onClick = {
-                                advancedSettings = resolveLiquidGlassAdvancedPreset(preset)
+                                advancedSettings = resolveLiquidGlassAdvancedPreset(preset).copy(
+                                    fullEdgeDragDispersion = advancedSettings.fullEdgeDragDispersion,
+                                )
                                 presetSliderValue = liquidGlassPresetSliderValue(advancedSettings)
                                 if (preset == LiquidGlassAdvancedPreset.CLASSIC_FROSTED) {
                                     previewProgress = com.android.purebilibili.core.store.CLASSIC_FROSTED_GLASS_PROGRESS
@@ -392,7 +394,9 @@ internal fun LiquidGlassAdjustmentPanel(
                 value = presetSliderValue,
                 onValueChange = { value ->
                     presetSliderValue = value.coerceIn(0f, 1f)
-                    advancedSettings = resolveLiquidGlassPresetSliderSettings(value)
+                    advancedSettings = resolveLiquidGlassPresetSliderSettings(value).copy(
+                        fullEdgeDragDispersion = advancedSettings.fullEdgeDragDispersion,
+                    )
                 },
                 onValueChangeFinished = {
                     onAdvancedSettingsCommitted(advancedSettings)
@@ -575,6 +579,19 @@ internal fun LiquidGlassAdjustmentPanel(
                     },
                     onValueChangeFinished = {
                         onAdvancedSettingsCommitted(advancedSettings)
+                    },
+                )
+                LiquidGlassAdvancedToggle(
+                    settingId = "glass.full_edge_drag_dispersion",
+                    title = settingItemTitle("glass.full_edge_drag_dispersion"),
+                    description = stringResource(R.string.w16b_lg_full_edge_drag_dispersion_hint),
+                    checked = advancedSettings.fullEdgeDragDispersion,
+                    onCheckedChange = { enabled ->
+                        val updatedSettings = advancedSettings.copy(
+                            fullEdgeDragDispersion = enabled,
+                        )
+                        advancedSettings = updatedSettings
+                        onAdvancedSettingsCommitted(updatedSettings)
                     },
                 )
                 LiquidGlassAdvancedSlider(
@@ -1212,4 +1229,40 @@ private fun LiquidGlassAdvancedSlider(
         )
     }
 }
+}
+
+@Composable
+private fun LiquidGlassAdvancedToggle(
+    settingId: String,
+    title: String,
+    description: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    SettingsItemAnchor(settingId) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                AppText(
+                    text = title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                )
+                AppText(
+                    text = description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AppContentColors.secondaryText(),
+                )
+            }
+            com.android.purebilibili.core.ui.components.AppSwitch(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+            )
+        }
+    }
 }

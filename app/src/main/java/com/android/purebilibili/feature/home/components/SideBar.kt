@@ -107,6 +107,7 @@ fun FrostedSideBar(
     ),
     itemColorIndices: Map<String, Int> = emptyMap(),
     itemLabels: Map<String, String> = emptyMap(),
+    homeSettings: com.android.purebilibili.core.store.HomeSettings = com.android.purebilibili.core.store.HomeSettings(),
     uiSkinDecoration: BottomBarUiSkinDecoration? = null,
     sidebarExpanded: Boolean = true,
     onSidebarExpandedChange: (Boolean) -> Unit = {},
@@ -119,62 +120,92 @@ fun FrostedSideBar(
         return
     }
     val groupedModifier = modifier.focusGroup()
+    val liquidGlassEnabled = com.android.purebilibili.core.ui.rememberAppChromeLiquidGlassEnabled(
+        androidNativeEnabled = homeSettings.bottomDockGlassEnabled,
+    )
+    val renderer = resolveHomeSideBarRenderer(
+        liquidGlassEnabled = liquidGlassEnabled,
+        usePlatformSideRail = rememberAppNavigationCapabilities().usePlatformSideRail,
+        uiStyle = com.android.purebilibili.core.theme.LocalAppUiStyle.current,
+        hasUiSkinDecoration = uiSkinDecoration != null,
+        hasCustomItemColors = itemColorIndices.isNotEmpty(),
+    )
     ProvideBottomBarSkinMotion(uiSkinDecoration) {
-        if (rememberAppNavigationCapabilities().usePlatformSideRail) {
-            MiuixSideBar(
-                currentItem = currentItem,
-                onItemClick = onItemClick,
-                modifier = groupedModifier,
-                firstItemModifier = firstItemModifier,
-                hazeState = hazeState,
-                onHomeDoubleTap = onHomeDoubleTap,
-                onDynamicDoubleTap = onDynamicDoubleTap,
-                visibleItems = visibleItems,
-                itemLabels = itemLabels,
-                uiSkinDecoration = uiSkinDecoration,
-                sidebarExpanded = sidebarExpanded,
-                onSidebarExpandedChange = onSidebarExpandedChange,
-                onToggleSidebar = onToggleSidebar,
-                onAccountSwitchClick = onAccountSwitchClick,
-                isRightSidebar = isRightSidebar,
-            )
-        } else if (
-            com.android.purebilibili.core.theme.LocalAppUiStyle.current == com.android.purebilibili.core.theme.AppUiStyle.MATERIAL3 &&
-            !com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled &&
-            uiSkinDecoration == null && itemColorIndices.isEmpty()
-        ) {
-            MaterialSideBar(
-                currentItem = currentItem,
-                onItemClick = onItemClick,
-                visibleItems = visibleItems,
-                itemLabels = itemLabels,
-                expanded = sidebarExpanded,
-                onExpandedChange = onSidebarExpandedChange,
-                onHomeDoubleTap = onHomeDoubleTap,
-                onDynamicDoubleTap = onDynamicDoubleTap,
-                onToggleSidebar = onToggleSidebar,
-                onAccountSwitchClick = onAccountSwitchClick,
-                firstItemModifier = firstItemModifier,
-                modifier = groupedModifier,
-            )
-        } else {
-            FrostedSideBarContent(
-                currentItem = currentItem,
-                onItemClick = onItemClick,
-                modifier = groupedModifier,
-                firstItemModifier = firstItemModifier,
-                hazeState = hazeState,
-                onHomeDoubleTap = onHomeDoubleTap,
-                onDynamicDoubleTap = onDynamicDoubleTap,
-                visibleItems = visibleItems,
-                itemLabels = itemLabels,
-                uiSkinDecoration = uiSkinDecoration,
-                sidebarExpanded = sidebarExpanded,
-                onSidebarExpandedChange = onSidebarExpandedChange,
-                onToggleSidebar = onToggleSidebar,
-                onAccountSwitchClick = onAccountSwitchClick,
-                isRightSidebar = isRightSidebar,
-            )
+        when (renderer) {
+            HomeSideBarRenderer.LIQUID_GLASS -> {
+                LiquidGlassSideBar(
+                    currentItem = currentItem,
+                    onItemClick = onItemClick,
+                    modifier = groupedModifier,
+                    firstItemModifier = firstItemModifier,
+                    hazeState = hazeState,
+                    onHomeDoubleTap = onHomeDoubleTap,
+                    onDynamicDoubleTap = onDynamicDoubleTap,
+                    visibleItems = visibleItems,
+                    itemColorIndices = itemColorIndices,
+                    itemLabels = itemLabels,
+                    homeSettings = homeSettings,
+                    uiSkinDecoration = uiSkinDecoration,
+                    sidebarExpanded = sidebarExpanded,
+                    onSidebarExpandedChange = onSidebarExpandedChange,
+                    onToggleSidebar = onToggleSidebar,
+                    onAccountSwitchClick = onAccountSwitchClick,
+                )
+            }
+            HomeSideBarRenderer.MIUIX_PLATFORM -> {
+                MiuixSideBar(
+                    currentItem = currentItem,
+                    onItemClick = onItemClick,
+                    modifier = groupedModifier,
+                    firstItemModifier = firstItemModifier,
+                    hazeState = hazeState,
+                    onHomeDoubleTap = onHomeDoubleTap,
+                    onDynamicDoubleTap = onDynamicDoubleTap,
+                    visibleItems = visibleItems,
+                    itemLabels = itemLabels,
+                    uiSkinDecoration = uiSkinDecoration,
+                    sidebarExpanded = sidebarExpanded,
+                    onSidebarExpandedChange = onSidebarExpandedChange,
+                    onToggleSidebar = onToggleSidebar,
+                    onAccountSwitchClick = onAccountSwitchClick,
+                    isRightSidebar = isRightSidebar,
+                )
+            }
+            HomeSideBarRenderer.MATERIAL3_NATIVE -> {
+                MaterialSideBar(
+                    currentItem = currentItem,
+                    onItemClick = onItemClick,
+                    visibleItems = visibleItems,
+                    itemLabels = itemLabels,
+                    expanded = sidebarExpanded,
+                    onExpandedChange = onSidebarExpandedChange,
+                    onHomeDoubleTap = onHomeDoubleTap,
+                    onDynamicDoubleTap = onDynamicDoubleTap,
+                    onToggleSidebar = onToggleSidebar,
+                    onAccountSwitchClick = onAccountSwitchClick,
+                    firstItemModifier = firstItemModifier,
+                    modifier = groupedModifier,
+                )
+            }
+            HomeSideBarRenderer.FROSTED_FALLBACK -> {
+                FrostedSideBarContent(
+                    currentItem = currentItem,
+                    onItemClick = onItemClick,
+                    modifier = groupedModifier,
+                    firstItemModifier = firstItemModifier,
+                    hazeState = hazeState,
+                    onHomeDoubleTap = onHomeDoubleTap,
+                    onDynamicDoubleTap = onDynamicDoubleTap,
+                    visibleItems = visibleItems,
+                    itemLabels = itemLabels,
+                    uiSkinDecoration = uiSkinDecoration,
+                    sidebarExpanded = sidebarExpanded,
+                    onSidebarExpandedChange = onSidebarExpandedChange,
+                    onToggleSidebar = onToggleSidebar,
+                    onAccountSwitchClick = onAccountSwitchClick,
+                    isRightSidebar = isRightSidebar,
+                )
+            }
         }
     }
 }

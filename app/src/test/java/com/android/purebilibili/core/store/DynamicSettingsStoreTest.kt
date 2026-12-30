@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.mutablePreferencesOf
 import com.android.purebilibili.core.store.home.DynamicSettingsStore
 import com.android.purebilibili.core.store.home.dynamicCommentPreviewVisiblePreferencesKey
 import com.android.purebilibili.core.store.home.dynamicUpListRedDotSinkPreferencesKey
+import com.android.purebilibili.core.store.home.dynamicUpListShowSelfPreferencesKey
 import com.android.purebilibili.core.store.home.dynamicUpUpdateRedDotVisiblePreferencesKey
 import kotlin.test.Test
 import kotlin.test.assertFalse
@@ -77,6 +78,21 @@ class DynamicSettingsStoreTest {
         assertTrue(
             DynamicSettingsStore.resolveUpUpdateRedDotVisible(
                 mutablePreferencesOf(dynamicUpUpdateRedDotVisiblePreferencesKey to true),
+            ),
+        )
+    }
+
+    @Test
+    fun upListShowSelfDefaultsToVisibleAndRespectsSavedChoice() {
+        assertTrue(DynamicSettingsStore.resolveUpListShowSelf(mutablePreferencesOf()))
+        assertFalse(
+            DynamicSettingsStore.resolveUpListShowSelf(
+                mutablePreferencesOf(dynamicUpListShowSelfPreferencesKey to false),
+            ),
+        )
+        assertTrue(
+            DynamicSettingsStore.resolveUpListShowSelf(
+                mutablePreferencesOf(dynamicUpListShowSelfPreferencesKey to true),
             ),
         )
     }

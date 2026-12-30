@@ -418,13 +418,32 @@ fun DynamicScreen(
     val selfFace = selfUser?.takeIf { it.uid == selfUid }?.face.orEmpty()
     val showHiddenUsers by viewModel.showHiddenUsers.collectAsStateWithLifecycle()
     val hiddenUserIds by viewModel.hiddenUserIds.collectAsStateWithLifecycle()
-    val displayUsers = remember(followedUsers, selfUid, selfFace, hiddenUserIds, showHiddenUsers) {
+    val upListShowSelf by remember(context) {
+        com.android.purebilibili.core.store.home.DynamicSettingsStore.observeUpListShowSelf(context)
+    }.collectAsStateWithLifecycle(initialValue = true)
+    val effectiveHiddenCount = remember(hiddenUserIds, selfUid, upListShowSelf) {
+        resolveDynamicUpPanelHiddenCount(
+            hiddenUserIds = hiddenUserIds,
+            selfUid = selfUid,
+            showSelf = upListShowSelf,
+        )
+    }
+    LaunchedEffect(upListShowSelf, selfUid, selectedUserId, showHiddenUsers, effectiveHiddenCount) {
+        if (!upListShowSelf && selfUid > 0L && selectedUserId == selfUid) {
+            viewModel.selectUser(null)
+        }
+        if (!upListShowSelf && showHiddenUsers && effectiveHiddenCount == 0) {
+            viewModel.toggleShowHiddenUsers()
+        }
+    }
+    val displayUsers = remember(followedUsers, selfUid, selfFace, hiddenUserIds, showHiddenUsers, upListShowSelf) {
         resolveDynamicUpPanelUsers(
             users = followedUsers,
             selfUid = selfUid,
             selfFace = selfFace,
             hiddenUserIds = hiddenUserIds,
             showHidden = showHiddenUsers,
+            showSelf = upListShowSelf,
         )
     }
     val isSidebarExpanded by viewModel.isSidebarExpanded.collectAsStateWithLifecycle()
@@ -1115,7 +1134,7 @@ fun DynamicScreen(
                                     }
                                 },
                                 showHiddenUsers = showHiddenUsers,
-                                hiddenCount = hiddenUserIds.size,
+                                hiddenCount = effectiveHiddenCount,
                                 uplistUpdateMids = state.uplistUpdateMids,
                                 onToggleShowHidden = { viewModel.toggleShowHiddenUsers() },
                                 onTogglePin = { viewModel.togglePinUser(it) },
@@ -1614,7 +1633,7 @@ fun DynamicScreen(
                                     selfUid = selfUid,
                                     listState = horizontalUserListState,
                                     showHiddenUsers = showHiddenUsers,
-                                    hiddenCount = hiddenUserIds.size,
+                                    hiddenCount = effectiveHiddenCount,
                                     uplistUpdateMids = state.uplistUpdateMids,
                                     onUserClick = handleUserSelection,
                                     onLiveClick = onLiveClick,

@@ -232,6 +232,7 @@
     <string name="w16a_dir_blur_trans">模糊过渡</string>
     <string name="w16a_dir_text_contrast">文字对比度</string>
     <string name="w16a_dir_edge_chromatic">边缘彩光</string>
+    <string name="w16a_dir_full_edge_drag_dispersion">上下拖动色散</string>
     <string name="w16a_dir_glass_deform">玻璃形变</string>
     <string name="w16a_dir_fg_msg_toast">前台新消息弹窗提示</string>
     <string name="w16a_dir_keep_bg">保持后台运行</string>

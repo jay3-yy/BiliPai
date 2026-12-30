@@ -161,15 +161,16 @@ internal fun resolveDynamicUpPanelUsers(
     selfFace: String,
     hiddenUserIds: Set<Long>,
     showHidden: Boolean,
+    showSelf: Boolean = true,
 ): List<SidebarUser> {
     val allItem = SidebarUser(
         uid = DYNAMIC_UP_PANEL_ALL_UID,
         name = w11DynStr(R.string.w11_all_dynamics, "全部动态"),
         face = ""
     )
-    // “我”在关注列表过滤后单独插入，仍需遵守当前账号的隐藏设置。
+    // 单独关闭“显示『我』”时直接不参与头像栏渲染，也不受“显示已隐藏”影响。
     val selfHidden = selfUid in hiddenUserIds
-    val selfItem = selfUid.takeIf { it > 0L && (showHidden || !selfHidden) }?.let { uid ->
+    val selfItem = selfUid.takeIf { showSelf && it > 0L && (showHidden || !selfHidden) }?.let { uid ->
         SidebarUser(
             uid = uid,
             name = w11DynStr(R.string.w11_me, "我"),
@@ -181,6 +182,15 @@ internal fun resolveDynamicUpPanelUsers(
         user.uid == DYNAMIC_UP_PANEL_ALL_UID || (selfUid > 0L && user.uid == selfUid)
     }
     return listOfNotNull(allItem, selfItem) + rest
+}
+
+internal fun resolveDynamicUpPanelHiddenCount(
+    hiddenUserIds: Set<Long>,
+    selfUid: Long,
+    showSelf: Boolean,
+): Int {
+    if (showSelf || selfUid <= 0L) return hiddenUserIds.size
+    return if (selfUid in hiddenUserIds) hiddenUserIds.size - 1 else hiddenUserIds.size
 }
 
 internal fun sortDynamicFollowedUsers(

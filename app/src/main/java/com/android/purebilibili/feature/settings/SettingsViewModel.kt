@@ -1373,6 +1373,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                         com.android.purebilibili.core.store.CLASSIC_FROSTED_GLASS_PROGRESS
                     else -> null
                 },
+                preserveFullEdgeDragDispersion = true,
             )
         }
     }

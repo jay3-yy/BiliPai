@@ -96,6 +96,23 @@ internal fun DynamicUpListVisibilityPreference() {
 }
 
 @Composable
+internal fun DynamicUpListShowSelfPreference() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val visible by remember(context) { DynamicSettingsStore.observeUpListShowSelf(context) }
+        .collectAsStateWithLifecycle(initialValue = true)
+    SettingsItemAnchor("home.dynamic_up_list_show_self") {
+        com.android.purebilibili.core.ui.components.AppSwitchPreference(
+            title = settingItemTitle("home.dynamic_up_list_show_self"),
+            subtitle = "关闭后动态头像栏不显示本人头像，且不会出现「显示已隐藏」按钮",
+            icon = rememberSettingsSemanticIcon(SettingsIconRole.DYNAMIC_UP_LIST_SELF),
+            checked = visible,
+            onCheckedChange = { value -> scope.launch { DynamicSettingsStore.setUpListShowSelf(context, value) } },
+        )
+    }
+}
+
+@Composable
 internal fun LiveTabUnifiedSearchPreference() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()

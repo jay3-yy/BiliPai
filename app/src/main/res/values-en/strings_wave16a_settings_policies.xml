@@ -232,6 +232,7 @@
     <string name="w16a_dir_blur_trans">Blur Transition</string>
     <string name="w16a_dir_text_contrast">Text Contrast</string>
     <string name="w16a_dir_edge_chromatic">Edge Chromatic Glow</string>
+    <string name="w16a_dir_full_edge_drag_dispersion">Top &amp; Bottom Drag Dispersion</string>
     <string name="w16a_dir_glass_deform">Glass Refraction</string>
     <string name="w16a_dir_fg_msg_toast">Foreground Message Popups</string>
     <string name="w16a_dir_keep_bg">Keep Running in Background</string>
