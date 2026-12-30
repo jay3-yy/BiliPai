@@ -9,10 +9,15 @@ import com.android.purebilibili.core.util.AnalyticsHelper
 import com.android.purebilibili.core.util.Logger
 import com.android.purebilibili.data.model.response.SponsorActionType
 import com.android.purebilibili.data.model.response.SponsorCategory
+import com.android.purebilibili.data.model.response.SponsorProgressMarker
 import com.android.purebilibili.data.model.response.SponsorSegment
 import com.android.purebilibili.data.model.response.SponsorSegmentSource
 import com.android.purebilibili.data.model.response.ViewPoint
+import com.android.purebilibili.data.repository.SponsorBlockPlaybackSegments
 import com.android.purebilibili.data.repository.SponsorBlockRepository
+import com.android.purebilibili.feature.video.ui.overlay.formatSponsorSeekPreviewLabel
+import com.android.purebilibili.feature.video.ui.overlay.resolveSponsorMarkerAtSeekPosition
+import com.android.purebilibili.feature.video.viewmodel.buildSponsorUndoSkipUiState
 import com.android.purebilibili.plugin.sdk.SkipAction
 import com.android.purebilibili.feature.video.viewmodel.resolveSponsorBlockSkipTargetPositionMs
 import io.mockk.Runs
@@ -419,5 +424,74 @@ class SponsorBlockPlaybackSessionTest {
             )
             SponsorBlockRepository.voteOnSegment("https://community.example/api", "contributor", segment.UUID, 1, null)
         }
+    }
+
+    @Test
+    fun whitelistedUpDowngradesAutomaticSkipToManualButton() = runTest {
+        mockkObject(LocalSponsorStore)
+        try {
+            coEvery {
+                SponsorBlockRepository.loadPlaybackSegments(any(), any(), any(), any(), any(), any())
+            } returns SponsorBlockPlaybackSegments(current = listOf(segment))
+            LocalSponsorVideoContextCache.publish(
+                LocalSponsorVideoContext(bvid = "BV_wl", cid = 9L, upMid = 888L, upName = "白名单UP")
+            )
+            coEvery { LocalSponsorStore.isUpWhitelisted(context, 888L) } returns true
+            val session = SponsorBlockPlaybackSession()
+            session.onVideoLoad("BV_wl", 9L)
+
+            val action = assertIs<SkipAction.ShowButton>(session.onPositionUpdate(12_000L))
+            assertEquals(segment.UUID, action.segmentId)
+
+            coEvery { LocalSponsorStore.isUpWhitelisted(context, 888L) } returns false
+            session.refreshLocalSegments()
+            assertIs<SkipAction.SkipTo>(session.onPositionUpdate(12_000L))
+        } finally {
+            LocalSponsorVideoContextCache.clear()
+        }
+    }
+
+    @Test
+    fun suppressAutoSkipForSessionPreventsReSkippingAfterUndoSeek() = runTest {
+        coEvery {
+            SponsorBlockRepository.loadPlaybackSegments(any(), any(), any(), any(), any(), any())
+        } returns SponsorBlockPlaybackSegments(current = listOf(segment))
+        val session = SponsorBlockPlaybackSession()
+        session.onVideoLoad("BV1", 1L)
+        assertEquals(false, session.isSkipUndoBannerEnabled())
+        assertIs<SkipAction.SkipTo>(session.onPositionUpdate(10_500L))
+
+        session.suppressAutoSkipForSession(segment.UUID)
+        session.onUserSeek(10_000L)
+        assertEquals(SkipAction.None, session.onPositionUpdate(10_000L))
+        assertEquals(SkipAction.None, session.onPositionUpdate(15_000L))
+    }
+
+    @Test
+    fun undoSkipStateAndScrubMarkerLabelMatchExpectedBoundaries() {
+        val undo = buildSponsorUndoSkipUiState(
+            segmentId = "seg-1",
+            categoryName = "广告/恰饭",
+            startMs = 10_000L,
+            endMs = 45_500L,
+        )
+        assertEquals("seg-1", undo?.segmentId)
+        assertEquals(35, undo?.savedSeconds)
+        assertNull(buildSponsorUndoSkipUiState(null, "广告/恰饭", 10_000L, 20_000L))
+        assertNull(buildSponsorUndoSkipUiState("seg-1", "广告/恰饭", 20_000L, 10_000L))
+
+        val markers = listOf(
+            SponsorProgressMarker("full", SponsorCategory.EXCLUSIVE_ACCESS, 0L, 0L, actionType = SponsorActionType.FULL),
+            SponsorProgressMarker("sp", SponsorCategory.SPONSOR, 80_000L, 125_000L, actionType = SponsorActionType.SKIP),
+            SponsorProgressMarker("poi", SponsorCategory.POI_HIGHLIGHT, 180_000L, 180_000L, actionType = SponsorActionType.POI),
+        )
+        assertNull(resolveSponsorMarkerAtSeekPosition(30_000L, 300_000L, markers))
+        val sponsorHit = resolveSponsorMarkerAtSeekPosition(95_000L, 300_000L, markers)
+        assertEquals("sp", sponsorHit?.segmentId)
+        assertTrue(formatSponsorSeekPreviewLabel(sponsorHit!!).contains("01:20-02:05"))
+
+        val poiHit = resolveSponsorMarkerAtSeekPosition(181_500L, 300_000L, markers)
+        assertEquals("poi", poiHit?.segmentId)
+        assertTrue(formatSponsorSeekPreviewLabel(poiHit!!).contains("03:00"))
     }
 }

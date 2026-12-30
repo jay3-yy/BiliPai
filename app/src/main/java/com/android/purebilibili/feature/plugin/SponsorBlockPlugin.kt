@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 //  Material Icons
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.material.icons.outlined.*
 import com.android.purebilibili.core.ui.AppAlertDialog
 import com.android.purebilibili.core.ui.AppDialogAction
@@ -331,6 +332,7 @@ class SponsorBlockPlugin : BuiltinPlugin, PlayerPluginApi {
         var importingCommunityBackup by remember { mutableStateOf(false) }
         var confirmRemoveCommunityBackup by remember { mutableStateOf(false) }
         var showAddUpRuleDialog by remember { mutableStateOf(false) }
+        var showAddWhitelistDialog by remember { mutableStateOf(false) }
         var upMidDraft by remember { mutableStateOf("") }
         var upNameDraft by remember { mutableStateOf("") }
         var upIntroDraft by remember { mutableStateOf("0") }
@@ -341,6 +343,7 @@ class SponsorBlockPlugin : BuiltinPlugin, PlayerPluginApi {
         var communityTrackingEnabled by remember { mutableStateOf(config.communityTrackingEnabled) }
         var communityContributionEnabled by remember { mutableStateOf(config.communityContributionEnabled) }
         var skipToastEnabled by remember { mutableStateOf(config.skipToastEnabled) }
+        var skipUndoBannerEnabled by remember { mutableStateOf(config.skipUndoBannerEnabled) }
         var feedBadgeEnabled by remember { mutableStateOf(config.feedBadgeEnabled) }
         var savedServer by remember { mutableStateOf(config.serverBaseUrl) }
         var savedFallbackServers by remember { mutableStateOf(config.fallbackServerBaseUrls) }
@@ -437,6 +440,7 @@ class SponsorBlockPlugin : BuiltinPlugin, PlayerPluginApi {
             communityTrackingEnabled = config.communityTrackingEnabled
             communityContributionEnabled = config.communityContributionEnabled
             skipToastEnabled = config.skipToastEnabled
+            skipUndoBannerEnabled = config.skipUndoBannerEnabled
             feedBadgeEnabled = config.feedBadgeEnabled
             savedServer = config.serverBaseUrl
             savedFallbackServers = config.fallbackServerBaseUrls
@@ -684,6 +688,17 @@ class SponsorBlockPlugin : BuiltinPlugin, PlayerPluginApi {
                     iconTint = if (neutralMiuix) preferenceIconColor else AppContentColors.accent(),
                 )
                 AppSwitchPreference(
+                    icon = Icons.AutoMirrored.Outlined.Undo,
+                    title = stringResource(R.string.w15_sb_skip_undo_banner),
+                    subtitle = stringResource(R.string.w15_sb_skip_undo_banner_sub),
+                    checked = skipUndoBannerEnabled,
+                    onCheckedChange = { enabled ->
+                        skipUndoBannerEnabled = enabled
+                        persistConfig(config.copy(skipUndoBannerEnabled = enabled))
+                    },
+                    iconTint = if (neutralMiuix) preferenceIconColor else AppContentColors.accent(),
+                )
+                AppSwitchPreference(
                     icon = Icons.Outlined.Notifications,
                     title = stringResource(R.string.w15_sb_daily_notif),
                     subtitle = stringResource(R.string.w15_sb_daily_notif_sub),
@@ -812,7 +827,13 @@ class SponsorBlockPlugin : BuiltinPlugin, PlayerPluginApi {
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         AppText(
-                            text = stringResource(R.string.w15_sb_local_lib_counts_fmt, localLibrary.segments.size, localLibrary.upRules.size, localLibrary.suppressed.size),
+                            text = stringResource(
+                                R.string.w15_sb_local_lib_counts_fmt,
+                                localLibrary.segments.size,
+                                localLibrary.upRules.size,
+                                localLibrary.whitelistedUps.size,
+                                localLibrary.suppressed.size,
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = AppContentColors.secondaryText(),
                         )
@@ -827,6 +848,11 @@ class SponsorBlockPlugin : BuiltinPlugin, PlayerPluginApi {
                                 upOutroDraft = "0"
                                 showAddUpRuleDialog = true
                             }) { AppText(stringResource(R.string.w15_sb_add_up_rule)) }
+                            AppTextButton(onClick = {
+                                upMidDraft = ""
+                                upNameDraft = ""
+                                showAddWhitelistDialog = true
+                            }) { AppText(stringResource(R.string.w15_sb_add_up_whitelist)) }
                             AppTextButton(onClick = {
                                 scope.launch {
                                     val exported = LocalSponsorStore.exportJson(context)
@@ -857,6 +883,38 @@ class SponsorBlockPlugin : BuiltinPlugin, PlayerPluginApi {
                                 enabled = !importingCommunityBackup,
                                 onClick = { confirmRemoveCommunityBackup = true },
                             ) { AppText(stringResource(R.string.w15_sb_remove_backup)) }
+                        }
+                        if (localLibrary.whitelistedUps.isNotEmpty()) {
+                            AppText(stringResource(R.string.w15_sb_up_whitelist_sec), style = MaterialTheme.typography.labelMedium, color = AppContentColors.primaryText())
+                            localLibrary.whitelistedUps.take(20).forEach { entry ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        AppText(
+                                            text = entry.upName.ifBlank { "MID ${entry.upMid}" },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        if (entry.upName.isNotBlank()) {
+                                            AppText(
+                                                text = "MID ${entry.upMid}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = AppContentColors.secondaryText(),
+                                            )
+                                        }
+                                    }
+                                    AppTextButton(onClick = {
+                                        scope.launch {
+                                            LocalSponsorStore.setUpWhitelisted(context, entry.upMid, whitelisted = false)
+                                            localLibrary = LocalSponsorStore.getLibrary(context)
+                                        }
+                                    }) { AppText(stringResource(R.string.w15_remove)) }
+                                }
+                            }
                         }
                         if (localLibrary.upRules.isNotEmpty()) {
                             AppText(stringResource(R.string.w15_sb_up_rules), style = MaterialTheme.typography.labelMedium, color = AppContentColors.primaryText())
@@ -926,7 +984,9 @@ class SponsorBlockPlugin : BuiltinPlugin, PlayerPluginApi {
                     AppDialogAction(onClick = { showLocalLibraryDialog = false }) { AppText(stringResource(R.string.w15_close)) }
                 },
                 dismissButton = {
-                    if (localLibrary.segments.isNotEmpty() || localLibrary.upRules.isNotEmpty() || localLibrary.suppressed.isNotEmpty()) {
+                    if (localLibrary.segments.isNotEmpty() || localLibrary.upRules.isNotEmpty() ||
+                        localLibrary.whitelistedUps.isNotEmpty() || localLibrary.suppressed.isNotEmpty()
+                    ) {
                         AppDialogAction(onClick = {
                             scope.launch {
                                 LocalSponsorStore.clearAll(context)
@@ -962,6 +1022,52 @@ class SponsorBlockPlugin : BuiltinPlugin, PlayerPluginApi {
                 },
                 dismissButton = {
                     AppDialogAction(onClick = { confirmRemoveCommunityBackup = false }) { AppText(stringResource(R.string.w15_cancel)) }
+                },
+            )
+        }
+
+        if (showAddWhitelistDialog) {
+            AppAlertDialog(
+                onDismissRequest = { showAddWhitelistDialog = false },
+                title = { AppText(stringResource(R.string.w15_sb_add_up_whitelist_title)) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AppTextField(
+                            value = upMidDraft,
+                            onValueChange = { upMidDraft = it },
+                            label = stringResource(R.string.w15_sb_up_uid_label),
+                            singleLine = true,
+                        )
+                        AppTextField(
+                            value = upNameDraft,
+                            onValueChange = { upNameDraft = it },
+                            label = stringResource(R.string.w15_sb_up_opt_name),
+                            singleLine = true,
+                        )
+                    }
+                },
+                confirmButton = {
+                    AppDialogAction(onClick = {
+                        val mid = upMidDraft.trim().toLongOrNull()
+                        if (mid == null || mid <= 0L) {
+                            showNotificationToast(context.getString(R.string.w15_sb_enter_valid_uid))
+                        } else {
+                            scope.launch {
+                                LocalSponsorStore.setUpWhitelisted(
+                                    context = context,
+                                    upMid = mid,
+                                    upName = upNameDraft.trim(),
+                                    whitelisted = true,
+                                )
+                                localLibrary = LocalSponsorStore.getLibrary(context)
+                                showAddWhitelistDialog = false
+                                showNotificationToast(context.getString(R.string.w15_sb_up_whitelist_saved))
+                            }
+                        }
+                    }) { AppText(stringResource(R.string.w15_save)) }
+                },
+                dismissButton = {
+                    AppDialogAction(onClick = { showAddWhitelistDialog = false }) { AppText(stringResource(R.string.w15_cancel)) }
                 },
             )
         }
@@ -1540,6 +1646,7 @@ data class SponsorBlockConfig(
     val categoryColorHex: Map<String, String> = emptyMap(),
     val minimumSegmentDurationSeconds: Float = 0f,
     val skipToastEnabled: Boolean = true,
+    val skipUndoBannerEnabled: Boolean = false,
     val feedBadgeEnabled: Boolean = true,
     val dataSourceModeRaw: String = "",
     val localAutoDetectEnabled: Boolean = true,

@@ -109,4 +109,26 @@ class LocalSponsorStoreTest {
             LocalSponsorStore.clearAll(context)
         }
     }
+
+    @Test
+    fun upWhitelistTogglesAndSurvivesExportImport() = runTest {
+        LocalSponsorStore.clearAll(context)
+        try {
+            assertEquals(false, LocalSponsorStore.isUpWhitelisted(context, 42L))
+            assertTrue(LocalSponsorStore.toggleUpWhitelist(context, 42L, "测试UP"))
+            assertTrue(LocalSponsorStore.isUpWhitelisted(context, 42L))
+
+            val exported = LocalSponsorStore.exportJson(context)
+            LocalSponsorStore.clearAll(context)
+            assertEquals(false, LocalSponsorStore.isUpWhitelisted(context, 42L))
+
+            assertEquals(1, LocalSponsorStore.importJson(context, exported).getOrThrow())
+            assertTrue(LocalSponsorStore.isUpWhitelisted(context, 42L))
+
+            assertEquals(false, LocalSponsorStore.toggleUpWhitelist(context, 42L, "测试UP"))
+            assertEquals(false, LocalSponsorStore.isUpWhitelisted(context, 42L))
+        } finally {
+            LocalSponsorStore.clearAll(context)
+        }
+    }
 }

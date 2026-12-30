@@ -885,6 +885,11 @@ private fun ProgressSeekPreview(
     val target = positionProvider()
     val currentPosition = currentPositionProvider()
     val bufferedPosition = bufferedPositionProvider()
+    val effectiveStatusLabel = resolveSponsorMarkerAtSeekPosition(
+        positionMs = target,
+        durationMs = duration,
+        markers = sponsorMarkers,
+    )?.let(::formatSponsorSeekPreviewLabel) ?: statusLabel
     val thumbCenterXPx = containerWidthPx * resolveProgressFraction(
         positionMs = target,
         durationMs = duration,
@@ -895,7 +900,7 @@ private fun ProgressSeekPreview(
             targetPositionMs = target,
             currentPositionMs = currentPosition,
             durationMs = duration,
-            statusLabel = statusLabel,
+            statusLabel = effectiveStatusLabel,
             bufferedPositionMs = bufferedPosition,
             originPositionMs = originPositionMs,
             primaryColor = primaryColor,
@@ -927,12 +932,12 @@ private fun ProgressSeekPreview(
         SeekPreviewBubble(videoshotData = videoshotData, targetPositionMs = target,
             currentPositionMs = currentPosition, durationMs = duration, offsetX = thumbCenterXPx,
             containerWidth = containerWidthPx, placement = placement,
-            statusLabel = statusLabel,
+            statusLabel = effectiveStatusLabel,
             modifier = pendulumModifier.testTag("player_seek_preview"))
     } else {
         SeekPreviewBubbleSimple(targetPositionMs = target, currentPositionMs = currentPosition,
             offsetX = thumbCenterXPx, containerWidth = containerWidthPx, placement = placement,
-            statusLabel = statusLabel,
+            statusLabel = effectiveStatusLabel,
             modifier = pendulumModifier.testTag("player_seek_preview"))
     }
 }

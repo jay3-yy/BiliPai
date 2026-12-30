@@ -36,6 +36,7 @@ class SponsorBlockPlaybackSession : SponsorBlockSessionApi {
     private var progressMarkers: List<SponsorProgressMarker> = emptyList()
     private var nextSegmentIndex: Int = 0
     private var activeSegment: SponsorSegment? = null
+    private var isCurrentUpWhitelisted: Boolean = false
     private val skippedIds = mutableSetOf<String>()
     private val skippedOnceIds = mutableSetOf<String>()
     private var config = SponsorBlockConfig.default().normalized()
@@ -59,6 +60,7 @@ class SponsorBlockPlaybackSession : SponsorBlockSessionApi {
         skippedOnceIds.clear()
         nextSegmentIndex = 0
         activeSegment = null
+        isCurrentUpWhitelisted = false
         lastPositionMs = 0
         lastAutoSkipTime = 0
 
@@ -111,7 +113,14 @@ class SponsorBlockPlaybackSession : SponsorBlockSessionApi {
         remote: SponsorBlockPlaybackSegments,
         canApply: (suspend () -> Boolean)? = null,
     ): Boolean {
-        val localContext = runCatching { PluginManager.getContext() }.getOrNull()
+        val appContext = runCatching { PluginManager.getContext() }.getOrNull()
+        val videoContext = LocalSponsorVideoContextCache.get(bvid, cid)
+        val upWhitelisted = if (appContext != null && (videoContext?.upMid ?: 0L) > 0L) {
+            LocalSponsorStore.isUpWhitelisted(appContext, videoContext!!.upMid)
+        } else {
+            false
+        }
+        val localContext = appContext
             ?.takeUnless { config.dataSourceMode == SponsorBlockDataSourceMode.REMOTE_ONLY }
         val filteredRemote = if (localContext != null) {
             LocalSponsorStore.filterSuppressed(localContext, bvid, cid, remote.current)
@@ -121,7 +130,6 @@ class SponsorBlockPlaybackSession : SponsorBlockSessionApi {
         } else if (filteredRemote.isEmpty()) {
             LocalSponsorDetector.resolveLocalSegments(localContext, bvid, cid, config)
         } else {
-            val videoContext = LocalSponsorVideoContextCache.get(bvid, cid)
             LocalSponsorStore.queryLocalSegments(
                 context = localContext,
                 bvid = bvid,
@@ -136,6 +144,7 @@ class SponsorBlockPlaybackSession : SponsorBlockSessionApi {
         currentCoroutineContext().ensureActive()
         if (canApply?.invoke() == false || currentBvid != bvid || currentCid != cid) return false
         this.config = config
+        this.isCurrentUpWhitelisted = upWhitelisted
         remoteSegments = remote.current
         otherParts = remote.otherParts
         applyResolvedSegments(resolved)
@@ -348,6 +357,17 @@ class SponsorBlockPlaybackSession : SponsorBlockSessionApi {
         return segment
     }
 
+    override fun suppressAutoSkipForSession(segmentId: String) {
+        if (segmentId.isBlank()) return
+        skippedIds.add(segmentId)
+        skippedOnceIds.add(segmentId)
+        if (activeSegment?.UUID == segmentId) {
+            activeSegment = null
+        }
+    }
+
+    override fun isSkipUndoBannerEnabled(): Boolean = config.skipUndoBannerEnabled
+
     override fun getProgressMarkers(): List<SponsorProgressMarker> = progressMarkers
     override fun getSegmentInfo(): List<SponsorProgressMarker> =
         resolveSponsorProgressMarkers(segments, SponsorBlockMarkerMode.ALL_SKIPPABLE, config.categoryColorHex, includeWholeVideo = true)
@@ -550,6 +570,11 @@ class SponsorBlockPlaybackSession : SponsorBlockSessionApi {
         if (segment.duration < config.minimumSegmentDurationSeconds && !segment.isMarkerOnlyType) {
             return SponsorBlockSegmentBehavior.MARKER_ONLY
         }
+        if (isCurrentUpWhitelisted &&
+            (behavior == SponsorBlockSegmentBehavior.AUTOMATIC || behavior == SponsorBlockSegmentBehavior.SKIP_ONCE)
+        ) {
+            return SponsorBlockSegmentBehavior.MANUAL
+        }
         return if ((behavior == SponsorBlockSegmentBehavior.AUTOMATIC || behavior == SponsorBlockSegmentBehavior.SKIP_ONCE) &&
             segment.isLocal && segment.locked == 0 && segment.confidence < 0.85f && config.localLowConfidenceManualOnly
         ) SponsorBlockSegmentBehavior.MANUAL else behavior
@@ -567,6 +592,7 @@ class SponsorBlockPlaybackSession : SponsorBlockSessionApi {
         lastPositionMs = 0
         nextSegmentIndex = 0
         activeSegment = null
+        isCurrentUpWhitelisted = false
     }
 
     private suspend fun readConfig(): SponsorBlockConfig = try {

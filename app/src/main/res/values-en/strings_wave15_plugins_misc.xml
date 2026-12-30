@@ -619,6 +619,8 @@ https://meta.appinn.net/t/topic/85526</string>
     <string name="w15_sb_notifications">Notifications</string>
     <string name="w15_sb_skip_toast">Skip Toast</string>
     <string name="w15_sb_skip_toast_sub">Show brief toast on auto-skip</string>
+    <string name="w15_sb_skip_undo_banner">Auto-skip Undo Pill</string>
+    <string name="w15_sb_skip_undo_banner_sub">Show a 5s interactive undo &amp; feedback pill in the bottom-right corner after auto-skip</string>
     <string name="w15_sb_daily_notif">Daily Summary Notification</string>
     <string name="w15_sb_daily_notif_sub">Summarizes daily skips and time saved</string>
     <string name="w15_sb_notif_prefix">Notification Prefix</string>
@@ -647,8 +649,12 @@ https://meta.appinn.net/t/topic/85526</string>
     <string name="w15_sb_user_read_err">Failed to read user stats</string>
     <string name="w15_sb_about_sec">About</string>
     <string name="w15_sb_local_lib_dialog">Local Segment Library</string>
-    <string name="w15_sb_local_lib_counts_fmt">%1$d segments, %2$d UP rules, %3$d suppressed.</string>
+    <string name="w15_sb_local_lib_counts_fmt">%1$d segments, %2$d UP rules, %3$d whitelisted UPs, %4$d suppressed.</string>
     <string name="w15_sb_add_up_rule">Add Creator Rule</string>
+    <string name="w15_sb_add_up_whitelist">Whitelist Creator</string>
+    <string name="w15_sb_add_up_whitelist_title">Add Whitelisted Creator</string>
+    <string name="w15_sb_up_whitelist_sec">Whitelisted Creators (No Auto-Skip)</string>
+    <string name="w15_sb_up_whitelist_saved">Creator added to whitelist</string>
     <string name="w15_sb_clip_label">BiliPai Local Library</string>
     <string name="w15_sb_copied_json">Copied local library JSON</string>
     <string name="w15_sb_export_json">Export JSON</string>

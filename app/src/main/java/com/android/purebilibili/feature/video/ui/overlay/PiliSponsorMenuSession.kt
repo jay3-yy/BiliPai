@@ -30,6 +30,10 @@ data class PiliSponsorMenuSession(
     val behaviorForCategory: (String) -> SponsorBlockSegmentBehavior,
     val categoryColors: Map<String, String>,
     val minimumSegmentDurationSeconds: Float,
+    val upMid: Long = 0L,
+    val upName: String = "",
+    val isUpWhitelisted: Boolean = false,
+    val onToggleUpWhitelist: () -> Unit = {},
     val onVote: (segmentId: String, voteType: Int) -> Unit,
     val onChangeCategory: (segmentId: String, category: String) -> Unit,
 )
@@ -46,6 +50,9 @@ fun rememberPiliSponsorMenuSession(
     val scope = rememberCoroutineScope()
     var config by remember(context) { mutableStateOf(SponsorBlockConfig()) }
     var configReady by remember(context, bvid, cid) { mutableStateOf(false) }
+    var upMid by remember(bvid, cid) { mutableStateOf(0L) }
+    var upName by remember(bvid, cid) { mutableStateOf("") }
+    var isUpWhitelisted by remember(context, bvid, cid) { mutableStateOf(false) }
     val latestOnConfigFailure by rememberUpdatedState(onConfigFailure)
     val latestMarkers by rememberUpdatedState(markers)
 
@@ -56,6 +63,15 @@ fun rememberPiliSponsorMenuSession(
         }
         try {
             config = loadSponsorBlockConfig(context, config)
+            val videoCtx = LocalSponsorVideoContextCache.get(bvid, cid)
+            val resolvedMid = videoCtx?.upMid ?: 0L
+            upMid = resolvedMid
+            upName = videoCtx?.upName.orEmpty()
+            isUpWhitelisted = if (resolvedMid > 0L) {
+                LocalSponsorStore.isUpWhitelisted(context, resolvedMid)
+            } else {
+                false
+            }
             configReady = true
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -68,7 +84,7 @@ fun rememberPiliSponsorMenuSession(
         }
     }
 
-    return remember(context, scope, bvid, cid, config, configReady) {
+    return remember(context, scope, bvid, cid, config, configReady, upMid, upName, isUpWhitelisted) {
         fun submit(segmentId: String, voteType: Int? = null, category: String? = null) {
             val targetMarker = latestMarkers.firstOrNull { it.segmentId == segmentId } ?: return
             scope.launch {
@@ -146,6 +162,34 @@ fun rememberPiliSponsorMenuSession(
             behaviorForCategory = config::behaviorFor,
             categoryColors = config.categoryColorHex,
             minimumSegmentDurationSeconds = config.minimumSegmentDurationSeconds,
+            upMid = upMid,
+            upName = upName,
+            isUpWhitelisted = isUpWhitelisted,
+            onToggleUpWhitelist = {
+                val targetMid = upMid
+                if (targetMid <= 0L) return@PiliSponsorMenuSession
+                val targetName = upName
+                scope.launch {
+                    try {
+                        val nowWhitelisted = LocalSponsorStore.toggleUpWhitelist(context, targetMid, targetName)
+                        isUpWhitelisted = nowWhitelisted
+                        AppStatusPillBus.showOrToast(
+                            context,
+                            context.getString(
+                                if (nowWhitelisted) R.string.w9v_sponsor_whitelist_added
+                                else R.string.w9v_sponsor_whitelist_removed
+                            )
+                        )
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        AppStatusPillBus.showOrToast(
+                            context,
+                            error.toUserFriendlyMessage(context.getString(R.string.w9v_sponsor_local_action_failed))
+                        )
+                    }
+                }
+            },
             onVote = { segmentId, voteType -> submit(segmentId, voteType = voteType) },
             onChangeCategory = { segmentId, category -> submit(segmentId, category = category) },
         )

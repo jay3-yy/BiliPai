@@ -10,6 +10,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material3.Icon
 import com.android.purebilibili.core.ui.components.AppIcon
+import com.android.purebilibili.core.ui.components.AppHorizontalDivider
+import com.android.purebilibili.core.ui.components.AppSwitch
 import androidx.compose.material3.MaterialTheme
 import com.android.purebilibili.core.ui.components.AppText as Text
 import com.android.purebilibili.core.ui.components.AppText
@@ -110,6 +112,10 @@ fun PlayerSponsorSegmentsPanel(
     categoryColors: Map<String, String> = emptyMap(),
     minimumSegmentDurationSeconds: Float = 0f,
     onSkip: ((String) -> Unit)? = null,
+    upMid: Long = 0L,
+    upName: String = "",
+    isUpWhitelisted: Boolean = false,
+    onToggleUpWhitelist: (() -> Unit)? = null,
 ) {
     var selectedSegment by remember { mutableStateOf<SponsorProgressMarker?>(null) }
     var choosingCategory by remember { mutableStateOf(false) }
@@ -128,7 +134,45 @@ fun PlayerSponsorSegmentsPanel(
         else -> R.string.w9v_entry_sponsor_segments
     })) {
         when {
-            selected == null -> markers.forEach { marker ->
+            selected == null -> {
+                if (upMid > 0L && onToggleUpWhitelist != null) {
+                    val displayName = upName.ifBlank { "MID $upMid" }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(role = Role.Switch, onClick = onToggleUpWhitelist)
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.w9v_sponsor_whitelist_up_title),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            Text(
+                                text = stringResource(
+                                    if (isUpWhitelisted) R.string.w9v_sponsor_whitelist_up_on_fmt
+                                    else R.string.w9v_sponsor_whitelist_up_off_fmt,
+                                    displayName,
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        AppSwitch(
+                            checked = isUpWhitelisted,
+                            onCheckedChange = { onToggleUpWhitelist() },
+                        )
+                    }
+                    if (markers.isNotEmpty()) {
+                        AppHorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    }
+                }
+                markers.forEach { marker ->
                 val behavior = if (marker.endTimeMs - marker.startTimeMs < minimumSegmentDurationSeconds * 1_000f) {
                     SponsorBlockSegmentBehavior.MARKER_ONLY
                 } else behaviorForCategory(marker.category)
@@ -177,6 +221,7 @@ fun PlayerSponsorSegmentsPanel(
                             } else SponsorStepOverIcon(tint)
                         }
                     } else Spacer(Modifier.width(10.dp))
+                }
                 }
             }
             choosingCategory -> SponsorCategory.ALL_CATEGORIES.filter { category ->

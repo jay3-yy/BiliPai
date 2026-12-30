@@ -21,6 +21,10 @@ data class SponsorSubmissionOutcome(
 /** Per-playback SponsorBlock state and explicitly requested community/local operations. */
 interface SponsorBlockSessionApi : PlayerPluginSession {
     fun markAsSkipped(segmentId: String): SponsorSegment?
+    /** Suppresses automatic skip/mute for this segment during the rest of the current playback session. */
+    fun suppressAutoSkipForSession(segmentId: String) {}
+    /** Whether the interactive 5s undo pill should be shown after an automatic skip. */
+    fun isSkipUndoBannerEnabled(): Boolean = false
     fun getProgressMarkers(): List<SponsorProgressMarker>
     fun getSegmentInfo(): List<SponsorProgressMarker> = getProgressMarkers()
     fun getSegments(): List<SponsorSegment>

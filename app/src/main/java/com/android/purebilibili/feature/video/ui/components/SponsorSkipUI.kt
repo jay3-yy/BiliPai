@@ -17,6 +17,7 @@ import com.android.purebilibili.core.ui.components.AppTextButton
 
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
 import com.android.purebilibili.core.ui.components.appVerticalScroll as verticalScroll
@@ -24,7 +25,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.MaterialTheme
@@ -44,6 +47,8 @@ import com.android.purebilibili.feature.plugin.sponsorBlockAllowedActionTypes
 import com.android.purebilibili.data.model.response.SponsorSegment
 import com.android.purebilibili.feature.video.viewmodel.SponsorContributionPhase
 import com.android.purebilibili.feature.video.viewmodel.SponsorContributionUiState
+import com.android.purebilibili.feature.video.viewmodel.SponsorMuteBannerUiState
+import com.android.purebilibili.feature.video.viewmodel.SponsorUndoSkipUiState
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
 import androidx.compose.ui.res.stringResource
@@ -323,6 +328,182 @@ private fun sponsorActionTypeLabel(actionType: String, context: android.content.
     SponsorActionType.FULL -> context?.getString(R.string.w9v_sponsor_action_full) ?: "整段标记"
     SponsorActionType.POI -> context?.getString(R.string.w9v_sponsor_action_poi) ?: "定位"
     else -> actionType
+}
+
+/**
+ * 自动跳过后可交互撤销条（Unskip）
+ * 显示在视频右下角，支持一键回到片段起点或快速反馈误标
+ */
+@Composable
+fun SponsorUndoSkipBanner(
+    state: SponsorUndoSkipUiState?,
+    visible: Boolean,
+    onUndo: () -> Unit,
+    onDownvote: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val clearIcon = rememberAppClearIcon()
+
+    AnimatedVisibility(
+        visible = visible && state != null,
+        enter = slideInHorizontally(initialOffsetX = { it }) + fadeIn(tween(200)),
+        exit = slideOutHorizontally(targetOffsetX = { it }) + fadeOut(tween(200)),
+        modifier = modifier,
+    ) {
+        state?.let { undo ->
+            val containerShape = AppShapes.container(ContainerLevel.Card)
+            AppSurface(
+                modifier = Modifier
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .clip(containerShape),
+                shape = containerShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                border = BorderStroke(
+                    width = 0.5.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                ),
+                shadowElevation = 8.dp,
+            ) {
+                Row(
+                    modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    AppText(
+                        text = stringResource(
+                            R.string.w9v_sponsor_undo_skipped_fmt,
+                            undo.categoryName,
+                            undo.savedSeconds,
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    AppSurface(
+                        modifier = Modifier
+                            .clip(AppShapes.container(ContainerLevel.Chip))
+                            .clickable(onClick = onUndo),
+                        color = AppContentColors.accent(),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            AppIcon(
+                                imageVector = Icons.AutoMirrored.Outlined.Undo,
+                                contentDescription = stringResource(R.string.w9v_sponsor_undo_action),
+                                tint = AppContentColors.onAccent(),
+                                modifier = Modifier.size(14.dp),
+                            )
+                            AppText(
+                                text = stringResource(R.string.w9v_sponsor_undo_action),
+                                color = AppContentColors.onAccent(),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    }
+                    AppTextButton(onClick = onDownvote) {
+                        AppText(
+                            text = stringResource(R.string.w9v_inaccurate),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    AppIconButton(onClick = onDismiss) {
+                        AppIcon(
+                            imageVector = clearIcon,
+                            contentDescription = stringResource(R.string.w9v_close),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 空降助手静音片段状态恢复条
+ * 静音期间常驻右下角，避免用户误判为无声，并支持一键恢复声音
+ */
+@Composable
+fun SponsorMuteBanner(
+    state: SponsorMuteBannerUiState?,
+    visible: Boolean,
+    onUnmute: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    AnimatedVisibility(
+        visible = visible && state != null,
+        enter = slideInHorizontally(initialOffsetX = { it }) + fadeIn(tween(200)),
+        exit = slideOutHorizontally(targetOffsetX = { it }) + fadeOut(tween(200)),
+        modifier = modifier,
+    ) {
+        state?.let { mute ->
+            val containerShape = AppShapes.container(ContainerLevel.Card)
+            AppSurface(
+                modifier = Modifier
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .clip(containerShape),
+                shape = containerShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                border = BorderStroke(
+                    width = 0.5.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                ),
+                shadowElevation = 8.dp,
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    AppIcon(
+                        imageVector = Icons.AutoMirrored.Filled.VolumeOff,
+                        contentDescription = null,
+                        tint = AppContentColors.accent(),
+                        modifier = Modifier.size(16.dp),
+                    )
+                    AppText(
+                        text = stringResource(R.string.w9v_sponsor_muted_banner_fmt, mute.categoryName),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    AppSurface(
+                        modifier = Modifier
+                            .clip(AppShapes.container(ContainerLevel.Chip))
+                            .clickable(onClick = onUnmute),
+                        color = AppContentColors.accent(),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            AppIcon(
+                                imageVector = Icons.Outlined.VolumeUp,
+                                contentDescription = stringResource(R.string.w9v_sponsor_unmute_now),
+                                tint = AppContentColors.onAccent(),
+                                modifier = Modifier.size(14.dp),
+                            )
+                            AppText(
+                                text = stringResource(R.string.w9v_sponsor_unmute_now),
+                                color = AppContentColors.onAccent(),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 /**

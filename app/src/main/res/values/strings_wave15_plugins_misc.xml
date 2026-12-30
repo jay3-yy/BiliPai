@@ -619,6 +619,8 @@ https://meta.appinn.net/t/topic/85526</string>
     <string name="w15_sb_notifications">通知</string>
     <string name="w15_sb_skip_toast">跳过提示</string>
     <string name="w15_sb_skip_toast_sub">自动跳过时显示简短提示</string>
+    <string name="w15_sb_skip_undo_banner">自动跳过撤销条</string>
+    <string name="w15_sb_skip_undo_banner_sub">自动跳过后在右下角显示 5 秒可交互撤销与反馈胶囊</string>
     <string name="w15_sb_daily_notif">每日汇总通知</string>
     <string name="w15_sb_daily_notif_sub">当天有跳过记录时，汇总跳过次数和节省时间</string>
     <string name="w15_sb_notif_prefix">通知文案前缀</string>
@@ -647,8 +649,12 @@ https://meta.appinn.net/t/topic/85526</string>
     <string name="w15_sb_user_read_err">无法读取社区用户信息</string>
     <string name="w15_sb_about_sec">关于</string>
     <string name="w15_sb_local_lib_dialog">本地空降库</string>
-    <string name="w15_sb_local_lib_counts_fmt">已保存 %1$d 条片段，%2$d 条 UP 固定片头/片尾规则，%3$d 条屏蔽记录。</string>
+    <string name="w15_sb_local_lib_counts_fmt">已保存 %1$d 条片段，%2$d 条 UP 规则，%3$d 位白名单 UP，%4$d 条屏蔽记录。</string>
     <string name="w15_sb_add_up_rule">添加 UP 规则</string>
+    <string name="w15_sb_add_up_whitelist">添加白名单 UP</string>
+    <string name="w15_sb_add_up_whitelist_title">添加白名单 UP 主</string>
+    <string name="w15_sb_up_whitelist_sec">UP 主白名单（不自动跳过）</string>
+    <string name="w15_sb_up_whitelist_saved">已加入 UP 主白名单</string>
     <string name="w15_sb_clip_label">BiliPai 本地空降库</string>
     <string name="w15_sb_copied_json">已复制本地空降库 JSON</string>
     <string name="w15_sb_export_json">导出 JSON</string>

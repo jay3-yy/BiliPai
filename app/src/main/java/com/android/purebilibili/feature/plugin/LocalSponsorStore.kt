@@ -27,6 +27,7 @@ import com.android.purebilibili.core.util.localizedString
 private const val LOCAL_SPONSOR_FILE_NAME = "sponsor_block_local_library.json"
 private const val LOCAL_SPONSOR_SEGMENT_LIMIT = 2000
 private const val LOCAL_SPONSOR_UP_RULE_LIMIT = 500
+private const val LOCAL_SPONSOR_WHITELIST_LIMIT = 500
 private const val LOCAL_SPONSOR_SUPPRESSED_LIMIT = 1000
 
 @Serializable
@@ -71,6 +72,13 @@ data class LocalSponsorUpRule(
 )
 
 @Serializable
+data class LocalSponsorWhitelistedUp(
+    val upMid: Long,
+    val upName: String = "",
+    val createdAtMs: Long = 0L,
+)
+
+@Serializable
 data class SuppressedSponsorSegment(
     val bvid: String,
     val cid: Long = 0L,
@@ -84,6 +92,7 @@ data class LocalSponsorLibrary(
     val version: Int = 1,
     val segments: List<LocalSponsorSegmentRecord> = emptyList(),
     val upRules: List<LocalSponsorUpRule> = emptyList(),
+    val whitelistedUps: List<LocalSponsorWhitelistedUp> = emptyList(),
     val suppressed: List<SuppressedSponsorSegment> = emptyList(),
 )
 
@@ -203,6 +212,18 @@ internal fun mergeImportedLocalSponsorLibrary(
         }
     }
 
+    val mergedWhitelist = existing.whitelistedUps.associateBy { it.upMid }.toMutableMap()
+    for (entry in imported.whitelistedUps) {
+        if (entry.upMid <= 0L) continue
+        val current = mergedWhitelist[entry.upMid]
+        if (current == null) {
+            addedCount += 1
+            mergedWhitelist[entry.upMid] = entry
+        } else if (entry.createdAtMs > current.createdAtMs || (current.upName.isBlank() && entry.upName.isNotBlank())) {
+            mergedWhitelist[entry.upMid] = entry.copy(upName = entry.upName.ifBlank { current.upName })
+        }
+    }
+
     val existingSuppressed = existing.suppressed.mapTo(mutableSetOf()) { Triple(it.bvid, it.cid, it.fingerprint) }
     val mergedSuppressed = (existing.suppressed + imported.suppressed)
         .sortedByDescending { it.createdAtMs }
@@ -218,6 +239,9 @@ internal fun mergeImportedLocalSponsorLibrary(
         upRules = mergedUpRules.values
             .sortedByDescending { it.updatedAtMs }
             .take(LOCAL_SPONSOR_UP_RULE_LIMIT),
+        whitelistedUps = mergedWhitelist.values
+            .sortedByDescending { it.createdAtMs }
+            .take(LOCAL_SPONSOR_WHITELIST_LIMIT),
         suppressed = mergedSuppressed,
     ) to addedCount
 }
@@ -531,6 +555,63 @@ object LocalSponsorStore {
         withContext(Dispatchers.IO) {
             val current = readUnlocked(context)
             writeUnlocked(context, current.copy(upRules = current.upRules.filterNot { it.upMid == upMid }))
+        }
+    }
+
+    suspend fun isUpWhitelisted(context: Context, upMid: Long): Boolean {
+        if (upMid <= 0L) return false
+        val library = cachedLibrary ?: getLibrary(context)
+        return library.whitelistedUps.any { it.upMid == upMid }
+    }
+
+    suspend fun setUpWhitelisted(
+        context: Context,
+        upMid: Long,
+        upName: String = "",
+        whitelisted: Boolean,
+    ): Boolean = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            if (upMid <= 0L) return@withContext false
+            val current = readUnlocked(context)
+            val others = current.whitelistedUps.filterNot { it.upMid == upMid }
+            val next = if (whitelisted) {
+                val entry = LocalSponsorWhitelistedUp(
+                    upMid = upMid,
+                    upName = upName.trim(),
+                    createdAtMs = System.currentTimeMillis(),
+                )
+                current.copy(whitelistedUps = (listOf(entry) + others).take(LOCAL_SPONSOR_WHITELIST_LIMIT))
+            } else {
+                current.copy(whitelistedUps = others)
+            }
+            if (next != current) writeUnlocked(context, next)
+            whitelisted
+        }
+    }
+
+    suspend fun toggleUpWhitelist(
+        context: Context,
+        upMid: Long,
+        upName: String = "",
+    ): Boolean = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            if (upMid <= 0L) return@withContext false
+            val current = readUnlocked(context)
+            val exists = current.whitelistedUps.any { it.upMid == upMid }
+            val others = current.whitelistedUps.filterNot { it.upMid == upMid }
+            val nextWhitelisted = !exists
+            val next = if (nextWhitelisted) {
+                val entry = LocalSponsorWhitelistedUp(
+                    upMid = upMid,
+                    upName = upName.trim(),
+                    createdAtMs = System.currentTimeMillis(),
+                )
+                current.copy(whitelistedUps = (listOf(entry) + others).take(LOCAL_SPONSOR_WHITELIST_LIMIT))
+            } else {
+                current.copy(whitelistedUps = others)
+            }
+            writeUnlocked(context, next)
+            nextWhitelisted
         }
     }
 

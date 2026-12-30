@@ -535,6 +535,48 @@ internal fun resolveSponsorProgressBarMarkers(
     }
 }
 
+internal fun resolveSponsorMarkerAtSeekPosition(
+    positionMs: Long,
+    durationMs: Long,
+    markers: List<SponsorProgressMarker>,
+): SponsorProgressMarker? {
+    if (positionMs < 0L || markers.isEmpty()) return null
+    val rangeMatch = markers.firstOrNull { marker ->
+        marker.actionType != com.android.purebilibili.data.model.response.SponsorActionType.FULL &&
+            marker.endTimeMs > marker.startTimeMs &&
+            positionMs in marker.startTimeMs..marker.endTimeMs
+    }
+    if (rangeMatch != null) return rangeMatch
+    val poiToleranceMs = if (durationMs > 0L) maxOf(1_500L, durationMs / 120L) else 1_500L
+    return markers.firstOrNull { marker ->
+        marker.actionType == com.android.purebilibili.data.model.response.SponsorActionType.POI &&
+            kotlin.math.abs(positionMs - marker.startTimeMs) <= poiToleranceMs
+    }
+}
+
+internal fun formatSponsorSeekPreviewLabel(marker: SponsorProgressMarker): String {
+    val categoryName = SponsorCategory.getCategoryName(marker.category)
+    return if (marker.actionType == com.android.purebilibili.data.model.response.SponsorActionType.POI ||
+        marker.endTimeMs <= marker.startTimeMs
+    ) {
+        "$categoryName · ${formatCompactSponsorTime(marker.startTimeMs)}"
+    } else {
+        "$categoryName · ${formatCompactSponsorTime(marker.startTimeMs)}-${formatCompactSponsorTime(marker.endTimeMs)}"
+    }
+}
+
+private fun formatCompactSponsorTime(milliseconds: Long): String {
+    val totalSeconds = (milliseconds.coerceAtLeast(0L)) / 1_000L
+    val hours = totalSeconds / 3_600L
+    val minutes = (totalSeconds % 3_600L) / 60L
+    val seconds = totalSeconds % 60L
+    return if (hours > 0L) {
+        "%d:%02d:%02d".format(java.util.Locale.ROOT, hours, minutes, seconds)
+    } else {
+        "%02d:%02d".format(java.util.Locale.ROOT, minutes, seconds)
+    }
+}
+
 private fun resolveSponsorProgressMarkerColor(category: String, colorHex: String?): Color {
     colorHex?.let { hex ->
         runCatching { return Color(android.graphics.Color.parseColor(hex)) }
