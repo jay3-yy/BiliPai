@@ -29,17 +29,26 @@ internal fun PerformanceCaptureConsentContent(modifier: Modifier = Modifier) {
         )
         PerformanceConsentParagraph(
             title = stringResource(R.string.w16b_perf_test_method_t),
-            body = localizedString(R.string.w16b_perf_test_method_d, "正常使用 3～5 分钟并复现问题，关闭开关即可保存报告。最长采集 15 分钟，后台自动暂停。"),
+            body = localizedString(
+                R.string.w16b_perf_test_method_d,
+                "开启后顶部会显示可拖动采集条，正常使用并复现卡顿（建议 1～5 分钟）。遇到卡顿时点采集条上的“标记”锁定前 30 秒，点“结束”立即保存并补充说明后分享给开发者。最长采集 15 分钟，后台自动暂停。",
+            ),
             modifier = Modifier.fillMaxWidth(),
         )
         PerformanceConsentParagraph(
             title = stringResource(R.string.w16b_perf_recorded_t),
-            body = localizedString(R.string.w16b_perf_recorded_d, "页面卡顿、渲染耗时，以及 CPU、内存、温控和设备信息。记录四类页面根节点提交、数据加载入口事件和播放器创建、绑定、释放耗时；不包含解码与缓冲专项数据。"),
+            body = localizedString(
+                R.string.w16b_perf_recorded_d,
+                "页面卡顿、HWUI 渲染各阶段耗时、主线程 ≥120ms 阻塞精简调用栈（仅类/方法/行号），以及 CPU、GC、内存、温控、视觉配置和页面/播放器同步耗时；不包含解码与缓冲专项数据。",
+            ),
             modifier = Modifier.fillMaxWidth(),
         )
         PerformanceConsentParagraph(
             title = stringResource(R.string.w16b_perf_privacy_t),
-            body = localizedString(R.string.w16b_perf_privacy_d, "不记录账号、观看内容、搜索词或网络请求明细。报告保存在本机，仅在你主动分享时发送。"),
+            body = localizedString(
+                R.string.w16b_perf_privacy_d,
+                "不记录账号、观看内容、搜索词、参数值或网络请求明细。报告保存在本机，仅在你主动分享时发送。",
+            ),
             modifier = Modifier.fillMaxWidth(),
         )
         AppText(

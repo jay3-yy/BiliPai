@@ -1,37 +1,35 @@
 package com.android.purebilibili.feature.settings
 
-import android.content.ClipData
-import android.content.Intent
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
-import androidx.core.content.FileProvider
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.purebilibili.R
 import com.android.purebilibili.core.performance.PERFORMANCE_CAPTURE_SETTING_ID
 import com.android.purebilibili.core.performance.PERFORMANCE_CAPTURE_TITLE
-import com.android.purebilibili.core.performance.PerformanceCapture
-import com.android.purebilibili.core.performance.PERFORMANCE_PREVIEW_SETTING_ID
-import com.android.purebilibili.core.performance.PERFORMANCE_PREVIEW_TITLE
-import com.android.purebilibili.core.performance.PerformanceReportPreview
+import com.android.purebilibili.core.performance.PERFORMANCE_HISTORY_LIMIT
 import com.android.purebilibili.core.performance.PERFORMANCE_HISTORY_SETTING_ID
 import com.android.purebilibili.core.performance.PERFORMANCE_HISTORY_TITLE
-import com.android.purebilibili.core.performance.PERFORMANCE_HISTORY_LIMIT
+import com.android.purebilibili.core.performance.PERFORMANCE_PREVIEW_SETTING_ID
+import com.android.purebilibili.core.performance.PERFORMANCE_PREVIEW_TITLE
+import com.android.purebilibili.core.performance.PerformanceCapture
+import com.android.purebilibili.core.performance.PerformanceCaptureFinishDialog
+import com.android.purebilibili.core.performance.PerformanceReportPreview
 import com.android.purebilibili.core.ui.AppAlertDialog
 import com.android.purebilibili.core.ui.AppDialogAction
 import com.android.purebilibili.core.ui.components.AppPreference
 import com.android.purebilibili.core.ui.components.AppPreferenceDivider
 import com.android.purebilibili.core.ui.components.AppSwitchPreference
 import com.android.purebilibili.core.ui.components.AppText
+import com.android.purebilibili.core.util.localizedString
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import com.android.purebilibili.core.util.localizedString
 
 /** 复用偏好组件和自适应弹窗，玻璃、MD3、Miuix 使用相同功能与各自的容器样式。 */
 @Composable
@@ -44,20 +42,30 @@ internal fun PerformanceCaptureSection(onOpenMemory: () -> Unit, onOpenHistory: 
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var hasReport by remember { mutableStateOf<Boolean?>(null) }
+    var latestHeadline by remember { mutableStateOf<String?>(null) }
     var preview by remember { mutableStateOf<PerformanceReportPreview?>(null) }
+    var finishSharePreview by remember { mutableStateOf<PerformanceReportPreview?>(null) }
+
     LaunchedEffect(status.recording, busy) {
-        hasReport = withContext(Dispatchers.IO) { PerformanceCapture.reportFile(context).exists() }
+        val exists = withContext(Dispatchers.IO) { PerformanceCapture.reportFile(context).exists() }
+        hasReport = exists
+        latestHeadline = if (exists && !status.recording) {
+            runCatching { PerformanceCapture.readPreview(context).quickHeadline }.getOrNull()
+        } else {
+            null
+        }
     }
+
     val changeCapture: (Boolean) -> Unit = { enabled ->
         if (!busy) {
             busy = true
             error = null
             scope.launch {
                 try {
-                    if (enabled) PerformanceCapture.start(context)
-                    else {
-                        PerformanceCapture.stop()
-                        PerformanceCapture.checkpoint(context)
+                    if (enabled) {
+                        PerformanceCapture.start(context)
+                    } else {
+                        finishSharePreview = PerformanceCapture.stopAndSave(context)
                     }
                     showConsent = false
                 } catch (failure: java.io.IOException) {
@@ -65,6 +73,12 @@ internal fun PerformanceCaptureSection(onOpenMemory: () -> Unit, onOpenHistory: 
                     error = message
                     showConsent = false
                     PerformanceCapture.fail(message)
+                } catch (failure: org.json.JSONException) {
+                    error = localizedString(R.string.w16b_perf_parse_err_fmt, "报告内容无法解析：${failure.localizedMessage}", failure.localizedMessage.orEmpty())
+                    showConsent = false
+                } catch (failure: IllegalStateException) {
+                    error = failure.message
+                    showConsent = false
                 } finally {
                     busy = false
                 }
@@ -118,7 +132,8 @@ internal fun PerformanceCaptureSection(onOpenMemory: () -> Unit, onOpenHistory: 
                 subtitle = when {
                     status.recording -> localizedString(R.string.w16b_perf_stop_to_view, "先关闭采集开关，再查看已保存报告")
                     hasReport == null -> localizedString(R.string.w16b_perf_loading_status, "正在读取报告状态…")
-                    hasReport == true -> localizedString(R.string.w16b_perf_preview_ready, "查看采集环境、卡顿页面、问题时段与标记回看，可复制摘要")
+                    hasReport == true -> latestHeadline
+                        ?: localizedString(R.string.w16b_perf_preview_ready, "查看开发者速览、HWUI 阶段瓶颈、主线程阻塞热点与标记回看，可复制或分享")
                     else -> stringResource(R.string.w16b_perf_preview_empty)
                 },
                 onClick = if (busy || status.recording || hasReport != true) null else {
@@ -169,27 +184,16 @@ internal fun PerformanceCaptureSection(onOpenMemory: () -> Unit, onOpenHistory: 
             onClick = if (busy || status.recording || hasReport != true) null else {
                 {
                     busy = true
+                    error = null
                     scope.launch {
                         try {
-                            val file = PerformanceCapture.export(context)
-                            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-                            val intent = Intent(Intent.ACTION_SEND).apply {
-                                type = "application/json"
-                                putExtra(Intent.EXTRA_STREAM, uri)
-                                putExtra(Intent.EXTRA_SUBJECT, localizedString(R.string.w16b_perf_share_subj, "BiliPai 性能问题反馈"))
-                                putExtra(Intent.EXTRA_TEXT, localizedString(R.string.w16b_perf_share_body, "请补充问题现象、操作步骤和大致发生时间，并将附件发给开发者。"))
-                                clipData = ClipData.newRawUri(localizedString(R.string.w16b_perf_report_chooser, "性能报告"), uri)
-                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                            }
-                            context.startActivity(Intent.createChooser(intent, localizedString(R.string.w16b_perf_share_title, "分享性能报告")))
+                            finishSharePreview = PerformanceCapture.readPreview(context)
                         } catch (failure: java.io.IOException) {
                             error = localizedString(R.string.w16b_perf_read_err_fmt, "读取报告失败：${failure.localizedMessage}", failure.localizedMessage.orEmpty())
                         } catch (failure: org.json.JSONException) {
                             error = localizedString(R.string.w16b_perf_parse_err_fmt, "报告内容无法解析：${failure.localizedMessage}", failure.localizedMessage.orEmpty())
                         } catch (failure: IllegalStateException) {
                             error = failure.message
-                        } catch (failure: android.content.ActivityNotFoundException) {
-                            error = localizedString(R.string.w16b_perf_no_share_app, "没有可接收报告的应用")
                         } finally {
                             busy = false
                         }
@@ -199,7 +203,26 @@ internal fun PerformanceCaptureSection(onOpenMemory: () -> Unit, onOpenHistory: 
         )
     }
 
-    preview?.let { snapshot -> PerformanceReportPreviewDialog(snapshot, onDismiss = { preview = null }) }
+    preview?.let { snapshot ->
+        PerformanceReportPreviewDialog(
+            preview = snapshot,
+            onDismiss = { preview = null },
+            onShareClick = {
+                preview = null
+                finishSharePreview = snapshot
+            },
+        )
+    }
+    finishSharePreview?.let { snapshot ->
+        PerformanceCaptureFinishDialog(
+            preview = snapshot,
+            onDismiss = { finishSharePreview = null },
+            onPreviewUpdated = { updated ->
+                finishSharePreview = updated
+                latestHeadline = updated.quickHeadline
+            },
+        )
+    }
     if (showConsent) {
         AppAlertDialog(
             onDismissRequest = { if (!busy) showConsent = false },
@@ -210,9 +233,18 @@ internal fun PerformanceCaptureSection(onOpenMemory: () -> Unit, onOpenHistory: 
                 )
             },
             confirmButton = {
-                AppDialogAction(onClick = { changeCapture(true) }) { AppText(if (busy) localizedString(R.string.w16b_preparing_dots, "正在准备…") else localizedString(R.string.w16b_perf_start_btn, "开启采集")) }
+                AppDialogAction(onClick = { changeCapture(true) }) {
+                    AppText(
+                        if (busy) localizedString(R.string.w16b_preparing_dots, "正在准备…")
+                        else localizedString(R.string.w16b_perf_start_btn, "开启采集")
+                    )
+                }
             },
-            dismissButton = { AppDialogAction(onClick = { if (!busy) showConsent = false }) { AppText(localizedString(R.string.w11_cancel, "取消")) } },
+            dismissButton = {
+                AppDialogAction(onClick = { if (!busy) showConsent = false }) {
+                    AppText(localizedString(R.string.w11_cancel, "取消"))
+                }
+            },
         )
     }
     if (error != null) {
@@ -220,7 +252,11 @@ internal fun PerformanceCaptureSection(onOpenMemory: () -> Unit, onOpenHistory: 
             onDismissRequest = { error = null },
             title = { AppText(stringResource(R.string.w16b_perf_report_chooser)) },
             text = { AppText(error.orEmpty()) },
-            confirmButton = { AppDialogAction(onClick = { error = null }) { AppText(localizedString(R.string.w11_got_it, "知道了")) } },
+            confirmButton = {
+                AppDialogAction(onClick = { error = null }) {
+                    AppText(localizedString(R.string.w11_got_it, "知道了"))
+                }
+            },
         )
     }
 }

@@ -47,6 +47,51 @@ internal class PerformanceHistoryStore(private val directory: File) {
         }.sortedByDescending { it.startedWallMs }
     }
 
+    fun readRaw(historyId: String? = null): JSONObject? {
+        val file = resolveReportFile(historyId) ?: return null
+        if (!file.exists()) return null
+        return JSONObject(AtomicFile(file).readFully().toString(Charsets.UTF_8))
+    }
+
+    /** 原地更新指定报告的补充说明/派生诊断，不改变其原始采样指标与 schema。 */
+    fun writeUpdatedReport(report: JSONObject, historyId: String? = null) {
+        ensureHistory()
+        val bytes = report.toString(2).toByteArray(Charsets.UTF_8)
+        val targetId = historyId ?: if (report.has("startedWallMs") && report.has("startedMonotonicNs")) {
+            performanceHistoryId(report)
+        } else {
+            null
+        }
+        if (targetId != null) {
+            val historyFile = File(history, "$targetId.json")
+            if (historyFile.exists() || historyId != null) {
+                writeAtomic(historyFile, bytes)
+            }
+        }
+        val shouldUpdateLatest = historyId == null || (latest.exists() && runCatching {
+            performanceHistoryId(JSONObject(AtomicFile(latest).readFully().toString(Charsets.UTF_8))) == targetId
+        }.getOrDefault(false))
+        if (shouldUpdateLatest) {
+            writeAtomic(latest, bytes)
+        }
+    }
+
+    private fun resolveReportFile(historyId: String?): File? {
+        if (historyId == null) return latest
+        ensureHistory()
+        val safeName = historyId.replace(Regex("[^A-Za-z0-9._-]"), "")
+        if (safeName.isEmpty()) return null
+        val candidate = File(history, "$safeName.json")
+        if (candidate.exists()) return candidate
+        if (latest.exists()) {
+            val latestReport = runCatching {
+                JSONObject(AtomicFile(latest).readFully().toString(Charsets.UTF_8))
+            }.getOrNull()
+            if (latestReport != null && performanceHistoryId(latestReport) == historyId) return latest
+        }
+        return null
+    }
+
     private fun historyFiles(): List<File> =
         (history.listFiles() ?: throw IOException(localizedString(R.string.w17_perf_dir_unreadable, "无法读取性能历史目录"))).filter { it.extension == "json" }
 

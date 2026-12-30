@@ -1,16 +1,20 @@
 package com.android.purebilibili.core.performance
 
+import android.app.ActivityManager
 import android.content.Context
 import android.os.Build
 import android.os.Debug
 import android.os.PowerManager
 import android.os.Process
 import android.os.SystemClock
+import android.provider.Settings
 import android.view.FrameMetrics
 import androidx.metrics.performance.FrameData
 import com.android.purebilibili.BuildConfig
+import com.android.purebilibili.core.ui.performance.AppRuntimeVisualGuardTracker
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,6 +24,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -31,8 +36,8 @@ internal const val PERFORMANCE_CAPTURE_SETTING_ID = "diagnostics.performance_cap
 internal const val PERFORMANCE_CAPTURE_TITLE = "性能专项测试"
 internal const val PERFORMANCE_CAPTURE_SECTION = "performance_diagnostics"
 internal const val PERFORMANCE_CAPTURE_SECTION_TITLE = "性能排查"
-private const val PERFORMANCE_MEASUREMENT_NOTES = "offsetMs 相对 startedMonotonicNs，使用不含深度休眠的单调时钟；elapsedMs 包含休眠。API31+ 硬件窗口的 frames 与 hwui 同源，按原始 intended-vsync 去重；其他窗口的 UI 统计使用 JankStats。UI 卡顿采用截止时间两倍启发式，API31 以下沿用 JankStats 判定；≥100ms 长帧独立计数，不受截止时间放宽影响。uiFrameSource 标记每窗来源，duplicateHwuiCallbacks 记录重复回调。慢帧的 activeSignals 记录与帧时间区间相交的操作。homeInteractionFrames 汇总首页各操作的 UI 帧，同一帧可以计入多个操作。面板刷新率不代表应用提交帧率。百分位为 1ms 桶上界，501 表示超过 500ms。CPU 以单核 100% 计。资源约每 5 秒采样，恢复前台时重置区间。前台窗口分别记录，最多 32 个窗口，每窗保留最近 40 次转场。窗口恢复到首个 UI 帧记录应用生命周期响应时间。转场 startReason、outcome 和 completeMotionBoundaries 标记观察边界；转场时长包含手势停留，不等于页面加载耗时。导航排行只覆盖每窗保留的最近 40 次转场。滚动尾段为最后位移后的 120ms。GPU 和帧截止指标由 API31+ 系统提供，缺失项为 null。droppedMetricCallbacks 记录采集回调丢失数。检查点按采样周期保存。播放器解码、缓冲和媒体丢帧不在采集范围内。"
-private const val PERFORMANCE_COVERAGE_NOTE = "页面排序包含停留、滚动和切换，优先按 ≥100ms 长帧数排序；sceneRanking 保留各操作独立分布，navigationRanking 保留单次转场。pageAtEnd 和 windowIdAtEnd 仅记录采样结束时的位置。"
+private const val PERFORMANCE_MEASUREMENT_NOTES = "offsetMs 相对 startedMonotonicNs，使用不含深度休眠的单调时钟；elapsedMs 包含休眠。API31+ 硬件窗口的 frames 与 hwui 同源，按原始 intended-vsync 去重；其他窗口的 UI 统计使用 JankStats。UI 卡顿采用截止时间两倍启发式，API31 以下沿用 JankStats 判定；≥100ms 长帧独立计数，不受截止时间放宽影响。uiFrameSource 标记每窗来源，duplicateHwuiCallbacks 记录重复回调。慢帧的 activeSignals 记录与帧时间区间相交的操作。homeInteractionFrames 汇总首页各操作的 UI 帧，同一帧可以计入多个操作。面板刷新率不代表应用提交帧率。百分位为 1ms 桶上界，501 表示超过 500ms。CPU 以单核 100% 计。资源约每 5 秒采样，包含 GC 增量、Graphics 内存与视觉守卫状态，恢复前台时重置区间。前台期间启用轻量主线程 Watchdog，仅在主线程阻塞 ≥120ms 时抓取精简调用栈（仅类/方法/行号，最多 40 条）。前台窗口分别记录，最多 32 个窗口，每窗保留最近 40 次转场。窗口恢复到首个 UI 帧记录应用生命周期响应时间。转场 startReason、outcome 和 completeMotionBoundaries 标记观察边界；转场时长包含手势停留，不等于页面加载耗时。导航排行只覆盖每窗保留的最近 40 次转场。滚动尾段为最后位移后的 120ms。GPU 和帧截止指标由 API31+ 系统提供，缺失项为 null。droppedMetricCallbacks 记录采集回调丢失数。检查点按采样周期保存。播放器解码、缓冲和媒体丢帧不在采集范围内。"
+private const val PERFORMANCE_COVERAGE_NOTE = "页面排序包含停留、滚动和切换，优先按 ≥100ms 长帧数排序；sceneRanking 保留各操作独立分布，navigationRanking 保留单次转场；developerDiagnostics 汇总 HWUI 瓶颈阶段、主线程阻塞热点、GC/内存/温控与标记前 30 秒关联证据。pageAtEnd 和 windowIdAtEnd 仅记录采样结束时的位置。"
 private const val MAX_CAPTURE_MS = 15 * 60 * 1000L
 private val HWUI_UI_METRIC_IDS = intArrayOf(
     FrameMetrics.UNKNOWN_DELAY_DURATION, FrameMetrics.INPUT_HANDLING_DURATION,
@@ -40,7 +45,15 @@ private val HWUI_UI_METRIC_IDS = intArrayOf(
     FrameMetrics.DRAW_DURATION, FrameMetrics.SYNC_DURATION,
 )
 
-internal data class PerformanceCaptureStatus(val recording: Boolean = false, val message: String = "尚未开始采集")
+internal data class PerformanceCaptureStatus(
+    val recording: Boolean = false,
+    val message: String = "尚未开始采集",
+    val startedElapsedMs: Long? = null,
+    val markerCount: Int = 0,
+    val stallCount: Int = 0,
+    val lastMarkedPage: String? = null,
+    val lastMarkedAtMs: Long = 0L,
+)
 internal data class PerformanceWorkToken(
     val sessionStartNs: Long, val startedNs: Long, val stage: String, val windowId: Int, val page: String,
     val isMainThread: Boolean,
@@ -165,6 +178,7 @@ internal object PerformanceCapture {
         val screenCommits = PerformanceScreenCommitCounts()
         val dataEvents = ArrayDeque<DataEvent>()
         val slowFrames = JSONArray()
+        val mainThreadStalls = ArrayDeque<PerformanceMainThreadStall>()
         var foregroundMs = 0L
         var foregroundSinceMs: Long? = null
         var stopReason: String? = null
@@ -357,26 +371,7 @@ internal object PerformanceCapture {
 
     suspend fun start(context: Context) {
         val environment = withContext(Dispatchers.IO) {
-            val androidNativeLiquidGlass = com.android.purebilibili.core.store.SettingsManager
-                .getAndroidNativeLiquidGlassEnabled(context)
-                .first()
-            val legacyLiquidGlass = com.android.purebilibili.core.store.SettingsManager
-                .getLiquidGlassEnabled(context)
-                .first()
-            JSONObject().put("version", BuildConfig.VERSION_NAME).put("versionCode", BuildConfig.VERSION_CODE)
-                .put("buildType", BuildConfig.BUILD_TYPE).put("debug", BuildConfig.DEBUG)
-                .put("manufacturer", Build.MANUFACTURER).put("model", Build.MODEL)
-                .put("sdk", Build.VERSION.SDK_INT).put("android", Build.VERSION.RELEASE)
-                .put("processors", Runtime.getRuntime().availableProcessors())
-                .put("uiStyle", com.android.purebilibili.core.store.SettingsManager.getUiStyle(context).first().name)
-                .put(
-                    "liquidGlass",
-                    resolvePerformanceCaptureLiquidGlassEnabled(
-                        androidNativeLiquidGlassEnabled = androidNativeLiquidGlass,
-                        legacyLiquidGlassEnabled = legacyLiquidGlass,
-                    ),
-                )
-                .put("androidNativeLiquidGlass", androidNativeLiquidGlass)
+            buildPerformanceCaptureEnvironment(context)
         }
         synchronized(this) {
             val current = Session(environment).apply {
@@ -388,7 +383,11 @@ internal object PerformanceCapture {
             }
             session = current
             publishInteractionTimelines(current)
-            mutableStatus.value = PerformanceCaptureStatus(true, localizedString(R.string.w17_perf_capturing_hint, "正在采集；请正常使用并复现问题，最长 15 分钟"))
+            mutableStatus.value = PerformanceCaptureStatus(
+                recording = true,
+                message = localizedString(R.string.w17_perf_capturing_hint, "正在采集；请正常使用并复现问题，最长 15 分钟"),
+                startedElapsedMs = current.startedElapsedMs,
+            )
         }
         checkpoint(context)
     }
@@ -400,19 +399,62 @@ internal object PerformanceCapture {
     }
 
     @Synchronized
-    fun mark(owner: Any) {
+    fun mark(owner: Any, note: String? = null) {
         val current = session ?: return
         if (!status.value.recording) return
+        val windowState = registeredWindows[owner]
         if (current.markers.length() < 100) {
-            current.markers.put(JSONObject().put("offsetMs", timelineOffset(current)).put("wallMs", System.currentTimeMillis())
+            val markerJson = JSONObject()
+                .put("offsetMs", timelineOffset(current))
+                .put("wallMs", System.currentTimeMillis())
                 .put("reviewFromOffsetMs", (timelineOffset(current) - 30_000).coerceAtLeast(0))
-                .put("windowId", registeredWindows[owner]?.id ?: JSONObject.NULL)
-                .put("page", registeredWindows[owner]?.page ?: JSONObject.NULL))
+                .put("windowId", windowState?.id ?: JSONObject.NULL)
+                .put("page", windowState?.page ?: JSONObject.NULL)
+            note?.trim()?.takeIf(String::isNotEmpty)?.let { markerJson.put("note", it.take(120)) }
+            current.markers.put(markerJson)
             val markerCount = current.markers.length()
-            mutableStatus.update { it.copy(message = localizedString(R.string.w17_perf_marked_fmt, "已标记问题时间点（$markerCount）；采集继续", markerCount)) }
+            mutableStatus.update {
+                it.copy(
+                    message = localizedString(R.string.w17_perf_marked_fmt, "已标记问题时间点（$markerCount）；采集继续", markerCount),
+                    markerCount = markerCount,
+                    lastMarkedPage = windowState?.page,
+                    lastMarkedAtMs = SystemClock.elapsedRealtime(),
+                )
+            }
         } else {
-            mutableStatus.update { it.copy(message = localizedString(R.string.w17_perf_max_markers, "已保留 100 个问题标记；采集继续")) }
+            mutableStatus.update {
+                it.copy(
+                    message = localizedString(R.string.w17_perf_max_markers, "已保留 100 个问题标记；采集继续"),
+                    markerCount = current.markers.length(),
+                )
+            }
         }
+    }
+
+    @Synchronized
+    private fun recordMainThreadStall(stall: PerformanceMainThreadStall) {
+        val current = session?.takeIf { status.value.recording } ?: return
+        if (current.mainThreadStalls.size == PERFORMANCE_MAX_MAIN_THREAD_STALLS) {
+            current.mainThreadStalls.removeFirst()
+        }
+        current.mainThreadStalls.addLast(stall)
+        mutableStatus.update { it.copy(stallCount = current.mainThreadStalls.size) }
+    }
+
+    @Synchronized
+    private fun watchdogContextSnapshot(): PerformanceWatchdogContext? {
+        val current = session?.takeIf { status.value.recording } ?: return null
+        val activeWindow = registeredWindows.values.filter { it.resumed }.maxByOrNull { it.lastResumeOrder }
+            ?: return null
+        val captured = current.windows[activeWindow.id]
+        val now = System.nanoTime()
+        val interaction = captured?.timeline?.sceneAt(now, now)?.interaction ?: "unknown"
+        return PerformanceWatchdogContext(
+            sessionStartNs = current.startedNanoTime,
+            windowId = activeWindow.id,
+            page = activeWindow.page,
+            interaction = interaction,
+        )
     }
 
     @Synchronized
@@ -429,8 +471,25 @@ internal object PerformanceCapture {
         current.stoppedElapsedMs = SystemClock.elapsedRealtime()
         current.stoppedNanoTime = System.nanoTime()
         mutableInteractionTimelines.value = emptyMap()
-        mutableStatus.value = PerformanceCaptureStatus(false,
-            localizedString(R.string.w17_perf_capture_done_fmt, "采集已结束：${current.windows.size} 个窗口，${current.windows.values.sumOf { it.navigation.observedMotions }} 次转场，${current.total.frames} 帧；可分享报告", current.windows.size, current.windows.values.sumOf { it.navigation.observedMotions }, current.total.frames))
+        mutableStatus.value = PerformanceCaptureStatus(
+            recording = false,
+            message = localizedString(
+                R.string.w17_perf_capture_done_fmt,
+                "采集已结束：${current.windows.size} 个窗口，${current.windows.values.sumOf { it.navigation.observedMotions }} 次转场，${current.total.frames} 帧；可分享报告",
+                current.windows.size,
+                current.windows.values.sumOf { it.navigation.observedMotions },
+                current.total.frames,
+            ),
+            markerCount = current.markers.length(),
+            stallCount = current.mainThreadStalls.size,
+        )
+    }
+
+    /** 统一停止、落盘并读取预览，供悬浮条与设置页共用。 */
+    suspend fun stopAndSave(context: Context): PerformanceReportPreview {
+        stop("user")
+        checkpoint(context)
+        return readPreview(context)
     }
 
     @Synchronized
@@ -485,70 +544,101 @@ internal object PerformanceCapture {
                     var previousNanoTime = System.nanoTime()
                     var previousCounters = synchronized(this@PerformanceCapture) { session?.sampleCounters() } ?: return@collectLatest
                     var previousCpu = Process.getElapsedCpuTime()
-                    while (status.value.recording) {
-                        val waitMs = synchronized(this@PerformanceCapture) {
-                            ((session?.nextResourceSampleAtMs ?: SystemClock.elapsedRealtime()) - SystemClock.elapsedRealtime()).coerceIn(250L, 5_000L)
+                    var previousGc = readGcRuntimeStats()
+                    coroutineScope {
+                        val watchdogJob = launch {
+                            PerformanceMainThreadWatchdog().runWhileActive(
+                                isRecording = { status.value.recording },
+                                contextProvider = ::watchdogContextSnapshot,
+                                onStall = ::recordMainThreadStall,
+                            )
                         }
-                        delay(waitMs)
-                        val now = SystemClock.elapsedRealtime()
-                        val cpu = Process.getElapsedCpuTime()
-                        val sampleNanoTime = System.nanoTime()
-                        val activeWindow = synchronized(this@PerformanceCapture) {
-                            registeredWindows.values.filter { it.resumed }.maxByOrNull { it.lastResumeOrder }
-                        }
-                        val display = activeWindow?.displaySnapshot?.invoke() ?: JSONObject()
-                        val (frameCounts, hwuiCumulative) = synchronized(this@PerformanceCapture) {
-                            session?.let { it.sampleCounters() to it.hwui.cumulativeJson() }
-                        } ?: break
-                        val sampleWindow = synchronized(this@PerformanceCapture) {
-                            activeWindow?.let { it.id to it.page }
-                        }
-                        val sample = withContext(Dispatchers.Default) {
-                            val runtime = Runtime.getRuntime()
-                            val power = context.getSystemService(PowerManager::class.java)
-                            JSONObject().put("processCpuPercentOneCore", (cpu - previousCpu) * 100.0 / (now - previousTime))
-                                .put("javaHeapUsedBytes", runtime.totalMemory() - runtime.freeMemory())
-                                .put("nativeHeapAllocatedBytes", Debug.getNativeHeapAllocatedSize())
-                                .put("pssKb", Debug.getPss()).put("powerSave", power.isPowerSaveMode)
-                                .put("thermalStatus", if (Build.VERSION.SDK_INT >= 29) power.currentThermalStatus else JSONObject.NULL)
-                                .put("display", display)
-                        }
-                        val previousSampleTime = previousTime
-                        previousTime = now
-                        previousCpu = cpu
-                        synchronized(this@PerformanceCapture) {
-                            session?.let { current ->
-                                sample.put("offsetMs", (sampleNanoTime - current.startedNanoTime) / 1_000_000.0).put("windowId", sampleWindow?.first ?: JSONObject.NULL).put("page", sampleWindow?.second ?: JSONObject.NULL)
-                                    .put("startOffsetMs", (previousNanoTime - current.startedNanoTime) / 1_000_000.0)
-                                    .put("hwuiDeadlineFrames", frameCounts.deadlineFrames - previousCounters.deadlineFrames)
-                                    .put("hwuiMissedDeadlines", if (frameCounts.deadlineFrames == previousCounters.deadlineFrames) JSONObject.NULL
-                                        else frameCounts.missedDeadlines - previousCounters.missedDeadlines)
-                                    .put("foregroundWindowIds", JSONArray(registeredWindows.values.filter { it.resumed }.map { it.id }))
-                                    .put("hwuiCumulative", hwuiCumulative)
-                                    .put("sampleIntervalMs", now - previousSampleTime)
-                                    .put("observedUiFrames", frameCounts.frames - previousCounters.frames)
-                                    .put("jankyUiFrames", frameCounts.jankyFrames - previousCounters.jankyFrames)
-                                    .put("longUiFrames100Ms", frameCounts.longFrames - previousCounters.longFrames)
-                                current.nextResourceSampleAtMs = now + 5_000
-                                if (current.samples.length() < 180) {
-                                    current.samples.put(sample)
-                                    current.intervals.add(PerformanceIntervalInsight(
-                                        (previousNanoTime - current.startedNanoTime) / 1_000_000.0,
-                                        (sampleNanoTime - current.startedNanoTime) / 1_000_000.0,
-                                        sampleWindow?.first, sampleWindow?.second,
-                                        sample.getLong("observedUiFrames"), sample.getLong("jankyUiFrames"),
-                                        sample.getDouble("processCpuPercentOneCore"),
-                                        frameCounts.deadlineFrames - previousCounters.deadlineFrames,
-                                        frameCounts.missedDeadlines - previousCounters.missedDeadlines,
-                                        longFrames100Ms = frameCounts.longFrames - previousCounters.longFrames,
-                                    ))
+                        try {
+                            while (status.value.recording) {
+                                val waitMs = synchronized(this@PerformanceCapture) {
+                                    ((session?.nextResourceSampleAtMs ?: SystemClock.elapsedRealtime()) - SystemClock.elapsedRealtime()).coerceIn(250L, 5_000L)
                                 }
-                                previousNanoTime = sampleNanoTime
-                                previousCounters = frameCounts
-                                if (elapsed(current) >= MAX_CAPTURE_MS) stop("time_limit")
+                                delay(waitMs)
+                                val now = SystemClock.elapsedRealtime()
+                                val cpu = Process.getElapsedCpuTime()
+                                val sampleNanoTime = System.nanoTime()
+                                val activeWindow = synchronized(this@PerformanceCapture) {
+                                    registeredWindows.values.filter { it.resumed }.maxByOrNull { it.lastResumeOrder }
+                                }
+                                val display = activeWindow?.displaySnapshot?.invoke() ?: JSONObject()
+                                val (frameCounts, hwuiCumulative) = synchronized(this@PerformanceCapture) {
+                                    session?.let { it.sampleCounters() to it.hwui.cumulativeJson() }
+                                } ?: break
+                                val sampleWindow = synchronized(this@PerformanceCapture) {
+                                    activeWindow?.let { it.id to it.page }
+                                }
+                                val gcBefore = previousGc
+                                val (sample, gcAfter) = withContext(Dispatchers.Default) {
+                                    val runtime = Runtime.getRuntime()
+                                    val power = context.getSystemService(PowerManager::class.java)
+                                    val memoryInfo = Debug.MemoryInfo().also { Debug.getMemoryInfo(it) }
+                                    val graphicsKb = memoryInfo.getMemoryStat("summary.graphics")?.toIntOrNull()
+                                    val gcNow = readGcRuntimeStats()
+                                    val visualGuard = AppRuntimeVisualGuardTracker.decision.value
+                                    val json = JSONObject()
+                                        .put("processCpuPercentOneCore", (cpu - previousCpu) * 100.0 / (now - previousTime).coerceAtLeast(1L))
+                                        .put("javaHeapUsedBytes", runtime.totalMemory() - runtime.freeMemory())
+                                        .put("nativeHeapAllocatedBytes", Debug.getNativeHeapAllocatedSize())
+                                        .put("pssKb", memoryInfo.totalPss)
+                                        .put("graphicsMemoryKb", graphicsKb ?: JSONObject.NULL)
+                                        .put("gcCountDelta", gcDelta(gcBefore.gcCount, gcNow.gcCount) ?: JSONObject.NULL)
+                                        .put("gcTimeMsDelta", gcDelta(gcBefore.gcTimeMs, gcNow.gcTimeMs) ?: JSONObject.NULL)
+                                        .put("blockingGcCountDelta", gcDelta(gcBefore.blockingGcCount, gcNow.blockingGcCount) ?: JSONObject.NULL)
+                                        .put("blockingGcTimeMsDelta", gcDelta(gcBefore.blockingGcTimeMs, gcNow.blockingGcTimeMs) ?: JSONObject.NULL)
+                                        .put("bytesAllocatedDelta", gcDelta(gcBefore.bytesAllocated, gcNow.bytesAllocated) ?: JSONObject.NULL)
+                                        .put("powerSave", power.isPowerSaveMode)
+                                        .put("thermalStatus", if (Build.VERSION.SDK_INT >= 29) power.currentThermalStatus else JSONObject.NULL)
+                                        .put("visualGuardDowngraded", visualGuard.downgraded)
+                                        .put("visualGuardLowBlurForced", visualGuard.forceLowBlurBudget)
+                                        .put("display", display)
+                                    json to gcNow
+                                }
+                                val previousSampleTime = previousTime
+                                previousTime = now
+                                previousCpu = cpu
+                                previousGc = gcAfter
+                                synchronized(this@PerformanceCapture) {
+                                    session?.let { current ->
+                                        sample.put("offsetMs", (sampleNanoTime - current.startedNanoTime) / 1_000_000.0).put("windowId", sampleWindow?.first ?: JSONObject.NULL).put("page", sampleWindow?.second ?: JSONObject.NULL)
+                                            .put("startOffsetMs", (previousNanoTime - current.startedNanoTime) / 1_000_000.0)
+                                            .put("hwuiDeadlineFrames", frameCounts.deadlineFrames - previousCounters.deadlineFrames)
+                                            .put("hwuiMissedDeadlines", if (frameCounts.deadlineFrames == previousCounters.deadlineFrames) JSONObject.NULL
+                                                else frameCounts.missedDeadlines - previousCounters.missedDeadlines)
+                                            .put("foregroundWindowIds", JSONArray(registeredWindows.values.filter { it.resumed }.map { it.id }))
+                                            .put("hwuiCumulative", hwuiCumulative)
+                                            .put("sampleIntervalMs", now - previousSampleTime)
+                                            .put("observedUiFrames", frameCounts.frames - previousCounters.frames)
+                                            .put("jankyUiFrames", frameCounts.jankyFrames - previousCounters.jankyFrames)
+                                            .put("longUiFrames100Ms", frameCounts.longFrames - previousCounters.longFrames)
+                                        current.nextResourceSampleAtMs = now + 5_000
+                                        if (current.samples.length() < 180) {
+                                            current.samples.put(sample)
+                                            current.intervals.add(PerformanceIntervalInsight(
+                                                (previousNanoTime - current.startedNanoTime) / 1_000_000.0,
+                                                (sampleNanoTime - current.startedNanoTime) / 1_000_000.0,
+                                                sampleWindow?.first, sampleWindow?.second,
+                                                sample.getLong("observedUiFrames"), sample.getLong("jankyUiFrames"),
+                                                sample.getDouble("processCpuPercentOneCore"),
+                                                frameCounts.deadlineFrames - previousCounters.deadlineFrames,
+                                                frameCounts.missedDeadlines - previousCounters.missedDeadlines,
+                                                longFrames100Ms = frameCounts.longFrames - previousCounters.longFrames,
+                                            ))
+                                        }
+                                        previousNanoTime = sampleNanoTime
+                                        previousCounters = frameCounts
+                                        if (elapsed(current) >= MAX_CAPTURE_MS) stop("time_limit")
+                                    }
+                                }
+                                checkpointObserved(context)
                             }
+                        } finally {
+                            watchdogJob.cancel()
                         }
-                        checkpointObserved(context)
                     }
                 }
         } finally {
@@ -654,6 +744,7 @@ internal object PerformanceCapture {
         val navigationWork = current.navigationWork.toList()
         val screenCommits = current.screenCommits.snapshot()
         val dataEvents = current.dataEvents.toList()
+        val mainThreadStalls = current.mainThreadStalls.toList()
         val encode: () -> JSONObject = {
             val sceneInputs = scenes.mapNotNull { (key, value) ->
                 if (key == "other") null else {
@@ -672,7 +763,7 @@ internal object PerformanceCapture {
                 .sortedWith(compareByDescending<PerformanceSceneInput> { it.frames.longFrames100Ms }
                     .thenByDescending { it.frames.jankyFrames }.thenByDescending { it.frames.maxDurationNanos })
                 .take(10)
-            JSONObject().put("schema", 5).put("scope", "page_scroll_and_navigation").put("environment", environment)
+            val report = JSONObject().put("schema", 6).put("scope", "page_scroll_and_navigation").put("environment", environment)
                 .put("startedWallMs", startedWallMs).put("startedMonotonicNs", startedNanoTime).put("elapsedMs", elapsedMs)
                 .put("foregroundMs", foregroundMs)
                 .put("stopReason", stopReason)
@@ -735,9 +826,14 @@ internal object PerformanceCapture {
                         .put("offsetMs", (work.token.startedNs - startedNanoTime) / 1_000_000.0)
                         .put("durationMs", work.durationNs / 1_000_000.0)
                 }))
+                .put("latest40MainThreadStalls", JSONArray(mainThreadStalls.map { it.toJson() }))
                 .put("pages", JSONObject().apply { pages.forEach { (key, value) -> put(key, value.json()) } })
                 .put("samples", samples).put("markers", markers)
                 .put("latest100SlowUiFrames", slowFrames)
+            val analysisObj = report.getJSONObject("analysis")
+            analysisObj.put("developerDiagnostics", buildDeveloperDiagnostics(report))
+            savedPerformanceSummary(report)?.let { analysisObj.put("summaryText", it) }
+            report
         }
         encode
     }
@@ -772,45 +868,162 @@ internal object PerformanceCapture {
     }
 
     /** 读取已保存报告，不重新采样、不修改检查点；旧版无摘要时显式返回未知。 */
-    suspend fun readPreview(context: Context): PerformanceReportPreview = withContext(Dispatchers.IO) {
+    suspend fun readPreview(context: Context, historyId: String? = null): PerformanceReportPreview = withContext(Dispatchers.IO) {
         fileMutex.lock()
         try {
-            val source = reportFile(context)
-            check(source.exists()) { localizedString(R.string.w17_perf_no_report_finish, "暂无性能报告，请先完成一次采集") }
-            val report = JSONObject(android.util.AtomicFile(source).readFully().toString(Charsets.UTF_8))
-            val environment = report.getJSONObject("environment")
-            PerformanceReportPreview(
-                version = environment.getString("version"),
-                buildType = environment.getString("buildType"),
-                device = "${environment.getString("manufacturer")} ${environment.getString("model")}",
-                startedWallMs = report.getLong("startedWallMs"),
-                elapsedMs = report.getLong("elapsedMs"),
-                stopReason = report.getString("stopReason"),
-                summary = savedPerformanceSummary(report),
+            val store = PerformanceHistoryStore(reportFile(context).parentFile!!)
+            val report = store.readRaw(historyId)
+                ?: throw IllegalStateException(localizedString(R.string.w17_perf_no_report_finish, "暂无性能报告，请先完成一次采集"))
+            buildPerformanceReportPreview(report)
+        } finally {
+            fileMutex.unlock()
+        }
+    }
+
+    /** 将用户选择的问题标签与补充说明写入报告本体，便于导出给开发者直接定位现象。 */
+    suspend fun updateUserFeedback(
+        context: Context,
+        feedback: PerformanceUserFeedback,
+        historyId: String? = null,
+    ): PerformanceReportPreview = withContext(Dispatchers.IO) {
+        fileMutex.lock()
+        try {
+            val store = PerformanceHistoryStore(reportFile(context).parentFile!!)
+            val report = store.readRaw(historyId)
+                ?: throw IllegalStateException(localizedString(R.string.w17_perf_no_report_finish, "暂无性能报告，请先完成一次采集"))
+            val normalized = feedback.normalized()
+            if (normalized.isEmpty) report.remove("userFeedback")
+            else report.put("userFeedback", normalized.toJson())
+            if (report.has("analysis")) {
+                val analysis = report.getJSONObject("analysis")
+                analysis.put("developerDiagnostics", buildDeveloperDiagnostics(report))
+                savedPerformanceSummary(report)?.let { analysis.put("summaryText", it) }
+            }
+            store.writeUpdatedReport(report, historyId)
+            buildPerformanceReportPreview(report)
+        } finally {
+            fileMutex.unlock()
+        }
+    }
+
+    suspend fun exportBundle(context: Context, historyId: String? = null): PerformanceExportBundle = withContext(Dispatchers.IO) {
+        fileMutex.lock()
+        try {
+            val store = PerformanceHistoryStore(reportFile(context).parentFile!!)
+            val report = store.readRaw(historyId)
+                ?: throw IllegalStateException(localizedString(R.string.w17_perf_no_report_start, "暂无性能报告，请先开始采集"))
+            if (report.has("analysis")) {
+                val analysis = report.getJSONObject("analysis")
+                // 历史报告保留采样时的算法与口径，仅更新派生诊断与可读摘要。
+                analysis.put("developerDiagnostics", buildDeveloperDiagnostics(report))
+                savedPerformanceSummary(report)?.let { analysis.put("summaryText", it) }
+            }
+            val directory = File(context.cacheDir, "logs").apply { mkdirs() }
+            val fileName = buildPerformanceExportFileName(report)
+            val destination = File(directory, fileName)
+            destination.writeText(report.toString(2))
+            directory.listFiles { file ->
+                file.isFile && file.name.startsWith("bilipai-perf-") && file.name.endsWith(".json") && file != destination
+            }?.sortedByDescending { it.lastModified() }?.drop(4)?.forEach { it.delete() }
+            val version = report.optJSONObject("environment")?.optString("version", "").orEmpty()
+            val subject = if (version.isNotBlank()) "BiliPai v$version 性能排查报告"
+            else localizedString(R.string.w16b_perf_share_subj, "BiliPai 性能问题反馈")
+            PerformanceExportBundle(
+                file = destination,
+                fileName = fileName,
+                subject = subject,
+                shareText = buildDeveloperShareText(report),
+                preview = buildPerformanceReportPreview(report),
             )
         } finally {
             fileMutex.unlock()
         }
     }
 
-    suspend fun export(context: Context): File = withContext(Dispatchers.IO) {
-        fileMutex.lock()
-        try {
-            val source = reportFile(context)
-            check(source.exists()) { localizedString(R.string.w17_perf_no_report_start, "暂无性能报告，请先开始采集") }
-            val directory = File(context.cacheDir, "logs").apply { mkdirs() }
-            val destination = File(directory, "bilipai-performance.json")
-            val report = JSONObject(android.util.AtomicFile(source).readFully().toString(Charsets.UTF_8))
-            savedPerformanceSummary(report)?.let { summary ->
-                // 历史报告保留采样时的算法与口径，不套用当前 schema 的测量说明。
-                report.getJSONObject("analysis").put("summaryText", summary)
-            }
-            destination.writeText(report.toString(2))
-            destination
-        } finally {
-            fileMutex.unlock()
-        }
-    }
+    suspend fun export(context: Context, historyId: String? = null): File = exportBundle(context, historyId).file
+}
+
+private data class GcRuntimeStats(
+    val gcCount: Long?,
+    val gcTimeMs: Long?,
+    val blockingGcCount: Long?,
+    val blockingGcTimeMs: Long?,
+    val bytesAllocated: Long?,
+)
+
+private fun readGcRuntimeStats(): GcRuntimeStats = GcRuntimeStats(
+    gcCount = Debug.getRuntimeStat("art.gc.gc-count")?.toLongOrNull(),
+    gcTimeMs = Debug.getRuntimeStat("art.gc.gc-time")?.toLongOrNull(),
+    blockingGcCount = Debug.getRuntimeStat("art.gc.blocking-gc-count")?.toLongOrNull(),
+    blockingGcTimeMs = Debug.getRuntimeStat("art.gc.blocking-gc-time")?.toLongOrNull(),
+    bytesAllocated = Debug.getRuntimeStat("art.gc.bytes-allocated")?.toLongOrNull(),
+)
+
+private fun gcDelta(before: Long?, after: Long?): Long? =
+    if (before != null && after != null) (after - before).coerceAtLeast(0L) else null
+
+private suspend fun buildPerformanceCaptureEnvironment(context: Context): JSONObject {
+    val settings = com.android.purebilibili.core.store.SettingsManager
+    val androidNativeLiquidGlass = settings.getAndroidNativeLiquidGlassEnabled(context).first()
+    val legacyLiquidGlass = settings.getLiquidGlassEnabled(context).first()
+    val headerBlur = settings.getHeaderBlurEnabled(context).first()
+    val progressiveTopBlur = settings.getProgressiveTopBlurEnabled(context).first()
+    val bottomBarBlur = settings.getBottomBarBlurEnabled(context).first()
+    val blurIntensity = settings.getBlurIntensity(context).first().name
+    val cardAnimation = settings.getCardAnimationEnabled(context).first()
+    val cardTransition = settings.getCardTransitionEnabled(context).first()
+    val cardTransitionMethod = settings.getCardTransitionMethod(context).first().name
+    val runtimeVisualGuardEnabled = settings.getRuntimeVisualGuardEnabled(context).first()
+    val visualGuardDecision = AppRuntimeVisualGuardTracker.decision.value
+    val activityManager = context.getSystemService(ActivityManager::class.java)
+    val memInfo = ActivityManager.MemoryInfo().also { activityManager?.getMemoryInfo(it) }
+    val displayMetrics = context.resources.displayMetrics
+    val animatorScale = runCatching {
+        Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1.0f).toDouble()
+    }.getOrDefault(1.0)
+    val socModel = if (Build.VERSION.SDK_INT >= 31) Build.SOC_MODEL else Build.HARDWARE
+    return JSONObject()
+        .put("version", BuildConfig.VERSION_NAME)
+        .put("versionCode", BuildConfig.VERSION_CODE)
+        .put("buildType", BuildConfig.BUILD_TYPE)
+        .put("debug", BuildConfig.DEBUG)
+        .put("manufacturer", Build.MANUFACTURER)
+        .put("model", Build.MODEL)
+        .put("socModel", socModel)
+        .put("abi", Build.SUPPORTED_ABIS.firstOrNull().orEmpty())
+        .put("sdk", Build.VERSION.SDK_INT)
+        .put("android", Build.VERSION.RELEASE)
+        .put("processors", Runtime.getRuntime().availableProcessors())
+        .put("totalRamMb", if (memInfo.totalMem > 0L) memInfo.totalMem / (1024L * 1024L) else JSONObject.NULL)
+        .put("lowRamDevice", activityManager?.isLowRamDevice ?: false)
+        .put("screenWidthPx", displayMetrics.widthPixels)
+        .put("screenHeightPx", displayMetrics.heightPixels)
+        .put("densityDpi", displayMetrics.densityDpi)
+        .put("smallestScreenWidthDp", context.resources.configuration.smallestScreenWidthDp)
+        .put("animatorDurationScale", animatorScale)
+        .put("uiStyle", settings.getUiStyle(context).first().name)
+        .put(
+            "liquidGlass",
+            resolvePerformanceCaptureLiquidGlassEnabled(
+                androidNativeLiquidGlassEnabled = androidNativeLiquidGlass,
+                legacyLiquidGlassEnabled = legacyLiquidGlass,
+            ),
+        )
+        .put("androidNativeLiquidGlass", androidNativeLiquidGlass)
+        .put(
+            "visualConfig",
+            JSONObject()
+                .put("headerBlur", headerBlur)
+                .put("progressiveTopBlur", progressiveTopBlur)
+                .put("bottomBarBlur", bottomBarBlur)
+                .put("blurIntensity", blurIntensity)
+                .put("cardAnimation", cardAnimation)
+                .put("cardTransition", cardTransition)
+                .put("cardTransitionMethod", cardTransitionMethod)
+                .put("runtimeVisualGuardEnabled", runtimeVisualGuardEnabled)
+                .put("runtimeVisualGuardDowngraded", visualGuardDecision.downgraded)
+                .put("runtimeVisualGuardLowBlurForced", visualGuardDecision.forceLowBlurBudget),
+        )
 }
 
 internal fun resolvePerformanceCaptureLiquidGlassEnabled(

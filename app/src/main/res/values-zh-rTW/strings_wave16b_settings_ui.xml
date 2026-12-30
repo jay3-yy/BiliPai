@@ -65,6 +65,7 @@
     <string name="w16b_lg_trans_hint">向左過渡更快，向右過渡更柔和</string>
     <string name="w16b_lg_contrast_hint">調高後文字與圖示更容易看清</string>
     <string name="w16b_lg_edge_hint">調整玻璃邊緣彩色光暈強弱</string>
+    <string name="w16b_lg_full_edge_drag_dispersion_hint">開啟後拖動指示器時上下邊緣呈現彩虹色散；關閉後僅保留純玻璃折射與邊緣高光</string>
     <string name="w16b_lg_deform_hint">調整文字與圖示變形程度；0% 關閉</string>
     <string name="w16b_lg_disable_deform">關閉玻璃形變</string>
     <string name="w16b_lg_texture_title">液態玻璃質感</string>

@@ -47,4 +47,37 @@ class PerformanceHistoryStoreTest {
         assertTrue(entries.none { it.startedWallMs < 1003 })
         assertEquals(1032L, JSONObject(File(root, "latest.json").readText()).getLong("startedWallMs"))
     }
+
+    @Test
+    fun `updating historical record feedback preserves latest and persists into target history file`() {
+        val root = temporary.newFolder("performance")
+        val store = PerformanceHistoryStore(root)
+        val older = historyReportFixture(1000L, schema = 6)
+        val newer = historyReportFixture(2000L, schema = 6)
+        store.writeCheckpoint(older)
+        store.writeCheckpoint(newer)
+
+        val olderId = performanceHistoryId(older)
+        val loadedOlder = store.readRaw(olderId)!!
+        loadedOlder.put(
+            "userFeedback",
+            PerformanceUserFeedback(listOf(PerformanceSymptomTag.FREEZE_STALL.key), "旧记录补充").toJson(),
+        )
+        store.writeUpdatedReport(loadedOlder, olderId)
+
+        val reReadOlder = store.readRaw(olderId)!!
+        val reReadLatest = store.readRaw(null)!!
+        assertEquals("旧记录补充", parsePerformanceUserFeedback(reReadOlder).note)
+        assertEquals(2000L, reReadLatest.getLong("startedWallMs"))
+        assertTrue(parsePerformanceUserFeedback(reReadLatest).isEmpty)
+
+        val newerId = performanceHistoryId(newer)
+        val loadedNewer = store.readRaw(newerId)!!
+        loadedNewer.put(
+            "userFeedback",
+            PerformanceUserFeedback(listOf(PerformanceSymptomTag.SCROLL_JANK.key), "最新记录补充").toJson(),
+        )
+        store.writeUpdatedReport(loadedNewer, newerId)
+        assertEquals("最新记录补充", parsePerformanceUserFeedback(store.readRaw(null)!!).note)
+    }
 }

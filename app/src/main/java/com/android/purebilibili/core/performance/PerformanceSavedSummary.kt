@@ -35,7 +35,8 @@ internal fun savedPerformanceSummary(report: JSONObject): String? {
         )
     }
     return formatPerformanceSummary(pages, intervals, markers) +
-        (navigation?.let(::formatPerformanceNavigationSummary) ?: "")
+        (navigation?.let(::formatPerformanceNavigationSummary) ?: "") +
+        formatDeveloperDiagnosticsSection(report)
 }
 
 private fun savedInterval(item: JSONObject): PerformanceIntervalInsight {

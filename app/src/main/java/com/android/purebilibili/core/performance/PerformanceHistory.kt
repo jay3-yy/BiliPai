@@ -129,7 +129,7 @@ internal fun parsePerformanceHistory(report: JSONObject): PerformanceHistoryEntr
     val version = env.getString("version")
     return PerformanceHistoryEntry(performanceHistoryId(report), started, elapsed, report.getLong("foregroundMs"), version, stop,
         conditions, scopes, scopeLabels,
-        PerformanceReportPreview(version, conditions.buildType, conditions.device, started, elapsed, stop, savedPerformanceSummary(report)))
+        buildPerformanceReportPreview(report))
 }
 
 private fun historyMeasurement(ui: JSONObject, hardware: JSONObject?): PerformanceHistoryMeasurement {

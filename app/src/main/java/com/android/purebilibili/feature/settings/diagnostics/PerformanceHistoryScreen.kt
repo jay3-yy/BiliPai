@@ -90,6 +90,7 @@ internal fun PerformanceHistoryScreen(onBack: () -> Unit) {
                 entries = loaded.entries,
                 listState = listState,
                 contentPadding = contentPadding,
+                onReloadHistory = { reload++ },
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -132,6 +133,7 @@ internal fun PerformanceHistoryContent(
     entries: List<PerformanceHistoryEntry>,
     listState: LazyListState,
     contentPadding: PaddingValues,
+    onReloadHistory: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     if (entries.isEmpty()) {
@@ -168,6 +170,7 @@ internal fun PerformanceHistoryContent(
     }.orEmpty()
     val secondary = AppContentColors.secondaryText()
     var summaryExpanded by rememberSaveable(current.id) { mutableStateOf(false) }
+    var sharingPreview by remember { mutableStateOf<PerformanceReportPreview?>(null) }
     val copy = rememberClipboardCopyHandler()
     LazyColumn(
         modifier,
@@ -188,6 +191,11 @@ internal fun PerformanceHistoryContent(
                     PerformanceHistoryPicker(localizedString(R.string.w16b_metric, "指标"), metric.name, PerformanceHistoryMetric.entries.map { it.name to it.label },
                         { selection.metric = PerformanceHistoryMetric.valueOf(it) }, Modifier.weight(1f))
                     AppTextButton(onClick = { summaryExpanded = !summaryExpanded }, modifier = Modifier.weight(1f)) { AppText(if (summaryExpanded) localizedString(R.string.w16b_perf_hide_sum, "收起本次摘要") else localizedString(R.string.w16b_perf_show_sum, "展开本次摘要")) }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    AppTextButton(onClick = { sharingPreview = current.preview }) {
+                        AppText(stringResource(R.string.perf_share_this_record))
+                    }
                 }
                 AppText(historyConditions(current), color = secondary, style = MaterialTheme.typography.bodySmall)
                 if (!current.completed) AppText(stringResource(R.string.w16b_perf_ckpt_note), color = secondary)
@@ -257,6 +265,16 @@ internal fun PerformanceHistoryContent(
                 AppText(measurement.formatted(metric), style = com.android.purebilibili.core.ui.appCompactChipBaseTextStyle(), tapToCopyEnabled = false)
             }
         }
+    }
+    sharingPreview?.let { preview ->
+        PerformanceCaptureFinishDialog(
+            preview = preview,
+            onDismiss = { sharingPreview = null },
+            onPreviewUpdated = { updated ->
+                sharingPreview = updated
+                onReloadHistory()
+            },
+        )
     }
 }
 
