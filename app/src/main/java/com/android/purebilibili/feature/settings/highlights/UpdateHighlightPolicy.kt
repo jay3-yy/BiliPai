@@ -1505,7 +1505,7 @@ internal val updateHighlightCatalog: List<UpdateHighlight>
         release0149Highlights(690) + release0150Highlights(692) + release0151Highlights(693) +
         release0152Highlights(694) + release0153Highlights(696) + release0154Highlights(697) +
         release0155Highlights(700) + release0156Highlights(701) + release0157Highlights(702) +
-        release0158Highlights(704) + release0159Highlights(705)
+        release0158Highlights(704) + release0159Highlights(705) + release0160Highlights(707)
 
 private fun supportAuthorHighlight(versionCode: Int): UpdateHighlight = UpdateHighlight(
     id = "support_author_polish_$versionCode",
@@ -1874,6 +1874,58 @@ private fun release0153Highlights(versionCode: Int): List<UpdateHighlight> = lis
         badge = localizedString(R.string.w16a_hl_home_settings_btn, "首页设置"),
         actionLabel = localizedString(R.string.w16a_hl_home_settings_btn, "首页设置"),
         icon = UpdateHighlightIcon.HOME,
+    ),
+)
+
+private fun release0160Highlights(versionCode: Int): List<UpdateHighlight> = listOf(
+    supportAuthorHighlight(versionCode),
+    UpdateHighlight(
+        id = "ring_speed_slide_0160_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release707_hl_ring_speed_t, "圆形倍速胶囊与双向滑动调速"),
+        description = localizedString(R.string.release707_hl_ring_speed_d, "长按倍速默认切换为极简圆环进度样式，支持上下与左右滑动调速及光学模糊翻滚，播放设置可随时切回经典胶囊。"),
+        badge = localizedString(R.string.release707_hl_ring_speed_badge, "播放"),
+        action = UpdateHighlightAction.OPEN_PLAYBACK_SETTINGS,
+        actionLabel = localizedString(R.string.release653_hl_player_action, "播放设置"),
+        icon = UpdateHighlightIcon.PLAY_CIRCLE,
+    ),
+    UpdateHighlight(
+        id = "live_updates_0160_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release707_hl_live_updates_t, "实时活动胶囊扩展至下载、剪辑与定时"),
+        description = localizedString(R.string.release707_hl_live_updates_d, "离线合并、剪辑导出、睡眠定时与投屏快进接入实时活动胶囊，通知设置新增权限引导与实时阶段预览。"),
+        badge = localizedString(R.string.release707_hl_live_updates_badge, "通知"),
+        action = UpdateHighlightAction.OPEN_SETTINGS,
+        actionLabel = localizedString(R.string.release705_hl_ai_action, "前往设置"),
+        icon = UpdateHighlightIcon.WIDGETS,
+    ),
+    UpdateHighlight(
+        id = "listen_last_played_0160_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release707_hl_listen_t, "听歌页分区顶部「上次在听」"),
+        description = localizedString(R.string.release707_hl_listen_d, "「本地」与「播放列表」各自展示独立的上次在听卡片与进度条，点按即可一键续播。"),
+        badge = localizedString(R.string.release707_hl_listen_badge, "听视频"),
+        action = UpdateHighlightAction.OPEN_LISTEN_VIDEO,
+        actionLabel = localizedString(R.string.release702_hl_audio_badge, "听视频"),
+        icon = UpdateHighlightIcon.HEADPHONES,
+    ),
+    UpdateHighlight(
+        id = "sponsor_ai_0160_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release707_hl_sponsor_ai_t, "空降片段管理与 AI 对话体验升级"),
+        description = localizedString(R.string.release707_hl_sponsor_ai_d, "强化本地空降片段存储与进度条标记面板，统一设置助手与视频伴读的共享对话界面与历史记录。"),
+        badge = localizedString(R.string.release707_hl_sponsor_ai_badge, "插件与 AI"),
+        action = UpdateHighlightAction.OPEN_PLUGINS_SETTINGS,
+        actionLabel = localizedString(R.string.settings_category_plugins_title, "插件中心"),
+        icon = UpdateHighlightIcon.VIDEO_COMPANION,
+    ),
+    UpdateHighlight(
+        id = "stability_fixes_0160_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release707_hl_fixes_t, "首页返回定位、刷视频与旋转修复"),
+        description = localizedString(R.string.release707_hl_fixes_d, "修复完整标题返回错位、刷视频推荐个性化与自定义菜单重置，优化全屏旋转与外链拉起原生应用。"),
+        badge = localizedString(R.string.release707_hl_fixes_badge, "修复"),
+        icon = UpdateHighlightIcon.TUNE,
     ),
 )
 

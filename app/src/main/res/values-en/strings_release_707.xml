@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release707_hl_ring_speed_t">Circular speed ring &amp; bidirectional slide</string>
+    <string name="release707_hl_ring_speed_d">Long-press speed now defaults to a minimal circular progress ring with up/down &amp; left/right speed sliding and blurred roll transitions. Switch back to Classic Pill anytime in Playback Settings.</string>
+    <string name="release707_hl_ring_speed_badge">Playback</string>
+    <string name="release707_hl_live_updates_t">Live Updates for downloads, clips &amp; sleep timer</string>
+    <string name="release707_hl_live_updates_d">Offline merges, clip exports, sleep timers, and cast seek actions now surface as Live Updates, with permission guidance and interactive preview in Notification Settings.</string>
+    <string name="release707_hl_live_updates_badge">Alerts</string>
+    <string name="release707_hl_listen_t">Last-played resume cards in Listen Video</string>
+    <string name="release707_hl_listen_d">Local and Playlists tabs each display an independent Last Played card with progress so you can resume in one tap.</string>
+    <string name="release707_hl_listen_badge">Audio</string>
+    <string name="release707_hl_sponsor_ai_t">SponsorBlock segments &amp; unified AI chat</string>
+    <string name="release707_hl_sponsor_ai_d">Improved local sponsor segment storage and seek-bar markers, and unified shared chat UI and history across Settings Assistant and Video Companion.</string>
+    <string name="release707_hl_sponsor_ai_badge">Plugins &amp; AI</string>
+    <string name="release707_hl_fixes_t">Home return, Story feed &amp; rotation fixes</string>
+    <string name="release707_hl_fixes_d">Fixed full-title return drift, Story feed personalization, and custom player menu resets, plus smoother fullscreen rotation and native external link handoff.</string>
+    <string name="release707_hl_fixes_badge">Fixes</string>
+</resources>

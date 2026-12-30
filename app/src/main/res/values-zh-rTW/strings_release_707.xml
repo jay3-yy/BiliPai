@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release707_hl_ring_speed_t">圓形倍速膠囊與雙向滑動調速</string>
+    <string name="release707_hl_ring_speed_d">長按倍速預設切換為極簡圓環進度樣式，支援上下與左右滑動調速及光學模糊翻滾，播放設定可隨時切回經典膠囊。</string>
+    <string name="release707_hl_ring_speed_badge">播放</string>
+    <string name="release707_hl_live_updates_t">即時活動膠囊擴展至下載、剪輯與定時</string>
+    <string name="release707_hl_live_updates_d">離線合併、剪輯匯出、睡眠定時與投屏快進接入即時活動膠囊，通知設定新增權限引導與即時階段預覽。</string>
+    <string name="release707_hl_live_updates_badge">通知</string>
+    <string name="release707_hl_listen_t">聽歌頁分區頂部「上次在聽」</string>
+    <string name="release707_hl_listen_d">「本地」與「播放清單」各自顯示獨立的上次在聽卡片與進度條，點按即可一鍵續播。</string>
+    <string name="release707_hl_listen_badge">聽影片</string>
+    <string name="release707_hl_sponsor_ai_t">空降片段管理與 AI 對話體驗升級</string>
+    <string name="release707_hl_sponsor_ai_d">強化本地空降片段儲存與進度條標記面板，統一設定助手與影片伴讀的共享對話介面與歷史紀錄。</string>
+    <string name="release707_hl_sponsor_ai_badge">外掛與 AI</string>
+    <string name="release707_hl_fixes_t">首頁返回定位、刷影片與旋轉修復</string>
+    <string name="release707_hl_fixes_d">修復完整標題返回錯位、刷影片推薦個人化與自訂選單重設，最佳化全螢幕旋轉與外鏈開啟原生應用。</string>
+    <string name="release707_hl_fixes_badge">修復</string>
+</resources>

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release707_hl_ring_speed_t">圆形倍速胶囊与双向滑动调速</string>
+    <string name="release707_hl_ring_speed_d">长按倍速默认切换为极简圆环进度样式，支持上下与左右滑动调速及光学模糊翻滚，播放设置可随时切回经典胶囊。</string>
+    <string name="release707_hl_ring_speed_badge">播放</string>
+    <string name="release707_hl_live_updates_t">实时活动胶囊扩展至下载、剪辑与定时</string>
+    <string name="release707_hl_live_updates_d">离线合并、剪辑导出、睡眠定时与投屏快进接入实时活动胶囊，通知设置新增权限引导与实时阶段预览。</string>
+    <string name="release707_hl_live_updates_badge">通知</string>
+    <string name="release707_hl_listen_t">听歌页分区顶部「上次在听」</string>
+    <string name="release707_hl_listen_d">「本地」与「播放列表」各自展示独立的上次在听卡片与进度条，点按即可一键续播。</string>
+    <string name="release707_hl_listen_badge">听视频</string>
+    <string name="release707_hl_sponsor_ai_t">空降片段管理与 AI 对话体验升级</string>
+    <string name="release707_hl_sponsor_ai_d">强化本地空降片段存储与进度条标记面板，统一设置助手与视频伴读的共享对话界面与历史记录。</string>
+    <string name="release707_hl_sponsor_ai_badge">插件与 AI</string>
+    <string name="release707_hl_fixes_t">首页返回定位、刷视频与旋转修复</string>
+    <string name="release707_hl_fixes_d">修复完整标题返回错位、刷视频推荐个性化与自定义菜单重置，优化全屏旋转与外链拉起原生应用。</string>
+    <string name="release707_hl_fixes_badge">修复</string>
+</resources>
