@@ -18,8 +18,6 @@ plugins {
     // 导航分发器被父级级联释放后，容忍子页面重复清理及延后的启用状态更新。
     id("com.android.bilipai.navigationevent-disposal-guard")
     id("com.android.bilipai.workmanager-namespace-guard")
-    // Room 数据库编译插件
-    id("com.google.devtools.ksp")
     // 🔥 Firebase 相关插件
     // id("com.google.gms.google-services")
     // id("com.google.firebase.crashlytics")
@@ -39,16 +37,6 @@ baselineProfile {
         exclude("com.google.android.datatransport.**")
         exclude("androidx.compose.runtime.tracing.**")
         exclude("androidx.tracing.**")
-    }
-}
-
-abstract class PrepareKspGeneratedDirTask : org.gradle.api.DefaultTask() {
-    @get:org.gradle.api.tasks.OutputDirectory
-    abstract val outputDir: org.gradle.api.file.DirectoryProperty
-
-    @org.gradle.api.tasks.TaskAction
-    fun prepare() {
-        outputDir.get().asFile.mkdirs()
     }
 }
 
@@ -403,32 +391,6 @@ kotlin {
     }
 }
 
-ksp {
-    arg("room.incremental", "true")
-    arg("room.generateKotlin", "true")
-}
-
-// 每个 KSP 任务仅准备自己的目录；其他构建类型的生成文件不参与本任务的输出检查。
-val prepareKspGeneratedDirsByTaskName = listOf("debug", "release", "dev", "smooth")
-    .flatMap { buildType ->
-        listOf("", "UnitTest", "AndroidTest").map { suffix -> "$buildType$suffix" }
-    }
-    .associate { variantName ->
-        val capitalizedVariantName = variantName.replaceFirstChar { it.uppercaseChar() }
-        val prepareTask = tasks.register<PrepareKspGeneratedDirTask>(
-            "prepare${capitalizedVariantName}KspGeneratedDir"
-        ) {
-            outputDir.set(layout.buildDirectory.dir("generated/ksp/$variantName"))
-        }
-        "ksp${capitalizedVariantName}Kotlin" to prepareTask
-    }
-
-tasks.matching { task ->
-    task.name in prepareKspGeneratedDirsByTaskName
-}.configureEach {
-    dependsOn(prepareKspGeneratedDirsByTaskName.getValue(name))
-}
-
 composeCompiler {
     // 稳定性配置无条件生效。data/model 的属性约束由 BiliPaiModelStability Lint
     // 跨模块检查；List 是只读接口，不等于深度不可变，需要调用方保持所有权约定。
@@ -585,9 +547,8 @@ dependencies {
     // --- 6. Database (Room 数据库) ---
     implementation("androidx.collection:collection:1.5.0")
     implementation("androidx.paging:paging-common:3.4.2")
-    implementation("androidx.room:room-runtime:$roomVersion")
-    implementation("androidx.room:room-ktx:$roomVersion")
-    ksp("androidx.room:room-compiler:$roomVersion")
+    implementation(project(":core-database"))
+    // Room runtime/ktx 由 :core-database 通过 api() 传递，KSP 仅在 :core-database 运行
 
     // --- 7. DataStore (本地存储 Cookie/设置) ---
     implementation("androidx.datastore:datastore-preferences:1.2.1")

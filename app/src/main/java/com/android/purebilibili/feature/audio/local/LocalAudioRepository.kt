@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import com.android.purebilibili.core.store.AudioLibraryDatabase
+import com.android.purebilibili.core.store.ready
 import com.android.purebilibili.core.store.LocalAudioAutoMirror
 import com.android.purebilibili.core.store.LocalAudioFolder
 import com.android.purebilibili.core.store.LocalAudioFolderRecord

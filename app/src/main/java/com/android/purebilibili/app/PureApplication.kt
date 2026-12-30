@@ -703,6 +703,7 @@ class PureApplication :
         PluginManager.register(HomeFeedAnonymizerPlugin())
         PluginManager.register(DlnaCastPlugin())
         PluginManager.register(GoogleCastPlugin())
+        com.android.purebilibili.core.notification.liveupdate.LiveUpdatePreferences.startSync(this@PureApplication)
         com.android.purebilibili.core.notification.liveupdate.CastLiveUpdateCoordinator.start(this@PureApplication)
         //  [BiliPai 移植] 推荐流过滤(默认关闭, 可在插件中心启用)
         PluginManager.register(com.android.purebilibili.feature.plugin.BiliPaiFeedFilterPlugin())

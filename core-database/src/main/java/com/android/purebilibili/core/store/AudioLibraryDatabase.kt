@@ -1,16 +1,13 @@
 package com.android.purebilibili.core.store
 
 import android.content.Context
-import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.room.*
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.first
-import kotlinx.serialization.json.Json
 
 @Entity(tableName = "playlists")
-internal data class PlaylistRecord(
+data class PlaylistRecord(
     @PrimaryKey val id: String,
     val name: String,
     val coverUrl: String,
@@ -25,13 +22,13 @@ internal data class PlaylistRecord(
         childColumns = ["playlistId"], onDelete = ForeignKey.CASCADE)],
     indices = [Index("playlistId")],
 )
-internal data class PlaylistTrackRecord(
+data class PlaylistTrackRecord(
     val playlistId: String,
     val position: Int,
     @Embedded val item: LocalPlaylistItem,
 )
 
-internal data class PlaylistWithTracks(
+data class PlaylistWithTracks(
     @Embedded val playlist: PlaylistRecord,
     @Relation(parentColumn = "id", entityColumn = "playlistId") val tracks: List<PlaylistTrackRecord>,
 ) {
@@ -40,7 +37,7 @@ internal data class PlaylistWithTracks(
 }
 
 @Entity(tableName = "audio_history")
-internal data class AudioHistoryRecord(
+data class AudioHistoryRecord(
     @PrimaryKey val id: String,
     @Embedded val entry: PlayHistoryEntry,
     val position: Long,
@@ -57,7 +54,7 @@ internal data class AudioHistoryRecord(
         Index("dateModifiedSec"),
     ],
 )
-internal data class LocalAudioTrackRecord(
+data class LocalAudioTrackRecord(
     @PrimaryKey val id: String,
     val contentUri: String,
     val title: String,
@@ -127,7 +124,7 @@ internal data class LocalAudioTrackRecord(
 }
 
 @Entity(tableName = "local_audio_folders")
-internal data class LocalAudioFolderRecord(
+data class LocalAudioFolderRecord(
     @PrimaryKey val treeUri: String,
     val displayName: String,
     val trackCount: Int,
@@ -155,10 +152,10 @@ internal data class LocalAudioFolderRecord(
 }
 
 @Entity(tableName = "library_migrations")
-internal data class LibraryMigration(@PrimaryKey val name: String)
+data class LibraryMigration(@PrimaryKey val name: String)
 
 @Dao
-internal abstract class AudioLibraryDao {
+abstract class AudioLibraryDao {
     @Transaction @Query("SELECT * FROM playlists ORDER BY position DESC")
     abstract fun playlists(): Flow<List<PlaylistWithTracks>>
     @Query("SELECT COALESCE(MAX(position), 0) + 1 FROM playlists")
@@ -329,12 +326,11 @@ internal abstract class AudioLibraryDao {
     version = 2,
     exportSchema = false,
 )
-internal abstract class AudioLibraryDatabase : RoomDatabase() {
+abstract class AudioLibraryDatabase : RoomDatabase() {
     abstract fun library(): AudioLibraryDao
 
     companion object {
         @Volatile private var instance: AudioLibraryDatabase? = null
-        private val json = Json { ignoreUnknownKeys = true }
 
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -400,16 +396,7 @@ internal abstract class AudioLibraryDatabase : RoomDatabase() {
                 .also { instance = it }
         }
 
-        private inline fun <reified T> decodeLegacy(raw: String?): List<T> {
-            if (raw.isNullOrBlank()) return emptyList()
-            return try { json.decodeFromString<List<T>>(raw) }
-            catch (failure: IllegalArgumentException) {
-                com.android.purebilibili.core.util.Logger.w("AudioLibrary", "旧媒体列表无法解析，保留原始偏好数据", failure)
-                emptyList()
-            }
-        }
-
-        internal suspend fun importLegacy(
+        suspend fun importLegacy(
             db: AudioLibraryDatabase,
             playlists: List<LocalPlaylist>,
             history: List<PlayHistoryEntry>,
@@ -424,19 +411,6 @@ internal abstract class AudioLibraryDatabase : RoomDatabase() {
                     dao.markMigrated(LibraryMigration("preferences_v1"))
                 }
             }
-        }
-
-        /** Marker and imported rows commit together; interruption never imports a partial library. */
-        suspend fun ready(context: Context): AudioLibraryDatabase {
-            val db = get(context)
-            val dao = db.library()
-            if (dao.migrated("preferences_v1")) return db
-            val prefs = context.settingsDataStore.data.first()
-            val playlists = decodeLegacy<LocalPlaylist>(prefs[stringPreferencesKey("local_playlists_v1")])
-            val history = decodeLegacy<PlayHistoryEntry>(prefs[stringPreferencesKey("audio_play_history_v1")])
-            importLegacy(db, playlists, history)
-            // Keep the old keys intact for recovery; Room is the source for all later operations.
-            return db
         }
     }
 }
