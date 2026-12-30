@@ -32,11 +32,32 @@ import java.nio.charset.StandardCharsets
      */
 object DanmakuProto {
 
-    /** DmSegMobileReply 解析结果：elems + 顶层 state（1 = UP主已关闭弹幕） */
+    /** 服务端下发的渐变/彩色弹幕样式配置 (DmSegMobileReply field 5) */
+    data class DmColorful(
+        val type: Int = DmColorfulTypeNone,
+        val src: String = ""
+    )
+
+    /** 解析后的彩色弹幕渲染样式 */
+    data class DmColorfulStyle(
+        val fillColors: IntArray,
+        val strokeColor: Int? = null
+    ) {
+        override fun equals(other: Any?): Boolean {
+            if (this === other) return true
+            if (other !is DmColorfulStyle) return false
+            return fillColors.contentEquals(other.fillColors) && strokeColor == other.strokeColor
+        }
+
+        override fun hashCode(): Int = 31 * fillColors.contentHashCode() + (strokeColor ?: 0)
+    }
+
+    /** DmSegMobileReply 解析结果：elems + 顶层 state（1 = UP主已关闭弹幕）+ colorfulSrc */
     data class DanmakuSegReply(
         val elems: List<DanmakuElem>,
         val state: Int,
-        val parseFailed: Boolean = false
+        val parseFailed: Boolean = false,
+        val colorfulSrc: List<DmColorful> = emptyList()
     )
 
     
@@ -438,6 +459,7 @@ object DanmakuProto {
     /** 解析 DmSegMobileReply，同时返回 state 字段（1 = UP主已关闭弹幕） */
     fun parseReply(data: ByteArray): DanmakuSegReply {
         val result = ArrayList<DanmakuElem>((data.size / 96).coerceAtLeast(0))
+        val colorfulSrc = mutableListOf<DmColorful>()
         var state = 0
         var parseFailed = false
 
@@ -449,7 +471,7 @@ object DanmakuProto {
         try {
             val input = ProtoInput(data)
 
-            // DmSegMobileReply: field 1 = repeated DanmakuElem, field 2 = state
+            // DmSegMobileReply: field 1 = repeated DanmakuElem, field 2 = state, field 5 = repeated DmColorful
             while (!input.isAtEnd()) {
                 val tag = input.readTag()
                 val fieldNumber = tag ushr 3
@@ -476,18 +498,138 @@ object DanmakuProto {
                             input.skipField(wireType)
                         }
                     }
+                    5 -> {
+                        if (wireType == 2) {
+                            parseDmColorful(input.readMessage())?.let { colorfulSrc.add(it) }
+                        } else {
+                            input.skipField(wireType)
+                        }
+                    }
                     else -> input.skipField(wireType)
                 }
             }
 
-            Log.d(TAG, " Parsed ${result.size} danmakus from protobuf (state=$state)")
+            Log.d(TAG, " Parsed ${result.size} danmakus from protobuf (state=$state, colorfulSrc=${colorfulSrc.size})")
 
         } catch (e: Exception) {
             parseFailed = true
             Log.e(TAG, " Parse protobuf error: ${e.message}", e)
         }
 
-        return DanmakuSegReply(result, state, parseFailed)
+        return DanmakuSegReply(result, state, parseFailed, colorfulSrc)
+    }
+
+    private fun parseDmColorful(input: ProtoInput): DmColorful? {
+        var type = DmColorfulTypeNone
+        var src = ""
+        try {
+            while (!input.isAtEnd()) {
+                val tag = input.readTag()
+                val fieldNumber = tag ushr 3
+                val wireType = tag and 0x07
+                when (fieldNumber) {
+                    1 -> if (wireType == 0) type = input.readVarint().toInt() else input.skipField(wireType)
+                    2 -> if (wireType == 2) src = input.readString() else input.skipField(wireType)
+                    else -> input.skipField(wireType)
+                }
+            }
+        } catch (_: Exception) {
+            return null
+        }
+        return if (type != DmColorfulTypeNone) DmColorful(type = type, src = src) else null
+    }
+
+    /**
+     * 解析服务端 colorfulSrc.src 下发的渐变样式 JSON（如 fill_color / stroke_color）。
+     * 若为 URL、空串或格式未知则返回 null，调用方回退默认粉蓝渐变。
+     */
+    fun parseDmColorfulStyle(src: String): DmColorfulStyle? {
+        val trimmed = src.trim()
+        if (!trimmed.startsWith("{")) return null
+        return try {
+            val root = org.json.JSONObject(trimmed)
+            val fillColors = extractColorList(root.opt("fill_color") ?: root.opt("fillColor"))
+            if (fillColors.size < 2) return null
+            val strokeColor = extractSingleColor(root.opt("stroke_color") ?: root.opt("strokeColor"))
+            DmColorfulStyle(fillColors = fillColors.toIntArray(), strokeColor = strokeColor)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun extractColorList(raw: Any?): List<Int> {
+        val colors = mutableListOf<Int>()
+        when (raw) {
+            is String -> parseCssHexOrRgbColor(raw)?.let(colors::add)
+            is org.json.JSONArray -> {
+                for (i in 0 until raw.length()) {
+                    colors.addAll(extractColorList(raw.opt(i)))
+                }
+            }
+            is org.json.JSONObject -> {
+                val arrayCandidate = raw.optJSONArray("colors")
+                    ?: raw.optJSONArray("color_list")
+                    ?: raw.optJSONArray("stops")
+                if (arrayCandidate != null) {
+                    colors.addAll(extractColorList(arrayCandidate))
+                } else {
+                    val orderedKeys = listOf("start", "from", "start_color", "middle", "mid", "end", "to", "end_color", "color")
+                    for (key in orderedKeys) {
+                        if (raw.has(key)) {
+                            colors.addAll(extractColorList(raw.opt(key)))
+                        }
+                    }
+                }
+            }
+        }
+        return colors
+    }
+
+    private fun extractSingleColor(raw: Any?): Int? = when (raw) {
+        is String -> parseCssHexOrRgbColor(raw)
+        is org.json.JSONObject -> {
+            extractSingleColor(raw.opt("color") ?: raw.opt("start") ?: raw.opt("value"))
+                ?: extractColorList(raw).firstOrNull()
+        }
+        is org.json.JSONArray -> extractColorList(raw).firstOrNull()
+        else -> null
+    }
+
+    private fun parseCssHexOrRgbColor(raw: String): Int? {
+        val value = raw.trim()
+        if (value.isEmpty()) return null
+        if (value.startsWith("#")) {
+            val hex = value.substring(1)
+            return when (hex.length) {
+                6 -> hex.toLongOrNull(16)?.toInt()?.or(0xFF000000.toInt())
+                8 -> {
+                    // CSS 8位颜色通常为 #RRGGBBAA，若末两位为 FF 且前两位非 FF 按 RRGGBBAA 转换，否则兼容 Android #AARRGGBB
+                    val parsed = hex.toLongOrNull(16) ?: return null
+                    val b0 = ((parsed ushr 24) and 0xFF).toInt()
+                    val b3 = (parsed and 0xFF).toInt()
+                    if (b3 == 0xFF && b0 != 0xFF) {
+                        val rgb = ((parsed ushr 8) and 0xFFFFFF).toInt()
+                        (b3 shl 24) or rgb
+                    } else {
+                        parsed.toInt()
+                    }
+                }
+                else -> null
+            }
+        }
+        val rgbMatch = Regex(
+            "^rgba?\\(\\s*(\\d{1,3})\\s*,\\s*(\\d{1,3})\\s*,\\s*(\\d{1,3})(?:\\s*,\\s*([0-9.]+))?\\s*\\)$",
+            RegexOption.IGNORE_CASE
+        ).matchEntire(value) ?: return null
+        val r = rgbMatch.groupValues[1].toIntOrNull()?.coerceIn(0, 255) ?: return null
+        val g = rgbMatch.groupValues[2].toIntOrNull()?.coerceIn(0, 255) ?: return null
+        val b = rgbMatch.groupValues[3].toIntOrNull()?.coerceIn(0, 255) ?: return null
+        val aRaw = rgbMatch.groupValues[4]
+        val a = if (aRaw.isEmpty()) 255 else {
+            val parsed = aRaw.toFloatOrNull() ?: return null
+            if (parsed <= 1f) (parsed.coerceIn(0f, 1f) * 255f + 0.5f).toInt() else parsed.toInt().coerceIn(0, 255)
+        }
+        return (a shl 24) or (r shl 16) or (g shl 8) or b
     }
     
     /**

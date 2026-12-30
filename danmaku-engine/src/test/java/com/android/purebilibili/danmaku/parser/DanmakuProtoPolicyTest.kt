@@ -193,6 +193,51 @@ class DanmakuProtoPolicyTest {
         assertEquals(true, item.isSelf)
     }
 
+    @Test
+    fun parseDmSegMobileReply_parsesColorfulSrcAndAppliesServerColors() {
+        val elem = buildList<Byte> {
+            addFieldVarint(fieldNumber = 1, value = 999L)
+            addFieldVarint(fieldNumber = 2, value = 1200L)
+            addFieldVarint(fieldNumber = 3, value = 1L)
+            addFieldVarint(fieldNumber = 4, value = 25L)
+            addFieldVarint(fieldNumber = 5, value = 0xFFFFFFL)
+            addFieldBytes(fieldNumber = 7, value = "渐变弹幕".encodeToByteArray())
+            addFieldVarint(fieldNumber = 24, value = DanmakuProto.DmColorfulTypeVipGradualColor.toLong())
+        }.toByteArray()
+        val colorfulJson = """{"fill_color":{"colors":["#F2509E","#308BCD"]},"stroke_color":"#112233"}"""
+        val colorfulMsg = buildList<Byte> {
+            addFieldVarint(fieldNumber = 1, value = DanmakuProto.DmColorfulTypeVipGradualColor.toLong())
+            addFieldBytes(fieldNumber = 2, value = colorfulJson.encodeToByteArray())
+        }.toByteArray()
+        val payload = buildList<Byte> {
+            addFieldBytes(fieldNumber = 1, value = elem)
+            addFieldBytes(fieldNumber = 5, value = colorfulMsg)
+        }.toByteArray()
+
+        val reply = DanmakuProto.parseReply(payload)
+        assertEquals(1, reply.colorfulSrc.size)
+        assertEquals(DanmakuProto.DmColorfulTypeVipGradualColor, reply.colorfulSrc.first().type)
+        assertEquals(colorfulJson, reply.colorfulSrc.first().src)
+
+        val parsed = DanmakuParser.parseProtobuf(listOf(payload))
+        assertEquals(1, parsed.standardList.size)
+        val item = parsed.standardList.first()
+        assertEquals(true, item.isVipGradualColor)
+        val colors = assertNotNull(item.vipGradualColors)
+        assertEquals(listOf(0xFFF2509E.toInt(), 0xFF308BCD.toInt()), colors.toList())
+        assertEquals(0xFF112233.toInt(), item.textStrokeColor)
+    }
+
+    @Test
+    fun parseDmColorfulStyle_supportsStartEndAndRejectsNonJsonUrl() {
+        val style = assertNotNull(
+            DanmakuProto.parseDmColorfulStyle("""{"fill_color":{"start":"#FF6699","end":"#3399FF"}}""")
+        )
+        assertEquals(listOf(0xFFFF6699.toInt(), 0xFF3399FF.toInt()), style.fillColors.toList())
+        assertEquals(null, DanmakuProto.parseDmColorfulStyle("https://i0.hdslb.com/bfs/dm/vip.png"))
+        assertEquals(null, DanmakuProto.parseDmColorfulStyle(""))
+    }
+
     private fun encodeDmWebViewReply(
         dmSgeFieldNumber: Int,
         pageSize: Long,

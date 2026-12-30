@@ -15,7 +15,11 @@ fun shouldDisplayStandardDanmaku(
     color: Int,
     settings: DanmakuTypeFilterSettings,
     isVipGradualColor: Boolean = false,
+    isSelf: Boolean = false,
 ): Boolean {
+    if (isSelf) {
+        return true
+    }
     val typeAllowed = when (danmakuType) {
         4 -> settings.allowBottom
         5 -> settings.allowTop

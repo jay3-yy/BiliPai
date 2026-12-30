@@ -43,4 +43,29 @@ class DanmakuComposerPolicyTest {
         assertEquals(listOf(1, 5, 4), danmakuSendModeOptions().map { it.value })
         assertEquals(listOf(18, 25), danmakuSendFontSizeOptions().map { it.value })
     }
+
+    @Test
+    fun vipGradualInitialColor_keptForVipAndResetToWhiteForNonVip() {
+        assertEquals(
+            DANMAKU_SEND_VIP_GRADUAL_COLOR,
+            resolveEffectiveDanmakuSendColor(
+                requestedColor = DANMAKU_SEND_VIP_GRADUAL_COLOR,
+                vipColorAvailable = true,
+            ),
+        )
+        assertEquals(
+            0xFFFFFF,
+            resolveEffectiveDanmakuSendColor(
+                requestedColor = DANMAKU_SEND_VIP_GRADUAL_COLOR,
+                vipColorAvailable = false,
+            ),
+        )
+        assertEquals(
+            0xFE0302,
+            resolveEffectiveDanmakuSendColor(
+                requestedColor = 0xFE0302,
+                vipColorAvailable = false,
+            ),
+        )
+    }
 }

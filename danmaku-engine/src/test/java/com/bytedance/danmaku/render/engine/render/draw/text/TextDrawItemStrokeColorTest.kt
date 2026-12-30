@@ -42,4 +42,21 @@ class TextDrawItemStrokeColorTest {
             resolveAdaptiveDanmakuStrokeColor(0xFF000000.toInt(), customStroke, 0xFF000000.toInt(), adaptiveEnabled = true),
         )
     }
+
+    @Test
+    fun vipGradientColors_defaultToPinkBlueAndPreferCustomPalette() {
+        assertEquals(
+            listOf(0xFFF2509E.toInt(), 0xFF308BCD.toInt()),
+            TextDrawItem.resolveVipGradientColors(null).toList(),
+        )
+        assertEquals(
+            listOf(0xFFF2509E.toInt(), 0xFF308BCD.toInt()),
+            TextDrawItem.resolveVipGradientColors(intArrayOf(0xFFFF0000.toInt())).toList(),
+        )
+        val serverPalette = intArrayOf(0xFFAA11CC.toInt(), 0xFF22BBEE.toInt())
+        assertEquals(
+            serverPalette.toList(),
+            TextDrawItem.resolveVipGradientColors(serverPalette).toList(),
+        )
+    }
 }

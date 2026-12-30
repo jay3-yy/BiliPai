@@ -49,12 +49,20 @@ object DanmakuParser {
         var totalParsed = 0
         var serverDisabled = false
         var failedSegmentCount = 0
+        val colorfulStyles = HashMap<Int, DanmakuProto.DmColorfulStyle>()
         for ((index, segment) in segments.withIndex()) {
             try {
                 val reply = DanmakuProto.parseReply(segment)
                 if (reply.parseFailed) {
                     failedSegmentCount++
                     continue
+                }
+                for (colorful in reply.colorfulSrc) {
+                    if (!colorfulStyles.containsKey(colorful.type)) {
+                        DanmakuProto.parseDmColorfulStyle(colorful.src)?.let { style ->
+                            colorfulStyles[colorful.type] = style
+                        }
+                    }
                 }
                 val elems = reply.elems
                 if (reply.state == 1) {
@@ -63,7 +71,7 @@ object DanmakuParser {
                 Log.d(TAG, " Segment ${index + 1}: parsed ${elems.size} danmakus")
                 
                 for (elem in elems) {
-                    totalParsed += appendElement(elem, standardList, advancedList, basList)
+                    totalParsed += appendElement(elem, standardList, advancedList, basList, colorfulStyles)
                 }
             } catch (e: Exception) {
                 failedSegmentCount++
@@ -107,7 +115,8 @@ object DanmakuParser {
         elem: DanmakuProto.DanmakuElem,
         standard: MutableList<DanmakuItem>,
         advanced: MutableList<AdvancedDanmakuData>,
-        bas: MutableList<BasDanmaku>
+        bas: MutableList<BasDanmaku>,
+        colorfulStyles: Map<Int, DanmakuProto.DmColorfulStyle> = emptyMap(),
     ): Int {
         if (elem.mode == 9) {
             val item = parseBasDanmaku(
@@ -130,7 +139,7 @@ object DanmakuParser {
             }
         }
         if (elem.mode == 8) return 0
-        val item = createTextDataFromProto(elem) ?: return 0
+        val item = createTextDataFromProto(elem, colorfulStyles) ?: return 0
         standard.add(item)
         return 1
     }
@@ -138,7 +147,10 @@ object DanmakuParser {
     /**
      * 从 Protobuf DanmakuElem 创建 TextData
      */
-    private fun createTextDataFromProto(elem: DanmakuProto.DanmakuElem): DanmakuItem? {
+    private fun createTextDataFromProto(
+        elem: DanmakuProto.DanmakuElem,
+        colorfulStyles: Map<Int, DanmakuProto.DmColorfulStyle> = emptyMap(),
+    ): DanmakuItem? {
         if (elem.content.isEmpty()) return null
         
         // Script modes never fall back to displaying their source as ordinary text.
@@ -146,6 +158,11 @@ object DanmakuParser {
         
         val layerType = mapLayerType(elem.mode)
         val colorWithAlpha = elem.color or 0xFF000000.toInt()
+        val colorfulStyle = if (elem.colorful != DanmakuProto.DmColorfulTypeNone) {
+            colorfulStyles[elem.colorful]
+        } else {
+            null
+        }
         
         // [API 完整利用] 使用 WeightedTextData 携带 weight 和 pool 信息
         return WeightedTextData().apply {
@@ -165,7 +182,12 @@ object DanmakuParser {
             this.pool = elem.pool
             this.attr = elem.attr
             this.likeCount = elem.like
-            this.isVipGradualColor = elem.colorful == DanmakuProto.DmColorfulTypeVipGradualColor
+            this.isVipGradualColor = elem.colorful == DanmakuProto.DmColorfulTypeVipGradualColor ||
+                colorfulStyle != null
+            this.vipGradualColors = colorfulStyle?.fillColors
+            if (colorfulStyle?.strokeColor != null) {
+                this.textStrokeColor = colorfulStyle.strokeColor
+            }
             this.duplicateCount = elem.count
             this.isSelf = elem.isSelf
         }

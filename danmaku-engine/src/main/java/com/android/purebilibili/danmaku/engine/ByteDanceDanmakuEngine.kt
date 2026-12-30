@@ -115,6 +115,7 @@ internal class ByteDanceDanmakuEngine(
                         ?.let { scale -> config.textSizePx * scale }
                     data.textColor = if (overrideColor != 0) overrideColor else item.textColor
                     data.isVipGradualColor = overrideColor == 0 && item.isVipGradualColor
+                    data.vipGradualColors = if (overrideColor == 0) item.vipGradualColors else null
                     data.textStrokeWidth = item.textStrokeWidth
                 }
                 is EngineBitmapData -> {
@@ -386,6 +387,7 @@ internal class ByteDanceDanmakuEngine(
                     ?.let { scale -> currentConfig.textSizePx * scale }
                 textColor = if (overrideColor != 0) overrideColor else item.textColor
                 isVipGradualColor = overrideColor == 0 && item.isVipGradualColor
+                vipGradualColors = if (overrideColor == 0) item.vipGradualColors else null
                 isUpOwner = upOwnerUserHash != null && item.userHash == upOwnerUserHash
                 typeface = item.typeface
                 textStrokeWidth = item.textStrokeWidth

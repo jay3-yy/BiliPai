@@ -32,6 +32,7 @@ open class TextData: DanmakuData() {
     var textSize: Float? = null
     var textColor: Int? = null
     var isVipGradualColor: Boolean = false
+    var vipGradualColors: IntArray? = null
     var typeface: Typeface? = null
     var textStrokeWidth: Float? = null
     var textStrokeColor: Int? = null

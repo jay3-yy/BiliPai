@@ -70,6 +70,7 @@ open class TextDrawItem: DrawItem<TextData>() {
     private var vipGradient: LinearGradient? = null
     private var vipGradientWidth = 0f
     private var vipGradientBrightness = 1f
+    private var vipGradientSourceColors: IntArray? = null
 
     private val mFontMetrics = Paint.FontMetrics()
     private var mMetricsValid = false
@@ -90,6 +91,7 @@ open class TextDrawItem: DrawItem<TextData>() {
     private var nodeIncludeFontPadding = false
     private var nodeUpOwner = false
     private var nodeVipGradual = false
+    private var nodeVipGradualColors: IntArray? = null
     private var nodeHasUnderline = false
     private var nodeUnderlineWidth = 0f
     private var nodeUnderlineColor = 0
@@ -120,6 +122,7 @@ open class TextDrawItem: DrawItem<TextData>() {
         vipGradient = null
         vipGradientWidth = 0f
         vipGradientBrightness = 1f
+        vipGradientSourceColors = null
         mTextPaint.shader = null
         mTextPaint.flags = Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG
         mUnderlinePaint.flags = Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG
@@ -185,6 +188,7 @@ open class TextDrawItem: DrawItem<TextData>() {
         val includeFontPadding = data?.includeFontPadding ?: config.text.includeFontPadding
         val isUpOwner = upBadgeAdvance > 0f
         val isVipGradual = data?.isVipGradualColor == true
+        val vipGradualColors = if (isVipGradual) data?.vipGradualColors?.takeIf { it.size >= 2 } else null
         val hasUnderline = data?.hasUnderline == true
         val underlineWidth = config.underline.width
         val underlineColor = data?.textColor ?: config.underline.color
@@ -211,6 +215,7 @@ open class TextDrawItem: DrawItem<TextData>() {
             nodeIncludeFontPadding != includeFontPadding ||
             nodeUpOwner != isUpOwner ||
             nodeVipGradual != isVipGradual ||
+            (isVipGradual && !(nodeVipGradualColors contentEquals vipGradualColors)) ||
             nodeHasUnderline != hasUnderline ||
             nodeWidth != width ||
             nodeHeight != height ||
@@ -263,6 +268,7 @@ open class TextDrawItem: DrawItem<TextData>() {
             nodeIncludeFontPadding = includeFontPadding
             nodeUpOwner = isUpOwner
             nodeVipGradual = isVipGradual
+            nodeVipGradualColors = vipGradualColors
             nodeHasUnderline = hasUnderline
             nodeUnderlineWidth = underlineWidth
             nodeUnderlineColor = underlineColor
@@ -399,12 +405,17 @@ open class TextDrawItem: DrawItem<TextData>() {
             paint.strokeWidth = 0f
             val baseline = getBaseline(includeFontPadding, originY, paint)
             if (data?.isVipGradualColor == true && textWidth > 0f) {
-                if (vipGradient == null || vipGradientWidth != textWidth || vipGradientBrightness != brightness) {
+                val baseGradientColors = resolveVipGradientColors(data?.vipGradualColors)
+                if (vipGradient == null ||
+                    vipGradientWidth != textWidth ||
+                    vipGradientBrightness != brightness ||
+                    !(vipGradientSourceColors contentEquals baseGradientColors)
+                ) {
                     val gradientColors = if (brightness >= 0.999f) {
-                        VIP_GRADIENT_COLORS
+                        baseGradientColors
                     } else {
-                        IntArray(VIP_GRADIENT_COLORS.size) { index ->
-                            scaleDanmakuColorRgb(VIP_GRADIENT_COLORS[index], brightness)
+                        IntArray(baseGradientColors.size) { index ->
+                            scaleDanmakuColorRgb(baseGradientColors[index], brightness)
                         }
                     }
                     vipGradient = LinearGradient(
@@ -413,6 +424,7 @@ open class TextDrawItem: DrawItem<TextData>() {
                     )
                     vipGradientWidth = textWidth
                     vipGradientBrightness = brightness
+                    vipGradientSourceColors = baseGradientColors
                 }
                 // 渐变跟随文字起点；只更新矩阵，不在每帧创建 Shader。
                 gradientMatrix.setTranslate(textX, 0f)
@@ -458,12 +470,15 @@ open class TextDrawItem: DrawItem<TextData>() {
         }
     }
 
-    private companion object {
+    internal companion object {
+        // 默认大会员渐变色（粉 → 蓝），服务端 colorfulSrc 缺省或本地预览时使用。
         val VIP_GRADIENT_COLORS = intArrayOf(
-            0xFFFFD86F.toInt(),
-            0xFFFF80B5.toInt(),
-            0xFF8A9FFF.toInt(),
+            0xFFF2509E.toInt(),
+            0xFF308BCD.toInt(),
         )
+
+        internal fun resolveVipGradientColors(customColors: IntArray?): IntArray =
+            if (customColors != null && customColors.size >= 2) customColors else VIP_GRADIENT_COLORS
 
         // UP 主徽章（对齐 B 站官方的粉色徽章样式），随弹幕字号等比缩放。
         const val UP_BADGE_TEXT = "UP"

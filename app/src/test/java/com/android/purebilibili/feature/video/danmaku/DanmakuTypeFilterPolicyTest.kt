@@ -102,6 +102,44 @@ class DanmakuTypeFilterPolicyTest {
     }
 
     @Test
+    fun selfDanmaku_exemptFromColorAndTypeFiltersForLocalPreview() {
+        val settings = DanmakuTypeFilterSettings(
+            allowScroll = false,
+            allowTop = false,
+            allowBottom = false,
+            allowColorful = false,
+            allowSpecial = false
+        )
+
+        assertTrue(
+            shouldDisplayStandardDanmaku(
+                danmakuType = 1,
+                color = 0xFE0302,
+                settings = settings,
+                isSelf = true,
+            )
+        )
+        assertTrue(
+            shouldDisplayStandardDanmaku(
+                danmakuType = 5,
+                color = 0xFFFFFF,
+                settings = settings,
+                isVipGradualColor = true,
+                isSelf = true,
+            )
+        )
+        assertFalse(
+            shouldDisplayStandardDanmaku(
+                danmakuType = 1,
+                color = 0xFFFFFF,
+                settings = settings,
+                isVipGradualColor = true,
+                isSelf = false,
+            )
+        )
+    }
+
+    @Test
     fun advancedDanmaku_hiddenWhenSpecialFilterDisabled() {
         val settings = DanmakuTypeFilterSettings(
             allowScroll = true,

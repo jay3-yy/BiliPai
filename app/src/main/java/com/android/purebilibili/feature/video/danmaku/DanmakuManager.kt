@@ -975,7 +975,8 @@ class DanmakuManager private constructor(
                 danmakuType = danmakuType,
                 color = color,
                 settings = settings,
-                isVipGradualColor = textData.isVipGradualColor
+                isVipGradualColor = textData.isVipGradualColor,
+                isSelf = textData.isSelf,
             )
             if (!typeVisible) {
                 filteredStandardCount++

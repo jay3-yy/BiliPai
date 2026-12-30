@@ -36,6 +36,7 @@ internal fun PlainLandscapeDanmakuComposer(
     initialFontSize: Int,
     initialText: String,
     initialAttentionCommand: Boolean,
+    vipColorAvailable: Boolean = false,
     onDraftChange: (String, Boolean) -> Unit,
     onSelectionChange: (color: Int, mode: Int, fontSize: Int) -> Unit,
     modifier: Modifier = Modifier
@@ -86,6 +87,7 @@ internal fun PlainLandscapeDanmakuComposer(
                         initialFontSize = initialFontSize,
                         initialText = initialText,
                         initialAttentionCommand = initialAttentionCommand,
+                        vipColorAvailable = vipColorAvailable,
                         onDraftChange = onDraftChange,
                         onSelectionChange = onSelectionChange,
                         modifier = Modifier.widthIn(max = 450.dp).fillMaxWidth(),

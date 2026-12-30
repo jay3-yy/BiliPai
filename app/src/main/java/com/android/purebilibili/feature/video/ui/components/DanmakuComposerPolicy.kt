@@ -1,6 +1,17 @@
 package com.android.purebilibili.feature.video.ui.components
 
 internal const val DANMAKU_SEND_VIP_GRADUAL_COLOR = -1
+internal const val DANMAKU_VIP_GRADUAL_START_COLOR: Long = 0xFFF2509EL
+internal const val DANMAKU_VIP_GRADUAL_END_COLOR: Long = 0xFF308BCDL
+
+internal fun resolveEffectiveDanmakuSendColor(
+    requestedColor: Int,
+    vipColorAvailable: Boolean,
+): Int = if (requestedColor == DANMAKU_SEND_VIP_GRADUAL_COLOR && !vipColorAvailable) {
+    0xFFFFFF
+} else {
+    requestedColor
+}
 
 internal data class DanmakuSendOption<T>(
     val value: T,

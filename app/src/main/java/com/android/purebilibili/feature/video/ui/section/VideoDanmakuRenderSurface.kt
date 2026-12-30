@@ -39,7 +39,13 @@ internal fun VideoDanmakuRenderSurface(
                     manager.useFullscreenTextSize = useFullscreenTextSize
                     manager.updateViewport(viewport)
                     addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
-                        if (view.width > 0 && view.height > 0) manager.attachView(this)
+                        if (view.width > 0 && view.height > 0) {
+                            val sizeTag = "${view.width}x${view.height}"
+                            if (view.tag != sizeTag) {
+                                view.tag = sizeTag
+                                manager.attachView(this)
+                            }
+                        }
                     }
                     setBackgroundColor(android.graphics.Color.TRANSPARENT)
                     configureAsPassiveDanmakuOverlay()

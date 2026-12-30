@@ -33,6 +33,7 @@ open class DanmakuItem {
     var attr: Int = 0
     var likeCount: Long = 0L
     var isVipGradualColor: Boolean = false
+    var vipGradualColors: IntArray? = null
     var duplicateCount: Int = 0
     var isSelf: Boolean = false
     var isUpOwner: Boolean = false
@@ -60,6 +61,7 @@ open class DanmakuItem {
         target.attr = attr
         target.likeCount = likeCount
         target.isVipGradualColor = isVipGradualColor
+        target.vipGradualColors = vipGradualColors?.copyOf()
         target.duplicateCount = duplicateCount
         target.isSelf = isSelf
         target.isUpOwner = isUpOwner

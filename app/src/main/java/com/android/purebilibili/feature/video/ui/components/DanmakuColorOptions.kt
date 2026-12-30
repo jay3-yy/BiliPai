@@ -121,7 +121,12 @@ internal fun DanmakuColorSwatchItem(
     val outerShape = RoundedCornerShape(cornerRadius)
     val innerShape = RoundedCornerShape((cornerRadius - 2.dp).coerceAtLeast(4.dp))
     val fillModifier = if (isVipGradient) {
-        Modifier.background(Brush.linearGradient(listOf(Color(0xFFDD94DA), Color(0xFF72B2EA))), innerShape)
+        Modifier.background(
+            Brush.linearGradient(
+                listOf(Color(DANMAKU_VIP_GRADUAL_START_COLOR), Color(DANMAKU_VIP_GRADUAL_END_COLOR))
+            ),
+            innerShape
+        )
     } else {
         Modifier.background(Color(colorInt or 0xFF000000.toInt()), innerShape)
     }

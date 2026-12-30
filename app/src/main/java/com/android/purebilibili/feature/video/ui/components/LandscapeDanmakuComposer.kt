@@ -57,6 +57,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
@@ -101,6 +102,7 @@ fun LandscapeDanmakuComposer(
     initialFontSize: Int,
     initialText: String,
     initialAttentionCommand: Boolean,
+    vipColorAvailable: Boolean = false,
     onDraftChange: (String, Boolean) -> Unit,
     onSelectionChange: (color: Int, mode: Int, fontSize: Int) -> Unit,
     modifier: Modifier = Modifier
@@ -115,6 +117,7 @@ fun LandscapeDanmakuComposer(
         initialFontSize = initialFontSize,
         initialText = initialText,
         initialAttentionCommand = initialAttentionCommand,
+        vipColorAvailable = vipColorAvailable,
         onDraftChange = onDraftChange,
         onSelectionChange = onSelectionChange,
         modifier = modifier,
@@ -132,11 +135,20 @@ internal fun LandscapeDanmakuComposerEditor(
     initialFontSize: Int,
     initialText: String,
     initialAttentionCommand: Boolean,
+    vipColorAvailable: Boolean = false,
     onDraftChange: (String, Boolean) -> Unit,
     onSelectionChange: (color: Int, mode: Int, fontSize: Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val colorOptions = remember { danmakuSendColorOptions() }
+    val presetColorOptions = remember { danmakuSendColorOptions() }
+    val vipGradualLabel = stringResource(R.string.w9v_danmaku_vip_gradual_color)
+    val colorOptions = remember(presetColorOptions, vipColorAvailable, vipGradualLabel) {
+        if (vipColorAvailable) {
+            presetColorOptions + DanmakuSendOption(DANMAKU_SEND_VIP_GRADUAL_COLOR, vipGradualLabel)
+        } else {
+            presetColorOptions
+        }
+    }
     val modeOptions = remember { danmakuSendModeOptions() }
     val fontSizeOptions = remember { danmakuSendFontSizeOptions() }
 
@@ -160,10 +172,10 @@ internal fun LandscapeDanmakuComposerEditor(
         }
     }
 
-    LaunchedEffect(visible) {
+    LaunchedEffect(visible, vipColorAvailable) {
         if (!visible) return@LaunchedEffect
         val selection = resolveDanmakuSendSelectionState(
-            initialColor = initialColor,
+            initialColor = resolveEffectiveDanmakuSendColor(initialColor, vipColorAvailable),
             initialMode = initialMode,
             initialFontSize = initialFontSize,
             colorOptions = colorOptions.map { it.value },
@@ -419,7 +431,14 @@ internal fun LandscapeDanmakuComposerEditor(
                 LandscapeDanmakuStyleRow(stringResource(R.string.w10v_danmaku_color)) {
                     colorOptions.forEach { option ->
                         val selected = selectedColor == option.value
-                        val swatch = SolidColor(Color(0xFF000000.toInt() or option.value))
+                        val isVipGradient = option.value == DANMAKU_SEND_VIP_GRADUAL_COLOR
+                        val swatch = if (isVipGradient) {
+                            Brush.linearGradient(
+                                listOf(Color(DANMAKU_VIP_GRADUAL_START_COLOR), Color(DANMAKU_VIP_GRADUAL_END_COLOR))
+                            )
+                        } else {
+                            SolidColor(Color(0xFF000000.toInt() or option.value))
+                        }
                         Box(
                             modifier = Modifier.size(40.dp)
                                 .clip(RoundedCornerShape(8.dp))
@@ -441,7 +460,7 @@ internal fun LandscapeDanmakuComposerEditor(
                     }
                     LandscapeDanmakuStyleOption(
                         label = stringResource(R.string.w10v_custom),
-                        selected = selectedColor >= 0 && colorOptions.none { it.value == selectedColor },
+                        selected = selectedColor >= 0 && presetColorOptions.none { it.value == selectedColor },
                         onClick = { showCustomColorPicker = true },
                         accent = accent,
                     ) { tint ->
