@@ -274,6 +274,7 @@ internal class SettingsSharedContainerTransition(
     override fun Modifier.transformEntry(scope: NavTransitionScope): Modifier =
         navigationBlurBlend(
             freezeOpaqueSource = true,
+            freezeSourceDuringSession = true,
             frameProvider = {
                 val covered = if (scope.relativeDepth.isFinite()) scope.relativeDepth.coerceIn(0f, 1f) else 0f
                 val tier = blurMotionTier()
@@ -445,6 +446,18 @@ internal fun shouldDispatchSharedContainerReturnLanding(
     durationScale > 0f &&
     openFraction.isFinite() &&
     openFraction <= SHARED_CONTAINER_LANDING_HANDOFF_OPEN
+
+/** 延迟派发返回落槽冲量前校验来源归属，防止快返重开后旧回调污染新一轮会话。 */
+internal fun shouldApplySharedContainerReturnLandingPost(
+    currentSharedBounds: Any?,
+    expectedBounds: Any,
+    currentCaptureGeneration: Int,
+    expectedCaptureGeneration: Int,
+): Boolean {
+    if (currentSharedBounds != null && currentSharedBounds !== expectedBounds) return false
+    if (currentCaptureGeneration != 0 && currentCaptureGeneration != expectedCaptureGeneration) return false
+    return true
+}
 
 /** 合并导航 1D 释放速度与自由拖拽 2D 速度，避免朝源卡槽方向猛甩时径向速度为 0 导致冲量偏弱。 */
 internal fun resolveSharedContainerReturnLandingVelocity(
@@ -1933,15 +1946,24 @@ internal fun settingsSharedContainerDestination(
                         hostWidthPx = size.width,
                         hostHeightPx = size.height,
                     )
+                    val capturedGeneration = bounds.captureGeneration
                     view.post {
-                        origin.returnLanding.request(
-                            NavigationReturnLandingImpulse(
-                                dominantAxis = dominantAxis,
-                                releaseVelocity = releaseVelocity,
-                                triggerImmediately = true,
-                                primeCompression = false,
-                            ),
-                        )
+                        if (shouldApplySharedContainerReturnLandingPost(
+                                currentSharedBounds = origin.sharedBounds,
+                                expectedBounds = bounds,
+                                currentCaptureGeneration = origin.captureGeneration,
+                                expectedCaptureGeneration = capturedGeneration,
+                            )
+                        ) {
+                            origin.returnLanding.request(
+                                NavigationReturnLandingImpulse(
+                                    dominantAxis = dominantAxis,
+                                    releaseVelocity = releaseVelocity,
+                                    triggerImmediately = true,
+                                    primeCompression = false,
+                                ),
+                            )
+                        }
                     }
                 }
                 if (!frame.morphing) {

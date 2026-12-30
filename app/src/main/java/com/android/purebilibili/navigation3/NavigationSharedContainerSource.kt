@@ -29,6 +29,7 @@ import com.android.purebilibili.core.ui.transition.navigationReturnLanding
 import com.android.purebilibili.feature.settings.LocalSettingsContainerOwner
 import com.android.purebilibili.feature.settings.SettingsSharedContainerOrigin
 import com.android.purebilibili.feature.settings.SettingsSharedContainerSources
+import top.yukonga.miuix.kmp.nav.core.navEntryRestorableFocus
 
 internal val LocalNavigationSharedContainerSources =
     staticCompositionLocalOf<SettingsSharedContainerSources?> { null }
@@ -241,7 +242,14 @@ internal fun navigationSharedContainerSourceModifier(
         }
     }
     SideEffect { source.origin.radiusUpdater = updateRadius }
-    return Modifier.onGloballyPositioned {
+    val focusRestoreIdentity = source.origin.sourceIdentity
+    return Modifier.then(
+        if (focusRestoreIdentity != null) {
+            Modifier.navEntryRestorableFocus(itemId = focusRestoreIdentity)
+        } else {
+            Modifier
+        },
+    ).onGloballyPositioned {
         val origin = source.origin
         source.ownedCoordinates = it
         origin.coordinates = it

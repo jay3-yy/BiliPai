@@ -99,4 +99,17 @@ class BiliPaiNavEntryContentPolicyTest {
             resolveBiliPaiNavEntryContentRole(BiliPaiNavKey.Unknown("download"))
         )
     }
+
+    @Test
+    fun liveNavParentStateTracksPrunedParentAndSignalsDeparture() {
+        val videoA = BiliPaiNavKey.VideoDetail("BV1A")
+        val space = BiliPaiNavKey.Space(42L)
+        val videoB = BiliPaiNavKey.VideoDetail("BV1B")
+
+        assertEquals(true to space, resolveLiveNavParentState(videoB, listOf(BiliPaiNavKey.MainHost, videoA, space, videoB)))
+        // Intermediate heavy parent pruned -> parent label updates to the new live parent.
+        assertEquals(true to videoA, resolveLiveNavParentState(videoB, listOf(BiliPaiNavKey.MainHost, videoA, videoB)))
+        // Popped entry signals departure so host freezes the last live parent during exit animation.
+        assertEquals(false to null, resolveLiveNavParentState(videoB, listOf(BiliPaiNavKey.MainHost, videoA)))
+    }
 }

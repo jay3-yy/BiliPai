@@ -14,6 +14,8 @@ internal fun NavEntryBuilder.biliPaiNavEntries(
     settingsPersistentPanes: Boolean = false,
     settingsContainerTransitions: Map<BiliPaiNavKey, NavTransition> = emptyMap(),
     navigationContainerTransitions: Map<BiliPaiNavKey, NavTransition> = emptyMap(),
+    settingsContainerTransitionForKey: ((BiliPaiNavKey) -> NavTransition?)? = null,
+    navigationContainerTransitionForKey: ((BiliPaiNavKey) -> NavTransition?)? = null,
     activeMainHostRoute: String? = null,
     pageTransition: NavTransition,
     predictiveBackExcludedTransition: NavTransition,
@@ -21,167 +23,171 @@ internal fun NavEntryBuilder.biliPaiNavEntries(
     fullscreenVideoCardTransition: NavTransition,
 ) {
     val content = emptyRouteContent
+    val settingsLookup: (BiliPaiNavKey) -> NavTransition? =
+        settingsContainerTransitionForKey ?: { settingsContainerTransitions[it] }
+    val navLookup: (BiliPaiNavKey) -> NavTransition? =
+        navigationContainerTransitionForKey ?: { navigationContainerTransitions[it] }
     entry<BiliPaiNavKey.MainHost>(swipeDismiss = NavSwipeDirection.None, content = content)
     entry<BiliPaiNavKey.Home>(swipeDismiss = NavSwipeDirection.None, content = content)
     entry<BiliPaiNavKey.ListenVideo>(swipeDismiss = NavSwipeDirection.None, content = content)
     entry<BiliPaiNavKey.Dynamic>(swipeDismiss = NavSwipeDirection.None, content = content)
     // Search owns a bottom-search-slot morph. A generic horizontal swipe would turn the whole
     // destination into a shrinking card and conflict with that spatial relationship.
-    sharedControlEntry<BiliPaiNavKey.Search>(navigationContainerTransitions,
+    sharedControlEntry<BiliPaiNavKey.Search>(navLookup,
         transition = predictiveBackExcludedTransition,
         swipeDismiss = NavSwipeDirection.None,
         content = content,
     )
-    sharedControlEntry<BiliPaiNavKey.SearchTrending>(navigationContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    sharedControlEntry<BiliPaiNavKey.TopicDetail>(navigationContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    settingsEntry<BiliPaiNavKey.Settings>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsContainerTransitions, navigationContainerTransitions = navigationContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    settingsEntry<BiliPaiNavKey.SettingsCategory>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    settingsEntry<BiliPaiNavKey.SettingsSection>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    settingsEntry<BiliPaiNavKey.SettingsSearch>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsContainerTransitions, navigationContainerTransitions = navigationContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    settingsEntry<BiliPaiNavKey.SettingsAssistant>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsContainerTransitions, navigationContainerTransitions = navigationContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    settingsEntry<BiliPaiNavKey.ProcessMemory>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    settingsEntry<BiliPaiNavKey.PerformanceHistory>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    settingsEntry<BiliPaiNavKey.OpenSourceLicenses>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    settingsEntry<BiliPaiNavKey.AppearanceSettings>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    settingsEntry<BiliPaiNavKey.HomeSettings>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    settingsEntry<BiliPaiNavKey.IconSettings>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    settingsEntry<BiliPaiNavKey.ThemeSkins>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    settingsEntry<BiliPaiNavKey.AnimationSettings>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    settingsEntry<BiliPaiNavKey.PlaybackSettings>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    settingsEntry<BiliPaiNavKey.PermissionSettings>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    settingsEntry<BiliPaiNavKey.SpacePrivacySettings>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    settingsEntry<BiliPaiNavKey.LoginActivitySettings>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    settingsEntry<BiliPaiNavKey.MessageNotificationSettings>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    settingsEntry<BiliPaiNavKey.CustomPushSettings>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    settingsEntry<BiliPaiNavKey.PluginsSettings>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    settingsEntry<BiliPaiNavKey.BuiltinPluginSettings>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    settingsEntry<BiliPaiNavKey.JsonPluginEditor>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    settingsEntry<BiliPaiNavKey.PluginSkinCatalog>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    settingsEntry<BiliPaiNavKey.ContentFilterHistory>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    settingsEntry<BiliPaiNavKey.JsPluginContent>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsContainerTransitions,
+    sharedControlEntry<BiliPaiNavKey.SearchTrending>(navLookup, swipeDismiss = swipeBackDirection, content = content)
+    sharedControlEntry<BiliPaiNavKey.TopicDetail>(navLookup, swipeDismiss = swipeBackDirection, content = content)
+    settingsEntry<BiliPaiNavKey.Settings>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsLookup, navigationContainerTransitionForKey = navLookup, swipeDismiss = swipeBackDirection, content = content)
+    settingsEntry<BiliPaiNavKey.SettingsCategory>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsLookup, swipeDismiss = swipeBackDirection, content = content)
+    settingsEntry<BiliPaiNavKey.SettingsSection>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsLookup, swipeDismiss = swipeBackDirection, content = content)
+    settingsEntry<BiliPaiNavKey.SettingsSearch>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsLookup, navigationContainerTransitionForKey = navLookup, swipeDismiss = swipeBackDirection, content = content)
+    settingsEntry<BiliPaiNavKey.SettingsAssistant>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsLookup, navigationContainerTransitionForKey = navLookup, swipeDismiss = swipeBackDirection, content = content)
+    settingsEntry<BiliPaiNavKey.ProcessMemory>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsLookup, swipeDismiss = swipeBackDirection, content = content)
+    settingsEntry<BiliPaiNavKey.PerformanceHistory>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsLookup, swipeDismiss = swipeBackDirection, content = content)
+    settingsEntry<BiliPaiNavKey.OpenSourceLicenses>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsLookup, swipeDismiss = swipeBackDirection, content = content)
+    settingsEntry<BiliPaiNavKey.AppearanceSettings>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsLookup, swipeDismiss = swipeBackDirection, content = content)
+    settingsEntry<BiliPaiNavKey.HomeSettings>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsLookup, swipeDismiss = swipeBackDirection, content = content)
+    settingsEntry<BiliPaiNavKey.IconSettings>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsLookup, swipeDismiss = swipeBackDirection, content = content)
+    settingsEntry<BiliPaiNavKey.ThemeSkins>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsLookup, swipeDismiss = swipeBackDirection, content = content)
+    settingsEntry<BiliPaiNavKey.AnimationSettings>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsLookup, swipeDismiss = swipeBackDirection, content = content)
+    settingsEntry<BiliPaiNavKey.PlaybackSettings>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsLookup, swipeDismiss = swipeBackDirection, content = content)
+    settingsEntry<BiliPaiNavKey.PermissionSettings>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsLookup, swipeDismiss = swipeBackDirection, content = content)
+    settingsEntry<BiliPaiNavKey.SpacePrivacySettings>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsLookup, swipeDismiss = swipeBackDirection, content = content)
+    settingsEntry<BiliPaiNavKey.LoginActivitySettings>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsLookup, swipeDismiss = swipeBackDirection, content = content)
+    settingsEntry<BiliPaiNavKey.MessageNotificationSettings>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsLookup, swipeDismiss = swipeBackDirection, content = content)
+    settingsEntry<BiliPaiNavKey.CustomPushSettings>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsLookup, swipeDismiss = swipeBackDirection, content = content)
+    settingsEntry<BiliPaiNavKey.PluginsSettings>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsLookup, swipeDismiss = swipeBackDirection, content = content)
+    settingsEntry<BiliPaiNavKey.BuiltinPluginSettings>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsLookup, swipeDismiss = swipeBackDirection, content = content)
+    settingsEntry<BiliPaiNavKey.JsonPluginEditor>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsLookup, swipeDismiss = swipeBackDirection, content = content)
+    settingsEntry<BiliPaiNavKey.PluginSkinCatalog>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsLookup, swipeDismiss = swipeBackDirection, content = content)
+    settingsEntry<BiliPaiNavKey.ContentFilterHistory>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsLookup, swipeDismiss = swipeBackDirection, content = content)
+    settingsEntry<BiliPaiNavKey.JsPluginContent>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsLookup,
         transition = predictiveBackExcludedTransition,
         swipeDismiss = NavSwipeDirection.None,
         content = content,
     )
-    settingsEntry<BiliPaiNavKey.ExternalMedia>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsContainerTransitions,
+    settingsEntry<BiliPaiNavKey.ExternalMedia>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsLookup,
         transition = predictiveBackExcludedTransition,
         swipeDismiss = NavSwipeDirection.None,
         content = content,
     )
-    settingsEntry<BiliPaiNavKey.BottomBarSettings>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    settingsEntry<BiliPaiNavKey.SettingsShare>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    settingsEntry<BiliPaiNavKey.WebDavBackup>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    settingsEntry<BiliPaiNavKey.TipsSettings>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    settingsEntry<BiliPaiNavKey.KeyboardShortcutsSettings>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    settingsEntry<BiliPaiNavKey.GamepadControlSettings>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsContainerTransitions, navigationContainerTransitions = navigationContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    settingsEntry<BiliPaiNavKey.BlockedListSettings>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    settingsEntry<BiliPaiNavKey.CommentFraudHistorySettings>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    sharedControlEntry<BiliPaiNavKey.Login>(navigationContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    sharedControlEntry<BiliPaiNavKey.Profile>(navigationContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    sharedControlEntry<BiliPaiNavKey.ProfileAccountEdit>(navigationContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    sharedControlEntry<BiliPaiNavKey.AccountLedger>(navigationContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    sharedControlEntry<BiliPaiNavKey.AicuQuery>(navigationContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    sharedControlEntry<BiliPaiNavKey.History>(navigationContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    sharedControlEntry<BiliPaiNavKey.PersonalRecap>(navigationContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    sharedControlEntry<BiliPaiNavKey.PersonalRecapUps>(navigationContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    sharedControlEntry<BiliPaiNavKey.HistorySearch>(navigationContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    sharedControlEntry<BiliPaiNavKey.Favorite>(navigationContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    sharedControlEntry<BiliPaiNavKey.FavoritePgc>(navigationContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    sharedControlEntry<BiliPaiNavKey.FavoriteSubscribed>(navigationContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    sharedControlEntry<BiliPaiNavKey.Subscriptions>(navigationContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    sharedControlEntry<BiliPaiNavKey.FavoriteSearch>(navigationContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    sharedControlEntry<BiliPaiNavKey.LikedVideos>(navigationContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    sharedControlEntry<BiliPaiNavKey.WatchLater>(navigationContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    sharedControlEntry<BiliPaiNavKey.WatchLaterSearch>(navigationContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
+    settingsEntry<BiliPaiNavKey.BottomBarSettings>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsLookup, swipeDismiss = swipeBackDirection, content = content)
+    settingsEntry<BiliPaiNavKey.SettingsShare>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsLookup, swipeDismiss = swipeBackDirection, content = content)
+    settingsEntry<BiliPaiNavKey.WebDavBackup>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsLookup, swipeDismiss = swipeBackDirection, content = content)
+    settingsEntry<BiliPaiNavKey.TipsSettings>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsLookup, swipeDismiss = swipeBackDirection, content = content)
+    settingsEntry<BiliPaiNavKey.KeyboardShortcutsSettings>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsLookup, swipeDismiss = swipeBackDirection, content = content)
+    settingsEntry<BiliPaiNavKey.GamepadControlSettings>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsLookup, navigationContainerTransitionForKey = navLookup, swipeDismiss = swipeBackDirection, content = content)
+    settingsEntry<BiliPaiNavKey.BlockedListSettings>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsLookup, swipeDismiss = swipeBackDirection, content = content)
+    settingsEntry<BiliPaiNavKey.CommentFraudHistorySettings>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsLookup, swipeDismiss = swipeBackDirection, content = content)
+    sharedControlEntry<BiliPaiNavKey.Login>(navLookup, swipeDismiss = swipeBackDirection, content = content)
+    sharedControlEntry<BiliPaiNavKey.Profile>(navLookup, swipeDismiss = swipeBackDirection, content = content)
+    sharedControlEntry<BiliPaiNavKey.ProfileAccountEdit>(navLookup, swipeDismiss = swipeBackDirection, content = content)
+    sharedControlEntry<BiliPaiNavKey.AccountLedger>(navLookup, swipeDismiss = swipeBackDirection, content = content)
+    sharedControlEntry<BiliPaiNavKey.AicuQuery>(navLookup, swipeDismiss = swipeBackDirection, content = content)
+    sharedControlEntry<BiliPaiNavKey.History>(navLookup, swipeDismiss = swipeBackDirection, content = content)
+    sharedControlEntry<BiliPaiNavKey.PersonalRecap>(navLookup, swipeDismiss = swipeBackDirection, content = content)
+    sharedControlEntry<BiliPaiNavKey.PersonalRecapUps>(navLookup, swipeDismiss = swipeBackDirection, content = content)
+    sharedControlEntry<BiliPaiNavKey.HistorySearch>(navLookup, swipeDismiss = swipeBackDirection, content = content)
+    sharedControlEntry<BiliPaiNavKey.Favorite>(navLookup, swipeDismiss = swipeBackDirection, content = content)
+    sharedControlEntry<BiliPaiNavKey.FavoritePgc>(navLookup, swipeDismiss = swipeBackDirection, content = content)
+    sharedControlEntry<BiliPaiNavKey.FavoriteSubscribed>(navLookup, swipeDismiss = swipeBackDirection, content = content)
+    sharedControlEntry<BiliPaiNavKey.Subscriptions>(navLookup, swipeDismiss = swipeBackDirection, content = content)
+    sharedControlEntry<BiliPaiNavKey.FavoriteSearch>(navLookup, swipeDismiss = swipeBackDirection, content = content)
+    sharedControlEntry<BiliPaiNavKey.LikedVideos>(navLookup, swipeDismiss = swipeBackDirection, content = content)
+    sharedControlEntry<BiliPaiNavKey.WatchLater>(navLookup, swipeDismiss = swipeBackDirection, content = content)
+    sharedControlEntry<BiliPaiNavKey.WatchLaterSearch>(navLookup, swipeDismiss = swipeBackDirection, content = content)
     entry<BiliPaiNavKey.Onboarding>(swipeDismiss = swipeBackDirection, content = content)
-    sharedControlEntry<BiliPaiNavKey.Following>(navigationContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    sharedControlEntry<BiliPaiNavKey.UpowerRank>(navigationContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
+    sharedControlEntry<BiliPaiNavKey.Following>(navLookup, swipeDismiss = swipeBackDirection, content = content)
+    sharedControlEntry<BiliPaiNavKey.UpowerRank>(navLookup, swipeDismiss = swipeBackDirection, content = content)
     entry<BiliPaiNavKey.UpowerRank.Companion>(swipeDismiss = swipeBackDirection, content = content)
-    sharedControlEntry<BiliPaiNavKey.MemberGuard>(navigationContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
+    sharedControlEntry<BiliPaiNavKey.MemberGuard>(navLookup, swipeDismiss = swipeBackDirection, content = content)
     entry<BiliPaiNavKey.MemberGuard.Companion>(swipeDismiss = swipeBackDirection, content = content)
-    sharedControlEntry<BiliPaiNavKey.DownloadList>(navigationContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    sharedControlEntry<BiliPaiNavKey.OfflineVideoPlayer>(navigationContainerTransitions,
+    sharedControlEntry<BiliPaiNavKey.DownloadList>(navLookup, swipeDismiss = swipeBackDirection, content = content)
+    sharedControlEntry<BiliPaiNavKey.OfflineVideoPlayer>(navLookup,
         transition = predictiveBackExcludedTransition,
         swipeDismiss = NavSwipeDirection.None,
         content = content,
     )
-    sharedControlEntry<BiliPaiNavKey.LiveList>(navigationContainerTransitions, swipeDismiss = NavSwipeDirection.None, content = content)
-    sharedControlEntry<BiliPaiNavKey.LiveSearch>(navigationContainerTransitions, swipeDismiss = NavSwipeDirection.None, content = content)
-    sharedControlEntry<BiliPaiNavKey.LiveArea>(navigationContainerTransitions, swipeDismiss = NavSwipeDirection.None, content = content)
-    sharedControlEntry<BiliPaiNavKey.LiveAreaDetail>(navigationContainerTransitions,
+    sharedControlEntry<BiliPaiNavKey.LiveList>(navLookup, swipeDismiss = NavSwipeDirection.None, content = content)
+    sharedControlEntry<BiliPaiNavKey.LiveSearch>(navLookup, swipeDismiss = NavSwipeDirection.None, content = content)
+    sharedControlEntry<BiliPaiNavKey.LiveArea>(navLookup, swipeDismiss = NavSwipeDirection.None, content = content)
+    sharedControlEntry<BiliPaiNavKey.LiveAreaDetail>(navLookup,
         transition = pageTransition,
         swipeDismiss = NavSwipeDirection.None,
         content = content,
     )
-    sharedControlEntry<BiliPaiNavKey.LiveMatch>(navigationContainerTransitions, swipeDismiss = NavSwipeDirection.None, content = content)
-    sharedControlEntry<BiliPaiNavKey.MatchInfo>(navigationContainerTransitions, swipeDismiss = NavSwipeDirection.None, content = content)
-    sharedControlEntry<BiliPaiNavKey.LiveFollowing>(navigationContainerTransitions, swipeDismiss = NavSwipeDirection.None, content = content)
-    sharedControlEntry<BiliPaiNavKey.Inbox>(navigationContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    sharedControlEntry<BiliPaiNavKey.ReplyMe>(navigationContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    sharedControlEntry<BiliPaiNavKey.AtMe>(navigationContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    sharedControlEntry<BiliPaiNavKey.LikeMe>(navigationContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    sharedControlEntry<BiliPaiNavKey.SystemNotice>(navigationContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    sharedControlEntry<BiliPaiNavKey.Chat>(navigationContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    sharedControlEntry<BiliPaiNavKey.Partition>(navigationContainerTransitions, swipeDismiss = NavSwipeDirection.None, content = content)
+    sharedControlEntry<BiliPaiNavKey.LiveMatch>(navLookup, swipeDismiss = NavSwipeDirection.None, content = content)
+    sharedControlEntry<BiliPaiNavKey.MatchInfo>(navLookup, swipeDismiss = NavSwipeDirection.None, content = content)
+    sharedControlEntry<BiliPaiNavKey.LiveFollowing>(navLookup, swipeDismiss = NavSwipeDirection.None, content = content)
+    sharedControlEntry<BiliPaiNavKey.Inbox>(navLookup, swipeDismiss = swipeBackDirection, content = content)
+    sharedControlEntry<BiliPaiNavKey.ReplyMe>(navLookup, swipeDismiss = swipeBackDirection, content = content)
+    sharedControlEntry<BiliPaiNavKey.AtMe>(navLookup, swipeDismiss = swipeBackDirection, content = content)
+    sharedControlEntry<BiliPaiNavKey.LikeMe>(navLookup, swipeDismiss = swipeBackDirection, content = content)
+    sharedControlEntry<BiliPaiNavKey.SystemNotice>(navLookup, swipeDismiss = swipeBackDirection, content = content)
+    sharedControlEntry<BiliPaiNavKey.Chat>(navLookup, swipeDismiss = swipeBackDirection, content = content)
+    sharedControlEntry<BiliPaiNavKey.Partition>(navLookup, swipeDismiss = NavSwipeDirection.None, content = content)
     entry<BiliPaiNavKey.Story>(
         transition = fullscreenVideoCardTransition,
         swipeDismiss = NavSwipeDirection.None,
         content = content,
     )
-    sharedControlEntry<BiliPaiNavKey.AudioMode>(navigationContainerTransitions,
+    sharedControlEntry<BiliPaiNavKey.AudioMode>(navLookup,
         transition = predictiveBackExcludedTransition,
         swipeDismiss = NavSwipeDirection.None,
         content = content,
     )
-    sharedControlEntry<BiliPaiNavKey.SeasonSeriesDetail>(navigationContainerTransitions, swipeDismiss = NavSwipeDirection.None, content = content)
-    sharedControlEntry<BiliPaiNavKey.Bangumi>(navigationContainerTransitions,
+    sharedControlEntry<BiliPaiNavKey.SeasonSeriesDetail>(navLookup, swipeDismiss = NavSwipeDirection.None, content = content)
+    sharedControlEntry<BiliPaiNavKey.Bangumi>(navLookup,
         swipeDismiss = NavSwipeDirection.None,
         content = content,
     )
-    sharedControlEntry<BiliPaiNavKey.BangumiPlayer>(navigationContainerTransitions,
+    sharedControlEntry<BiliPaiNavKey.BangumiPlayer>(navLookup,
         transition = predictiveBackExcludedTransition,
         swipeDismiss = NavSwipeDirection.None,
         content = content,
     )
-    sharedControlEntry<BiliPaiNavKey.WeeklySeries>(navigationContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    sharedControlEntry<BiliPaiNavKey.BgmDetail>(navigationContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    sharedControlEntry<BiliPaiNavKey.MusicDetail>(navigationContainerTransitions,
+    sharedControlEntry<BiliPaiNavKey.WeeklySeries>(navLookup, swipeDismiss = swipeBackDirection, content = content)
+    sharedControlEntry<BiliPaiNavKey.BgmDetail>(navLookup, swipeDismiss = swipeBackDirection, content = content)
+    sharedControlEntry<BiliPaiNavKey.MusicDetail>(navLookup,
         transition = predictiveBackExcludedTransition,
         swipeDismiss = NavSwipeDirection.None,
         content = content,
     )
-    sharedControlEntry<BiliPaiNavKey.NativeMusic>(navigationContainerTransitions,
+    sharedControlEntry<BiliPaiNavKey.NativeMusic>(navLookup,
         transition = predictiveBackExcludedTransition,
         swipeDismiss = NavSwipeDirection.None,
         content = content,
     )
-    sharedControlEntry<BiliPaiNavKey.VideoDetail>(navigationContainerTransitions,
+    sharedControlEntry<BiliPaiNavKey.VideoDetail>(navLookup,
         transition = videoCardTransition,
         swipeDismiss = NavSwipeDirection.None,
         content = content,
     )
-    sharedControlEntry<BiliPaiNavKey.ArticleCollection>(navigationContainerTransitions, swipeDismiss = NavSwipeDirection.None, content = content)
-    sharedControlEntry<BiliPaiNavKey.ArticleDetail>(navigationContainerTransitions, swipeDismiss = NavSwipeDirection.None, content = content)
-    sharedControlEntry<BiliPaiNavKey.DynamicDetail>(navigationContainerTransitions, swipeDismiss = NavSwipeDirection.None, content = content)
-    sharedControlEntry<BiliPaiNavKey.CommentDetail>(navigationContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
-    sharedControlEntry<BiliPaiNavKey.SpaceWebVideos>(navigationContainerTransitions, swipeDismiss = NavSwipeDirection.None, content = content)
-    sharedControlEntry<BiliPaiNavKey.Space>(navigationContainerTransitions,
+    sharedControlEntry<BiliPaiNavKey.ArticleCollection>(navLookup, swipeDismiss = NavSwipeDirection.None, content = content)
+    sharedControlEntry<BiliPaiNavKey.ArticleDetail>(navLookup, swipeDismiss = NavSwipeDirection.None, content = content)
+    sharedControlEntry<BiliPaiNavKey.DynamicDetail>(navLookup, swipeDismiss = NavSwipeDirection.None, content = content)
+    sharedControlEntry<BiliPaiNavKey.CommentDetail>(navLookup, swipeDismiss = swipeBackDirection, content = content)
+    sharedControlEntry<BiliPaiNavKey.SpaceWebVideos>(navLookup, swipeDismiss = NavSwipeDirection.None, content = content)
+    sharedControlEntry<BiliPaiNavKey.Space>(navLookup,
         transition = pageTransition,
         swipeDismiss = swipeBackDirection, content = content,
     )
-    sharedControlEntry<BiliPaiNavKey.Category>(navigationContainerTransitions, swipeDismiss = NavSwipeDirection.None, content = content)
-    sharedControlEntry<BiliPaiNavKey.Live>(navigationContainerTransitions,
+    sharedControlEntry<BiliPaiNavKey.Category>(navLookup, swipeDismiss = NavSwipeDirection.None, content = content)
+    sharedControlEntry<BiliPaiNavKey.Live>(navLookup,
         transition = pageTransition,
         swipeDismiss = NavSwipeDirection.None,
         content = content,
     )
-    sharedControlEntry<BiliPaiNavKey.BangumiDetail>(navigationContainerTransitions,
+    sharedControlEntry<BiliPaiNavKey.BangumiDetail>(navLookup,
         transition = pageTransition,
         swipeDismiss = NavSwipeDirection.None,
         content = content,
     )
-    sharedControlEntry<BiliPaiNavKey.BangumiReview>(navigationContainerTransitions, swipeDismiss = NavSwipeDirection.None, content = content)
-    sharedControlEntry<BiliPaiNavKey.Web>(navigationContainerTransitions,
+    sharedControlEntry<BiliPaiNavKey.BangumiReview>(navLookup, swipeDismiss = NavSwipeDirection.None, content = content)
+    sharedControlEntry<BiliPaiNavKey.Web>(navLookup,
         transition = predictiveBackExcludedTransition,
         swipeDismiss = NavSwipeDirection.None,
         content = content,
@@ -194,8 +200,8 @@ private inline fun <reified T : BiliPaiNavKey> NavEntryBuilder.settingsEntry(
     backStack: List<BiliPaiNavKey>,
     persistentPanes: Boolean,
     activeMainHostRoute: String?,
-    containerTransitions: Map<BiliPaiNavKey, NavTransition>,
-    navigationContainerTransitions: Map<BiliPaiNavKey, NavTransition> = emptyMap(),
+    noinline containerTransitionForKey: (BiliPaiNavKey) -> NavTransition?,
+    noinline navigationContainerTransitionForKey: (BiliPaiNavKey) -> NavTransition? = { null },
     transition: NavTransition? = null,
     swipeDismiss: NavSwipeDirection,
     noinline content: @Composable (BiliPaiNavKey) -> Unit,
@@ -210,7 +216,7 @@ private inline fun <reified T : BiliPaiNavKey> NavEntryBuilder.settingsEntry(
     entry<T>(
         transition = if (paneNavigation) SettingsPaneTransition else transition,
         transitionForKey = if (paneNavigation) null else { key ->
-            containerTransitions[key] ?: navigationContainerTransitions[key]
+            containerTransitionForKey(key) ?: navigationContainerTransitionForKey(key)
         },
         swipeDismiss = swipeDismiss,
         content = content,
@@ -219,14 +225,14 @@ private inline fun <reified T : BiliPaiNavKey> NavEntryBuilder.settingsEntry(
 
 /** 同类型页面可同时在栈中，共享转场绑定到登记来源的具体页面。 */
 private inline fun <reified T : BiliPaiNavKey> NavEntryBuilder.sharedControlEntry(
-    transitions: Map<BiliPaiNavKey, NavTransition>,
+    noinline transitionForKey: (BiliPaiNavKey) -> NavTransition?,
     transition: NavTransition? = null,
     swipeDismiss: NavSwipeDirection,
     noinline content: @Composable (BiliPaiNavKey) -> Unit,
 ) {
     entry<T>(
         transition = transition,
-        transitionForKey = { key -> transitions[key] },
+        transitionForKey = transitionForKey,
         swipeDismiss = swipeDismiss,
         content = content,
     )

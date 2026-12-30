@@ -110,6 +110,16 @@ class StartupSplashPolicyTest {
                 splashIconAnimationEnabled = true
             )
         )
+        assertFalse(
+            shouldEnableSplashFlyoutAnimation(
+                sdkInt = 31,
+                agreementAccepted = true,
+                splashIconAnimationEnabled = true,
+                isNoIconSplash = true
+            )
+        )
+        assertTrue(isNoIconSplashTargetClassName("com.android.purebilibili.MainActivitySplashNoIcon"))
+        assertFalse(isNoIconSplashTargetClassName("com.android.purebilibili.MainActivitySplashBlueSnowMaid"))
     }
 
     @Test

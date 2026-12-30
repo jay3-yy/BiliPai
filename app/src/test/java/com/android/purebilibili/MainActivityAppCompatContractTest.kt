@@ -53,8 +53,14 @@ class MainActivityAppCompatContractTest {
             "Night splash theme should use the rounded layered maid drawable"
         )
         assertTrue(
-            lightThemes.contains("""<item name="windowSplashScreenIconBackgroundColor">@android:color/transparent</item>"""),
-            "Light splash theme should not add a second icon background around the adaptive icon"
+            lightThemes.contains("""<style name="Theme.PureBiliBili" parent="Theme.SplashScreen">""") &&
+                !lightThemes.contains("windowSplashScreenIconBackgroundColor"),
+            "Light splash theme should inherit Theme.SplashScreen directly without adding a second icon background"
+        )
+        assertTrue(
+            nightThemes.contains("""<style name="Theme.PureBiliBili" parent="Theme.SplashScreen">""") &&
+                !nightThemes.contains("windowSplashScreenIconBackgroundColor"),
+            "Night splash theme should inherit Theme.SplashScreen directly without adding a second icon background"
         )
         listOf("drawable", "drawable-night").forEach { directory ->
             listOf("splash_icon_blue_snow_maid.xml", "splash_icon_blue_snow_maid_front.xml")

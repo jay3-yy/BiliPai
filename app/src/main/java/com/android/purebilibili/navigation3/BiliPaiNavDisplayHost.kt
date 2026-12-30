@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.activity.compose.LocalActivity
@@ -280,35 +281,56 @@ internal fun BiliPaiNavDisplayHost(
     }
     // 颜色按当前主题读取，不能以调色动画的每一帧重建容器转场。
     val settingsContainerPageColor = rememberUpdatedState(AppSurfaceTokens.groupedListContainer())
-    val settingsContainerSnapshot = settingsContainerSources.sources.toMap()
-    val availableSettingsContainerTransitions = remember(
-        settingsContainerSnapshot, videoTransitionRealtimeBlurEnabled, navBlurMotionTierProvider,
-        stackSnapshot, cardTiming, heroMotion, videoFreeDragReturnEnabled, reduceMotion,
+    val latestMainHostRouteForTransition = rememberUpdatedState(activeMainHostRoute)
+    val settingsTransitionCache = remember(
+        settingsContainerEnabled, settingsContainerSources, videoTransitionRealtimeBlurEnabled,
+        navBlurMotionTierProvider, cardTiming, heroMotion, videoFreeDragReturnEnabled, reduceMotion,
     ) {
-        settingsContainerSnapshot.mapValues { (target, source) ->
-            SettingsSharedContainerTransition(
-                origin = source,
-                destinationZIndex = stackSnapshot.indexOf(target).toFloat(),
-                pageColor = { settingsContainerPageColor.value },
-                realtimeBlurEnabled = videoTransitionRealtimeBlurEnabled,
-                blurMotionTier = navBlurMotionTierProvider,
-                freeDragPreview = videoFreeDragReturnEnabled && !reduceMotion,
-                cardTiming = cardTiming,
-                videoHeroMotionSpec = heroMotion,
-                returning = { target !in latestBackStack },
-            )
+        HashMap<BiliPaiNavKey, CachedSharedContainerTransition<SettingsSharedContainerTransition>>()
+    }
+    // 仅在 NavDisplayLayout 按真实栈变化构造 entry 时无订阅读取来源表，避免卡片点击登记或
+    // 返回后清理过期来源触发 BiliPaiNavDisplayHost 与 routeMotion 全栈重建。
+    val settingsContainerTransitionLookup: (BiliPaiNavKey) -> NavTransition? = remember(
+        settingsContainerEnabled, settingsContainerSources, settingsTransitionCache,
+        videoTransitionRealtimeBlurEnabled, navBlurMotionTierProvider, cardTiming,
+        heroMotion, videoFreeDragReturnEnabled, reduceMotion,
+    ) {
+        lookup@{ target ->
+            if (!settingsContainerEnabled) return@lookup null
+            Snapshot.withoutReadObservation {
+                val source = settingsContainerSources.sources[target] ?: return@withoutReadObservation null
+                val liveStack = latestBackStack.toList()
+                if (!isSettingsContainerBoundary(
+                        enabled = true,
+                        backStack = liveStack,
+                        target = target,
+                        owner = source.owner,
+                    )
+                ) {
+                    return@withoutReadObservation null
+                }
+                val zIndex = liveStack.indexOf(target).toFloat()
+                val cached = settingsTransitionCache[target]
+                if (cached != null && cached.origin === source && cached.zIndex == zIndex) {
+                    return@withoutReadObservation cached.transition
+                }
+                SettingsSharedContainerTransition(
+                    origin = source,
+                    destinationZIndex = zIndex,
+                    pageColor = { settingsContainerPageColor.value },
+                    realtimeBlurEnabled = videoTransitionRealtimeBlurEnabled,
+                    blurMotionTier = navBlurMotionTierProvider,
+                    freeDragPreview = videoFreeDragReturnEnabled && !reduceMotion,
+                    cardTiming = cardTiming,
+                    videoHeroMotionSpec = heroMotion,
+                    returning = { target !in latestBackStack },
+                ).also {
+                    settingsTransitionCache[target] = CachedSharedContainerTransition(source, zIndex, it)
+                }
+            }
         }
     }
-    val settingsContainerTransitions = if (!settingsContainerEnabled) emptyMap() else
-        availableSettingsContainerTransitions.filterKeys { target ->
-            isSettingsContainerBoundary(
-                enabled = settingsContainerEnabled,
-                backStack = stackSnapshot,
-                target = target,
-                owner = settingsContainerSnapshot[target]?.owner,
-            )
-        }
-    LaunchedEffect(backStack, settingsContainerSources) {
+    LaunchedEffect(backStack, settingsContainerSources, settingsTransitionCache) {
         // 离场 entry 保留自己的转场对象；返回动画结束后立即清除来源。
         // 必须在 snapshotFlow 内读取实时 backStack，避免新点击写入 sources 时被旧 activeKeys 抢跑误删。
         snapshotFlow {
@@ -321,6 +343,7 @@ internal fun BiliPaiNavDisplayHost(
                 val origin = settingsContainerSources.sources[target] ?: continue
                 if (target in backStack || origin.sharedBounds != null) continue
                 settingsContainerSources.sources.remove(target)
+                settingsTransitionCache.remove(target)
                 if (origin.captureGeneration > 0 && origin !in settingsContainerSources.sources.values) {
                     origin.discardPendingCapture()
                 }
@@ -339,62 +362,85 @@ internal fun BiliPaiNavDisplayHost(
     val chatSpaceSources = remember(chatSpaceEnabled) {
         SettingsSharedContainerSources(allowPartial = true)
     }
-    val chatSpaceSnapshot = chatSpaceSources.sources.toMap()
-    val navigationSharedSnapshot = navigationSharedSources.sources.toMap()
-    val navigationContainerTransitions = remember(
-        navigationSharedEnabled, navigationSharedSnapshot, stackSnapshot,
-        settingsPersistentPanes, activeMainHostRoute, videoTransitionRealtimeBlurEnabled,
-        navBlurMotionTierProvider, cardTiming, heroMotion, videoFreeDragReturnEnabled, reduceMotion,
+    val navigationTransitionCache = remember(
+        navigationSharedEnabled, navigationSharedSources, settingsPersistentPanes,
+        videoTransitionRealtimeBlurEnabled, navBlurMotionTierProvider, cardTiming,
+        heroMotion, videoFreeDragReturnEnabled, reduceMotion,
     ) {
-        if (!navigationSharedEnabled) emptyMap() else
-            navigationSharedSnapshot.filter { (target, origin) ->
-                isSettingsContainerBoundary(true, stackSnapshot, target, origin.owner) &&
-                    !isSettingsPaneNavigation(settingsPersistentPanes, origin.owner, target, activeMainHostRoute)
-            }.mapValues { (target, origin) ->
-                SettingsSharedContainerTransition(
-                    origin = origin,
-                    destinationZIndex = stackSnapshot.indexOf(target).toFloat(),
-                    pageColor = { settingsContainerPageColor.value },
-                    realtimeBlurEnabled = videoTransitionRealtimeBlurEnabled,
-                    blurMotionTier = navBlurMotionTierProvider,
-                    navigationControlFallback = true,
-                    freeDragPreview = videoFreeDragReturnEnabled && !reduceMotion,
-                    cardTiming = cardTiming,
-                    videoHeroMotionSpec = heroMotion,
-                    returning = { target !in latestBackStack },
-                )
-            }
+        HashMap<BiliPaiNavKey, CachedSharedContainerTransition<SettingsSharedContainerTransition>>()
     }
-    val availableChatSpaceTransitions: Map<BiliPaiNavKey, ChatSpaceTransition> = remember(
-        chatSpaceEnabled,
-        chatSpaceSnapshot,
-        cardTiming,
+    val chatSpaceTransitionCache = remember(chatSpaceEnabled, chatSpaceSources, cardTiming) {
+        HashMap<BiliPaiNavKey, CachedSharedContainerTransition<ChatSpaceTransition>>()
+    }
+    val navigationContainerTransitionLookup: (BiliPaiNavKey) -> NavTransition? = remember(
+        navigationSharedEnabled, navigationSharedSources, navigationTransitionCache,
+        chatSpaceEnabled, chatSpaceSources, chatSpaceTransitionCache,
+        settingsPersistentPanes, videoTransitionRealtimeBlurEnabled, navBlurMotionTierProvider,
+        cardTiming, heroMotion, videoFreeDragReturnEnabled, reduceMotion,
     ) {
-        if (!chatSpaceEnabled) emptyMap() else
-            chatSpaceSnapshot.mapNotNull { (target, origin) ->
-                val peer = origin.sourceIdentity as? ChatSpaceSource ?: return@mapNotNull null
-                if (target !is BiliPaiNavKey.Space || target.mid != peer.mid) return@mapNotNull null
-                target to ChatSpaceTransition(
-                    peer = peer,
-                    origin = origin,
-                    sources = chatSpaceSources,
-                    cardTiming = cardTiming,
-                ) {
-                    target !in latestBackStack
+        lookup@{ target ->
+            Snapshot.withoutReadObservation {
+                val liveStack = latestBackStack.toList()
+                if (navigationSharedEnabled) {
+                    val origin = navigationSharedSources.sources[target]
+                    if (origin != null &&
+                        isSettingsContainerBoundary(true, liveStack, target, origin.owner) &&
+                        !isSettingsPaneNavigation(
+                            settingsPersistentPanes,
+                            origin.owner,
+                            target,
+                            latestMainHostRouteForTransition.value,
+                        )
+                    ) {
+                        val zIndex = liveStack.indexOf(target).toFloat()
+                        val cached = navigationTransitionCache[target]
+                        if (cached != null && cached.origin === origin && cached.zIndex == zIndex) {
+                            return@withoutReadObservation cached.transition
+                        }
+                        return@withoutReadObservation SettingsSharedContainerTransition(
+                            origin = origin,
+                            destinationZIndex = zIndex,
+                            pageColor = { settingsContainerPageColor.value },
+                            realtimeBlurEnabled = videoTransitionRealtimeBlurEnabled,
+                            blurMotionTier = navBlurMotionTierProvider,
+                            navigationControlFallback = true,
+                            freeDragPreview = videoFreeDragReturnEnabled && !reduceMotion,
+                            cardTiming = cardTiming,
+                            videoHeroMotionSpec = heroMotion,
+                            returning = { target !in latestBackStack },
+                        ).also {
+                            navigationTransitionCache[target] = CachedSharedContainerTransition(origin, zIndex, it)
+                        }
+                    }
                 }
-            }.toMap()
-    }
-    val chatSpaceTransitions: Map<BiliPaiNavKey, ChatSpaceTransition> =
-        if (!chatSpaceEnabled) emptyMap() else
-            availableChatSpaceTransitions.filterKeys { target ->
-                isSettingsContainerBoundary(
-                    enabled = true,
-                    backStack = stackSnapshot,
-                    target = target,
-                    owner = chatSpaceSnapshot[target]?.owner,
-                )
+                if (chatSpaceEnabled) {
+                    val origin = chatSpaceSources.sources[target]
+                    val peer = origin?.sourceIdentity as? ChatSpaceSource
+                    if (origin != null && peer != null &&
+                        target is BiliPaiNavKey.Space && target.mid == peer.mid &&
+                        isSettingsContainerBoundary(true, liveStack, target, origin.owner)
+                    ) {
+                        val cached = chatSpaceTransitionCache[target]
+                        if (cached != null && cached.origin === origin) {
+                            return@withoutReadObservation cached.transition
+                        }
+                        return@withoutReadObservation ChatSpaceTransition(
+                            peer = peer,
+                            origin = origin,
+                            sources = chatSpaceSources,
+                            cardTiming = cardTiming,
+                        ) {
+                            target !in latestBackStack
+                        }.also {
+                            chatSpaceTransitionCache[target] = CachedSharedContainerTransition(origin, 0f, it)
+                        }
+                    }
+                }
+                null
             }
-    LaunchedEffect(backStack, chatSpaceSources) {
+        }
+    }
+    LaunchedEffect(backStack, chatSpaceSources, chatSpaceTransitionCache) {
         snapshotFlow {
             val activeKeys = backStack.toSet()
             chatSpaceSources.sources.entries
@@ -404,13 +450,12 @@ internal fun BiliPaiNavDisplayHost(
             for (target in staleKeys) {
                 if (target !in backStack) {
                     chatSpaceSources.sources.remove(target)
+                    chatSpaceTransitionCache.remove(target)
                 }
             }
         }
     }
-    val allNavigationContainerTransitions: Map<BiliPaiNavKey, NavTransition> =
-        navigationContainerTransitions + chatSpaceTransitions
-    LaunchedEffect(backStack, navigationSharedSources) {
+    LaunchedEffect(backStack, navigationSharedSources, navigationTransitionCache) {
         // 离场返回期间保留仍在参与 sharedBounds 的 origin，返回卸载后立即清理。
         // 必须在 snapshotFlow 内读取实时 backStack，避免新点击写入 sources 时被旧 activeKeys 抢跑误删导致退化侧滑。
         snapshotFlow {
@@ -424,6 +469,7 @@ internal fun BiliPaiNavDisplayHost(
                 val origin = sources[target] ?: continue
                 if (target in backStack || origin.sharedBounds != null) continue
                 sources.remove(target)
+                navigationTransitionCache.remove(target)
                 // 快速返回时目标可能从未挂载，不能依赖目的地的 onDispose 回收预录图层。
                 if (origin.captureGeneration > 0 && origin !in sources.values) {
                     origin.discardPendingCapture()
@@ -447,12 +493,26 @@ internal fun BiliPaiNavDisplayHost(
     val latestPrepareGesture by rememberUpdatedState(onPrepareVideoCardGesture)
     val latestRelatedReturn by rememberUpdatedState(onRelatedVideoDetailReturned)
     val latestPreferWholeCardReturn by rememberUpdatedState(preferWholeCardReturn)
-    val videoDetailOwnedBySharedContainer = navigationSharedEnabled && (
-        stackSnapshot.any { it is BiliPaiNavKey.VideoDetail && it in navigationContainerTransitions } ||
-            navigationSharedSnapshot.any { (target, origin) ->
-                target is BiliPaiNavKey.VideoDetail && origin.sharedBounds != null
+    val videoDetailOwnedBySharedContainer by remember(
+        navigationSharedEnabled,
+        navigationSharedSources,
+        backStack,
+        settingsPersistentPanes,
+    ) {
+        derivedStateOf {
+            if (!navigationSharedEnabled) return@derivedStateOf false
+            val stack = backStack.toList()
+            val mainHostRoute = latestMainHostRouteForTransition.value
+            navigationSharedSources.sources.any { (target, origin) ->
+                target is BiliPaiNavKey.VideoDetail && (
+                    origin.sharedBounds != null ||
+                        (target in stack &&
+                            isSettingsContainerBoundary(true, stack, target, origin.owner) &&
+                            !isSettingsPaneNavigation(settingsPersistentPanes, origin.owner, target, mainHostRoute))
+                    )
             }
-        )
+        }
+    }
     val cardMorphMode = if (videoDetailOwnedBySharedContainer) {
         BiliPaiVideoCardMorphMode.NONE
     } else {
@@ -1100,13 +1160,13 @@ internal fun BiliPaiNavDisplayHost(
         (!predictiveGestureEnabled || style == BiliPaiPredictiveBackAnimationStyle.NONE) && backStack.size > 1
     val globalWallpaperVisible = LocalGlobalWallpaperBackdropVisible.current
     val hasSharedWallpaperBacking = LocalGlobalWallpaperBackdropSource.current != null
-    val clickToPlayEnabled by remember(context) { com.android.purebilibili.core.store.SettingsManager.getClickToPlay(context) }
+    val clickToPlayEnabledState = remember(context) { com.android.purebilibili.core.store.SettingsManager.getClickToPlay(context) }
         .collectAsStateWithLifecycle(
             initialValue = remember(context) { com.android.purebilibili.core.store.SettingsManager.getClickToPlaySync(context) }
         )
-    val dynamicImagePreviewTextVisible by remember(context) { com.android.purebilibili.core.store.SettingsManager.getDynamicImagePreviewTextVisible(context) }
+    val dynamicImagePreviewTextVisibleState = remember(context) { com.android.purebilibili.core.store.SettingsManager.getDynamicImagePreviewTextVisible(context) }
         .collectAsStateWithLifecycle(initialValue = true)
-    val dynamicCommentPreviewVisible by remember(context) { com.android.purebilibili.core.store.home.DynamicSettingsStore.observeCommentPreviewVisible(context) }
+    val dynamicCommentPreviewVisibleState = remember(context) { com.android.purebilibili.core.store.home.DynamicSettingsStore.observeCommentPreviewVisible(context) }
         .collectAsStateWithLifecycle(initialValue = false)
 
     val lastCornerWindowBounds = remember { arrayOfNulls<Rect>(1) }
@@ -1181,6 +1241,7 @@ internal fun BiliPaiNavDisplayHost(
         // 栏目路由只由壁纸判断消费，不应因切换底栏而重建所有入口的注册内容。
         val latestMainHostRoute = rememberUpdatedState(activeMainHostRoute)
         val latestWallpaperEffectScope = rememberUpdatedState(wallpaperEffectScope)
+        val latestSourceMetadata = rememberUpdatedState(sourceMetadata)
         // 内容 lambda 以前只作为 NavDisplay 的尾部字面量存在：宿主任何一次无关重组
         //（曝光边界、设置流、窗口焦点……）都会生成新实例，令 entryProvider 与全部
         // NavEntry 连带重建、所有在场 entry 的宿主跟着重组。这里按真实输入 remember，
@@ -1200,6 +1261,7 @@ internal fun BiliPaiNavDisplayHost(
             hasSharedWallpaperBacking,
             latestMainHostRoute,
             latestWallpaperEffectScope,
+            latestSourceMetadata,
             videoCardClock,
             transitionBackgroundState,
             miuixCardTransitionState,
@@ -1210,10 +1272,9 @@ internal fun BiliPaiNavDisplayHost(
             stableEntryBack,
             entryBackEnabled,
             backStack,
-            sourceMetadata,
-            clickToPlayEnabled,
-            dynamicImagePreviewTextVisible,
-            dynamicCommentPreviewVisible,
+            clickToPlayEnabledState,
+            dynamicImagePreviewTextVisibleState,
+            dynamicCommentPreviewVisibleState,
             application,
             navBackButtonMorphRegistry,
             navBlurMotionTierProvider,
@@ -1227,7 +1288,7 @@ internal fun BiliPaiNavDisplayHost(
                 }
                 val entryCardTransitionState = resolveVideoCardEntryTransitionState(
                     key = key,
-                    source = sourceMetadata,
+                    source = latestSourceMetadata.value,
                     current = miuixCardTransitionState,
                     retained = retainedCardTransition,
                 )
@@ -1251,10 +1312,20 @@ internal fun BiliPaiNavDisplayHost(
                             key = key,
                         )
                     }
-                // 冻结该页入栈时的真实父页键，确保离场返回动画期间返回胶囊文字不闪烁消失。
-                val frozenParentKey = remember(key) {
-                    val idx = backStack.indexOf(key)
-                    if (idx > 0) backStack[idx - 1] else null
+                // 在栈期间通过 derivedStateOf 同步真实父页键（支持深栈裁剪后更新文案且压入更深页时不触发重组），
+                // 仅在离场返回动画期间冻结上一父页。
+                var lastLiveParentKey by remember(key) {
+                    mutableStateOf(resolveLiveNavParentState(key = key, backStack = backStack).second)
+                }
+                val liveParentEntryState = remember(key, backStack) {
+                    derivedStateOf {
+                        resolveLiveNavParentState(key = key, backStack = backStack)
+                    }
+                }
+                val (inLiveStack, liveParentKey) = liveParentEntryState.value
+                val frozenParentKey = if (inLiveStack) liveParentKey else lastLiveParentKey
+                SideEffect {
+                    if (inLiveStack) lastLiveParentKey = liveParentKey
                 }
                 val entryConfiguration = androidx.compose.ui.platform.LocalConfiguration.current
                 val accountUnreadTotal = if (key is BiliPaiNavKey.Chat && frozenParentKey == BiliPaiNavKey.Inbox) {
@@ -1310,9 +1381,9 @@ internal fun BiliPaiNavDisplayHost(
                         LocalVideoCardTransitionBackgroundState provides transitionBackgroundState,
                         LocalMiuixVideoCardTransitionState provides entryCardTransitionState,
                         LocalPredictiveBackBackgroundState provides predictiveBackBackgroundState,
-                        LocalClickToPlayEnabled provides clickToPlayEnabled,
-                        LocalDynamicImagePreviewTextVisible provides dynamicImagePreviewTextVisible,
-                        LocalDynamicCommentPreviewVisible provides dynamicCommentPreviewVisible,
+                        LocalClickToPlayEnabled provides clickToPlayEnabledState.value,
+                        LocalDynamicImagePreviewTextVisible provides dynamicImagePreviewTextVisibleState.value,
+                        LocalDynamicCommentPreviewVisible provides dynamicCommentPreviewVisibleState.value,
                         LocalSharedTransitionEnabled provides videoCardTransitionEnabled,
                         LocalSystemVideoCardCaptureEnabled provides systemVideoCardCaptureEnabled,
                     ) {
@@ -1556,13 +1627,15 @@ internal fun BiliPaiNavDisplayHost(
                 }
             }
         }
+        val settingsPaneBackStack = if (settingsPersistentPanes) stackSnapshot else emptyList()
+        val settingsPaneMainHostRoute = if (settingsPersistentPanes) activeMainHostRoute else null
         val routeMotion: top.yukonga.miuix.kmp.nav.core.NavEntryBuilder.() -> Unit = remember(
             swipeBackDirection,
-            stackSnapshot,
+            settingsPaneBackStack,
             settingsPersistentPanes,
-            settingsContainerTransitions,
-            allNavigationContainerTransitions,
-            activeMainHostRoute,
+            settingsContainerTransitionLookup,
+            navigationContainerTransitionLookup,
+            settingsPaneMainHostRoute,
             globalTransition,
             predictiveBackExcludedTransition,
             videoCardTransition,
@@ -1571,11 +1644,11 @@ internal fun BiliPaiNavDisplayHost(
             {
                 biliPaiNavEntries(
                     swipeBackDirection = swipeBackDirection,
-                    settingsBackStack = stackSnapshot,
+                    settingsBackStack = settingsPaneBackStack,
                     settingsPersistentPanes = settingsPersistentPanes,
-                    settingsContainerTransitions = settingsContainerTransitions,
-                    navigationContainerTransitions = allNavigationContainerTransitions,
-                    activeMainHostRoute = activeMainHostRoute,
+                    settingsContainerTransitionForKey = settingsContainerTransitionLookup,
+                    navigationContainerTransitionForKey = navigationContainerTransitionLookup,
+                    activeMainHostRoute = settingsPaneMainHostRoute,
                     pageTransition = globalTransition,
                     predictiveBackExcludedTransition = predictiveBackExcludedTransition,
                     videoCardTransition = videoCardTransition,
@@ -1732,4 +1805,18 @@ private fun buildNavViewModelStoreOwner(
                 ?: ViewModelProvider.AndroidViewModelFactory.getInstance(application)
         override val defaultViewModelCreationExtras: CreationExtras = patchedCreationExtras
     }
+}
+
+private class CachedSharedContainerTransition<T : NavTransition>(
+    val origin: com.android.purebilibili.feature.settings.SettingsSharedContainerOrigin,
+    val zIndex: Float,
+    val transition: T,
+)
+
+internal fun resolveLiveNavParentState(
+    key: BiliPaiNavKey,
+    backStack: List<BiliPaiNavKey>,
+): Pair<Boolean, BiliPaiNavKey?> {
+    val idx = backStack.indexOf(key)
+    return if (idx >= 0) true to backStack.getOrNull(idx - 1) else false to null
 }

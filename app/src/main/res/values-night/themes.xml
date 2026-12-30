@@ -5,13 +5,10 @@
     <color name="splash_background">#121212</color>
     
     <!-- 🌙 启动屏主题 (深色模式) - 使用深色背景 -->
-    <style name="Theme.PureBiliBili" parent="Theme.SplashScreen.IconBackground">
+    <style name="Theme.PureBiliBili" parent="Theme.SplashScreen">
         <!-- 🎨 Splash Screen 背景色 - 深色模式使用黑色 -->
         <item name="windowSplashScreenBackground">@color/splash_background</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/splash_icon_blue_snow_maid</item>
-        <item name="windowSplashScreenIconBackgroundColor">@android:color/transparent</item>
-        <!-- ⏱️ 图标动画时长 -->
-        <item name="windowSplashScreenAnimationDuration">300</item>
         <!-- 🔄 Splash 结束后的主题 -->
         <item name="postSplashScreenTheme">@style/Theme.PureBiliBili.Main</item>
     </style>
@@ -74,8 +71,6 @@
 
     <style name="Theme.PureBiliBili.Splash.NoIcon" parent="Theme.PureBiliBili">
         <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
-        <item name="windowSplashScreenIconBackgroundColor">@android:color/transparent</item>
-        <item name="windowSplashScreenAnimationDuration">0</item>
     </style>
     
     <!-- 主应用主题 (深色模式) -->

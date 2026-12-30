@@ -233,6 +233,7 @@ internal fun shouldReleaseNavigationBlurLayers(
 internal fun Modifier.navigationBlurBlend(
     isSettledCoveredProvider: () -> Boolean = { false },
     freezeOpaqueSource: Boolean = false,
+    freezeSourceDuringSession: Boolean = false,
     keepSessionAliveProvider: () -> Boolean = { false },
     frameProvider: () -> NavigationBlurBlendFrame,
 ): Modifier {
@@ -321,7 +322,7 @@ internal fun Modifier.navigationBlurBlend(
                         frameAlpha = frame.alpha,
                         viewportChanged = viewportChanged,
                         freezeOpaqueSource = freezeOpaqueSource,
-                        freezeDuringPreview = frame.fineRadiusSteps,
+                        freezeDuringPreview = freezeSourceDuringSession || frame.fineRadiusSteps,
                     )
                 ) {
                     source.record { this@onDrawWithContent.drawContent() }

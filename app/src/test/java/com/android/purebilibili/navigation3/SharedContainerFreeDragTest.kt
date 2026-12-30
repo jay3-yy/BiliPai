@@ -860,6 +860,47 @@ class SharedContainerFreeDragTest {
     }
 
     @Test
+    fun sharedContainerReturnLandingPostRejectsStaleSessionAfterReopen() {
+        val firstBounds = Any()
+        val reopenedBounds = Any()
+
+        assertTrue(
+            shouldApplySharedContainerReturnLandingPost(
+                currentSharedBounds = firstBounds,
+                expectedBounds = firstBounds,
+                currentCaptureGeneration = 1,
+                expectedCaptureGeneration = 1,
+            ),
+        )
+        // Destination already finished and cleared origin capture before view.post ran -> still apply.
+        assertTrue(
+            shouldApplySharedContainerReturnLandingPost(
+                currentSharedBounds = null,
+                expectedBounds = firstBounds,
+                currentCaptureGeneration = 0,
+                expectedCaptureGeneration = 1,
+            ),
+        )
+        // User rapidly reopened the same card -> reject stale landing callback.
+        assertFalse(
+            shouldApplySharedContainerReturnLandingPost(
+                currentSharedBounds = reopenedBounds,
+                expectedBounds = firstBounds,
+                currentCaptureGeneration = 2,
+                expectedCaptureGeneration = 1,
+            ),
+        )
+        assertFalse(
+            shouldApplySharedContainerReturnLandingPost(
+                currentSharedBounds = null,
+                expectedBounds = firstBounds,
+                currentCaptureGeneration = 2,
+                expectedCaptureGeneration = 1,
+            ),
+        )
+    }
+
+    @Test
     fun systemPredictiveBackNeverEntersFreeDragAndEdgeSwipesYield() {
         val systemGesture = NavGesture(
             progress = 0.25f,

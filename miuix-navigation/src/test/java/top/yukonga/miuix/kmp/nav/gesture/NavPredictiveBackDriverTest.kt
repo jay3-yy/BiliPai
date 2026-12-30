@@ -97,6 +97,30 @@ class NavPredictiveBackDriverTest {
         assertEquals(0.8f, driver.value, 0.0001f)
     }
 
+    @Test
+    fun freeDragCommitBeforeAnchorReadyNeverProducesNaNPreviewScale() {
+        val motion = NavMotion(previewFraction = 0.44f)
+        val fallbackAnchor = top.yukonga.miuix.kmp.nav.core.resolveFreeDragReleaseAnchor(
+            sessionAnchor = Float.NaN,
+            topIndex = 2,
+            animatedTop = 1.65f,
+        )
+        assertEquals(0.35f, fallbackAnchor, 0.0001f)
+        assertEquals(0.09f, motion.previewScale(fallbackAnchor), 0.0001f)
+        assertEquals(0.44f, motion.previewScale(Float.NaN), 0.0001f)
+        assertTrue(motion.previewScale(Float.POSITIVE_INFINITY).isFinite())
+        assertTrue(motion.previewScale(Float.NEGATIVE_INFINITY).isFinite())
+        assertEquals(
+            0.2f,
+            top.yukonga.miuix.kmp.nav.core.resolveFreeDragReleaseAnchor(
+                sessionAnchor = 0.2f,
+                topIndex = 2,
+                animatedTop = 1.65f,
+            ),
+            0.0001f,
+        )
+    }
+
     private fun event(progress: Float) = NavBackEvent(
         progress = progress,
         swipeEdge = NavSwipeEdge.Left,

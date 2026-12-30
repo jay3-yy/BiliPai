@@ -9,6 +9,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Modifier
@@ -58,7 +59,7 @@ internal fun VideoDetailPredictiveBackFreezeHost(
         transitionRunning = scope.isRunning,
         wasLatched = session.latched,
     )
-    session.latched = freeze
+    SideEffect { session.latched = freeze }
     CompositionLocalProvider(LocalVideoDetailPredictiveBackFrozen provides freeze) {
         Box(modifier = modifier) {
             content()

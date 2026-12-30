@@ -4,6 +4,7 @@
 package top.yukonga.miuix.kmp.nav.core
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -26,14 +27,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.isSpecified
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
@@ -386,6 +390,7 @@ private fun NavDisplayLayout(
     val presentation = rememberNavPresentation(backStack.lastIndex)
     val stateHolder = rememberNavSaveableStateHolder()
     val viewModelStores = rememberNavEntryViewModelStores()
+    val focusRestorer = remember { NavEntryFocusRestorer() }
 
     val topIndex = backStack.lastIndex
     val backScope = rememberCoroutineScope()
@@ -411,16 +416,6 @@ private fun NavDisplayLayout(
     // resolution below feeds the gesture callbacks.
     val currentKeyList = backStack.toList()
     val latestStack = rememberUpdatedState(liveBackStack)
-    // Covered entries stay composed, so clear their focus when the top entry changes.
-    val previousTopKey = remember { arrayOfNulls<Any>(1) }
-    val currentTopKey = currentKeyList.lastOrNull()
-    SideEffect {
-        val previous = previousTopKey[0]
-        if (previous != null && previous != currentTopKey) {
-            focusManager.clearFocus()
-        }
-        previousTopKey[0] = currentTopKey
-    }
     // Plain (non-snapshot) holder for the previous classification input; bookkeeping only, never read
     // by UI, so it must not be snapshot state (no cross-phase back-write).
     val previousContentKeys = remember { arrayOfNulls<List<Any>>(1) }
@@ -431,7 +426,7 @@ private fun NavDisplayLayout(
     // neither presentation.presented nor the driving float, so these index writes are the only
     // signal that re-evaluates the visible window and the entry hosts.
     val indexByContentKey = remember { mutableStateMapOf<Any, Int>() }
-    remember(currentKeyList, entryProvider) {
+    val currentContentKeys = remember(currentKeyList, entryProvider) {
         val currentEntries = currentKeyList.map { entryProvider(it) }
         val newContentKeys = currentEntries.map { it.contentKey }
         // Content keys are the entry identity everywhere downstream (presentation reconcile,
@@ -484,6 +479,31 @@ private fun NavDisplayLayout(
         currentEntries.forEachIndexed { index, e ->
             if (indexByContentKey[e.contentKey] != index) indexByContentKey[e.contentKey] = index
         }
+        newContentKeys
+    }
+    // Covered entries stay composed, so clear their focus when the top entry changes while arming
+    // semantic focus restoration on the covered entry if it had keyboard/D-pad focus.
+    val previousTopContentKey = remember { arrayOfNulls<Any>(1) }
+    val currentTopContentKey = currentContentKeys.lastOrNull()
+    SideEffect {
+        val previous = previousTopContentKey[0]
+        if (previous != null && previous != currentTopContentKey) {
+            val action = focusRestorer.onTopEntryChanged(
+                previousContentKey = previous,
+                currentContentKey = currentTopContentKey,
+                previousStillInBackStack = previous in currentContentKeys,
+            )
+            if (action.clearCurrentFocus) {
+                focusManager.clearFocus()
+            }
+        } else if (previous == null && currentTopContentKey != null) {
+            focusRestorer.onTopEntryChanged(
+                previousContentKey = null,
+                currentContentKey = currentTopContentKey,
+                previousStillInBackStack = false,
+            )
+        }
+        previousTopContentKey[0] = currentTopContentKey
     }
 
     // Settle physics of the moving top boundary: the topmost PRESENTED entry's governing
@@ -734,6 +754,7 @@ private fun NavDisplayLayout(
             finishedLeaving.fastForEach { e ->
                 stateHolder.removeState(e.contentKey)
                 viewModelStores.clearStore(e.contentKey)
+                focusRestorer.clearEntry(e.contentKey)
                 indexByContentKey.remove(e.contentKey)
                 presentation.unload(e)
             }
@@ -885,7 +906,13 @@ private fun NavDisplayLayout(
                     velocityX = velocityX,
                     velocityY = velocityY,
                 )
-                presentation.pendingSettleVelocity = -progressVelocity.coerceAtLeast(0f) * currentTopMotion.value.previewScale(session.anchor)
+                val releaseAnchor = resolveFreeDragReleaseAnchor(
+                    sessionAnchor = session.anchor,
+                    topIndex = session.topIndex,
+                    animatedTop = presentation.animatedTop.value,
+                )
+                presentation.pendingSettleVelocity =
+                    -progressVelocity.coerceAtLeast(0f) * currentTopMotion.value.previewScale(releaseAnchor)
                 try {
                     currentOnBack.value()
                 } finally {
@@ -1077,6 +1104,7 @@ private fun NavDisplayLayout(
                         presentation = presentation,
                         stateHolder = stateHolder,
                         viewModelStores = viewModelStores,
+                        focusRestorer = focusRestorer,
                         ownTransition = ownTransition,
                         upperTransition = upperTransition,
                         change = presentation.change,
@@ -1140,6 +1168,7 @@ private fun NavEntryHost(
     presentation: NavPresentation,
     stateHolder: NavSaveableStateHolder,
     viewModelStores: NavEntryViewModelStores,
+    focusRestorer: NavEntryFocusRestorer,
     ownTransition: NavTransition,
     upperTransition: NavTransition,
     change: NavChange,
@@ -1189,12 +1218,31 @@ private fun NavEntryHost(
     // otherwise win the shared dispatcher's LIFO arbitration and steal the system back. The child
     // shares the parent's processor, so precedence among enabled handlers is unchanged. Skipped
     // when the host has no back source.
+    val interactiveTop = (depthBuckets and DEPTH_BUCKET_GOVERNS_OWN) != 0 && !entry.presentation.isRemoving
     val parentDispatcherOwner = LocalNavigationEventDispatcherOwner.current
     val entryDispatcherOwner = if (parentDispatcherOwner != null) {
-        val interactiveTop = (depthBuckets and DEPTH_BUCKET_GOVERNS_OWN) != 0 && !entry.presentation.isRemoving
         rememberNavEntryDispatcherOwner(enabled = interactiveTop, parent = parentDispatcherOwner)
     } else {
         null
+    }
+    val entryFocusScope = remember(entry.contentKey, focusRestorer) {
+        NavEntryFocusScope(contentKey = entry.contentKey, restorer = focusRestorer)
+    }
+    val inputModeManager = LocalInputModeManager.current
+    val focusRestoreVersion = focusRestorer.restoreVersion
+    LaunchedEffect(interactiveTop, focusRestoreVersion, entry.contentKey) {
+        if (interactiveTop && focusRestorer.hasPendingRestore(entry.contentKey)) {
+            if (inputModeManager.inputMode == InputMode.Touch) {
+                focusRestorer.consumePendingRestore(entry.contentKey)
+            } else {
+                withFrameNanos { }
+                if (inputModeManager.inputMode == InputMode.Touch) {
+                    focusRestorer.consumePendingRestore(entry.contentKey)
+                } else {
+                    focusRestorer.tryRestore(entry.contentKey)
+                }
+            }
+        }
     }
 
     // Choose the governing transition at the bucketed depth: own transition while at or entering
@@ -1288,7 +1336,22 @@ private fun NavEntryHost(
     // 保留组合与布局供返回复用；完全遮挡后不再提交子树绘制与背景录制指令。
     // 曝光只在边界变化时更新，弹层下仍露出的页沿用其 opaqueDepth。
     val contentDrawModifier = if (contentVisible) Modifier else Modifier.drawWithContent { }
-    Box(modifier = entryModifier.then(clipModifier).then(contentDrawModifier).then(blockInputModifier).then(opaqueInputModifier)) {
+    val focusGateModifier = Modifier
+        .focusProperties {
+            canFocus = interactiveTop
+            onEnter = {
+                if (!interactiveTop) cancelFocusChange()
+            }
+        }
+        .focusGroup()
+    Box(
+        modifier = entryModifier
+            .then(clipModifier)
+            .then(contentDrawModifier)
+            .then(focusGateModifier)
+            .then(blockInputModifier)
+            .then(opaqueInputModifier),
+    ) {
         ProvideNavEntryBackScope(entryDispatcherOwner) {
             stateHolder.EntryStateContent(entry.contentKey) {
                 val vmOwner = rememberNavEntryViewModelStoreOwner(viewModelStores, entry.contentKey)
@@ -1299,6 +1362,7 @@ private fun NavEntryHost(
                                 LocalNavTransitionScope provides transitionScope,
                                 LocalNavEntryTransition provides ownTransition,
                                 LocalNavEntryContentVisible provides contentVisible,
+                                LocalNavEntryFocusScope provides entryFocusScope,
                             ) {
                                 entry.Content()
                             }
@@ -1457,3 +1521,9 @@ fun NavMotionLayout(
         modifier = modifier,
     )
 }
+
+internal fun resolveFreeDragReleaseAnchor(
+    sessionAnchor: Float,
+    topIndex: Int,
+    animatedTop: Float,
+): Float = if (sessionAnchor.isNaN()) topIndex - animatedTop else sessionAnchor

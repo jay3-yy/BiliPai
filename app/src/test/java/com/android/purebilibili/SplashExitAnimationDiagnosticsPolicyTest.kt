@@ -11,23 +11,15 @@ class SplashExitAnimationDiagnosticsPolicyTest {
     fun resolvesSystemIconAsPreferredFlyoutTarget() {
         assertEquals(
             SplashFlyoutTargetType.SYSTEM_ICON,
-            resolveSplashFlyoutTargetType(hasSystemIcon = true, hasFallbackIcon = true)
+            resolveSplashFlyoutTargetType(hasSystemIcon = true)
         )
     }
 
     @Test
-    fun resolvesFallbackIconWhenSystemIconIsMissing() {
-        assertEquals(
-            SplashFlyoutTargetType.FALLBACK_ICON,
-            resolveSplashFlyoutTargetType(hasSystemIcon = false, hasFallbackIcon = true)
-        )
-    }
-
-    @Test
-    fun resolvesSplashRootWhenNoIconTargetExists() {
+    fun resolvesSplashRootWhenSystemIconIsUnavailable() {
         assertEquals(
             SplashFlyoutTargetType.SPLASH_ROOT,
-            resolveSplashFlyoutTargetType(hasSystemIcon = false, hasFallbackIcon = false)
+            resolveSplashFlyoutTargetType(hasSystemIcon = false)
         )
     }
 
