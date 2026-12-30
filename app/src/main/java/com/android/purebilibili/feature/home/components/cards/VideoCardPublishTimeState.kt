@@ -51,18 +51,23 @@ private fun rememberMissingVideoCardPublishTimeText(
     val cachedPubdate = SharedContentRepository.cachedDetailInfo(video.bvid, video.aid)?.pubdate ?: 0L
     val pubdate = cachedPubdate.takeIf { it > 0L } ?: fetchedPubdate
     val visualWorkActive = rememberVisualWorkActive()
-    val homeCardAuxiliaryWorkAllowed = LocalHomeCardAuxiliaryWorkAllowed.current
     val latestBaseAllowed = rememberUpdatedState(
         video.canFetchVideoCardPublishTime() && visualWorkActive
     )
 
-    LaunchedEffect(video.bvid, video.aid, accountIdentity, pubdate, imageWorkAllowed, homeCardAuxiliaryWorkAllowed) {
+    LaunchedEffect(video.bvid, video.aid, accountIdentity, pubdate, imageWorkAllowed) {
         if (pubdate > 0L || attempted) return@LaunchedEffect
-        snapshotFlow { latestBaseAllowed.value && imageWorkAllowed.value && homeCardAuxiliaryWorkAllowed.value }
+        snapshotFlow { latestBaseAllowed.value && imageWorkAllowed.value }
             .distinctUntilChanged()
             .collectLatest { allowed ->
                 if (!allowed || pubdate > 0L || attempted) return@collectLatest
-                // 快速滑过的卡片不发起额外请求；离开视口后取消排队与等待。
+                val cached = SharedContentRepository.cachedDetailInfo(video.bvid, video.aid)?.pubdate ?: 0L
+                if (cached > 0L) {
+                    fetchedPubdate = cached
+                    attempted = true
+                    return@collectLatest
+                }
+                // 快速滑过的卡片不发起请求；离开视口时取消等待。
                 delay(150)
                 val result = publishTimeRequests.withPermit {
                     SharedContentRepository.detail(video.bvid, video.aid)
