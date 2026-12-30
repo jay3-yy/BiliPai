@@ -2059,6 +2059,7 @@ private fun VideoPlayerOverlayContent(
                 actions = actions,
                 settingsUiStyle = settingsUiStyle,
                 activeMoreSource = activeMoreSource,
+                cachedPortraitMenuConfiguration = chromeSettings?.portraitMenu,
                 showPortraitMore = showPortraitMore,
                 showPortraitMoreEditor = showPortraitMoreEditor,
                 onShowPortraitMoreChange = { showPortraitMore = it },
@@ -2578,6 +2579,7 @@ private fun OverlayPortraitMoreMenuHost(
     actions: VideoPlayerOverlayActions,
     settingsUiStyle: com.android.purebilibili.core.theme.AppUiStyle,
     activeMoreSource: com.android.purebilibili.core.ui.components.AppGlassMenuSource,
+    cachedPortraitMenuConfiguration: PlayerMenuConfiguration?,
     showPortraitMore: Boolean,
     showPortraitMoreEditor: Boolean,
     onShowPortraitMoreChange: (Boolean) -> Unit,
@@ -2607,6 +2609,7 @@ private fun OverlayPortraitMoreMenuHost(
     onShowSponsorSegments: () -> Unit,
 ) {
     val menuConfiguration = rememberPlayerMenuConfiguration(PlayerMenuStore.PORTRAIT)
+        ?: cachedPortraitMenuConfiguration
     val lfmtPortraitMenuCtx = androidx.compose.ui.platform.LocalContext.current
     val localizedPortraitTitles = PortraitMoreMenuEntry.entries.associateWith { it.localizedMenuEntryTitle() }
     val actionsByEntry = buildMap<PortraitMoreMenuEntry, PlayerMenuAction> {
@@ -3265,6 +3268,10 @@ private fun OverlaySecondarySheetsHost(
             onSkip = actions.onSponsorSegmentSkip,
             onChangeCategory = sponsorSession.onChangeCategory,
             onDismiss = onDismissSponsorSegments,
+            upMid = sponsorSession.upMid,
+            upName = sponsorSession.upName,
+            isUpWhitelisted = sponsorSession.isUpWhitelisted,
+            onToggleUpWhitelist = sponsorSession.onToggleUpWhitelist,
         )
     }
 }

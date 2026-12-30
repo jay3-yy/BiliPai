@@ -89,7 +89,7 @@ internal fun <Entry : PlayerMenuEntry> PlayerMenuConfiguration.visibleEntries(
 internal fun rememberPlayerMenuConfiguration(store: PlayerMenuStore): PlayerMenuConfiguration? {
     val context = LocalContext.current
     return remember(context, store) { store.configuration(context) }
-        .collectAsStateWithLifecycle(initialValue = null).value
+        .collectAsStateWithLifecycle(initialValue = store.peekCached()).value
 }
 
 internal class PlayerMenuEditorExitGuard {

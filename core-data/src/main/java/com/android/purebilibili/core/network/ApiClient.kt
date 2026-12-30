@@ -1917,6 +1917,13 @@ interface StoryApi {
         @Query("aid") aid: Long = 0,                // 可选，从此视频开始
         @Query("bvid") bvid: String = ""            // 可选，从此视频开始
     ): StoryResponse
+
+    // 带移动端 access_key 与 APP 签名的个性化竖屏推荐流
+    @GET("x/v2/feed/index/story")
+    suspend fun getStoryFeedSigned(
+        @QueryMap params: Map<String, String>,
+        @retrofit2.http.Tag accountSession: AccountCookieSession? = null,
+    ): StoryResponse
 }
 
 //  动态 API
@@ -3914,9 +3921,12 @@ object NetworkModule {
                 )
                 val isFeedDislikeRequest = url.host == "app.bilibili.com" &&
                     (url.encodedPath == "/x/feed/dislike" || url.encodedPath == "/x/feed/dislike/cancel")
+                val isStoryFeedRequest = url.host == "app.bilibili.com" &&
+                    url.encodedPath == "/x/v2/feed/index/story"
                 val usesHdUserAgent = androidHdLoginAppKeyHeader != null ||
                     isHdFeedRequest ||
-                    (isFeedDislikeRequest && url.queryParameter("appkey") == AppSignUtils.ANDROID_HD_APP_KEY)
+                    (isFeedDislikeRequest && url.queryParameter("appkey") == AppSignUtils.ANDROID_HD_APP_KEY) ||
+                    (isStoryFeedRequest && url.queryParameter("mobi_app") == "android_hd")
                 val isSpaceAppRequest = url.host == "app.bilibili.com" &&
                     (url.encodedPath == "/x/v2/space" || url.encodedPath == "/x/v2/space/likearc")
                 val isLiveAppRequest = url.host == "api.live.bilibili.com" &&
@@ -3962,7 +3972,7 @@ object NetworkModule {
                         .header("env", "prod")
                         .header("app-key", "android64")
                         .header("x-bili-aurora-zone", "sh001")
-                } else if (isFeedDislikeRequest) {
+                } else if (isFeedDislikeRequest || isStoryFeedRequest) {
                     val account = original.tag(AccountCookieSession::class.java)?.seed
                     val mid = account?.get("DedeUserID") ?: TokenManager.midCache?.takeIf { it > 0L }?.toString()
                     val appBuvid = account?.get("buvid3") ?: TokenManager.buvid3Cache.orEmpty()
@@ -3971,7 +3981,7 @@ object NetworkModule {
                     }
                     builder
                         .header("env", "prod")
-                        .header("app-key", "android64")
+                        .header("app-key", if (usesHdUserAgent) "android_hd" else "android64")
                         .header("x-bili-aurora-zone", "sh001")
                         .header("x-bili-aurora-eid", mid?.let(::encodeBiliAuroraEid).orEmpty())
                     if (mid != null) builder.header("x-bili-mid", mid)

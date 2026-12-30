@@ -27,6 +27,14 @@ private const val PUBLISH_TIME_PREFETCH_INTERVAL_MS = 150L
 
 private data class HomePublishTimePrefetchTarget(val key: String, val bvid: String, val aid: Long)
 
+private data class HomePublishTimePrefetchSnapshot(
+    val videos: List<VideoItem>,
+    val range: IntRange?,
+    val columns: Int,
+    val scrolling: Boolean,
+    val backward: Boolean,
+)
+
 /** 预取可见区相邻一行发布时间；与卡片自身补取共用详情缓存与请求合并。 */
 @Composable
 internal fun HomePublishTimePrefetch(
@@ -47,14 +55,14 @@ internal fun HomePublishTimePrefetch(
             launch {
                 var previousFirst: Int? = null
                 snapshotFlow {
-                    Triple(
-                        visibleVideoRange.value,
-                        latestGridState.isScrollInProgress,
-                        latestGridState.lastScrolledBackward,
+                    HomePublishTimePrefetchSnapshot(
+                        videos = latestVideos,
+                        range = visibleVideoRange.value,
+                        columns = latestColumns,
+                        scrolling = latestGridState.isScrollInProgress,
+                        backward = latestGridState.lastScrolledBackward,
                     )
-                }.distinctUntilChanged().collect { (range, scrolling, backward) ->
-                    val videosNow = latestVideos
-                    val columnsNow = latestColumns
+                }.distinctUntilChanged().collect { (videosNow, range, columnsNow, scrolling, backward) ->
                     val previous = previousFirst
                     val jumpStep = columnsNow.coerceAtLeast(1) * 2
                     // 飞速滑过的行不预取，进入视口后由卡片自己补。

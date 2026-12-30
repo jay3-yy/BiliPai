@@ -38,6 +38,7 @@ internal fun HomeFeedReturnEffects(
                     firstVisibleVideoKey = gridState.firstVisibleVideoKey(),
                     viewportWidthPx = gridState.viewportWidthPx,
                     columns = gridState.activeColumns,
+                    anchorItemViewportY = gridState.firstVisibleItemViewportY(),
                 ))
             }
             pagerCoordinator.hasSynced = false
@@ -89,7 +90,24 @@ internal fun HomeFeedReturnEffects(
         if (restorePlan.restoreGrid && target != null &&
             target.firstVisibleItemIndex < gridState.totalItemsCount
         ) {
-            gridState.scrollToItem(target.firstVisibleItemIndex, target.firstVisibleItemScrollOffset)
+            val waterfallDelta = if (!gridState.regularLayout) {
+                resolveHomeWaterfallReturnScrollDeltaPx(
+                    savedViewportY = target.anchorItemViewportY,
+                    currentViewportY = gridState.findVisibleItemViewportY(
+                        key = target.firstVisibleVideoKey,
+                        index = target.firstVisibleItemIndex,
+                    ),
+                )
+            } else {
+                null
+            }
+            if (waterfallDelta != null) {
+                if (waterfallDelta != 0) {
+                    gridState.scrollByDelta(waterfallDelta.toFloat())
+                }
+            } else {
+                gridState.scrollToItem(target.firstVisibleItemIndex, target.firstVisibleItemScrollOffset)
+            }
         }
         if (state.pendingAnchor !== restoreAnchor) return@LaunchedEffect
         if (restorePlan.restoreHeader) {

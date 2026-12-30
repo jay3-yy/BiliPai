@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import com.android.purebilibili.R
 import com.android.purebilibili.app.rememberStatusBarLazyGridState
 import com.android.purebilibili.app.rememberStatusBarLazyListState
+import com.android.purebilibili.core.store.ListenSectionLastPlayed
 import com.android.purebilibili.core.store.LocalAudioFolder
 import com.android.purebilibili.core.store.LocalAudioTrack
 import com.android.purebilibili.core.ui.AppAlertDialog
@@ -74,6 +75,7 @@ import com.android.purebilibili.core.ui.components.AppSwitch
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
 import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
+import com.android.purebilibili.feature.audio.screen.ListenSectionLastPlayedCard
 import com.android.purebilibili.feature.audio.screen.ListenVideoLayout
 import com.android.purebilibili.feature.audio.screen.MusicPlayerIcons
 
@@ -82,6 +84,8 @@ internal fun LocalAudioLibraryPage(
     state: LocalAudioUiState,
     filterQuery: String,
     layout: ListenVideoLayout,
+    lastPlayed: ListenSectionLastPlayed? = null,
+    onResumeLastPlayed: (ListenSectionLastPlayed) -> Unit = {},
     onClearFilter: () -> Unit,
     onRequestScanDevice: () -> Unit,
     onPickFolder: () -> Unit,
@@ -126,6 +130,15 @@ internal fun LocalAudioLibraryPage(
             LocalAudioPermissionNoticeBanner(
                 onPickFolder = onPickFolder,
                 onOpenAppSettings = onOpenAppSettings,
+            )
+        }
+        if (lastPlayed != null) {
+            ListenSectionLastPlayedCard(
+                record = lastPlayed,
+                onClick = { onResumeLastPlayed(lastPlayed) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 6.dp),
             )
         }
         LocalAudioToolbar(

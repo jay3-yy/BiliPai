@@ -472,6 +472,8 @@ internal fun AudioModeMusicPlayer(
             while (isActive) {
                 delay(5_000L)
                 if (!player.isPlaying) continue
+                val positionMs = player.currentPosition.coerceAtLeast(0L)
+                val durationMs = player.duration.coerceAtLeast(0L)
                 PlayHistoryStore.saveLastSession(
                     context,
                     PlayLastSession(
@@ -480,9 +482,16 @@ internal fun AudioModeMusicPlayer(
                         title = displayTitle,
                         cover = info.pic,
                         owner = info.owner.name,
-                        positionMs = player.currentPosition.coerceAtLeast(0L),
+                        positionMs = positionMs,
                         savedAtMs = System.currentTimeMillis()
                     )
+                )
+                PlayHistoryStore.updateSectionLastPlayedProgress(
+                    context = context,
+                    itemId = info.bvid,
+                    cid = info.cid,
+                    positionMs = positionMs,
+                    durationMs = durationMs,
                 )
             }
         }

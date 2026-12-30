@@ -22,6 +22,7 @@ import kotlinx.coroutines.launch
 internal data class VideoPlayerChromeSettings(
     val overlay: SettingsManager.PlayerOverlaySettings,
     val fullscreenMenu: PlayerMenuConfiguration,
+    val portraitMenu: PlayerMenuConfiguration = PlayerMenuConfiguration(hidden = PlayerMenuStore.PORTRAIT.defaultHidden),
     val hideCenterPlayback: Boolean,
 )
 
@@ -47,6 +48,7 @@ internal class VideoDetailSettingsCache {
                 playerState.value = VideoPlayerChromeSettings(
                     overlay = SettingsManager.mapPlayerOverlaySettings(snapshot),
                     fullscreenMenu = PlayerMenuStore.FULLSCREEN.readConfiguration(snapshot),
+                    portraitMenu = PlayerMenuStore.PORTRAIT.readConfiguration(snapshot),
                     hideCenterPlayback = PlayerSettingsStore.readHideCenterPlayback(snapshot),
                 )
             }

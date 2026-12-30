@@ -104,4 +104,41 @@ class ListReturnScrollAnchorPolicyTest {
             )
         )
     }
+
+    @Test
+    fun `staggered grid return prefers visible delta over lane-resetting scrollToItem`() {
+        val owner = Any()
+        val anchor = captureListReturnScrollAnchor(
+            firstVisibleItemIndex = 7,
+            firstVisibleItemScrollOffset = 40,
+            accountGeneration = 1L,
+            scrollOwnerIdentity = owner,
+            anchorItemKey = "video_7",
+            anchorItemViewportY = -40,
+        )!!
+
+        // Within tolerance: returns 0 (no scroll needed, no lane reset).
+        kotlin.test.assertEquals(
+            0,
+            resolveStaggeredGridReturnScrollDeltaPx(
+                anchor = anchor,
+                visibleItems = listOf(VisibleReturnAnchorItem(index = 7, key = "video_7", viewportY = -30)),
+            )
+        )
+        // Drifted downwards by 80px: returns +80 delta to scrollBy without resetting lanes.
+        kotlin.test.assertEquals(
+            80,
+            resolveStaggeredGridReturnScrollDeltaPx(
+                anchor = anchor,
+                visibleItems = listOf(VisibleReturnAnchorItem(index = 7, key = "video_7", viewportY = 40)),
+            )
+        )
+        // Anchor item no longer visible: returns null so caller can fall back to scrollToItem.
+        assertNull(
+            resolveStaggeredGridReturnScrollDeltaPx(
+                anchor = anchor,
+                visibleItems = listOf(VisibleReturnAnchorItem(index = 1, key = "video_1", viewportY = 0)),
+            )
+        )
+    }
 }

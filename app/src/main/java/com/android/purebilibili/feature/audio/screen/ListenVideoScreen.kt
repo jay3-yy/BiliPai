@@ -94,9 +94,15 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.compose.material.icons.outlined.AddCircleOutline
 import androidx.compose.material.icons.outlined.MoreHoriz
+import com.android.purebilibili.core.store.LISTEN_SECTION_KEY_LOCAL
+import com.android.purebilibili.core.store.LISTEN_SECTION_KEY_PLAYLISTS
+import com.android.purebilibili.core.store.ListenSectionLastPlayed
 import com.android.purebilibili.core.store.LocalAudioTrack
 import com.android.purebilibili.core.store.LocalPlaylist
 import com.android.purebilibili.core.store.LocalPlaylistItem
+import com.android.purebilibili.core.store.formatListenSectionLastPlayedSubtitle
+import com.android.purebilibili.core.store.shouldShowListenSectionLastPlayedCard
+import com.android.purebilibili.feature.video.player.ExternalPlaylistSource
 import com.android.purebilibili.feature.audio.local.AddToMixedPlaylistSheet
 import com.android.purebilibili.feature.audio.local.CreateMixedPlaylistDialog
 import com.android.purebilibili.feature.audio.local.LocalAudioLibraryPage
@@ -348,12 +354,105 @@ internal fun ListenVideoRoute(
         viewModel.pauseBackgroundLoading()
     }
 
+    val accountIdentity by TokenManager.accountIdentity.collectAsStateWithLifecycle()
+    val accountMid = accountIdentity.mid ?: 0L
+    val localLastPlayed by remember(context) {
+        PlayHistoryStore.sectionLastPlayed(context, LISTEN_SECTION_KEY_LOCAL)
+    }.collectAsStateWithLifecycle(initialValue = null)
+    val playlistLastPlayed by remember(context, accountMid) {
+        PlayHistoryStore.sectionLastPlayed(context, LISTEN_SECTION_KEY_PLAYLISTS, accountMid)
+    }.collectAsStateWithLifecycle(initialValue = null)
+    val visibleLocalLastPlayed = localLastPlayed.takeIf {
+        shouldShowListenSectionLastPlayedCard(it, nowPlaying?.bvid)
+    }
+    val visiblePlaylistLastPlayed = playlistLastPlayed.takeIf {
+        shouldShowListenSectionLastPlayedCard(it, nowPlaying?.bvid)
+    }
+    val recordLocalLastPlayed: (LocalAudioTrack) -> Unit = { track ->
+        prefsScope.launch {
+            PlayHistoryStore.saveSectionLastPlayed(
+                context = context,
+                record = ListenSectionLastPlayed(
+                    section = LISTEN_SECTION_KEY_LOCAL,
+                    itemId = track.id,
+                    title = track.title,
+                    subtitle = track.artist.ifBlank { track.album.ifBlank { track.formatLabel } },
+                    coverUrl = track.coverUri.ifBlank { track.folderCoverUri },
+                    durationMs = track.durationMs,
+                    savedAtMs = System.currentTimeMillis(),
+                ),
+            )
+        }
+    }
+    val recordPlaylistLastPlayed: (ListenSectionLastPlayed) -> Unit = { record ->
+        prefsScope.launch {
+            PlayHistoryStore.saveSectionLastPlayed(
+                context = context,
+                record = record,
+                accountMid = accountMid,
+            )
+        }
+    }
+    val resumeLocalLastPlayed: (ListenSectionLastPlayed) -> Unit = { record ->
+        viewModel.pauseBackgroundLoading()
+        val tracks = localState.tracks
+        val matchedIndex = tracks.indexOfFirst { it.id == record.itemId }
+        if (matchedIndex >= 0) {
+            val playlistItems = tracks.map { it.toPlaylistItem() }
+            if (record.positionMs > 0L) {
+                PlaylistManager.setExternalPlaylist(
+                    items = playlistItems,
+                    startIndex = matchedIndex,
+                    source = ExternalPlaylistSource.FAVORITE,
+                )
+                onPlayFromHistory(record.itemId, record.cid, record.positionMs)
+            } else {
+                onPlayPlaylistItems(playlistItems, matchedIndex, false)
+            }
+        } else {
+            onPlayFromHistory(record.itemId, record.cid, record.positionMs)
+        }
+    }
+    val resumePlaylistLastPlayed: (ListenSectionLastPlayed) -> Unit = { record ->
+        viewModel.pauseBackgroundLoading()
+        val mixed = record.mixedPlaylistId.takeIf { it.isNotBlank() }?.let { pid ->
+            localState.localPlaylists.firstOrNull { it.id == pid }
+        }
+        when {
+            mixed != null && mixed.items.isNotEmpty() -> {
+                val items = mixed.items.map { it.toPlaylistItem() }
+                val idx = items.indexOfFirst { it.bvid == record.itemId }.coerceAtLeast(0)
+                if (record.positionMs > 0L) {
+                    PlaylistManager.setExternalPlaylist(
+                        items = items,
+                        startIndex = idx,
+                        source = ExternalPlaylistSource.FAVORITE,
+                    )
+                    val target = items[idx]
+                    onPlayFromHistory(target.bvid, target.cid, record.positionMs)
+                } else {
+                    onPlayPlaylistItems(items, idx, false)
+                }
+            }
+            record.itemId.isNotBlank() -> {
+                onPlayFromHistory(record.itemId, record.cid, record.positionMs)
+            }
+            record.playlistMediaId > 0L -> {
+                onPlayCollection(record.playlistMediaId, 0L, record.title)
+            }
+        }
+    }
+
     Box(modifier = modifier.fillMaxSize()) {
         ListenVideoScreen(
             state = state,
             localState = localState,
             sectionPrefs = sectionPrefs,
             nowPlaying = nowPlaying,
+            localLastPlayed = visibleLocalLastPlayed,
+            playlistLastPlayed = visiblePlaylistLastPlayed,
+            onResumeLocalLastPlayed = resumeLocalLastPlayed,
+            onResumePlaylistLastPlayed = resumePlaylistLastPlayed,
             sleepTimerActive = activeSleepTimer != null,
             onNowPlayingClick = onNowPlayingClick,
             onRefresh = {
@@ -368,12 +467,36 @@ internal fun ListenVideoRoute(
             onSectionSelected = viewModel::selectSection,
             onPlaylistSelected = viewModel::openPlaylist,
             onPlaylistQuickPlay = { playlist ->
+                recordPlaylistLastPlayed(
+                    ListenSectionLastPlayed(
+                        section = LISTEN_SECTION_KEY_PLAYLISTS,
+                        itemId = "",
+                        title = playlist.title,
+                        subtitle = context.getString(R.string.w13_aud_track_count_fmt, playlist.trackCount),
+                        coverUrl = playlist.coverUrl,
+                        playlistMediaId = playlist.mediaId,
+                        savedAtMs = System.currentTimeMillis(),
+                    )
+                )
                 viewModel.pauseBackgroundLoading()
                 onPlayCollection(playlist.mediaId, 0L, playlist.title)
             },
             onMixedPlaylistSelected = { playlist -> selectedMixedPlaylistId = playlist.id },
             onMixedPlaylistQuickPlay = { playlist ->
                 if (playlist.items.isNotEmpty()) {
+                    val first = playlist.items.first()
+                    recordPlaylistLastPlayed(
+                        ListenSectionLastPlayed(
+                            section = LISTEN_SECTION_KEY_PLAYLISTS,
+                            itemId = first.bvid,
+                            title = first.title.ifBlank { playlist.name },
+                            subtitle = playlist.name,
+                            coverUrl = first.cover,
+                            durationMs = first.durationSec * 1_000L,
+                            mixedPlaylistId = playlist.id,
+                            savedAtMs = System.currentTimeMillis(),
+                        )
+                    )
                     viewModel.pauseBackgroundLoading()
                     onPlayPlaylistItems(playlist.items.map { it.toPlaylistItem() }, 0, false)
                 }
@@ -400,6 +523,22 @@ internal fun ListenVideoRoute(
             onRetryDetail = viewModel::retryDetail,
             onRetryIndex = viewModel::retryFailedIndex,
             onTrackSelected = { tracks, bvid ->
+                if (state.section == ListenVideoSection.PLAYLISTS) {
+                    tracks.firstOrNull { it.bvid == bvid }?.let { track ->
+                        recordPlaylistLastPlayed(
+                            ListenSectionLastPlayed(
+                                section = LISTEN_SECTION_KEY_PLAYLISTS,
+                                itemId = track.bvid,
+                                cid = track.cid,
+                                title = track.title,
+                                subtitle = state.selectedTitle.ifBlank { track.artistName },
+                                coverUrl = track.coverUrl,
+                                durationMs = track.durationMs,
+                                savedAtMs = System.currentTimeMillis(),
+                            )
+                        )
+                    }
+                }
                 viewModel.closeDetail()
                 viewModel.pauseBackgroundLoading()
                 onPlayTracks(tracks, bvid)
@@ -445,6 +584,8 @@ internal fun ListenVideoRoute(
             onLocalSelectBrowseTab = localAudioViewModel::selectBrowseTab,
             onLocalOpenManage = { showLocalManageSheet = true },
             onLocalPlayTracks = { tracks, startIndex, shuffle ->
+                val resolvedIndex = startIndex.coerceIn(0, (tracks.size - 1).coerceAtLeast(0))
+                tracks.getOrNull(resolvedIndex)?.let(recordLocalLastPlayed)
                 viewModel.pauseBackgroundLoading()
                 onPlayPlaylistItems(tracks.map { it.toPlaylistItem() }, startIndex, shuffle)
             },
@@ -482,6 +623,8 @@ internal fun ListenVideoRoute(
         onDismissImportExternalDialog = { showImportExternalDialog = false },
         onPauseBackgroundLoading = viewModel::pauseBackgroundLoading,
         onPlayPlaylistItems = onPlayPlaylistItems,
+        onRecordLocalLastPlayed = recordLocalLastPlayed,
+        onRecordPlaylistLastPlayed = recordPlaylistLastPlayed,
         enqueueSingleNext = enqueueSingleNext,
         enqueueSingleEnd = enqueueSingleEnd,
         enqueueBatchEnd = enqueueBatchEnd,
@@ -587,6 +730,10 @@ internal fun ListenVideoScreen(
     localState: LocalAudioUiState = LocalAudioUiState(),
     sectionPrefs: ListenVideoSectionPreferences = ListenVideoSectionPreferences(),
     nowPlaying: ListenVideoNowPlaying?,
+    localLastPlayed: ListenSectionLastPlayed? = null,
+    playlistLastPlayed: ListenSectionLastPlayed? = null,
+    onResumeLocalLastPlayed: (ListenSectionLastPlayed) -> Unit = {},
+    onResumePlaylistLastPlayed: (ListenSectionLastPlayed) -> Unit = {},
     sleepTimerActive: Boolean = false,
     onNowPlayingClick: (bvid: String, coverUrl: String) -> Unit,
     onRefresh: () -> Unit,
@@ -784,6 +931,10 @@ internal fun ListenVideoScreen(
                     section = pageSection,
                     state = state,
                     localState = localState,
+                    localLastPlayed = localLastPlayed,
+                    playlistLastPlayed = playlistLastPlayed,
+                    onResumeLocalLastPlayed = onResumeLocalLastPlayed,
+                    onResumePlaylistLastPlayed = onResumePlaylistLastPlayed,
                     filteredPlaylists = filteredPlaylists,
                     filteredAlbums = filteredAlbums,
                     filteredArtists = filteredArtists,
@@ -982,6 +1133,10 @@ private fun ListenVideoPage(
     section: ListenVideoSection,
     state: ListenVideoUiState,
     localState: LocalAudioUiState,
+    localLastPlayed: ListenSectionLastPlayed?,
+    playlistLastPlayed: ListenSectionLastPlayed?,
+    onResumeLocalLastPlayed: (ListenSectionLastPlayed) -> Unit,
+    onResumePlaylistLastPlayed: (ListenSectionLastPlayed) -> Unit,
     filteredPlaylists: List<ListenVideoPlaylist>,
     filteredAlbums: List<ListenVideoAlbum>,
     filteredArtists: List<ListenVideoArtist>,
@@ -1018,6 +1173,8 @@ private fun ListenVideoPage(
             state = localState,
             filterQuery = filterQuery,
             layout = layout,
+            lastPlayed = localLastPlayed,
+            onResumeLastPlayed = onResumeLocalLastPlayed,
             onClearFilter = onClearFilter,
             onRequestScanDevice = onLocalRequestScanDevice,
             onPickFolder = onLocalPickFolder,
@@ -1044,6 +1201,8 @@ private fun ListenVideoPage(
         ListenVideoPlaylistPage(
             playlists = filteredPlaylists,
             mixedPlaylists = filteredMixed,
+            lastPlayed = playlistLastPlayed,
+            onResumeLastPlayed = onResumePlaylistLastPlayed,
             isLoggedIn = state.isLoggedIn,
             isBiliLoading = state.isLoading,
             biliError = state.error.takeIf { state.playlists.isEmpty() },
@@ -1120,6 +1279,8 @@ private fun ListenVideoPage(
 private fun ListenVideoPlaylistPage(
     playlists: List<ListenVideoPlaylist>,
     mixedPlaylists: List<LocalPlaylist>,
+    lastPlayed: ListenSectionLastPlayed? = null,
+    onResumeLastPlayed: (ListenSectionLastPlayed) -> Unit = {},
     isLoggedIn: Boolean,
     isBiliLoading: Boolean,
     biliError: String?,
@@ -1151,6 +1312,15 @@ private fun ListenVideoPlaylistPage(
         contentPadding = libraryContentPadding(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        if (lastPlayed != null) {
+            item(key = "playlist_last_played", contentType = "section_last_played") {
+                ListenSectionLastPlayedCard(
+                    record = lastPlayed,
+                    onClick = { onResumeLastPlayed(lastPlayed) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
         item(key = "playlist_actions_row", contentType = "playlist_actions") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1880,6 +2050,8 @@ private fun ListenVideoLocalOverlays(
     onDismissImportExternalDialog: () -> Unit,
     onPauseBackgroundLoading: () -> Unit,
     onPlayPlaylistItems: (List<PlaylistItem>, Int, Boolean) -> Unit,
+    onRecordLocalLastPlayed: (LocalAudioTrack) -> Unit,
+    onRecordPlaylistLastPlayed: (ListenSectionLastPlayed) -> Unit,
     enqueueSingleNext: (PlaylistItem) -> Unit,
     enqueueSingleEnd: (PlaylistItem) -> Unit,
     enqueueBatchEnd: (List<PlaylistItem>) -> Unit,
@@ -1923,6 +2095,7 @@ private fun ListenVideoLocalOverlays(
                 onRetry = {},
                 onTrackSelected = { _, bvid ->
                     val idx = groupTracks.indexOfFirst { it.id == bvid }.coerceAtLeast(0)
+                    groupTracks.getOrNull(idx)?.let(onRecordLocalLastPlayed)
                     onDismissLocalGroup()
                     onPauseBackgroundLoading()
                     onPlayPlaylistItems(groupTracks.map { it.toPlaylistItem() }, idx, false)
@@ -1947,6 +2120,20 @@ private fun ListenVideoLocalOverlays(
         MixedPlaylistDetailSheet(
             playlist = activeMixedPlaylist,
             onPlayAt = { index ->
+                activeMixedPlaylist.items.getOrNull(index)?.let { item ->
+                    onRecordPlaylistLastPlayed(
+                        ListenSectionLastPlayed(
+                            section = LISTEN_SECTION_KEY_PLAYLISTS,
+                            itemId = item.bvid,
+                            title = item.title.ifBlank { activeMixedPlaylist.name },
+                            subtitle = activeMixedPlaylist.name,
+                            coverUrl = item.cover,
+                            durationMs = item.durationSec * 1_000L,
+                            mixedPlaylistId = activeMixedPlaylist.id,
+                            savedAtMs = System.currentTimeMillis(),
+                        )
+                    )
+                }
                 onSelectMixedPlaylistId(null)
                 onPauseBackgroundLoading()
                 onPlayPlaylistItems(activeMixedPlaylist.items.map { it.toPlaylistItem() }, index, false)
@@ -2037,11 +2224,121 @@ private fun ListenVideoLocalOverlays(
             onDismiss = onDismissImportExternalDialog,
             onSaved = { saved ->
                 if (saved.items.isNotEmpty()) {
+                    val first = saved.items.first()
+                    onRecordPlaylistLastPlayed(
+                        ListenSectionLastPlayed(
+                            section = LISTEN_SECTION_KEY_PLAYLISTS,
+                            itemId = first.bvid,
+                            title = first.title.ifBlank { saved.name },
+                            subtitle = saved.name,
+                            coverUrl = first.cover,
+                            durationMs = first.durationSec * 1_000L,
+                            mixedPlaylistId = saved.id,
+                            savedAtMs = System.currentTimeMillis(),
+                        )
+                    )
                     onPauseBackgroundLoading()
                     onPlayPlaylistItems(saved.items.map { it.toPlaylistItem() }, 0, false)
                 }
             },
         )
+    }
+}
+
+@Composable
+internal fun ListenSectionLastPlayedCard(
+    record: ListenSectionLastPlayed,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val sizedCover = remember(record.coverUrl) {
+        if (record.coverUrl.startsWith("http", ignoreCase = true)) {
+            FormatUtils.buildSizedImageUrl(record.coverUrl, width = 160, height = 160)
+        } else {
+            record.coverUrl
+        }
+    }
+    val subtitle = remember(record.subtitle, record.positionMs, record.durationMs) {
+        formatListenSectionLastPlayedSubtitle(record)
+    }
+    AppSurface(
+        modifier = modifier.clickable(onClick = onClick),
+        shape = AppShapes.container(ContainerLevel.Card),
+        color = AppSurfaceTokens.surface().copy(alpha = 0.62f),
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp,
+            AppContentColors.accent().copy(alpha = 0.30f),
+        ),
+    ) {
+        Row(
+            modifier = Modifier.padding(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (sizedCover.isNotBlank()) {
+                PageAwareAsyncImage(
+                    model = sizedCover,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(AppShapes.container(ContainerLevel.Field)),
+                    contentScale = ContentScale.Crop,
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(AppShapes.container(ContainerLevel.Field))
+                        .background(AppContentColors.accent().copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    AppIcon(
+                        imageVector = MusicPlayerIcons.LyricsNote,
+                        contentDescription = null,
+                        tint = AppContentColors.accent(),
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AppIcon(
+                        imageVector = MusicPlayerIcons.History,
+                        contentDescription = null,
+                        tint = AppContentColors.accent(),
+                        modifier = Modifier.size(12.dp),
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    AppText(
+                        text = "上次在听",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = AppContentColors.accent(),
+                    )
+                }
+                AppText(
+                    text = record.title.ifBlank { record.itemId },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                if (subtitle.isNotBlank()) {
+                    AppText(
+                        text = subtitle,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = AppContentColors.secondaryText(),
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            AppIcon(
+                imageVector = MusicPlayerIcons.Play,
+                contentDescription = "继续播放",
+                tint = AppContentColors.accent(),
+                modifier = Modifier.size(22.dp),
+            )
+        }
     }
 }
 

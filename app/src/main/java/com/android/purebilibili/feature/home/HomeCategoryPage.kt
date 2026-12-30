@@ -778,7 +778,7 @@ internal fun HomeCategoryPageContent(
         visibleVideoRange = visibleVideoRange,
         columns = gridColumns,
         gridState = gridState,
-        enabled = coverPreloadAllowed && pageImageWorkAllowed && visualWorkActive && !isDataSaverActive,
+        enabled = showPublishTime && coverPreloadAllowed && pageImageWorkAllowed && visualWorkActive && !isDataSaverActive,
     )
     val sharedTransitionScope = LocalSharedTransitionScope.current
     val visibilityScope = LocalAnimatedVisibilityScope.current

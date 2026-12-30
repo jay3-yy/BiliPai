@@ -1,6 +1,7 @@
 package com.android.purebilibili.feature.home
 
 import androidx.compose.foundation.gestures.ScrollableState
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
@@ -53,6 +54,24 @@ internal class HomeFeedGridState(
         return (key as? String)?.takeIf { it.startsWith("home_video_") }
     }
 
+    fun firstVisibleItemViewportY(): Int? {
+        val index = firstVisibleItemIndex
+        return if (regularLayout) regular.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }?.offset?.y
+        else waterfall.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }?.offset?.y
+    }
+
+    fun findVisibleItemViewportY(key: String?, index: Int): Int? {
+        return if (regularLayout) {
+            val items = regular.layoutInfo.visibleItemsInfo
+            key?.let { k -> items.firstOrNull { it.key == k }?.offset?.y }
+                ?: items.firstOrNull { it.index == index }?.offset?.y
+        } else {
+            val items = waterfall.layoutInfo.visibleItemsInfo
+            key?.let { k -> items.firstOrNull { it.key == k }?.offset?.y }
+                ?: items.firstOrNull { it.index == index }?.offset?.y
+        }
+    }
+
     /** The leading item's actual position, including when it is visible in the padding. */
     fun remainingScrollToTopPx(): Int? {
         val top = if (regularLayout) {
@@ -98,6 +117,10 @@ internal class HomeFeedGridState(
 
     suspend fun scrollToItem(index: Int, scrollOffset: Int = 0) {
         if (regularLayout) regular.scrollToItem(index, scrollOffset) else waterfall.scrollToItem(index, scrollOffset)
+    }
+
+    suspend fun scrollByDelta(deltaPx: Float) {
+        if (regularLayout) regular.scrollBy(deltaPx) else waterfall.scrollBy(deltaPx)
     }
 
     /** 保持刷新前的顶部位置，避免增量插入后继续锚定原首项。 */

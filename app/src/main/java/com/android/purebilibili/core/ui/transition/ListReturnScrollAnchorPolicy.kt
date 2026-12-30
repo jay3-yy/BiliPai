@@ -1,5 +1,6 @@
 package com.android.purebilibili.core.ui.transition
 
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.runtime.Composable
@@ -22,15 +23,25 @@ internal data class ListReturnScrollAnchor(
     val firstVisibleItemScrollOffset: Int,
     val accountGeneration: Long,
     val scrollOwnerIdentity: Any,
+    val anchorItemKey: Any? = null,
+    val anchorItemViewportY: Int? = null,
 )
 
 internal const val LIST_RETURN_SCROLL_OFFSET_DRIFT_TOLERANCE_PX = 24
+
+internal data class VisibleReturnAnchorItem(
+    val index: Int,
+    val key: Any?,
+    val viewportY: Int,
+)
 
 internal fun captureListReturnScrollAnchor(
     firstVisibleItemIndex: Int,
     firstVisibleItemScrollOffset: Int,
     accountGeneration: Long,
     scrollOwnerIdentity: Any,
+    anchorItemKey: Any? = null,
+    anchorItemViewportY: Int? = null,
 ): ListReturnScrollAnchor? {
     if (firstVisibleItemIndex < 0 || firstVisibleItemScrollOffset < 0) return null
     if (firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset == 0) return null
@@ -39,7 +50,28 @@ internal fun captureListReturnScrollAnchor(
         firstVisibleItemScrollOffset = firstVisibleItemScrollOffset,
         accountGeneration = accountGeneration,
         scrollOwnerIdentity = scrollOwnerIdentity,
+        anchorItemKey = anchorItemKey,
+        anchorItemViewportY = anchorItemViewportY,
     )
+}
+
+/**
+ * 瀑布流返回时优先按可见锚点项的视口纵坐标增量校准，避免调用
+ * [LazyStaggeredGridState.scrollToItem] 触发 `laneInfo.reset()` 把原本在右列的卡片重排到左列。
+ * 返回 null 表示锚点项已滚出当前可见区，需要回退到 `scrollToItem`。
+ */
+internal fun resolveStaggeredGridReturnScrollDeltaPx(
+    anchor: ListReturnScrollAnchor,
+    visibleItems: List<VisibleReturnAnchorItem>,
+    tolerancePx: Int = LIST_RETURN_SCROLL_OFFSET_DRIFT_TOLERANCE_PX,
+): Int? {
+    val savedY = anchor.anchorItemViewportY ?: return null
+    val current = anchor.anchorItemKey?.let { key ->
+        visibleItems.firstOrNull { it.key == key }
+    } ?: visibleItems.firstOrNull { it.index == anchor.firstVisibleItemIndex }
+        ?: return null
+    val delta = current.viewportY - savedY
+    return if (abs(delta) > tolerancePx) delta else 0
 }
 
 internal fun shouldRestoreListReturnScrollAnchor(
@@ -77,11 +109,17 @@ internal fun StaggeredGridReturnScrollAnchorEffect(
         if (previouslyExposed && !exposed) {
             val gridState = latestProvider()
             frozenAnchor = gridState?.let {
+                val anchorIndex = it.firstVisibleItemIndex
+                val anchorInfo = it.layoutInfo.visibleItemsInfo.firstOrNull { item ->
+                    item.index == anchorIndex
+                }
                 captureListReturnScrollAnchor(
-                    firstVisibleItemIndex = it.firstVisibleItemIndex,
+                    firstVisibleItemIndex = anchorIndex,
                     firstVisibleItemScrollOffset = it.firstVisibleItemScrollOffset,
                     accountGeneration = sessionGeneration,
                     scrollOwnerIdentity = it,
+                    anchorItemKey = anchorInfo?.key,
+                    anchorItemViewportY = anchorInfo?.offset?.y,
                 )
             }
         } else if (!previouslyExposed && exposed) {
@@ -100,10 +138,26 @@ internal fun StaggeredGridReturnScrollAnchorEffect(
                             currentScrollOwnerIdentity = gridState,
                         )
                     ) {
-                        gridState.scrollToItem(
-                            anchor.firstVisibleItemIndex,
-                            anchor.firstVisibleItemScrollOffset,
+                        val visibleDelta = resolveStaggeredGridReturnScrollDeltaPx(
+                            anchor = anchor,
+                            visibleItems = gridState.layoutInfo.visibleItemsInfo.map { item ->
+                                VisibleReturnAnchorItem(
+                                    index = item.index,
+                                    key = item.key,
+                                    viewportY = item.offset.y,
+                                )
+                            },
                         )
+                        if (visibleDelta != null) {
+                            if (visibleDelta != 0) {
+                                gridState.scrollBy(visibleDelta.toFloat())
+                            }
+                        } else {
+                            gridState.scrollToItem(
+                                anchor.firstVisibleItemIndex,
+                                anchor.firstVisibleItemScrollOffset,
+                            )
+                        }
                     }
                     frozenAnchor = null
                 }

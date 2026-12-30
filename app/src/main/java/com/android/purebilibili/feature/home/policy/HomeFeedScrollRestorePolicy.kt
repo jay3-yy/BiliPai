@@ -20,6 +20,7 @@ internal data class HomeFeedScrollAnchor(
     val firstVisibleVideoKey: String? = null,
     val viewportWidthPx: Int = 0,
     val columns: Int = 0,
+    val anchorItemViewportY: Int? = null,
 )
 
 internal val HomeFeedScrollAnchorSaver: Saver<HomeFeedScrollAnchor?, Any> = listSaver(
@@ -38,6 +39,7 @@ internal val HomeFeedScrollAnchorSaver: Saver<HomeFeedScrollAnchor?, Any> = list
                 anchor.firstVisibleVideoKey.orEmpty(),
                 anchor.viewportWidthPx,
                 anchor.columns,
+                anchor.anchorItemViewportY ?: Int.MIN_VALUE,
             )
         }
     },
@@ -56,6 +58,7 @@ internal val HomeFeedScrollAnchorSaver: Saver<HomeFeedScrollAnchor?, Any> = list
                 firstVisibleVideoKey = (values.getOrNull(7) as? String)?.takeIf { it.isNotBlank() },
                 viewportWidthPx = values.getOrNull(8) as? Int ?: 0,
                 columns = values.getOrNull(9) as? Int ?: 0,
+                anchorItemViewportY = (values.getOrNull(10) as? Int)?.takeIf { it != Int.MIN_VALUE },
             )
         }
     }
@@ -71,6 +74,7 @@ internal fun captureHomeFeedScrollAnchor(
     firstVisibleVideoKey: String? = null,
     viewportWidthPx: Int = 0,
     columns: Int = 0,
+    anchorItemViewportY: Int? = null,
 ): HomeFeedScrollAnchor {
     return HomeFeedScrollAnchor(
         category = category,
@@ -82,6 +86,7 @@ internal fun captureHomeFeedScrollAnchor(
         firstVisibleVideoKey = firstVisibleVideoKey,
         viewportWidthPx = viewportWidthPx,
         columns = columns,
+        anchorItemViewportY = anchorItemViewportY,
     )
 }
 
@@ -100,7 +105,22 @@ internal fun HomeFeedScrollAnchor.resolveReturnTarget(
         regularGrid = currentRegularGrid,
         firstVisibleItemIndex = currentVideoIndex,
         firstVisibleItemScrollOffset = if (sameLayout) firstVisibleItemScrollOffset else 0,
+        anchorItemViewportY = if (sameLayout) anchorItemViewportY else null,
     )
+}
+
+/**
+ * 瀑布流返回时优先按可见锚点纵坐标增量校准，避免 `waterfall.scrollToItem` 重置列归属导致卡片左右跳变。
+ * 返回 null 表示无法增量校准（如已滚出可见区或布局变化），调用方回退到 `scrollToItem`。
+ */
+internal fun resolveHomeWaterfallReturnScrollDeltaPx(
+    savedViewportY: Int?,
+    currentViewportY: Int?,
+    offsetTolerancePx: Int = 1,
+): Int? {
+    if (savedViewportY == null || currentViewportY == null) return null
+    val delta = currentViewportY - savedViewportY
+    return if (kotlin.math.abs(delta) > offsetTolerancePx) delta else 0
 }
 
 internal fun shouldRestoreHomeFeedScrollAnchor(

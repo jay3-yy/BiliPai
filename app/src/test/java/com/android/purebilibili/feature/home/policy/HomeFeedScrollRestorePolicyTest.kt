@@ -25,6 +25,27 @@ class HomeFeedScrollRestorePolicyTest {
         assertEquals(null, anchor.resolveReturnTarget(null, true, 1080, 2))
     }
 
+    @Test
+    fun waterfallReturnComputesVisibleDeltaAndDropsSavedViewportYOnLayoutChange() {
+        val anchor = captureHomeFeedScrollAnchor(
+            HomeCategory.RECOMMEND, PopularSubCategory.COMPREHENSIVE,
+            firstVisibleItemIndex = 9, firstVisibleItemScrollOffset = 60, headerOffsetPx = -10f,
+            regularGrid = false,
+            firstVisibleVideoKey = "home_video_BV9",
+            viewportWidthPx = 1080,
+            columns = 2,
+            anchorItemViewportY = -60,
+        )
+        val sameLayoutTarget = requireNotNull(anchor.resolveReturnTarget(9, false, 1080, 2))
+        assertEquals(-60, sameLayoutTarget.anchorItemViewportY)
+        assertEquals(48, resolveHomeWaterfallReturnScrollDeltaPx(sameLayoutTarget.anchorItemViewportY, -12))
+        assertEquals(0, resolveHomeWaterfallReturnScrollDeltaPx(sameLayoutTarget.anchorItemViewportY, -59))
+        assertEquals(null, resolveHomeWaterfallReturnScrollDeltaPx(sameLayoutTarget.anchorItemViewportY, null))
+
+        val changedColumnsTarget = requireNotNull(anchor.resolveReturnTarget(9, false, 1080, 3))
+        assertEquals(null, changedColumnsTarget.anchorItemViewportY)
+    }
+
 
     @Test
     fun changingLayoutKeepsItsOwnViewportInsteadOfApplyingTheOtherLayoutsIndex() {

@@ -1,7 +1,13 @@
 // 文件路径: data/repository/StoryRepository.kt
 package com.android.purebilibili.data.repository
 
+import com.android.purebilibili.core.network.AccountCookieSession
+import com.android.purebilibili.core.network.AppSignUtils
 import com.android.purebilibili.core.network.NetworkModule
+import com.android.purebilibili.core.network.TokenRefreshHelper
+import com.android.purebilibili.core.network.purposeAccount
+import com.android.purebilibili.core.store.AccountPurpose
+import com.android.purebilibili.core.store.TokenManager
 import com.android.purebilibili.data.model.response.StoryItem
 import com.android.purebilibili.data.model.response.getBestAudio
 import com.android.purebilibili.core.util.Logger
@@ -16,6 +22,62 @@ data class StoryPlayUrls(
     val videoUrl: String,
     val audioUrl: String?
 )
+
+internal fun shouldFallbackStoryToPersonalizedHome(
+    accessToken: String?,
+    hasWebLogin: Boolean,
+    aid: Long,
+    bvid: String,
+): Boolean {
+    return accessToken.isNullOrBlank() && hasWebLogin && aid <= 0L && bvid.isBlank()
+}
+
+internal fun buildSignedStoryFeedParams(
+    displayId: Int,
+    pageSize: Int,
+    aid: Long = 0L,
+    bvid: String = "",
+    accessToken: String? = null,
+    accessTokenPlatform: String = TokenManager.ACCESS_TOKEN_PLATFORM_ANDROID,
+    timestampSec: Long = AppSignUtils.getTimestamp(),
+): Map<String, String> {
+    val normalizedDisplayId = displayId.coerceAtLeast(1)
+    val normalizedPageSize = pageSize.coerceAtLeast(1)
+    val normalizedBvid = bvid.trim()
+    val hasToken = !accessToken.isNullOrBlank()
+    val useHd = hasToken && accessTokenPlatform == TokenManager.ACCESS_TOKEN_PLATFORM_ANDROID_HD
+    val useTv = hasToken && accessTokenPlatform == TokenManager.ACCESS_TOKEN_PLATFORM_TV
+
+    val params = linkedMapOf(
+        "build" to if (useHd) "2001100" else "8430300",
+        "c_locale" to "zh_CN",
+        "channel" to "master",
+        "disable_rcmd" to "0",
+        "display_id" to normalizedDisplayId.toString(),
+        "fnval" to "4048",
+        "fnver" to "0",
+        "force_host" to "0",
+        "fourk" to "1",
+        "mobi_app" to if (useHd) "android_hd" else "android",
+        "platform" to "android",
+        "ps" to normalizedPageSize.toString(),
+        "pull" to if (normalizedDisplayId <= 1) "true" else "false",
+        "qn" to "32",
+        "s_locale" to "zh_CN",
+        "ts" to timestampSec.toString(),
+    )
+    if (aid > 0L) params["aid"] = aid.toString()
+    if (normalizedBvid.isNotEmpty()) params["bvid"] = normalizedBvid
+    if (hasToken) {
+        params["access_key"] = requireNotNull(accessToken)
+    }
+
+    return when {
+        useHd -> AppSignUtils.signForAndroidHdLogin(params)
+        useTv -> AppSignUtils.signForTvApi(params)
+        else -> AppSignUtils.signForAndroidEncodedApi(params)
+    }
+}
 
 /**
  * 故事模式 (竖屏短视频) 数据仓库
@@ -37,17 +99,79 @@ object StoryRepository {
         displayId: Int = 1
     ): Result<List<StoryItem>> {
         return try {
-            val response = NetworkModule.storyApi.getStoryFeed(
-                displayId = displayId,
-                ps = pageSize,
-                aid = aid,
-                bvid = bvid
+            TokenManager.awaitRestore()
+            val account = try {
+                purposeAccount(AccountPurpose.RECOMMENDATION)
+            } catch (e: java.io.IOException) {
+                return Result.failure(e)
+            }
+            val token: String?
+            val platform: String
+            val hasWebLogin: Boolean
+            val session: AccountCookieSession
+            if (account != null) {
+                token = account.accessToken.takeIf { it.isNotBlank() }
+                platform = account.accessTokenPlatform
+                hasWebLogin = account.sessData.isNotBlank()
+                session = AccountCookieSession.from(account)
+            } else {
+                val mainState = synchronized(TokenManager) {
+                    Triple(
+                        TokenManager.accessTokenCache?.takeIf { it.isNotBlank() },
+                        TokenManager.accessTokenPlatformCache,
+                        !TokenManager.sessDataCache.isNullOrBlank(),
+                    )
+                }
+                token = mainState.first
+                platform = mainState.second
+                hasWebLogin = mainState.third
+                session = AccountCookieSession.main()
+            }
+
+            if (shouldFallbackStoryToPersonalizedHome(token, hasWebLogin, aid, bvid)) {
+                Logger.d(TAG, "已登录但缺少移动端 access_key，回退个性化推荐流避免返回游客冷启动内容")
+                return Result.failure(IllegalStateException("missing mobile access_key for personalized story feed"))
+            }
+
+            var response = NetworkModule.storyApi.getStoryFeedSigned(
+                params = buildSignedStoryFeedParams(
+                    displayId = displayId,
+                    pageSize = pageSize,
+                    aid = aid,
+                    bvid = bvid,
+                    accessToken = token,
+                    accessTokenPlatform = platform,
+                ),
+                accountSession = session,
             )
-            
+
+            // 主账号 TV token 过期时续期一次并重试，与首页移动端推荐链路一致。
+            if (response.code == -101 && account == null &&
+                token != null && platform == TokenManager.ACCESS_TOKEN_PLATFORM_TV
+            ) {
+                val context = NetworkModule.appContext
+                if (context != null && TokenRefreshHelper.refresh(context)) {
+                    val refreshedToken = TokenManager.accessTokenCache.orEmpty()
+                    if (refreshedToken.isNotBlank() && refreshedToken != token) {
+                        response = NetworkModule.storyApi.getStoryFeedSigned(
+                            params = buildSignedStoryFeedParams(
+                                displayId = displayId,
+                                pageSize = pageSize,
+                                aid = aid,
+                                bvid = bvid,
+                                accessToken = refreshedToken,
+                                accessTokenPlatform = platform,
+                            ),
+                            accountSession = session,
+                        )
+                    }
+                }
+            }
+
             if (response.code == 0 && response.data != null) {
                 val checkedResponseData = requireNotNull(response.data)
                 val items = checkedResponseData.items ?: emptyList()
-                Logger.d(TAG, " 获取故事流成功: ${items.size} 条视频")
+                Logger.d(TAG, " 获取故事流成功: ${items.size} 条视频 (personalized=${token != null})")
                 Result.success(items)
             } else {
                 Logger.e(TAG, " 获取故事流失败: code=${response.code}, msg=${response.message}")

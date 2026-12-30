@@ -48,12 +48,22 @@ internal enum class PlayerMenuStore(
     private val topShortcutKey = stringPreferencesKey("${prefix}_top_shortcut")
     private val bottomControlPlacementsKey = stringSetPreferencesKey("${prefix}_bottom_control_placements")
 
+    @Volatile
+    private var cachedConfiguration: PlayerMenuConfiguration? = null
+
+    internal fun peekCached(): PlayerMenuConfiguration? = cachedConfiguration
+
+    internal fun clearCachedForTest() {
+        cachedConfiguration = null
+    }
+
     fun configuration(context: Context) = context.settingsDataStore.data.map(::readConfiguration)
 
-    internal fun readConfiguration(preferences: Preferences): PlayerMenuConfiguration =
-        PlayerMenuConfiguration(
-            order = preferences[orderKey]?.split(',').orEmpty(),
-            hidden = preferences[hiddenKey] ?: defaultHidden,
+    internal fun readConfiguration(preferences: Preferences): PlayerMenuConfiguration {
+        val hasSavedConfiguration = preferences[orderKey] != null
+        val resolved = PlayerMenuConfiguration(
+            order = preferences[orderKey]?.split(',').orEmpty().filter { it.isNotEmpty() },
+            hidden = preferences[hiddenKey] ?: if (hasSavedConfiguration) emptySet() else defaultHidden,
             topShortcutId = preferences[topShortcutKey],
             bottomControlPlacements = preferences[bottomControlPlacementsKey].orEmpty().mapNotNull { value ->
                 val id = value.substringBefore(':')
@@ -61,6 +71,9 @@ internal enum class PlayerMenuStore(
                 PlayerBottomControlPlacement.entries.firstOrNull { it.storageValue == placement }?.let { id to it }
             }.toMap(),
         )
+        cachedConfiguration = resolved
+        return resolved
+    }
 
     suspend fun save(context: Context, configuration: PlayerMenuConfiguration) {
         context.settingsDataStore.edit { preferences ->
@@ -79,5 +92,6 @@ internal enum class PlayerMenuStore(
                 }
             }
         }
+        cachedConfiguration = configuration
     }
 }

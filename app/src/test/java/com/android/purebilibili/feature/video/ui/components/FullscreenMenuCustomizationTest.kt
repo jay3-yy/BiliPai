@@ -1,7 +1,11 @@
 package com.android.purebilibili.feature.video.ui.components
 
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.mutablePreferencesOf
+import androidx.datastore.preferences.core.stringPreferencesKey
 import com.android.purebilibili.core.store.player.PlayerBottomControlPlacement
 import com.android.purebilibili.core.store.player.PlayerMenuConfiguration
+import com.android.purebilibili.core.store.player.PlayerMenuStore
 import com.android.purebilibili.feature.video.ui.overlay.PlayerControlAnchor
 import com.android.purebilibili.feature.video.ui.overlay.resolveBottomActionOverflow
 import kotlin.test.Test
@@ -60,5 +64,22 @@ class FullscreenMenuCustomizationTest {
         guard.resolve(discard = true)
         assertTrue(closed)
         assertFalse(guard.dirty)
+    }
+
+    @Test
+    fun portraitMenuStoreCachesSavedConfigurationAndRespectsEmptyHiddenAfterSave() {
+        PlayerMenuStore.PORTRAIT.clearCachedForTest()
+        val initial = PlayerMenuStore.PORTRAIT.readConfiguration(emptyPreferences())
+        assertEquals(PlayerMenuStore.PORTRAIT.defaultHidden, initial.hidden)
+        assertEquals(initial, PlayerMenuStore.PORTRAIT.peekCached())
+
+        // Once order has been saved, missing/empty hidden set must not fall back to defaultHidden.
+        val savedWithAllVisible = mutablePreferencesOf(
+            stringPreferencesKey("portrait_more_menu_order") to "player_settings,like,favorite",
+        )
+        val restored = PlayerMenuStore.PORTRAIT.readConfiguration(savedWithAllVisible)
+        assertEquals(listOf("player_settings", "like", "favorite"), restored.order)
+        assertEquals(emptySet(), restored.hidden)
+        assertEquals(restored, PlayerMenuStore.PORTRAIT.peekCached())
     }
 }
