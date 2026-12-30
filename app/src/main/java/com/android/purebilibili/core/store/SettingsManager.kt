@@ -205,12 +205,16 @@ object SettingsManager {
         booleanPreferencesKey("long_press_speed_hint_close_enabled")
     internal val KEY_LONG_PRESS_SPEED_HINT_HIDDEN =
         booleanPreferencesKey("long_press_speed_hint_hidden")
+    internal val KEY_LONG_PRESS_SPEED_HINT_STYLE =
+        stringPreferencesKey("long_press_speed_hint_style")
     internal val KEY_LONG_PRESS_SPEED_LOCK_ENABLED =
         booleanPreferencesKey("long_press_speed_lock_enabled")
     internal val KEY_LONG_PRESS_SPEED_LOCK_FEEDBACK_ENABLED =
         booleanPreferencesKey("long_press_speed_lock_feedback_enabled")
     private val KEY_LONG_PRESS_SPEED_LOCK_HINT_SHOWN =
         booleanPreferencesKey("long_press_speed_lock_hint_shown")
+    private val KEY_LONG_PRESS_SPEED_SLIDE_HINT_SHOWN =
+        booleanPreferencesKey("long_press_speed_slide_hint_shown")
     private val KEY_LONG_PRESS_SPEED_HINT_SCALE =
         floatPreferencesKey("long_press_speed_hint_scale")
     private val KEY_LONG_PRESS_SPEED_HINT_ALPHA =
@@ -881,6 +885,9 @@ object SettingsManager {
             longPressSpeedHintCloseEnabled =
                 preferences[KEY_LONG_PRESS_SPEED_HINT_CLOSE_ENABLED] ?: false,
             longPressSpeedHintHidden = preferences[KEY_LONG_PRESS_SPEED_HINT_HIDDEN] ?: false,
+            longPressSpeedHintStyle = LongPressSpeedHintStyle.fromStorageValue(
+                preferences[KEY_LONG_PRESS_SPEED_HINT_STYLE]
+            ),
             longPressSpeedHintScale = normalizeLongPressSpeedHintScale(
                 preferences[KEY_LONG_PRESS_SPEED_HINT_SCALE] ?: LONG_PRESS_SPEED_HINT_DEFAULT_SCALE
             ),
@@ -992,9 +999,11 @@ object SettingsManager {
     internal const val CACHE_KEY_LONG_PRESS_SPEED_LOCK_FEEDBACK_ENABLED =
         "long_press_speed_lock_feedback_enabled"
     private const val CACHE_KEY_LONG_PRESS_SPEED_LOCK_HINT_SHOWN = "long_press_speed_lock_hint_shown"
+    private const val CACHE_KEY_LONG_PRESS_SPEED_SLIDE_HINT_SHOWN = "long_press_speed_slide_hint_shown"
     private const val CACHE_KEY_LONG_PRESS_SPEED_HINT_CLOSE_ENABLED =
         "long_press_speed_hint_close_enabled"
     internal const val CACHE_KEY_LONG_PRESS_SPEED_HINT_HIDDEN = "long_press_speed_hint_hidden"
+    internal const val CACHE_KEY_LONG_PRESS_SPEED_HINT_STYLE = "long_press_speed_hint_style"
     private const val CACHE_KEY_LONG_PRESS_SPEED_HINT_SCALE = "long_press_speed_hint_scale"
     private const val CACHE_KEY_LONG_PRESS_SPEED_HINT_ALPHA = "long_press_speed_hint_alpha"
     internal const val VIDEO_PAGE_STATUS_BAR_CACHE_PREFS = "video_page_status_bar_cache"
@@ -2274,6 +2283,21 @@ object SettingsManager {
             .getBoolean(CACHE_KEY_LONG_PRESS_SPEED_LOCK_HINT_SHOWN, false)
     }
 
+    suspend fun setLongPressSpeedSlideHintShown(context: Context, shown: Boolean) {
+        context.getSharedPreferences(LONG_PRESS_SPEED_LOCK_CACHE_PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(CACHE_KEY_LONG_PRESS_SPEED_SLIDE_HINT_SHOWN, shown)
+            .apply()
+        context.settingsDataStore.edit { preferences ->
+            preferences[KEY_LONG_PRESS_SPEED_SLIDE_HINT_SHOWN] = shown
+        }
+    }
+
+    fun getLongPressSpeedSlideHintShownSync(context: Context): Boolean {
+        return context.getSharedPreferences(LONG_PRESS_SPEED_LOCK_CACHE_PREFS, Context.MODE_PRIVATE)
+            .getBoolean(CACHE_KEY_LONG_PRESS_SPEED_SLIDE_HINT_SHOWN, false)
+    }
+
     /** 隐藏开关：是否在长按倍速浮层显示 ×。默认 false。不进入设置 UI。 */
     fun getLongPressSpeedHintCloseEnabled(context: Context): Flow<Boolean> =
         context.settingsDataStore.data
@@ -2311,6 +2335,28 @@ object SettingsManager {
     fun getLongPressSpeedHintHiddenSync(context: Context): Boolean =
         context.getSharedPreferences(LONG_PRESS_SPEED_LOCK_CACHE_PREFS, Context.MODE_PRIVATE)
             .getBoolean(CACHE_KEY_LONG_PRESS_SPEED_HINT_HIDDEN, false)
+
+    fun getLongPressSpeedHintStyle(context: Context): Flow<LongPressSpeedHintStyle> =
+        context.settingsDataStore.data
+            .map { preferences ->
+                LongPressSpeedHintStyle.fromStorageValue(preferences[KEY_LONG_PRESS_SPEED_HINT_STYLE])
+            }.distinctUntilChanged()
+
+    suspend fun setLongPressSpeedHintStyle(context: Context, style: LongPressSpeedHintStyle) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[KEY_LONG_PRESS_SPEED_HINT_STYLE] = style.storageValue
+        }
+        context.getSharedPreferences(LONG_PRESS_SPEED_LOCK_CACHE_PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString(CACHE_KEY_LONG_PRESS_SPEED_HINT_STYLE, style.storageValue)
+            .apply()
+    }
+
+    fun getLongPressSpeedHintStyleSync(context: Context): LongPressSpeedHintStyle =
+        LongPressSpeedHintStyle.fromStorageValue(
+            context.getSharedPreferences(LONG_PRESS_SPEED_LOCK_CACHE_PREFS, Context.MODE_PRIVATE)
+                .getString(CACHE_KEY_LONG_PRESS_SPEED_HINT_STYLE, null)
+        )
 
     fun getLongPressSpeedHintScale(context: Context): Flow<Float> = context.settingsDataStore.data
         .map { preferences ->
@@ -5886,6 +5932,7 @@ object SettingsManager {
         val longPressSpeed: Float = DEFAULT_LONG_PRESS_SPEED,
         val longPressSpeedHintCloseEnabled: Boolean = false,
         val longPressSpeedHintHidden: Boolean = false,
+        val longPressSpeedHintStyle: LongPressSpeedHintStyle = LongPressSpeedHintStyle.RING,
         val longPressSpeedHintScale: Float = LONG_PRESS_SPEED_HINT_DEFAULT_SCALE,
         val longPressSpeedHintAlpha: Float = LONG_PRESS_SPEED_HINT_DEFAULT_ALPHA,
         val doubleTapSeekEnabled: Boolean = false,
@@ -5910,6 +5957,9 @@ object SettingsManager {
                     ),
                     longPressSpeedHintCloseEnabled = preferences[KEY_LONG_PRESS_SPEED_HINT_CLOSE_ENABLED] ?: false,
                     longPressSpeedHintHidden = preferences[KEY_LONG_PRESS_SPEED_HINT_HIDDEN] ?: false,
+                    longPressSpeedHintStyle = LongPressSpeedHintStyle.fromStorageValue(
+                        preferences[KEY_LONG_PRESS_SPEED_HINT_STYLE]
+                    ),
                     longPressSpeedHintScale = normalizeLongPressSpeedHintScale(
                         preferences[KEY_LONG_PRESS_SPEED_HINT_SCALE] ?: LONG_PRESS_SPEED_HINT_DEFAULT_SCALE
                     ),

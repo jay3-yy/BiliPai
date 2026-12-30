@@ -22,6 +22,7 @@ import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppText
 
 import android.app.Activity
+import com.android.purebilibili.feature.video.screen.resolveSystemPlayerOrientationOverride
 import android.content.Context
 import android.content.pm.ActivityInfo
 import com.android.purebilibili.core.util.LocalAppWindowAdaptiveInfo
@@ -155,6 +156,7 @@ import com.android.purebilibili.feature.video.ui.section.PlayerFeedbackSnackbarH
 import com.android.purebilibili.feature.video.ui.section.BindLongPressSlideSpeedEffects
 import com.android.purebilibili.feature.video.ui.section.LONG_PRESS_CONTINUOUS_SPEED_DEADZONE_DP
 import com.android.purebilibili.feature.video.ui.section.LONG_PRESS_CONTINUOUS_SPEED_STEP_DP
+import com.android.purebilibili.feature.video.ui.section.LONG_PRESS_SLIDE_AXIS_LOCK_DP
 import com.android.purebilibili.feature.video.ui.section.LONG_PRESS_SLIDE_SPEED_STEP_DP
 import com.android.purebilibili.feature.video.ui.section.LongPressSlideSpeedSessionState
 import com.android.purebilibili.feature.video.ui.section.VideoPlayerJumpAheadChip
@@ -291,6 +293,7 @@ fun OfflineVideoPlayerScreen(
                 longPressSpeedLockEnabled = SettingsManager.getLongPressSpeedLockEnabledSync(context),
                 longPressSpeedLockFeedbackEnabled = SettingsManager.getLongPressSpeedLockFeedbackEnabledSync(context),
                 longPressSpeedHintHidden = SettingsManager.getLongPressSpeedHintHiddenSync(context),
+                longPressSpeedHintStyle = SettingsManager.getLongPressSpeedHintStyleSync(context),
                 longPressSpeedHintScale = SettingsManager.getLongPressSpeedHintScaleSync(context),
                 longPressSpeedHintAlpha = SettingsManager.getLongPressSpeedHintAlphaSync(context),
             )
@@ -755,9 +758,28 @@ fun OfflineVideoPlayerScreen(
     val hideGlobalStatusBar = com.android.purebilibili.core.ui.LocalHideGlobalStatusBar.current
     val appOrientationPolicy = com.android.purebilibili.core.util.LocalAppOrientationPolicy.current
 
+    val offlineFullscreenMode = fullscreenMode ?: FullscreenMode.AUTO
+    val isOfflineOrientationDriven =
+        appOrientationPolicy != com.android.purebilibili.core.store.AppOrientationPolicy.LOCK_LANDSCAPE &&
+            com.android.purebilibili.core.util.shouldUsePhonePlayerOrientation(displayContext) &&
+            !displayContext.usesInWindowFullscreen &&
+            offlineFullscreenMode != FullscreenMode.NONE &&
+            offlineFullscreenMode != FullscreenMode.VERTICAL &&
+            !(offlineFullscreenMode == FullscreenMode.AUTO && isVerticalVideo)
+    val systemOrientation = resolveSystemPlayerOrientationOverride(
+        policy = appOrientationPolicy,
+        systemAutoRotateEnabled = systemAutoRotateEnabled,
+        orientationDriven = isOfflineOrientationDriven && fullscreenMode != null && !isOfflineInPipMode &&
+            !isOfflineActivityInMultiWindowMode && displayContext.foldPosture != com.android.purebilibili.core.util.AppFoldPosture.Tabletop &&
+            task?.isAudioOnly == false,
+        manualFullscreenRequested = manualFullscreenRequested,
+        manualPortraitHoldActive = manualPortraitHoldActive,
+        isScreenLocked = isFullscreen && isScreenLocked,
+    )
+
     fun applyWindowMode(fullscreen: Boolean, mode: FullscreenMode) {
         val act = getActivity() ?: return
-        val requestedOrientation = when (
+        val requestedOrientation = systemOrientation ?: when (
             resolveOfflineRequestedOrientationMode(
                 isFullscreen = fullscreen,
                 displayContext = displayContext,
@@ -809,7 +831,7 @@ fun OfflineVideoPlayerScreen(
         isScreenLocked = false
         val nextFullscreen = !isFullscreen
         manualFullscreenRequested = nextFullscreen
-        manualPortraitHoldActive = !nextFullscreen
+        manualPortraitHoldActive = !nextFullscreen && isOfflineOrientationDriven && !isOfflineActivityInMultiWindowMode
         isFullscreen = nextFullscreen
     }
 
@@ -1136,9 +1158,16 @@ fun OfflineVideoPlayerScreen(
         }
         previousOfflineDisplayRole = displayContext.foldableDisplayRole
     }
+    LaunchedEffect(systemOrientation, configuration.orientation, isScreenLocked, currentTaskId) {
+        if (!isScreenLocked && systemOrientation == ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) {
+            isFullscreen = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+            if (isFullscreen) hasAutoEnteredFullscreen = true
+        }
+    }
     LaunchedEffect(
         activity,
         displayContext,
+        systemOrientation,
         isFullscreen,
         fullscreenMode,
         isVerticalVideo,
@@ -1147,15 +1176,8 @@ fun OfflineVideoPlayerScreen(
     ) {
         fullscreenMode?.let { applyWindowMode(isFullscreen, it) }
     }
-    val offlineFullscreenMode = fullscreenMode ?: FullscreenMode.AUTO
-    val isOfflineOrientationDriven =
-        appOrientationPolicy != com.android.purebilibili.core.store.AppOrientationPolicy.LOCK_LANDSCAPE &&
-            com.android.purebilibili.core.util.shouldUsePhonePlayerOrientation(displayContext) &&
-            !displayContext.usesInWindowFullscreen &&
-            offlineFullscreenMode != FullscreenMode.NONE &&
-            offlineFullscreenMode != FullscreenMode.VERTICAL &&
-            !(offlineFullscreenMode == FullscreenMode.AUTO && isVerticalVideo)
     com.android.purebilibili.feature.video.screen.PhoneAutoRotateSensorEffect(
+        appOrientationPolicy = appOrientationPolicy,
         activity = activity,
         displayContext = displayContext,
         enabled = fullscreenMode != null && !isScreenLocked,
@@ -1589,12 +1611,15 @@ fun OfflineVideoPlayerScreen(
                                 if (!isLongPressing || isMultiTouchActive) return@detectDragGesturesAfterLongPress
                                 accumulatedDragX += dragAmount.x
                                 accumulatedDragY += dragAmount.y
-                                if (!longPressSpeedLocked && abs(accumulatedDragX) > abs(accumulatedDragY)) {
-                                    longPressSlideSession.handleHorizontalSlide(
+                                if (!longPressSpeedLocked) {
+                                    longPressSlideSession.handleSlide(
                                         mode = longPressSlideMode,
                                         baseSpeed = longPressSpeed,
                                         currentSpeed = effectiveLongPressSpeed,
                                         accumulatedDragXPx = accumulatedDragX,
+                                        accumulatedDragYPx = accumulatedDragY,
+                                        axisLockThresholdPx = LONG_PRESS_SLIDE_AXIS_LOCK_DP.dp.toPx(),
+                                        allowVerticalSlide = !speedLockEnabled,
                                         deadzonePx = LONG_PRESS_CONTINUOUS_SPEED_DEADZONE_DP.dp.toPx(),
                                         continuousStepPx = LONG_PRESS_CONTINUOUS_SPEED_STEP_DP.dp.toPx(),
                                         presetStepPx = LONG_PRESS_SLIDE_SPEED_STEP_DP.dp.toPx(),
@@ -2011,6 +2036,8 @@ fun OfflineVideoPlayerScreen(
                 effectiveLongPressSpeed = effectiveLongPressSpeed,
                 slideMode = longPressSlideMode,
                 isSlidingSpeed = longPressSlideSession.isSlidingSpeed,
+                hintStyle = playerInteractionSettings.longPressSpeedHintStyle,
+                longPressSpeedLockEnabled = speedLockEnabled,
                 longPressSpeedHintScale = playerInteractionSettings.longPressSpeedHintScale,
                 longPressSpeedHintAlpha = playerInteractionSettings.longPressSpeedHintAlpha,
                 longPressSpeedHintCloseEnabled = playerInteractionSettings.longPressSpeedHintCloseEnabled,

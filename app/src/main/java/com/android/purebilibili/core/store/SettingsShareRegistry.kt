@@ -696,6 +696,7 @@ internal object SettingsShareRegistry {
                 SettingsShareSection.GESTURE,
             ),
             BooleanShareablePreferenceDefinition(KEY_LONG_PRESS_SPEED_HINT_HIDDEN, SettingsShareSection.GESTURE),
+            StringShareablePreferenceDefinition(KEY_LONG_PRESS_SPEED_HINT_STYLE, SettingsShareSection.GESTURE),
             FloatShareablePreferenceDefinition(
                 KEY_SUBTITLE_VERTICAL_OFFSET_FRACTION,
                 SettingsShareSection.GESTURE
@@ -1169,6 +1170,9 @@ internal object SettingsShareRegistry {
             imported(KEY_LONG_PRESS_SPEED_LOCK_ENABLED, false)?.let { putBoolean(CACHE_KEY_LONG_PRESS_SPEED_LOCK_ENABLED, it) }
             imported(KEY_LONG_PRESS_SPEED_LOCK_FEEDBACK_ENABLED, true)?.let { putBoolean(CACHE_KEY_LONG_PRESS_SPEED_LOCK_FEEDBACK_ENABLED, it) }
             imported(KEY_LONG_PRESS_SPEED_HINT_HIDDEN, false)?.let { putBoolean(CACHE_KEY_LONG_PRESS_SPEED_HINT_HIDDEN, it) }
+            imported(KEY_LONG_PRESS_SPEED_HINT_STYLE, LongPressSpeedHintStyle.RING.storageValue)?.let {
+                putString(CACHE_KEY_LONG_PRESS_SPEED_HINT_STYLE, LongPressSpeedHintStyle.fromStorageValue(it).storageValue)
+            }
         }.apply()
         fun syncToggle(key: Preferences.Key<Boolean>, file: String, cacheKey: String, default: Boolean) {
             imported(key, default)?.let {

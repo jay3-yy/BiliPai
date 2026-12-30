@@ -262,6 +262,7 @@ private fun PlaybackSettingsContent(
     val defaultPlaybackSpeed by remember(context) { com.android.purebilibili.core.store.SettingsManager.getDefaultPlaybackSpeed(context) }.collectAsStateWithLifecycle(initialValue = 1.0f)
     val rememberLastPlaybackSpeed by remember(context) { com.android.purebilibili.core.store.SettingsManager.getRememberLastPlaybackSpeed(context) }.collectAsStateWithLifecycle(initialValue = false)
     val longPressSpeedHintHidden = playerConfiguration.longPressSpeedHintHidden
+    val longPressSpeedHintStyle = playerConfiguration.longPressSpeedHintStyle
     val longPressSpeedHintScale = playerConfiguration.longPressSpeedHintScale
     val longPressSpeedHintAlpha = playerConfiguration.longPressSpeedHintAlpha
     val videoCodecPreference = playbackPreferences.videoCodecPreference
@@ -684,21 +685,35 @@ SettingsItemAnchor("playback.data_saver_mode") {
                             )
                                 }
                         AppPreferenceDivider()
+                        val longPressSpeedLockEnabled by remember(context) {
+                            SettingsManager.getLongPressSpeedLockEnabled(context)
+                        }.collectAsStateWithLifecycle(
+                            initialValue = remember(context) { SettingsManager.getLongPressSpeedLockEnabledSync(context) }
+                        )
                         val longPressSpeedSlideMode by remember(context) {
                             SettingsManager.getLongPressSpeedSlideMode(context)
                         }.collectAsStateWithLifecycle(initialValue = com.android.purebilibili.core.store.LongPressSpeedSlideMode.PRESETS)
                         SettingsItemAnchor("playback.long_press_speed_slide_adjust_enabled") {
+                            val slideBaseSubtitle = when (longPressSpeedSlideMode) {
+                                com.android.purebilibili.core.store.LongPressSpeedSlideMode.OFF ->
+                                    stringResource(R.string.pb_slide_adjust_off)
+                                com.android.purebilibili.core.store.LongPressSpeedSlideMode.PRESETS ->
+                                    stringResource(R.string.pb_slide_adjust_presets)
+                                com.android.purebilibili.core.store.LongPressSpeedSlideMode.CONTINUOUS ->
+                                    stringResource(R.string.pb_slide_adjust_continuous)
+                            }
+                            val slideSubtitle = if (
+                                longPressSpeedLockEnabled &&
+                                longPressSpeedSlideMode != com.android.purebilibili.core.store.LongPressSpeedSlideMode.OFF
+                            ) {
+                                "$slideBaseSubtitle\n${stringResource(R.string.pb_slide_adjust_lock_active_note)}"
+                            } else {
+                                slideBaseSubtitle
+                            }
                             SettingsSingleChoicePreference(
                                 icon = rememberSettingsSemanticIcon(SettingsIconRole.LONG_PRESS_SPEED_SLIDE),
                                 title = playbackSettingTitle("playback.long_press_speed_slide_adjust_enabled", context),
-                                subtitle = when (longPressSpeedSlideMode) {
-                                    com.android.purebilibili.core.store.LongPressSpeedSlideMode.OFF ->
-                                        stringResource(R.string.pb_slide_adjust_off)
-                                    com.android.purebilibili.core.store.LongPressSpeedSlideMode.PRESETS ->
-                                        stringResource(R.string.pb_slide_adjust_presets)
-                                    com.android.purebilibili.core.store.LongPressSpeedSlideMode.CONTINUOUS ->
-                                        stringResource(R.string.pb_slide_adjust_continuous)
-                                },
+                                subtitle = slideSubtitle,
                                 options = listOf(
                                     AppSegmentOption(
                                         com.android.purebilibili.core.store.LongPressSpeedSlideMode.OFF,
@@ -721,14 +736,13 @@ SettingsItemAnchor("playback.data_saver_mode") {
                                 },
                                 iconTint = AppContentColors.secondaryText(),
                             )
-                            LongPressSlideSpeedLivePreview(mode = longPressSpeedSlideMode)
+                            LongPressSlideSpeedLivePreview(
+                                mode = longPressSpeedSlideMode,
+                                hintStyle = longPressSpeedHintStyle,
+                                hintAlpha = longPressSpeedHintAlpha,
+                            )
                         }
                         AppPreferenceDivider()
-                        val longPressSpeedLockEnabled by remember(context) {
-                            SettingsManager.getLongPressSpeedLockEnabled(context)
-                        }.collectAsStateWithLifecycle(
-                            initialValue = remember(context) { SettingsManager.getLongPressSpeedLockEnabledSync(context) }
-                        )
                         SettingsItemAnchor("playback.long_press_speed_lock_enabled") {
                             AppSwitchPreference(
                                 icon = rememberSettingsSemanticIcon(SettingsIconRole.FULLSCREEN_LOCK),
@@ -788,6 +802,41 @@ SettingsItemAnchor("playback.data_saver_mode") {
                             )
                         }
                         var showSpeedHintAppearance by rememberSaveable { mutableStateOf(false) }
+                        AppPreferenceDivider()
+                        SettingsItemAnchor("playback.long_press_speed_hint_style") {
+                            SettingsSingleChoicePreference(
+                                icon = rememberSettingsSemanticIcon(SettingsIconRole.PLAYBACK_SPEED),
+                                title = playbackSettingTitle("playback.long_press_speed_hint_style", context),
+                                subtitle = if (longPressSpeedHintHidden) {
+                                    stringResource(R.string.pb_speed_hint_style_hidden_note)
+                                } else {
+                                    when (longPressSpeedHintStyle) {
+                                        com.android.purebilibili.core.store.LongPressSpeedHintStyle.PILL ->
+                                            stringResource(R.string.pb_speed_hint_style_pill_subtitle)
+                                        com.android.purebilibili.core.store.LongPressSpeedHintStyle.RING ->
+                                            stringResource(R.string.pb_speed_hint_style_ring_subtitle)
+                                    }
+                                },
+                                options = listOf(
+                                    AppSegmentOption(
+                                        com.android.purebilibili.core.store.LongPressSpeedHintStyle.PILL,
+                                        stringResource(R.string.pb_enum_speed_hint_style_pill),
+                                    ),
+                                    AppSegmentOption(
+                                        com.android.purebilibili.core.store.LongPressSpeedHintStyle.RING,
+                                        stringResource(R.string.pb_enum_speed_hint_style_ring),
+                                    ),
+                                ),
+                                selectedValue = longPressSpeedHintStyle,
+                                enabled = !longPressSpeedHintHidden,
+                                onSelectionChange = { style ->
+                                    scope.launch {
+                                        SettingsManager.setLongPressSpeedHintStyle(context, style)
+                                    }
+                                },
+                                iconTint = AppContentColors.secondaryText(),
+                            )
+                        }
                         if (!longPressSpeedHintHidden) {
                             AppPreferenceDivider()
                             AppPreference(
@@ -817,6 +866,17 @@ SettingsItemAnchor("playback.data_saver_mode") {
                                     LONG_PRESS_SPEED_HINT_STEP
                                 ).roundToInt() - 1
                             var hintScale by remember(longPressSpeedHintScale) { mutableFloatStateOf(longPressSpeedHintScale) }
+                            val hintAlphaSteps = (
+                                (LONG_PRESS_SPEED_HINT_ALPHA_MAX - LONG_PRESS_SPEED_HINT_ALPHA_MIN) /
+                                    LONG_PRESS_SPEED_HINT_STEP
+                                ).roundToInt() - 1
+                            var hintAlpha by remember(longPressSpeedHintAlpha) { mutableFloatStateOf(longPressSpeedHintAlpha) }
+                            LongPressSpeedHintAppearancePreview(
+                                hintStyle = longPressSpeedHintStyle,
+                                speed = longPressSpeed,
+                                hintScale = hintScale,
+                                hintAlpha = hintAlpha,
+                            )
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically
@@ -858,11 +918,6 @@ SettingsItemAnchor("playback.data_saver_mode") {
                                 steps = hintScaleSteps
                             )
 
-                            val hintAlphaSteps = (
-                                (LONG_PRESS_SPEED_HINT_ALPHA_MAX - LONG_PRESS_SPEED_HINT_ALPHA_MIN) /
-                                    LONG_PRESS_SPEED_HINT_STEP
-                                ).roundToInt() - 1
-                            var hintAlpha by remember(longPressSpeedHintAlpha) { mutableFloatStateOf(longPressSpeedHintAlpha) }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically
@@ -4653,7 +4708,89 @@ SettingsItemAnchor("playback.player_insight_mode") {
 }
 
 @Composable
-private fun LongPressSlideSpeedLivePreview(mode: com.android.purebilibili.core.store.LongPressSpeedSlideMode) {
+private fun LongPressSpeedHintAppearancePreview(
+    hintStyle: com.android.purebilibili.core.store.LongPressSpeedHintStyle,
+    speed: Float,
+    hintScale: Float,
+    hintAlpha: Float,
+) {
+    val previewShape = AppShapes.container(ContainerLevel.Field)
+    val stageGradient = remember {
+        androidx.compose.ui.graphics.Brush.linearGradient(
+            listOf(Color(0xFF1A2230), Color(0xFF283548), Color(0xFF18202C)),
+        )
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(92.dp)
+            .clip(previewShape)
+            .background(stageGradient)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f), previewShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (hintStyle == com.android.purebilibili.core.store.LongPressSpeedHintStyle.RING) {
+            com.android.purebilibili.feature.video.ui.section.LongPressSpeedRingBadge(
+                speed = speed,
+                locked = false,
+                isSlidingSpeed = false,
+                scale = hintScale,
+                alpha = hintAlpha,
+                glass = false,
+                reduceMotion = true,
+                contentDescription = com.android.purebilibili.feature.video.ui.section
+                    .formatLongPressSpeedLabel(speed),
+            )
+        } else {
+            val pillShape = AppShapes.scaledContainer(ContainerLevel.Field, hintScale)
+            val tint = Color.Black.copy(alpha = (hintAlpha * 1.12f).coerceIn(0.32f, 0.90f))
+            AppSurface(
+                shape = pillShape,
+                color = tint,
+                contentColor = Color.White,
+                tonalElevation = 0.dp,
+                modifier = Modifier.border(1.dp, Color.White.copy(alpha = 0.14f), pillShape),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp * hintScale),
+                    modifier = Modifier.padding(
+                        horizontal = 10.dp * hintScale,
+                        vertical = 6.dp * hintScale,
+                    ),
+                ) {
+                    AppText(
+                        text = stringResource(R.string.w10v_fast_playback),
+                        maxLines = 1,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = MaterialTheme.typography.bodyMedium.fontSize * hintScale,
+                            fontWeight = FontWeight.Medium,
+                        ),
+                        color = Color.White.copy(alpha = 0.88f),
+                    )
+                    AppText(
+                        text = com.android.purebilibili.feature.video.ui.section
+                            .formatLongPressSpeedLabel(speed),
+                        maxLines = 1,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = MaterialTheme.typography.bodyMedium.fontSize * hintScale,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        color = Color.White,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LongPressSlideSpeedLivePreview(
+    mode: com.android.purebilibili.core.store.LongPressSpeedSlideMode,
+    hintStyle: com.android.purebilibili.core.store.LongPressSpeedHintStyle =
+        com.android.purebilibili.core.store.LongPressSpeedHintStyle.RING,
+    hintAlpha: Float = 0.65f,
+) {
     val enabled = mode != com.android.purebilibili.core.store.LongPressSpeedSlideMode.OFF
     val isContinuous = mode == com.android.purebilibili.core.store.LongPressSpeedSlideMode.CONTINUOUS
     androidx.compose.animation.AnimatedVisibility(visible = enabled) {
@@ -4735,11 +4872,25 @@ private fun LongPressSlideSpeedLivePreview(mode: com.android.purebilibili.core.s
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
-                    com.android.purebilibili.feature.video.ui.section.AnimatedBlurredSpeedText(
-                        speed = previewSpeed,
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = primary,
-                    )
+                    if (hintStyle == com.android.purebilibili.core.store.LongPressSpeedHintStyle.RING) {
+                        com.android.purebilibili.feature.video.ui.section.LongPressSpeedRingBadge(
+                            speed = previewSpeed,
+                            locked = false,
+                            isSlidingSpeed = false,
+                            scale = 0.82f,
+                            alpha = hintAlpha,
+                            glass = false,
+                            reduceMotion = !gate.active,
+                            contentDescription = com.android.purebilibili.feature.video.ui.section
+                                .formatLongPressSpeedLabel(previewSpeed),
+                        )
+                    } else {
+                        com.android.purebilibili.feature.video.ui.section.AnimatedBlurredSpeedText(
+                            speed = previewSpeed,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = primary,
+                        )
+                    }
                 }
                 BoxWithConstraints(
                     modifier = Modifier

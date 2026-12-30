@@ -1132,6 +1132,7 @@ private fun VideoPlayerSectionContent(
     val currentLongPressSpeedLockFeedbackEnabled by rememberUpdatedState(longPressSpeedLockFeedbackEnabled)
     val longPressSpeedHintCloseEnabled = playerInteractionSettings.longPressSpeedHintCloseEnabled
     val longPressSpeedHintHidden = playerInteractionSettings.longPressSpeedHintHidden
+    val longPressSpeedHintStyle = playerInteractionSettings.longPressSpeedHintStyle
     val twoFingerVerticalSpeedEnabled = playerInteractionSettings.twoFingerVerticalSpeedEnabled
     val twoFingerHorizontalSpeedEnabled = playerInteractionSettings.twoFingerHorizontalSpeedEnabled
     val twoFingerSpeedMode = remember(
@@ -2228,6 +2229,7 @@ private fun VideoPlayerSectionContent(
             longPressSpeedLockSensitivity = longPressSpeedLockSensitivity,
             longPressSpeedHintDismissed = longPressSpeedHintDismissed,
             longPressSpeedHintHidden = longPressSpeedHintHidden,
+            longPressSpeedHintStyle = longPressSpeedHintStyle,
             longPressSlideSession = longPressSlideSession,
             effectiveLongPressSpeedProvider = { effectiveLongPressSpeed },
             longPressSpeedHintScale = longPressSpeedHintScale,
@@ -4259,6 +4261,7 @@ private fun BoxScope.VideoPlayerInteractiveFeedbackOverlays(
     longPressSpeedLockSensitivity: LongPressSpeedLockSensitivityPolicy,
     longPressSpeedHintDismissed: Boolean,
     longPressSpeedHintHidden: Boolean,
+    longPressSpeedHintStyle: com.android.purebilibili.core.store.LongPressSpeedHintStyle,
     longPressSlideSession: LongPressSlideSpeedSessionState,
     effectiveLongPressSpeedProvider: () -> Float,
     longPressSpeedHintScale: Float,
@@ -4434,6 +4437,7 @@ private fun BoxScope.VideoPlayerInteractiveFeedbackOverlays(
         longPressSpeedLocked = longPressSpeedLocked,
         longPressSpeedHintDismissed = longPressSpeedHintDismissed,
         longPressSpeedHintHidden = longPressSpeedHintHidden,
+        longPressSpeedHintStyle = longPressSpeedHintStyle,
         longPressSlideSession = longPressSlideSession,
         effectiveLongPressSpeed = effectiveLongPressSpeedProvider,
         longPressSpeedHintScale = longPressSpeedHintScale,
@@ -4441,6 +4445,7 @@ private fun BoxScope.VideoPlayerInteractiveFeedbackOverlays(
         longPressSpeedHintCloseEnabled = longPressSpeedHintCloseEnabled,
         gestureMotionSpec = gestureMotionSpec,
         longPressSpeedSlideMode = longPressSpeedSlideMode,
+        longPressSpeedLockEnabled = longPressSpeedLockEnabled,
         onDismiss = onDismissLongPressSpeedHint,
         contentTopInset = state.contentTopInset,
     )
@@ -5859,14 +5864,16 @@ private fun Modifier.withPlayerLongPressSpeedGesture(
                 if (
                     longPressSpeedSlideAdjustEnabled &&
                     isLongPressing &&
-                    !longPressSpeedLocked &&
-                    kotlin.math.abs(totalDragDistanceX) > kotlin.math.abs(totalDragDistanceY)
+                    !longPressSpeedLocked
                 ) {
-                    longPressSlideSession.handleHorizontalSlide(
+                    longPressSlideSession.handleSlide(
                         mode = longPressSpeedSlideMode,
                         baseSpeed = longPressSlideBaseSpeed,
                         currentSpeed = effectiveLongPressSpeed,
                         accumulatedDragXPx = totalDragDistanceX,
+                        accumulatedDragYPx = totalDragDistanceY,
+                        axisLockThresholdPx = LONG_PRESS_SLIDE_AXIS_LOCK_DP.dp.toPx(),
+                        allowVerticalSlide = !longPressSpeedLockEnabled,
                         deadzonePx = LONG_PRESS_CONTINUOUS_SPEED_DEADZONE_DP.dp.toPx(),
                         continuousStepPx = LONG_PRESS_CONTINUOUS_SPEED_STEP_DP.dp.toPx(),
                         presetStepPx = LONG_PRESS_SLIDE_SPEED_STEP_DP.dp.toPx(),
@@ -6766,6 +6773,7 @@ private fun BoxScope.VideoPlayerLongPressSpeedFeedback(
     longPressSpeedLocked: Boolean,
     longPressSpeedHintDismissed: Boolean,
     longPressSpeedHintHidden: Boolean,
+    longPressSpeedHintStyle: com.android.purebilibili.core.store.LongPressSpeedHintStyle,
     longPressSlideSession: LongPressSlideSpeedSessionState,
     effectiveLongPressSpeed: () -> Float,
     longPressSpeedHintScale: Float,
@@ -6773,6 +6781,7 @@ private fun BoxScope.VideoPlayerLongPressSpeedFeedback(
     longPressSpeedHintCloseEnabled: Boolean,
     gestureMotionSpec: VideoGestureMotionSpec,
     longPressSpeedSlideMode: LongPressSpeedSlideMode,
+    longPressSpeedLockEnabled: Boolean,
     onDismiss: () -> Unit,
     contentTopInset: Dp,
 ) {
@@ -6803,6 +6812,8 @@ private fun BoxScope.VideoPlayerLongPressSpeedFeedback(
         isManualSwitchFeedback = manualSpeedHintActive,
         slideMode = longPressSpeedSlideMode,
         isSlidingSpeed = longPressSlideSession.isSlidingSpeed,
+        hintStyle = longPressSpeedHintStyle,
+        longPressSpeedLockEnabled = longPressSpeedLockEnabled,
         // 非沉浸状态栏下继续按系统 inset 避让，沿用原有各材质与窗口布局。
         modifier = Modifier
             .align(Alignment.TopCenter)
@@ -7665,6 +7676,8 @@ private fun rememberSectionInteractionSettings(
                 .getLongPressSpeedHintCloseEnabledSync(context),
             longPressSpeedHintHidden = com.android.purebilibili.core.store.SettingsManager
                 .getLongPressSpeedHintHiddenSync(context),
+            longPressSpeedHintStyle = com.android.purebilibili.core.store.SettingsManager
+                .getLongPressSpeedHintStyleSync(context),
             longPressSpeedHintScale = com.android.purebilibili.core.store.SettingsManager
                 .getLongPressSpeedHintScaleSync(context),
             longPressSpeedHintAlpha = com.android.purebilibili.core.store.SettingsManager

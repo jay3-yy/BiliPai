@@ -352,7 +352,7 @@
     <string name="w16a_sdesc_fs_action_cnt">横屏与竖屏全屏播放时，点赞、评论、收藏按钮右上角显示主题色数量，支持分别关闭；与播放器内设置同步</string>
     <string name="w16a_sdesc_top_actions">横屏顶部显示点赞/投币/分享等快捷操作；关闭后隐藏横屏顶部互动按钮，保留返回与更多入口</string>
     <string name="w16a_sdesc_online_cnt">在视频详情和播放器中显示同时观看人数；不影响视频卡片</string>
-    <string name="w16a_sdesc_lp_slide_spd">长按临时倍速时左右滑动调节 0.5x–5.0x 倍率，可选档位换挡或 0.1x 无极调速；关闭后保持固定长按倍速</string>
+    <string name="w16a_sdesc_lp_slide_spd">长按临时倍速时上下或左右滑动调节 0.5x–5.0x 倍率，可选档位换挡或 0.1x 无极调速；关闭后保持固定长按倍速</string>
     <string name="w16a_sdesc_jump_ahead">双击快进时若前方存在弹幕高能峰值或下一章节，弹出快捷空降胶囊；关闭后不再提示</string>
     <string name="w16a_sdesc_fine_scrub">拖动进度条时向上滑动展开连续缩略图胶片带并进入精细时间轴；关闭后保持单帧预览气泡</string>
     <string name="w16a_sdesc_snap_scrub">拖动进度条经过章节或高能峰值时轻振磁吸，拖回原始起点附近松手取消跳转；关闭后保持线性拖动</string>

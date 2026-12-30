@@ -471,6 +471,17 @@
     <string name="w9v_sponsor_category_changed">Category updated</string>
     <string name="w9v_sponsor_vote_failed">Vote failed</string>
     <string name="w9v_sponsor_category_change_failed">Failed to update category</string>
+    <string name="w9v_sponsor_undo_skipped_fmt">Skipped %1$s (%2$ds)</string>
+    <string name="w9v_sponsor_undo_action">Undo</string>
+    <string name="w9v_sponsor_undo_done">Skip undone, returned to segment start</string>
+    <string name="w9v_sponsor_muted_banner_fmt">Muted: %1$s</string>
+    <string name="w9v_sponsor_unmute_now">Unmute</string>
+    <string name="w9v_sponsor_unmuted_done">Audio restored for this segment</string>
+    <string name="w9v_sponsor_whitelist_up_title">Creator whitelist</string>
+    <string name="w9v_sponsor_whitelist_up_on_fmt">Whitelisted %1$s (auto-skip disabled)</string>
+    <string name="w9v_sponsor_whitelist_up_off_fmt">Whitelist %1$s to disable auto-skip</string>
+    <string name="w9v_sponsor_whitelist_added">Added creator to SponsorBlock whitelist</string>
+    <string name="w9v_sponsor_whitelist_removed">Removed creator from SponsorBlock whitelist</string>
     <string name="w9v_order_sequential_default">Play in order</string>
     <string name="w9v_sleep_wait_current_end">After current video</string>
     <string name="w9v_mono_short">Mono</string>

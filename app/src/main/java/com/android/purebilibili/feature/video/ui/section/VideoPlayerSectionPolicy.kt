@@ -949,6 +949,8 @@ internal fun shouldTriggerSeekStepHaptic(
 
 internal val LONG_PRESS_SLIDE_SPEED_PRESETS = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f, 2.5f, 3.0f, 4.0f, 5.0f)
 internal const val LONG_PRESS_SLIDE_SPEED_STEP_DP = 44f
+internal const val LONG_PRESS_SLIDE_AXIS_LOCK_DP = 12f
+internal const val LONG_PRESS_SLIDE_AXIS_DOMINANCE_RATIO = 1.15f
 internal const val LONG_PRESS_CONTINUOUS_SPEED_MIN = 0.5f
 internal const val LONG_PRESS_CONTINUOUS_SPEED_MAX = 5.0f
 internal const val LONG_PRESS_CONTINUOUS_SPEED_STEP = 0.1f
@@ -956,6 +958,107 @@ internal const val LONG_PRESS_CONTINUOUS_SPEED_DEADZONE_DP = 18f
 internal const val LONG_PRESS_CONTINUOUS_SPEED_STEP_DP = 6f
 internal const val LONG_PRESS_CONTINUOUS_SPEED_APPLY_THROTTLE_MS = 55L
 internal const val LONG_PRESS_CONTINUOUS_SPEED_HAPTIC_THROTTLE_MS = 45L
+internal const val LONG_PRESS_GESTURE_HINT_AUTO_HIDE_MS = 1_600L
+
+internal fun shouldShowLongPressSlideGestureHint(
+    visible: Boolean,
+    longPressSpeedLocked: Boolean,
+    isManualSwitchFeedback: Boolean,
+    slideMode: com.android.purebilibili.core.store.LongPressSpeedSlideMode,
+    hintAlreadyShown: Boolean = false,
+): Boolean {
+    if (hintAlreadyShown) return false
+    return visible &&
+        !longPressSpeedLocked &&
+        !isManualSwitchFeedback &&
+        slideMode != com.android.purebilibili.core.store.LongPressSpeedSlideMode.OFF
+}
+
+internal enum class LongPressSlideAxis {
+    NONE,
+    HORIZONTAL,
+    VERTICAL,
+}
+
+internal data class LongPressSlideResolution(
+    val axis: LongPressSlideAxis,
+    val signedDragPx: Float,
+    val shouldUpdateSpeed: Boolean = axis != LongPressSlideAxis.NONE,
+)
+
+/**
+ * 兼容左右滑动（右加左减）与上下滑动（上加下减）的长按调速锁轴策略：
+ * - 起手超过 [axisLockThresholdPx] 且主轴占优后锁死本次长按的调节轴，避免斜向抖动跳变倍速；
+ * - 当开启「长按锁倍速」([allowVerticalSlide]=false) 时保留纵向给上下边缘锁速区，避免下滑锁速时误把倍速降到 0.5x；
+ *   若此前已锁横轴调速、随后转为纵向拖向锁速区（absY > absX），则暂停横轴刷新以锁定目标倍速不漂移。
+ */
+internal fun resolveLongPressSlideAxisAndDrag(
+    currentAxis: LongPressSlideAxis,
+    accumulatedDragXPx: Float,
+    accumulatedDragYPx: Float,
+    axisLockThresholdPx: Float,
+    allowVerticalSlide: Boolean,
+): LongPressSlideResolution {
+    val absX = kotlin.math.abs(accumulatedDragXPx)
+    val absY = kotlin.math.abs(accumulatedDragYPx)
+    val safeThreshold = axisLockThresholdPx.coerceAtLeast(0f)
+    if (!allowVerticalSlide) {
+        return when (currentAxis) {
+            LongPressSlideAxis.HORIZONTAL -> LongPressSlideResolution(
+                axis = LongPressSlideAxis.HORIZONTAL,
+                signedDragPx = accumulatedDragXPx,
+                shouldUpdateSpeed = absX >= absY,
+            )
+            LongPressSlideAxis.VERTICAL -> LongPressSlideResolution(
+                axis = LongPressSlideAxis.NONE,
+                signedDragPx = 0f,
+                shouldUpdateSpeed = false,
+            )
+            LongPressSlideAxis.NONE -> {
+                if (absX >= safeThreshold && absX > absY) {
+                    LongPressSlideResolution(
+                        axis = LongPressSlideAxis.HORIZONTAL,
+                        signedDragPx = accumulatedDragXPx,
+                        shouldUpdateSpeed = true,
+                    )
+                } else {
+                    LongPressSlideResolution(
+                        axis = LongPressSlideAxis.NONE,
+                        signedDragPx = 0f,
+                        shouldUpdateSpeed = false,
+                    )
+                }
+            }
+        }
+    }
+
+    val resolvedAxis = when (currentAxis) {
+        LongPressSlideAxis.HORIZONTAL -> LongPressSlideAxis.HORIZONTAL
+        LongPressSlideAxis.VERTICAL -> LongPressSlideAxis.VERTICAL
+        LongPressSlideAxis.NONE -> {
+            val dominant = maxOf(absX, absY)
+            when {
+                dominant < safeThreshold -> LongPressSlideAxis.NONE
+                absX >= absY * LONG_PRESS_SLIDE_AXIS_DOMINANCE_RATIO -> LongPressSlideAxis.HORIZONTAL
+                absY >= absX * LONG_PRESS_SLIDE_AXIS_DOMINANCE_RATIO -> LongPressSlideAxis.VERTICAL
+                dominant >= safeThreshold * 1.6f -> {
+                    if (absX >= absY) LongPressSlideAxis.HORIZONTAL else LongPressSlideAxis.VERTICAL
+                }
+                else -> LongPressSlideAxis.NONE
+            }
+        }
+    }
+
+    val signedDragPx = when (resolvedAxis) {
+        LongPressSlideAxis.NONE -> 0f
+        LongPressSlideAxis.HORIZONTAL -> accumulatedDragXPx
+        LongPressSlideAxis.VERTICAL -> -accumulatedDragYPx
+    }
+    return LongPressSlideResolution(
+        axis = resolvedAxis,
+        signedDragPx = signedDragPx,
+    )
+}
 
 internal fun resolveLongPressSlideSpeed(
     initialSpeed: Float,
@@ -1021,6 +1124,47 @@ internal fun formatLongPressSpeedLabel(speed: Float): String {
         frac % 10 == 0 -> "${whole}.${frac / 10}x"
         else -> "${whole}.${frac.toString().padStart(2, '0')}x"
     }
+}
+
+/** 圆环加速 HUD 紧凑倍率标签（整倍显示为 2x/3x，小数显示为 1.5x/1.25x）。 */
+internal fun formatLongPressRingSpeedLabel(speed: Float): String {
+    val safeSpeed = if (speed.isFinite() && speed > 0f) speed else 1.0f
+    val scaled100 = kotlin.math.round(safeSpeed * 100f).toInt()
+    val whole = scaled100 / 100
+    val frac = scaled100 % 100
+    return when {
+        frac == 0 -> "${whole}x"
+        frac % 10 == 0 -> "${whole}.${frac / 10}x"
+        else -> "${whole}.${frac.toString().padStart(2, '0')}x"
+    }
+}
+
+/**
+ * 圆环加速进度弧比例（0.10–1.00，严格单调）：
+ * - 0.5x 保留 10% 可见弧段，避免慢放时圆环消失；
+ * - 1.0x 为 25%，2.0x 恰好为 50%（半环），3.0x 为 72%，5.0x 及上限为 100% 满环。
+ */
+internal fun resolveLongPressSpeedRingSweepFraction(
+    speed: Float,
+    minSpeed: Float = LONG_PRESS_CONTINUOUS_SPEED_MIN,
+    maxSpeed: Float = LONG_PRESS_CONTINUOUS_SPEED_MAX,
+): Float {
+    val safeMin = minOf(minSpeed, maxSpeed).coerceAtLeast(0.1f)
+    val safeMax = maxOf(minSpeed, maxSpeed, LONG_PRESS_CONTINUOUS_SPEED_MAX)
+    if (!speed.isFinite()) return 0.10f
+    val clamped = speed.coerceIn(safeMin, safeMax)
+    return when {
+        clamped <= 1.0f -> {
+            val span = (1.0f - safeMin).coerceAtLeast(0.1f)
+            0.10f + ((clamped - safeMin) / span).coerceIn(0f, 1f) * 0.15f
+        }
+        clamped <= 2.0f -> 0.25f + (clamped - 1.0f) * 0.25f
+        clamped <= 3.0f -> 0.50f + (clamped - 2.0f) * 0.22f
+        else -> {
+            val upperSpan = (safeMax - 3.0f).coerceAtLeast(0.1f)
+            0.72f + ((clamped - 3.0f) / upperSpan).coerceIn(0f, 1f) * 0.28f
+        }
+    }.coerceIn(0.10f, 1.0f)
 }
 
 internal fun normalizeLongPressSpeedFraction(

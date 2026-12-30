@@ -1949,6 +1949,26 @@ enum class LongPressSpeedSlideMode(
     }
 }
 
+enum class LongPressSpeedHintStyle(
+    val storageValue: String,
+    private val defaultLabel: String,
+) {
+    PILL("pill", "经典胶囊"),
+    RING("ring", "圆环进度");
+
+    val label: String
+        get() = when (this) {
+            PILL -> localizedString(R.string.pb_enum_speed_hint_style_pill, defaultLabel)
+            RING -> localizedString(R.string.pb_enum_speed_hint_style_ring, defaultLabel)
+        }
+
+    companion object {
+        fun fromStorageValue(raw: String?): LongPressSpeedHintStyle {
+            return entries.firstOrNull { it.storageValue == raw } ?: RING
+        }
+    }
+}
+
 data class PlayerInteractionSettings(
     val gestureSensitivity: Float = 1.0f,
     val doubleTapLikeEnabled: Boolean = true,
@@ -1987,6 +2007,7 @@ data class PlayerInteractionSettings(
      */
     val longPressSpeedHintCloseEnabled: Boolean = false,
     val longPressSpeedHintHidden: Boolean = false,
+    val longPressSpeedHintStyle: LongPressSpeedHintStyle = LongPressSpeedHintStyle.RING,
     val longPressSpeedHintScale: Float = 1.0f,
     val longPressSpeedHintAlpha: Float = 0.5f,
     val subtitleVerticalOffsetFraction: Float = 0.0f,

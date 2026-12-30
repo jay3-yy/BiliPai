@@ -530,6 +530,7 @@ fun PortraitVideoPager(
             SettingsManager.PortraitPlayerSettings(
                 longPressSpeedHintCloseEnabled = SettingsManager.getLongPressSpeedHintCloseEnabledSync(context),
                 longPressSpeedHintHidden = SettingsManager.getLongPressSpeedHintHiddenSync(context),
+                longPressSpeedHintStyle = SettingsManager.getLongPressSpeedHintStyleSync(context),
                 longPressSpeedHintScale = SettingsManager.getLongPressSpeedHintScaleSync(context),
                 longPressSpeedHintAlpha = SettingsManager.getLongPressSpeedHintAlphaSync(context),
                 letterboxAmbientHazeEnabled = SettingsManager.getPortraitLetterboxAmbientHazeSync(context),
@@ -3026,6 +3027,7 @@ private fun VideoPageItem(
     val longPressSpeed = portraitPlayerSettings.longPressSpeed
     val longPressSpeedHintCloseEnabled = portraitPlayerSettings.longPressSpeedHintCloseEnabled
     val longPressSpeedHintHidden = portraitPlayerSettings.longPressSpeedHintHidden
+    val longPressSpeedHintStyle = portraitPlayerSettings.longPressSpeedHintStyle
     val longPressSpeedHintScale = portraitPlayerSettings.longPressSpeedHintScale
     val longPressSpeedHintAlpha = portraitPlayerSettings.longPressSpeedHintAlpha
     val doubleTapSeekEnabled = portraitPlayerSettings.doubleTapSeekEnabled
@@ -3799,14 +3801,18 @@ private fun VideoPageItem(
                 val slideMode = settings.longPressSpeedSlideMode
                 if (
                     !longPressSpeedLocked &&
-                    slideMode != com.android.purebilibili.core.store.LongPressSpeedSlideMode.OFF &&
-                    kotlin.math.abs(longPressSlideAccumulatedX) > kotlin.math.abs(longPressSlideAccumulatedY)
+                    slideMode != com.android.purebilibili.core.store.LongPressSpeedSlideMode.OFF
                 ) {
-                    longPressSlideSession.handleHorizontalSlide(
+                    longPressSlideSession.handleSlide(
                         mode = slideMode,
                         baseSpeed = longPressSlideBaseSpeed,
                         currentSpeed = effectiveLongPressSpeed,
                         accumulatedDragXPx = longPressSlideAccumulatedX,
+                        accumulatedDragYPx = longPressSlideAccumulatedY,
+                        axisLockThresholdPx = with(density) {
+                            com.android.purebilibili.feature.video.ui.section.LONG_PRESS_SLIDE_AXIS_LOCK_DP.dp.toPx()
+                        },
+                        allowVerticalSlide = !settings.longPressSpeedLockEnabled,
                         deadzonePx = with(density) {
                             com.android.purebilibili.feature.video.ui.section.LONG_PRESS_CONTINUOUS_SPEED_DEADZONE_DP.dp.toPx()
                         },
@@ -4603,6 +4609,8 @@ private fun VideoPageItem(
             playerGlassEnabled = playerGlassEnabled,
             slideMode = playerInteractionSettings.longPressSpeedSlideMode,
             isSlidingSpeed = longPressSlideSession.isSlidingSpeed,
+            hintStyle = longPressSpeedHintStyle,
+            longPressSpeedLockEnabled = playerInteractionSettings.longPressSpeedLockEnabled,
             pageDanmakuTopInset = pageDanmakuTopInset,
             backdrop = portraitFeedbackBackdrop,
             onDismiss = {

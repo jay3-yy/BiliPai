@@ -21,7 +21,9 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
@@ -57,11 +59,17 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
+import com.android.purebilibili.core.store.LongPressSpeedHintStyle
 import com.android.purebilibili.core.store.LongPressSpeedSlideMode
+import top.yukonga.miuix.kmp.blur.Backdrop
 import com.android.purebilibili.feature.video.ui.components.GlassSpeedNumber
 import com.android.purebilibili.feature.video.ui.components.PlayerFeedbackNumber
 import com.android.purebilibili.feature.video.ui.components.playerFeedbackGlassEnabled
@@ -382,8 +390,9 @@ internal fun AnimatedBlurredSpeedText(
     color: Color,
     modifier: Modifier = Modifier,
     reduceMotion: Boolean = rememberSystemReduceMotion(),
+    labelFormatter: (Float) -> String = ::formatLongPressSpeedLabel,
 ) {
-    val targetLabel = formatLongPressSpeedLabel(speed)
+    val targetLabel = labelFormatter(speed)
     var displayedLabel by remember { mutableStateOf(targetLabel) }
     var previousLabel by remember { mutableStateOf<String?>(null) }
     var lastSpeed by remember { mutableFloatStateOf(speed) }
@@ -434,6 +443,7 @@ internal fun AnimatedBlurredSpeedText(
                 style = style,
                 color = color,
                 maxLines = 1,
+                softWrap = false,
                 modifier = Modifier.graphicsLayer {
                     val p = progress.value.coerceIn(0f, 1f)
                     val travelPx = 11.dp.toPx()
@@ -451,6 +461,7 @@ internal fun AnimatedBlurredSpeedText(
             style = style,
             color = color,
             maxLines = 1,
+            softWrap = false,
             modifier = Modifier.graphicsLayer {
                 val rawP = progress.value
                 val p = rawP.coerceIn(0f, 1f)
@@ -544,6 +555,294 @@ private fun LongPressSpeedDirectionGlyph(
 }
 
 @Composable
+internal fun LongPressSpeedRingBadge(
+    speed: Float,
+    locked: Boolean,
+    isSlidingSpeed: Boolean,
+    scale: Float,
+    alpha: Float,
+    glass: Boolean,
+    reduceMotion: Boolean,
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+    backdrop: Backdrop? = null,
+    closeVisible: Boolean = false,
+    clickToDismissWhenLocked: Boolean = false,
+    onDismiss: (() -> Unit)? = null,
+) {
+    val safeScale = scale.coerceIn(0.6f, 1.6f)
+    val fontScaleFactor = LocalDensity.current.fontScale.coerceIn(1f, 1.3f)
+    val ringDiameter = 48.dp * safeScale * fontScaleFactor
+    val strokeWidth = 2.6.dp * safeScale
+    val ringLabel = formatLongPressRingSpeedLabel(speed)
+    val textSp = (if (ringLabel.length >= 5) 11.5f else 13.5f) * safeScale
+    val isSlowMotion = speed < 1.0f - 0.01f
+    val arcColor = when {
+        locked -> AppContentColors.accent()
+        isSlowMotion -> Color(0xFF7DD3FC)
+        else -> Color.White
+    }
+    val trackColor = Color.White.copy(alpha = if (isSlidingSpeed) 0.24f else 0.16f)
+    val targetSweep = resolveLongPressSpeedRingSweepFraction(speed)
+    val sweepProgress = remember { Animatable(targetSweep) }
+    LaunchedEffect(targetSweep, reduceMotion) {
+        if (reduceMotion) {
+            sweepProgress.snapTo(targetSweep)
+        } else {
+            sweepProgress.animateTo(
+                targetValue = targetSweep,
+                animationSpec = spring(dampingRatio = 0.82f, stiffness = 540f),
+            )
+        }
+    }
+    val slidePopScaleState = animateFloatAsState(
+        targetValue = if (isSlidingSpeed && !reduceMotion) 1.07f else 1f,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 480f),
+        label = "long_press_ring_slide_pop",
+    )
+    val darkTint = Color.Black.copy(alpha = (alpha * 1.18f).coerceIn(0.42f, 0.90f))
+    val dismissHandler = onDismiss
+    val ringClickable = clickToDismissWhenLocked && locked && dismissHandler != null
+    val showSideClose = closeVisible && !ringClickable && dismissHandler != null
+
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp * safeScale),
+    ) {
+        AppSurface(
+            shape = CircleShape,
+            color = if (glass) Color.Transparent else darkTint,
+            contentColor = Color.White,
+            tonalElevation = 0.dp,
+            modifier = Modifier
+                .size(ringDiameter)
+                .graphicsLayer {
+                    val s = slidePopScaleState.value
+                    scaleX = s
+                    scaleY = s
+                }
+                .semantics { this.contentDescription = contentDescription }
+                .then(
+                    if (glass) {
+                        Modifier.playerFeedbackSurface(
+                            shape = CircleShape,
+                            fallback = darkTint,
+                            respectAlpha = true,
+                            source = backdrop,
+                        )
+                    } else {
+                        Modifier.border(
+                            width = 1.dp,
+                            color = Color.White.copy(alpha = 0.12f),
+                            shape = CircleShape,
+                        )
+                    }
+                )
+                .then(
+                    if (ringClickable && dismissHandler != null) {
+                        Modifier.clip(CircleShape).clickable(onClick = dismissHandler)
+                    } else {
+                        Modifier
+                    }
+                ),
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(CircleShape),
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val strokePx = strokeWidth.toPx()
+                    val inset = strokePx * 0.5f + 1.5.dp.toPx()
+                    val arcWidth = (size.width - inset * 2f).coerceAtLeast(0f)
+                    val arcHeight = (size.height - inset * 2f).coerceAtLeast(0f)
+                    if (arcWidth <= 0f || arcHeight <= 0f) return@Canvas
+                    val topLeft = Offset(inset, inset)
+                    val arcSize = Size(arcWidth, arcHeight)
+                    drawArc(
+                        color = trackColor,
+                        startAngle = -90f,
+                        sweepAngle = 360f,
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = arcSize,
+                        style = Stroke(width = strokePx),
+                    )
+                    val sweep = (360f * sweepProgress.value.coerceIn(0.08f, 1f)).coerceAtMost(360f)
+                    drawArc(
+                        color = arcColor,
+                        startAngle = -90f,
+                        sweepAngle = sweep,
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = arcSize,
+                        style = Stroke(width = strokePx, cap = StrokeCap.Round),
+                    )
+                }
+                val ringTextStyle = MaterialTheme.typography.labelLarge.copy(
+                    fontSize = textSp.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFeatureSettings = "tnum",
+                    lineHeight = (textSp * 1.05f).sp,
+                )
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    if (glass) {
+                        PlayerFeedbackNumber(
+                            text = ringLabel,
+                            value = kotlin.math.round(speed * 100f).toLong(),
+                            color = Color.White,
+                            style = ringTextStyle,
+                            unitsPerStep = 100L,
+                        )
+                    } else {
+                        AnimatedBlurredSpeedText(
+                            speed = speed,
+                            style = ringTextStyle,
+                            color = Color.White,
+                            reduceMotion = reduceMotion,
+                            labelFormatter = ::formatLongPressRingSpeedLabel,
+                        )
+                    }
+                    if (locked) {
+                        AppIcon(
+                            imageVector = Icons.Outlined.Lock,
+                            contentDescription = null,
+                            tint = AppContentColors.accent(),
+                            modifier = Modifier
+                                .padding(top = 1.dp)
+                                .size(10.dp * safeScale),
+                        )
+                    }
+                }
+            }
+        }
+        if (showSideClose && dismissHandler != null) {
+            AppSurface(
+                shape = CircleShape,
+                color = if (glass) Color.Transparent else darkTint,
+                contentColor = Color.White,
+                tonalElevation = 0.dp,
+                modifier = if (glass) {
+                    Modifier.playerFeedbackSurface(
+                        shape = CircleShape,
+                        fallback = darkTint,
+                        respectAlpha = true,
+                        source = backdrop,
+                    )
+                } else {
+                    Modifier.border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+                },
+            ) {
+                AppIconButton(
+                    onClick = dismissHandler,
+                    modifier = Modifier.size(32.dp * safeScale),
+                ) {
+                    AppIcon(
+                        imageVector = Icons.Outlined.Close,
+                        contentDescription = stringResource(R.string.w10v_close_speed_hint),
+                        tint = Color.White.copy(alpha = 0.85f),
+                        modifier = Modifier.size(14.dp * safeScale),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun LongPressSlideGestureHintCaption(
+    eligible: Boolean,
+    activityKey: Any?,
+    longPressSpeedLockEnabled: Boolean,
+    scale: Float,
+    alpha: Float,
+    reduceMotion: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var hintConsumed by remember(context) {
+        mutableStateOf(
+            com.android.purebilibili.core.store.SettingsManager
+                .getLongPressSpeedSlideHintShownSync(context)
+        )
+    }
+    var activeInCurrentHold by remember { mutableStateOf(false) }
+    LaunchedEffect(eligible) {
+        if (!eligible) {
+            if (activeInCurrentHold) {
+                hintConsumed = true
+            }
+            activeInCurrentHold = false
+        } else if (!hintConsumed) {
+            activeInCurrentHold = true
+            com.android.purebilibili.core.store.SettingsManager
+                .setLongPressSpeedSlideHintShown(context, true)
+        }
+    }
+    LaunchedEffect(activeInCurrentHold, activityKey) {
+        if (!activeInCurrentHold) return@LaunchedEffect
+        delay(LONG_PRESS_GESTURE_HINT_AUTO_HIDE_MS)
+        activeInCurrentHold = false
+        hintConsumed = true
+    }
+    AnimatedVisibility(
+        visible = eligible && activeInCurrentHold,
+        modifier = modifier,
+        enter = if (reduceMotion) {
+            androidx.compose.animation.EnterTransition.None
+        } else {
+            fadeIn(animationSpec = tween(durationMillis = 160)) +
+                expandVertically(
+                    animationSpec = tween(durationMillis = 180),
+                    expandFrom = Alignment.Top,
+                )
+        },
+        exit = if (reduceMotion) {
+            androidx.compose.animation.ExitTransition.None
+        } else {
+            fadeOut(animationSpec = tween(durationMillis = 220)) +
+                shrinkVertically(
+                    animationSpec = tween(durationMillis = 200),
+                    shrinkTowards = Alignment.Top,
+                )
+        },
+    ) {
+        val safeScale = scale.coerceIn(0.8f, 1.3f)
+        val caption = stringResource(
+            if (longPressSpeedLockEnabled) {
+                R.string.pb_speed_gesture_hint_horizontal_with_lock
+            } else {
+                R.string.pb_speed_gesture_hint_bidirectional
+            }
+        )
+        Box(
+            modifier = Modifier
+                .padding(top = 6.dp * safeScale)
+                .clip(RoundedCornerShape(999.dp))
+                .background(Color.Black.copy(alpha = (alpha * 0.72f).coerceIn(0.28f, 0.56f)))
+                .padding(horizontal = 8.dp * safeScale, vertical = 3.dp * safeScale),
+            contentAlignment = Alignment.Center,
+        ) {
+            AppText(
+                text = caption,
+                color = Color.White.copy(alpha = 0.82f),
+                maxLines = 1,
+                softWrap = false,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = (11f * safeScale).sp,
+                    fontWeight = FontWeight.Medium,
+                ),
+            )
+        }
+    }
+}
+
+@Composable
 internal fun PlayerLongPressSpeedHint(
     visible: Boolean,
     longPressSpeedLocked: Boolean,
@@ -555,8 +854,10 @@ internal fun PlayerLongPressSpeedHint(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     isManualSwitchFeedback: Boolean = false,
-    @Suppress("UNUSED_PARAMETER") slideMode: LongPressSpeedSlideMode = LongPressSpeedSlideMode.OFF,
-    @Suppress("UNUSED_PARAMETER") isSlidingSpeed: Boolean = false,
+    slideMode: LongPressSpeedSlideMode = LongPressSpeedSlideMode.OFF,
+    isSlidingSpeed: Boolean = false,
+    hintStyle: LongPressSpeedHintStyle = LongPressSpeedHintStyle.RING,
+    longPressSpeedLockEnabled: Boolean = false,
 ) {
     val glass = playerFeedbackGlassEnabled()
     val reduceMotion = rememberSystemReduceMotion() || (glass && !com.android.purebilibili.core.ui.LocalComponentMotionEnabled.current)
@@ -624,6 +925,28 @@ internal fun PlayerLongPressSpeedHint(
         },
     ) {
         val tint = Color.Black.copy(alpha = (longPressSpeedHintAlpha * 1.12f).coerceIn(0.32f, 0.90f))
+        val gestureHintEligible = shouldShowLongPressSlideGestureHint(
+            visible = visible,
+            longPressSpeedLocked = longPressSpeedLocked,
+            isManualSwitchFeedback = isManualSwitchFeedback,
+            slideMode = slideMode,
+        )
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        if (hintStyle == LongPressSpeedHintStyle.RING) {
+            LongPressSpeedRingBadge(
+                speed = effectiveLongPressSpeed,
+                locked = longPressSpeedLocked,
+                isSlidingSpeed = isSlidingSpeed && !isManualSwitchFeedback,
+                scale = longPressSpeedHintScale,
+                alpha = longPressSpeedHintAlpha,
+                glass = glass,
+                reduceMotion = reduceMotion,
+                contentDescription = "$statusText ${formatLongPressSpeedLabel(effectiveLongPressSpeed)}",
+                closeVisible = closeVisible,
+                clickToDismissWhenLocked = longPressSpeedLocked && closeVisible,
+                onDismiss = onDismiss,
+            )
+        } else {
         AppSurface(
             shape = shape,
             color = if (glass) Color.Transparent else tint,
@@ -693,6 +1016,16 @@ internal fun PlayerLongPressSpeedHint(
                 }
             }
         }
+        }
+        LongPressSlideGestureHintCaption(
+            eligible = gestureHintEligible,
+            activityKey = kotlin.math.round(effectiveLongPressSpeed * 100f).toInt(),
+            longPressSpeedLockEnabled = longPressSpeedLockEnabled,
+            scale = longPressSpeedHintScale,
+            alpha = longPressSpeedHintAlpha,
+            reduceMotion = reduceMotion,
+        )
+        }
     }
 }
 
@@ -734,6 +1067,7 @@ internal class LongPressSlideSpeedSessionState(
     initialObservedSpeed: Float,
 ) {
     var isSlidingSpeed by mutableStateOf(false)
+    var lockedSlideAxis by mutableStateOf(LongPressSlideAxis.NONE)
     var lastAppliedSpeed by mutableFloatStateOf(initialSpeed)
     var lastAppliedAtMs by mutableLongStateOf(0L)
     var lastContinuousHapticAtMs by mutableLongStateOf(0L)
@@ -746,6 +1080,7 @@ internal class LongPressSlideSpeedSessionState(
 
     fun onLongPressStart(appliedSpeed: Float, nowMs: Long) {
         isSlidingSpeed = false
+        lockedSlideAxis = LongPressSlideAxis.NONE
         lastAppliedSpeed = appliedSpeed
         lastAppliedAtMs = nowMs
         manualFeedbackVisible = false
@@ -754,6 +1089,7 @@ internal class LongPressSlideSpeedSessionState(
 
     fun onLongPressEnd(restoredSpeed: Float? = null) {
         isSlidingSpeed = false
+        lockedSlideAxis = LongPressSlideAxis.NONE
         if (restoredSpeed != null) {
             suppressedTransientSpeed = lastAppliedSpeed.takeIf {
                 kotlin.math.abs(it - restoredSpeed) > 0.01f
@@ -765,10 +1101,52 @@ internal class LongPressSlideSpeedSessionState(
 
     fun flushPendingSpeedIfNeeded(currentSpeed: Float, applySpeed: (Float) -> Unit) {
         isSlidingSpeed = false
+        lockedSlideAxis = LongPressSlideAxis.NONE
         if (kotlin.math.abs(currentSpeed - lastAppliedSpeed) > 0.001f) {
             applySpeed(currentSpeed)
             lastAppliedSpeed = currentSpeed
         }
+    }
+
+    fun handleSlide(
+        mode: LongPressSpeedSlideMode,
+        baseSpeed: Float,
+        currentSpeed: Float,
+        accumulatedDragXPx: Float,
+        accumulatedDragYPx: Float,
+        axisLockThresholdPx: Float,
+        allowVerticalSlide: Boolean,
+        deadzonePx: Float,
+        continuousStepPx: Float,
+        presetStepPx: Float,
+        nowMs: Long,
+        haptic: HapticFeedback,
+        onSpeedChanged: (Float) -> Unit,
+        applySpeed: (Float) -> Unit,
+    ) {
+        if (mode == LongPressSpeedSlideMode.OFF) return
+        val resolution = resolveLongPressSlideAxisAndDrag(
+            currentAxis = lockedSlideAxis,
+            accumulatedDragXPx = accumulatedDragXPx,
+            accumulatedDragYPx = accumulatedDragYPx,
+            axisLockThresholdPx = axisLockThresholdPx,
+            allowVerticalSlide = allowVerticalSlide,
+        )
+        lockedSlideAxis = resolution.axis
+        if (resolution.axis == LongPressSlideAxis.NONE || !resolution.shouldUpdateSpeed) return
+        handleResolvedAxisSlide(
+            mode = mode,
+            baseSpeed = baseSpeed,
+            currentSpeed = currentSpeed,
+            signedDragPx = resolution.signedDragPx,
+            deadzonePx = deadzonePx,
+            continuousStepPx = continuousStepPx,
+            presetStepPx = presetStepPx,
+            nowMs = nowMs,
+            haptic = haptic,
+            onSpeedChanged = onSpeedChanged,
+            applySpeed = applySpeed,
+        )
     }
 
     fun handleHorizontalSlide(
@@ -784,13 +1162,41 @@ internal class LongPressSlideSpeedSessionState(
         onSpeedChanged: (Float) -> Unit,
         applySpeed: (Float) -> Unit,
     ) {
+        handleResolvedAxisSlide(
+            mode = mode,
+            baseSpeed = baseSpeed,
+            currentSpeed = currentSpeed,
+            signedDragPx = accumulatedDragXPx,
+            deadzonePx = deadzonePx,
+            continuousStepPx = continuousStepPx,
+            presetStepPx = presetStepPx,
+            nowMs = nowMs,
+            haptic = haptic,
+            onSpeedChanged = onSpeedChanged,
+            applySpeed = applySpeed,
+        )
+    }
+
+    private fun handleResolvedAxisSlide(
+        mode: LongPressSpeedSlideMode,
+        baseSpeed: Float,
+        currentSpeed: Float,
+        signedDragPx: Float,
+        deadzonePx: Float,
+        continuousStepPx: Float,
+        presetStepPx: Float,
+        nowMs: Long,
+        haptic: HapticFeedback,
+        onSpeedChanged: (Float) -> Unit,
+        applySpeed: (Float) -> Unit,
+    ) {
         if (mode == LongPressSpeedSlideMode.OFF) return
         val isContinuous = mode == LongPressSpeedSlideMode.CONTINUOUS
         val slideSpeed = if (isContinuous) {
             val effectiveMaxSpeed = maxOf(LONG_PRESS_CONTINUOUS_SPEED_MAX, baseSpeed)
             resolveLongPressContinuousSlideSpeed(
                 initialSpeed = baseSpeed,
-                accumulatedDragXPx = accumulatedDragXPx,
+                accumulatedDragXPx = signedDragPx,
                 deadzonePx = deadzonePx,
                 stepPx = continuousStepPx,
                 maxSpeed = effectiveMaxSpeed,
@@ -803,12 +1209,12 @@ internal class LongPressSlideSpeedSessionState(
             }
             resolveLongPressSlideSpeed(
                 initialSpeed = baseSpeed,
-                accumulatedDragXPx = accumulatedDragXPx,
+                accumulatedDragXPx = signedDragPx,
                 stepPx = presetStepPx,
                 presets = effectivePresets,
             )
         }
-        if (kotlin.math.abs(accumulatedDragXPx) > deadzonePx) {
+        if (kotlin.math.abs(signedDragPx) > deadzonePx || kotlin.math.abs(slideSpeed - currentSpeed) > 0.001f) {
             isSlidingSpeed = true
         }
         if (kotlin.math.abs(slideSpeed - currentSpeed) > 0.001f) {

@@ -352,7 +352,7 @@
     <string name="w16a_sdesc_fs_action_cnt">Shows themed counts on Like/Comment/Favorite buttons in fullscreen; synced with player settings</string>
     <string name="w16a_sdesc_top_actions">Shows Like/Coin/Share quick actions in the landscape top bar; keeps Back and More when off</string>
     <string name="w16a_sdesc_online_cnt">Shows concurrent viewer count on the video detail page and player; does not affect feed cards</string>
-    <string name="w16a_sdesc_lp_slide_spd">Slide left/right while long-pressing to adjust 0.5x–5.0x speed continuously or in steps</string>
+    <string name="w16a_sdesc_lp_slide_spd">Slide up/down or left/right while long-pressing to adjust 0.5x–5.0x speed continuously or in steps</string>
     <string name="w16a_sdesc_jump_ahead">Shows a quick skip pill to upcoming danmaku peaks or chapters when double-tapping forward</string>
     <string name="w16a_sdesc_fine_scrub">Slide up while scrubbing to expand a thumbnail filmstrip for fine-grained seeking</string>
     <string name="w16a_sdesc_snap_scrub">Subtle haptic snap at chapters/peaks while scrubbing; release near start point to cancel</string>

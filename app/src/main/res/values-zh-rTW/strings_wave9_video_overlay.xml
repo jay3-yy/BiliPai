@@ -488,8 +488,8 @@
     <string name="w9v_double_tap_like_sub">容易誤觸時可在此直接關閉</string>
     <string name="w9v_long_press_slide_title_fmt">長按倍速滑動調節（%1$s）</string>
     <string name="w9v_long_press_slide_fixed">長按保持固定倍速 · 點按切至檔位換檔</string>
-    <string name="w9v_long_press_slide_stepped">左右滑切換 0.5x–5.0x 檔位 · 點按切至無極調速</string>
-    <string name="w9v_long_press_slide_continuous">左右滑 0.5x–5.0x 無極微調（±0.1x）· 點按關閉</string>
+    <string name="w9v_long_press_slide_stepped">上下或左右滑切換 0.5x–5.0x 檔位 · 點按切至無極調速</string>
+    <string name="w9v_long_press_slide_continuous">上下或左右滑 0.5x–5.0x 無極微調（±0.1x）· 點按關閉</string>
     <string name="w9v_gesture_cheat_sheet">手勢速查</string>
     <string name="w9v_gesture_swipe_lr">左右滑動</string>
     <string name="w9v_gesture_swipe_lr_desc">快轉 / 倒轉進度；拖曳進度條時上滑進入精準時間軸</string>

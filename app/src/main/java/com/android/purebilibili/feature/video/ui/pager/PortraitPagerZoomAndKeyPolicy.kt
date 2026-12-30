@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.android.purebilibili.R
+import com.android.purebilibili.core.store.LongPressSpeedHintStyle
 import com.android.purebilibili.core.store.LongPressSpeedSlideMode
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.LocalComponentMotionEnabled
@@ -61,8 +62,11 @@ import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.rememberDecorativeAnimationGate
 import com.android.purebilibili.feature.video.ui.components.GlassSpeedNumber
 import com.android.purebilibili.feature.video.ui.components.playerFeedbackSurface
+import com.android.purebilibili.feature.video.ui.section.LongPressSlideGestureHintCaption
+import com.android.purebilibili.feature.video.ui.section.LongPressSpeedRingBadge
 import com.android.purebilibili.feature.video.ui.section.formatLongPressSpeedLabel
 import com.android.purebilibili.feature.video.ui.section.formatPinchZoomRestoreLabel
+import com.android.purebilibili.feature.video.ui.section.shouldShowLongPressSlideGestureHint
 import com.android.purebilibili.feature.video.ui.section.shouldShowLongPressSpeedHintCloseButton
 import top.yukonga.miuix.kmp.blur.Backdrop
 
@@ -181,12 +185,14 @@ internal fun PortraitLongPressSpeedFeedback(
     longPressSpeedHintScale: Float,
     longPressSpeedHintCloseEnabled: Boolean,
     playerGlassEnabled: Boolean,
-    @Suppress("UNUSED_PARAMETER") slideMode: LongPressSpeedSlideMode,
-    @Suppress("UNUSED_PARAMETER") isSlidingSpeed: Boolean,
+    slideMode: LongPressSpeedSlideMode,
+    isSlidingSpeed: Boolean,
     pageDanmakuTopInset: Dp,
     backdrop: Backdrop?,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    hintStyle: LongPressSpeedHintStyle = LongPressSpeedHintStyle.RING,
+    longPressSpeedLockEnabled: Boolean = false,
 ) {
     val reduceMotion = LocalSystemReduceMotion.current
     val longPressMotionEnabled = LocalComponentMotionEnabled.current && !reduceMotion
@@ -202,6 +208,35 @@ internal fun PortraitLongPressSpeedFeedback(
             fadeOut(animationSpec = tween(200)) + slideOutVertically(targetOffsetY = { -it })
         } else ExitTransition.None,
     ) {
+        val gestureHintEligible = shouldShowLongPressSlideGestureHint(
+            visible = visible,
+            longPressSpeedLocked = longPressSpeedLocked,
+            isManualSwitchFeedback = false,
+            slideMode = slideMode,
+        )
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        if (hintStyle == LongPressSpeedHintStyle.RING) {
+            val statusLabel = when {
+                longPressSpeedLocked -> stringResource(R.string.w10v_locked)
+                effectiveLongPressSpeed < 1.0f - 0.01f -> stringResource(R.string.w10v_slow_playback)
+                else -> stringResource(R.string.w10v_fast_playback)
+            }
+            val showClose = longPressSpeedLocked || shouldShowLongPressSpeedHintCloseButton(longPressSpeedHintCloseEnabled)
+            LongPressSpeedRingBadge(
+                speed = effectiveLongPressSpeed,
+                locked = longPressSpeedLocked,
+                isSlidingSpeed = isSlidingSpeed,
+                scale = longPressSpeedHintScale,
+                alpha = longPressSpeedHintAlpha,
+                glass = playerGlassEnabled,
+                reduceMotion = !longPressMotionEnabled,
+                contentDescription = "$statusLabel ${formatLongPressSpeedLabel(effectiveLongPressSpeed)}",
+                backdrop = backdrop,
+                closeVisible = showClose,
+                clickToDismissWhenLocked = true,
+                onDismiss = onDismiss,
+            )
+        } else {
         val animationGate = rememberDecorativeAnimationGate()
         val arrowAlphas = if (visible && !longPressSpeedLocked && animationGate.active) {
             val infiniteTransition = rememberInfiniteTransition(label = "fast_forward_portrait")
@@ -354,6 +389,16 @@ internal fun PortraitLongPressSpeedFeedback(
                     }
                 }
             }
+        }
+        }
+        LongPressSlideGestureHintCaption(
+            eligible = gestureHintEligible,
+            activityKey = kotlin.math.round(effectiveLongPressSpeed * 100f).toInt(),
+            longPressSpeedLockEnabled = longPressSpeedLockEnabled,
+            scale = longPressSpeedHintScale,
+            alpha = longPressSpeedHintAlpha,
+            reduceMotion = !longPressMotionEnabled,
+        )
         }
     }
 }

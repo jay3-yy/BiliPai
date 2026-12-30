@@ -352,7 +352,7 @@
     <string name="w16a_sdesc_fs_action_cnt">全螢幕播放時於按讚、評論、收藏按鈕右上角顯示數量，支援分別關閉</string>
     <string name="w16a_sdesc_top_actions">橫螢幕頂部顯示按讚/投幣/分享等快捷操作；關閉後僅保留返回與更多入口</string>
     <string name="w16a_sdesc_online_cnt">於影片詳情與播放器中顯示同時觀看人數；不影響影片卡片</string>
-    <string name="w16a_sdesc_lp_slide_spd">長按暫時倍速時左右滑動調節 0.5x–5.0x 倍率，可選檔位換檔或無級調速</string>
+    <string name="w16a_sdesc_lp_slide_spd">長按暫時倍速時上下或左右滑動調節 0.5x–5.0x 倍率，可選檔位換檔或無級調速</string>
     <string name="w16a_sdesc_jump_ahead">雙擊快進時若前方有彈幕高能峰值或下一章節，彈出快捷空降膠囊</string>
     <string name="w16a_sdesc_fine_scrub">拖動進度條時向上滑動展開連續縮圖膠片帶進入精細時間軸；關閉後維持單幀氣泡</string>
     <string name="w16a_sdesc_snap_scrub">拖動進度條經過章節或高能峰值時輕振磁吸，拖回起點附近放手可取消跳轉</string>
