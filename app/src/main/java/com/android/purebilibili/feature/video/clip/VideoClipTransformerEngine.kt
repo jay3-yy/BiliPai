@@ -29,17 +29,24 @@ import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
 import com.android.purebilibili.core.network.NetworkModule
-import com.android.purebilibili.core.notification.liveupdate.LiveUpdateDownloadState
+import com.android.purebilibili.core.notification.liveupdate.LiveUpdateActionReceiver
+import com.android.purebilibili.core.notification.liveupdate.LiveUpdateClipExportState
+import com.android.purebilibili.core.notification.liveupdate.LiveUpdateClipStage
 import com.android.purebilibili.core.notification.liveupdate.LiveUpdateNotificationFactory
+import com.android.purebilibili.core.notification.liveupdate.resolveClipExportStage
 import com.android.purebilibili.core.player.PlaybackMediaCache
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import com.android.purebilibili.R
@@ -48,11 +55,18 @@ import com.android.purebilibili.R
  * 基于 AndroidX Media3 Transformer 1.11.1 的硬件切片与纯音频提取引擎：
  * - 复用 PlaybackMediaCache + 带 Referer 请求头的 OkHttpDataSource；
  * - 支持 B 站 DASH 音视频分离轨并行混流导出 MP4 或无视频高速提取 M4A；
- * - 导出进度通过 Live Updates 通知实时呈现，结果原子落盘至系统 MediaStore。
+ * - 导出进度通过独立三阶段 Live Updates 胶囊实时呈现，支持胶囊内取消与完成态查看/分享。
  */
 internal object VideoClipTransformerEngine {
 
     private const val CLIP_EXPORT_NOTIFICATION_ID = 43_025
+    private val activeExportJob = AtomicReference<Job?>(null)
+
+    fun cancelActiveExport(): Boolean {
+        val job = activeExportJob.getAndSet(null) ?: return false
+        job.cancel()
+        return true
+    }
 
     suspend fun exportClip(
         context: Context,
@@ -81,48 +95,70 @@ internal object VideoClipTransformerEngine {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        fun postProgressNotification(percent: Int) {
+        val isAudioOnly = mode == VideoClipExportMode.M4A_AUDIO
+        val cleanTitle = videoTitle.ifBlank { displayName }
+        val cancelIntent = LiveUpdateActionReceiver.createClipCancelPendingIntent(appContext)
+
+        fun postProgressNotification(percent: Int, stage: LiveUpdateClipStage = resolveClipExportStage(percent)) {
             if (notificationManager == null) return
-            val notification = LiveUpdateNotificationFactory.buildDownloadNotification(
+            val notification = LiveUpdateNotificationFactory.buildClipExportNotification(
                 context = appContext,
-                state = LiveUpdateDownloadState(
-                    title = appContext.getString(R.string.w10b_clip_exporting_notif_fmt, videoTitle.ifBlank { displayName }),
+                state = LiveUpdateClipExportState(
+                    title = cleanTitle,
                     progressPercent = percent,
-                    remainingCount = 1,
-                    paused = false,
+                    stage = stage,
+                    isAudioOnly = isAudioOnly,
                 ),
                 contentIntent = returnToAppIntent,
+                cancelIntent = cancelIntent,
             )
             notificationManager.notify(CLIP_EXPORT_NOTIFICATION_ID, notification)
         }
 
-        try {
-            postProgressNotification(0)
-            runTransformerOnMainThread(
-                context = appContext,
-                videoUrl = videoUrl,
-                audioUrl = audioUrl,
-                range = range,
-                mode = mode,
-                outputPath = tempFile.absolutePath,
-                onProgress = { pct ->
-                    onProgress(pct)
-                    postProgressNotification(pct)
-                },
-            )
-            onProgress(100)
-            return withContext(Dispatchers.IO) {
-                persistClipToMediaStore(
+        return coroutineScope {
+            val exportTask = async {
+                postProgressNotification(0, LiveUpdateClipStage.PREPARING)
+                runTransformerOnMainThread(
                     context = appContext,
-                    sourceFile = tempFile,
-                    displayName = displayName,
+                    videoUrl = videoUrl,
+                    audioUrl = audioUrl,
+                    range = range,
                     mode = mode,
+                    outputPath = tempFile.absolutePath,
+                    onProgress = { pct ->
+                        onProgress(pct)
+                        val mapped = (12 + (pct.coerceIn(0, 99) * 80) / 100).coerceIn(12, 92)
+                        postProgressNotification(mapped, LiveUpdateClipStage.TRANSCODING)
+                    },
                 )
+                postProgressNotification(96, LiveUpdateClipStage.SAVING)
+                onProgress(100)
+                val savedUri = withContext(Dispatchers.IO) {
+                    persistClipToMediaStore(
+                        context = appContext,
+                        sourceFile = tempFile,
+                        displayName = displayName,
+                        mode = mode,
+                    )
+                }
+                LiveUpdateNotificationFactory.postClipExportCompletedNotification(
+                    context = appContext,
+                    title = cleanTitle,
+                    outputUri = savedUri,
+                    mimeType = mode.mimeType,
+                    isAudioOnly = isAudioOnly,
+                )
+                savedUri
             }
-        } finally {
-            notificationManager?.cancel(CLIP_EXPORT_NOTIFICATION_ID)
-            if (tempFile.exists()) {
-                tempFile.delete()
+            activeExportJob.set(exportTask)
+            try {
+                exportTask.await()
+            } finally {
+                activeExportJob.compareAndSet(exportTask, null)
+                notificationManager?.cancel(CLIP_EXPORT_NOTIFICATION_ID)
+                if (tempFile.exists()) {
+                    tempFile.delete()
+                }
             }
         }
     }

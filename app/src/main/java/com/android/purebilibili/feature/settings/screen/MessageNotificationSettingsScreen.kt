@@ -49,6 +49,10 @@ import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.push.CustomPushConfig
 import com.android.purebilibili.core.push.PushChannelMode
 import com.android.purebilibili.core.push.PushConfigStore
+import com.android.purebilibili.core.notification.liveupdate.LiveUpdateNotificationFactory
+import com.android.purebilibili.core.notification.liveupdate.LiveUpdatePreferences
+import com.android.purebilibili.core.notification.liveupdate.LiveUpdatePreviewController
+import com.android.purebilibili.core.notification.liveupdate.LiveUpdateSettings
 import com.android.purebilibili.feature.message.notification.MessageNotificationMode
 import com.android.purebilibili.feature.message.notification.MessageNotificationNotifier
 import com.android.purebilibili.feature.message.notification.MessageNotificationSettings
@@ -79,6 +83,11 @@ fun MessageNotificationSettingsScreen(
     val settings by settingsFlow.collectAsStateWithLifecycle(initialValue = MessageNotificationSettings())
     val customPushFlow = remember(context) { PushConfigStore.observeConfig(context) }
     val customPushConfig by customPushFlow.collectAsStateWithLifecycle(initialValue = CustomPushConfig())
+    val liveUpdateFlow = remember(context) { LiveUpdatePreferences.observeSettings(context) }
+    val liveUpdateSettings by liveUpdateFlow.collectAsStateWithLifecycle(
+        initialValue = LiveUpdatePreferences.currentSettings(context),
+    )
+    val previewRunning by LiveUpdatePreviewController.isRunning.collectAsStateWithLifecycle()
     val customPushCopy = remember { settingsDestinationCopy(SettingsSearchTarget.CUSTOM_PUSH) }
     val bottomContentPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
@@ -86,6 +95,9 @@ fun MessageNotificationSettingsScreen(
         mutableStateOf(resolveNotificationPermissionGranted(context))
     }
     var notificationsCanPost by remember(context) { mutableStateOf(false) }
+    var liveUpdatesCanPromote by remember(context) {
+        mutableStateOf(LiveUpdateNotificationFactory.canPromoteLiveUpdates(context))
+    }
     var notificationStatusLoaded by remember(context) { mutableStateOf(false) }
     var permissionRequestAttempted by rememberSaveable {
         mutableStateOf(false)
@@ -96,7 +108,7 @@ fun MessageNotificationSettingsScreen(
     var statusMessage by remember { mutableStateOf<String?>(null) }
 
     suspend fun refreshNotificationStatus(): Boolean {
-        val (permissionGranted, canPost) = withContext(Dispatchers.IO) {
+        val (permissionGranted, canPost, canPromote) = withContext(Dispatchers.IO) {
             val granted = resolveNotificationPermissionGranted(context)
             val available = try {
                 MessageNotificationNotifier.ensureChannels(context)
@@ -104,10 +116,16 @@ fun MessageNotificationSettingsScreen(
             } catch (_: SecurityException) {
                 false
             }
-            granted to available
+            val promoted = try {
+                LiveUpdateNotificationFactory.canPromoteLiveUpdates(context)
+            } catch (_: SecurityException) {
+                false
+            }
+            Triple(granted, available, promoted)
         }
         notificationPermissionGranted = permissionGranted
         notificationsCanPost = canPost
+        liveUpdatesCanPromote = canPromote
         notificationStatusLoaded = true
         return permissionGranted && canPost
     }
@@ -506,6 +524,42 @@ fun MessageNotificationSettingsScreen(
 
             }
 
+            LiveUpdateSettingsSection(
+                context = context,
+                liveUpdateSettings = liveUpdateSettings,
+                liveUpdatesCanPromote = liveUpdatesCanPromote,
+                notificationsCanPost = notificationsCanPost && notificationPermissionGranted,
+                previewRunning = previewRunning,
+                onOpenPromotionSettings = { openSystemLiveUpdateSettings(context) },
+                onOpenNotificationSettings = ::openNotificationSettings,
+                onToggleMaster = { enabled ->
+                    scope.launch {
+                        LiveUpdatePreferences.setEnabled(context, enabled)
+                        if (!enabled) {
+                            LiveUpdatePreviewController.stop(context)
+                            LiveUpdateNotificationFactory.cancelSleepTimerNotification(context)
+                        }
+                    }
+                },
+                onToggleDownloadAndClip = { enabled ->
+                    scope.launch { LiveUpdatePreferences.setDownloadAndClipEnabled(context, enabled) }
+                },
+                onToggleCast = { enabled ->
+                    scope.launch { LiveUpdatePreferences.setCastEnabled(context, enabled) }
+                },
+                onToggleSleepTimer = { enabled ->
+                    scope.launch {
+                        LiveUpdatePreferences.setSleepTimerEnabled(context, enabled)
+                        if (!enabled) {
+                            LiveUpdateNotificationFactory.cancelSleepTimerNotification(context)
+                        }
+                    }
+                },
+                onToggleLiveReserve = { enabled ->
+                    scope.launch { LiveUpdatePreferences.setLiveReserveEnabled(context, enabled) }
+                },
+            )
+
             AppPreferenceSectionTitle(context.getString(R.string.notify_section_remote_push))
             SettingsCardGroup {
                 SettingsItemAnchor("notification.custom_push") {
@@ -565,4 +619,142 @@ private fun resolveNotificationPermissionGranted(context: Context): Boolean {
             context,
             Manifest.permission.POST_NOTIFICATIONS,
         ) == PackageManager.PERMISSION_GRANTED
+}
+
+@Composable
+private fun LiveUpdateSettingsSection(
+    context: Context,
+    liveUpdateSettings: LiveUpdateSettings,
+    liveUpdatesCanPromote: Boolean,
+    notificationsCanPost: Boolean,
+    previewRunning: Boolean,
+    onOpenPromotionSettings: () -> Unit,
+    onOpenNotificationSettings: () -> Unit,
+    onToggleMaster: (Boolean) -> Unit,
+    onToggleDownloadAndClip: (Boolean) -> Unit,
+    onToggleCast: (Boolean) -> Unit,
+    onToggleSleepTimer: (Boolean) -> Unit,
+    onToggleLiveReserve: (Boolean) -> Unit,
+) {
+    val supportsNativePromotion = Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA
+    val permissionSubtitle = when {
+        !supportsNativePromotion -> context.getString(R.string.live_update_settings_permission_legacy)
+        liveUpdatesCanPromote -> context.getString(R.string.live_update_settings_permission_granted)
+        else -> context.getString(R.string.live_update_settings_permission_denied)
+    }
+    val permissionValue = when {
+        !supportsNativePromotion -> context.getString(R.string.live_update_settings_permission_state_legacy)
+        liveUpdatesCanPromote -> context.getString(R.string.live_update_settings_permission_state_on)
+        else -> context.getString(R.string.live_update_settings_permission_state_off)
+    }
+    val subEnabled = liveUpdateSettings.enabled
+
+    AppPreferenceSectionTitle(context.getString(R.string.live_update_settings_section))
+    SettingsCardGroup {
+        SettingsItemAnchor("notification.live_updates_enabled") {
+            SettingSwitchItem(
+                icon = rememberSettingsSemanticIcon(SettingsIconRole.LIVE_UPDATES),
+                title = context.getString(R.string.live_update_settings_master_title),
+                subtitle = context.getString(R.string.live_update_settings_master_desc),
+                checked = liveUpdateSettings.enabled,
+                onCheckedChange = onToggleMaster,
+                iconTint = AppContentColors.secondaryText(),
+            )
+        }
+        AppPreferenceDivider()
+        SettingsItemAnchor("notification.live_updates_permission") {
+            SettingClickableItem(
+                icon = rememberSettingsSemanticIcon(SettingsIconRole.BUILD_VERIFICATION),
+                title = context.getString(R.string.live_update_settings_permission_title),
+                subtitle = permissionSubtitle,
+                value = permissionValue,
+                onClick = onOpenPromotionSettings,
+                iconTint = AppContentColors.secondaryText(),
+            )
+        }
+        AppPreferenceDivider()
+        SettingsItemAnchor("notification.live_updates_download_clip") {
+            SettingSwitchItem(
+                icon = rememberSettingsSemanticIcon(SettingsIconRole.CHECK_UPDATE),
+                title = context.getString(R.string.live_update_settings_download_title),
+                subtitle = context.getString(R.string.live_update_settings_download_desc),
+                checked = liveUpdateSettings.downloadAndClipEnabled,
+                enabled = subEnabled,
+                onCheckedChange = onToggleDownloadAndClip,
+                iconTint = AppContentColors.secondaryText(),
+            )
+        }
+        AppPreferenceDivider()
+        SettingsItemAnchor("notification.live_updates_cast") {
+            SettingSwitchItem(
+                icon = rememberSettingsSemanticIcon(SettingsIconRole.CAST_BUTTON),
+                title = context.getString(R.string.live_update_settings_cast_title),
+                subtitle = context.getString(R.string.live_update_settings_cast_desc),
+                checked = liveUpdateSettings.castEnabled,
+                enabled = subEnabled,
+                onCheckedChange = onToggleCast,
+                iconTint = AppContentColors.secondaryText(),
+            )
+        }
+        AppPreferenceDivider()
+        SettingsItemAnchor("notification.live_updates_sleep_timer") {
+            SettingSwitchItem(
+                icon = rememberSettingsSemanticIcon(SettingsIconRole.VIDEO_DURATION_BADGES),
+                title = context.getString(R.string.live_update_settings_sleep_title),
+                subtitle = context.getString(R.string.live_update_settings_sleep_desc),
+                checked = liveUpdateSettings.sleepTimerEnabled,
+                enabled = subEnabled,
+                onCheckedChange = onToggleSleepTimer,
+                iconTint = AppContentColors.secondaryText(),
+            )
+        }
+        AppPreferenceDivider()
+        SettingsItemAnchor("notification.live_updates_live_reserve") {
+            SettingSwitchItem(
+                icon = rememberSettingsSemanticIcon(SettingsIconRole.HOME_BACKGROUND_AUTO_REFRESH),
+                title = context.getString(R.string.live_update_settings_reserve_title),
+                subtitle = context.getString(R.string.live_update_settings_reserve_desc),
+                checked = liveUpdateSettings.liveReserveEnabled,
+                enabled = subEnabled,
+                onCheckedChange = onToggleLiveReserve,
+                iconTint = AppContentColors.secondaryText(),
+            )
+        }
+        AppPreferenceDivider()
+        SettingsItemAnchor("notification.live_updates_preview") {
+            SettingClickableItem(
+                icon = rememberSettingsSemanticIcon(SettingsIconRole.PLAYBACK),
+                title = context.getString(R.string.live_update_settings_preview_title),
+                subtitle = context.getString(
+                    if (previewRunning) R.string.live_update_settings_preview_running_desc
+                    else R.string.live_update_settings_preview_desc,
+                ),
+                value = context.getString(
+                    if (previewRunning) R.string.live_update_settings_preview_action_stop
+                    else R.string.live_update_settings_preview_action_start,
+                ),
+                onClick = {
+                    if (previewRunning) {
+                        LiveUpdatePreviewController.stop(context)
+                        AppStatusPillBus.showOrToast(
+                            context,
+                            context.getString(R.string.live_update_settings_preview_stopped_toast),
+                        )
+                    } else if (!notificationsCanPost) {
+                        AppStatusPillBus.showOrToast(
+                            context,
+                            context.getString(R.string.live_update_settings_preview_need_permission_toast),
+                        )
+                        onOpenNotificationSettings()
+                    } else if (LiveUpdatePreviewController.start(context)) {
+                        AppStatusPillBus.showOrToast(
+                            context,
+                            context.getString(R.string.live_update_settings_preview_started_toast),
+                        )
+                    }
+                },
+                iconTint = AppContentColors.secondaryText(),
+            )
+        }
+    }
 }

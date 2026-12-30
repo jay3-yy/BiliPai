@@ -372,6 +372,99 @@ internal val additionalSettingsDirectory: List<PlaybackSettingItem>
     PlaybackSettingItem("notification.notify_dynamic_updates", localizedString(R.string.notify_item_dynamic, "关注更新"), SettingsRootCategory.MESSAGE_NOTIFICATION, "notification_options", { context -> com.android.purebilibili.feature.message.notification.MessageNotificationSettingsStore.getSettings(context).map { if (it.notifyDynamicUpdates) localizedString(R.string.vp_ov_enable, "开启") else localizedString(R.string.w15_off, "关闭") } }, target = SettingsSearchTarget.MESSAGE_NOTIFICATION),
     PlaybackSettingItem("notification.notify_live_alerts", localizedString(R.string.notify_item_live, "开播提醒"), SettingsRootCategory.MESSAGE_NOTIFICATION, "notification_options", { context -> com.android.purebilibili.feature.message.notification.MessageNotificationSettingsStore.getSettings(context).map { if (it.notifyLiveAlerts) localizedString(R.string.vp_ov_enable, "开启") else localizedString(R.string.w15_off, "关闭") } }, target = SettingsSearchTarget.MESSAGE_NOTIFICATION),
     PlaybackSettingItem("notification.resident_enabled", localizedString(R.string.w16a_dir_keep_bg, "保持后台运行"), SettingsRootCategory.MESSAGE_NOTIFICATION, "notification_options", { context -> com.android.purebilibili.feature.message.notification.MessageNotificationSettingsStore.getSettings(context).map { if (it.residentEnabled) localizedString(R.string.vp_ov_enable, "开启") else localizedString(R.string.w15_off, "关闭") } }, target = SettingsSearchTarget.MESSAGE_NOTIFICATION),
+    PlaybackSettingItem(
+        settingId = "notification.live_updates_enabled",
+        title = localizedString(R.string.live_update_settings_master_title, "启用实时活动"),
+        page = SettingsRootCategory.MESSAGE_NOTIFICATION,
+        sectionKey = "notification_live_updates",
+        observeValue = { context ->
+            com.android.purebilibili.core.notification.liveupdate.LiveUpdatePreferences.observeSettings(context)
+                .map { if (it.enabled) localizedString(R.string.vp_ov_enable, "开启") else localizedString(R.string.w15_off, "关闭") }
+        },
+        aliases = listOf("实时活动", "实时活动胶囊", "灵动岛", "状态栏胶囊", "Live Updates", "Promoted", "锁屏胶囊"),
+        target = SettingsSearchTarget.MESSAGE_NOTIFICATION,
+    ),
+    PlaybackSettingItem(
+        settingId = "notification.live_updates_permission",
+        title = localizedString(R.string.live_update_settings_permission_title, "系统实时活动权限"),
+        page = SettingsRootCategory.MESSAGE_NOTIFICATION,
+        sectionKey = "notification_live_updates",
+        observeValue = { context ->
+            kotlinx.coroutines.flow.flowOf(
+                if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.BAKLAVA) {
+                    localizedString(R.string.live_update_settings_permission_state_legacy, "通知卡片")
+                } else if (com.android.purebilibili.core.notification.liveupdate.LiveUpdateNotificationFactory.canPromoteLiveUpdates(context)) {
+                    localizedString(R.string.live_update_settings_permission_state_on, "已授权")
+                } else {
+                    localizedString(R.string.live_update_settings_permission_state_off, "去开启")
+                },
+            )
+        },
+        aliases = listOf("实时活动权限", "晋升通知权限", "胶囊权限"),
+        target = SettingsSearchTarget.MESSAGE_NOTIFICATION,
+    ),
+    PlaybackSettingItem(
+        settingId = "notification.live_updates_download_clip",
+        title = localizedString(R.string.live_update_settings_download_title, "下载与剪辑进度"),
+        page = SettingsRootCategory.MESSAGE_NOTIFICATION,
+        sectionKey = "notification_live_updates",
+        observeValue = { context ->
+            com.android.purebilibili.core.notification.liveupdate.LiveUpdatePreferences.observeSettings(context)
+                .map { if (it.downloadAndClipEnabled) localizedString(R.string.vp_ov_enable, "开启") else localizedString(R.string.w15_off, "关闭") }
+        },
+        aliases = listOf("下载胶囊", "剪辑进度胶囊", "离线缓存实时活动"),
+        target = SettingsSearchTarget.MESSAGE_NOTIFICATION,
+    ),
+    PlaybackSettingItem(
+        settingId = "notification.live_updates_cast",
+        title = localizedString(R.string.live_update_settings_cast_title, "投屏控制"),
+        page = SettingsRootCategory.MESSAGE_NOTIFICATION,
+        sectionKey = "notification_live_updates",
+        observeValue = { context ->
+            com.android.purebilibili.core.notification.liveupdate.LiveUpdatePreferences.observeSettings(context)
+                .map { if (it.castEnabled) localizedString(R.string.vp_ov_enable, "开启") else localizedString(R.string.w15_off, "关闭") }
+        },
+        aliases = listOf("投屏胶囊", "投屏实时活动", "锁屏投屏控制"),
+        target = SettingsSearchTarget.MESSAGE_NOTIFICATION,
+    ),
+    PlaybackSettingItem(
+        settingId = "notification.live_updates_sleep_timer",
+        title = localizedString(R.string.live_update_settings_sleep_title, "睡眠定时"),
+        page = SettingsRootCategory.MESSAGE_NOTIFICATION,
+        sectionKey = "notification_live_updates",
+        observeValue = { context ->
+            com.android.purebilibili.core.notification.liveupdate.LiveUpdatePreferences.observeSettings(context)
+                .map { if (it.sleepTimerEnabled) localizedString(R.string.vp_ov_enable, "开启") else localizedString(R.string.w15_off, "关闭") }
+        },
+        aliases = listOf("睡眠定时胶囊", "听视频定时实时活动", "播完本集停胶囊"),
+        target = SettingsSearchTarget.MESSAGE_NOTIFICATION,
+    ),
+    PlaybackSettingItem(
+        settingId = "notification.live_updates_live_reserve",
+        title = localizedString(R.string.live_update_settings_reserve_title, "直播开播倒计时"),
+        page = SettingsRootCategory.MESSAGE_NOTIFICATION,
+        sectionKey = "notification_live_updates",
+        observeValue = { context ->
+            com.android.purebilibili.core.notification.liveupdate.LiveUpdatePreferences.observeSettings(context)
+                .map { if (it.liveReserveEnabled) localizedString(R.string.vp_ov_enable, "开启") else localizedString(R.string.w15_off, "关闭") }
+        },
+        aliases = listOf("开播倒计时胶囊", "直播预约实时活动"),
+        target = SettingsSearchTarget.MESSAGE_NOTIFICATION,
+    ),
+    PlaybackSettingItem(
+        settingId = "notification.live_updates_preview",
+        title = localizedString(R.string.live_update_settings_preview_title, "体验实时活动胶囊"),
+        page = SettingsRootCategory.MESSAGE_NOTIFICATION,
+        sectionKey = "notification_live_updates",
+        observeValue = {
+            com.android.purebilibili.core.notification.liveupdate.LiveUpdatePreviewController.isRunning.map { running ->
+                if (running) localizedString(R.string.live_update_settings_preview_action_stop, "停止")
+                else localizedString(R.string.live_update_settings_preview_action_start, "发送预览")
+            }
+        },
+        aliases = listOf("测试实时活动", "预览胶囊", "测试灵动岛"),
+        target = SettingsSearchTarget.MESSAGE_NOTIFICATION,
+    ),
     PlaybackSettingItem("appearance.effective_liquid_glass_enabled", localizedString(R.string.w15_ob_step_glass, "液态玻璃"), SettingsRootCategory.ANIMATION_HAPTICS, "animation_glass", { context -> com.android.purebilibili.core.store.SettingsManager.getAndroidNativeLiquidGlassEnabled(context).map { if (it) localizedString(R.string.vp_ov_enable, "开启") else localizedString(R.string.w15_off, "关闭") } }, aliases = listOf("玻璃", "毛玻璃", "安卓原生玻璃", "原生玻璃", "液态玻璃效果", "玻璃效果", "底栏玻璃", "顶部玻璃", "首页玻璃"), target = SettingsSearchTarget.ANIMATION),
     PlaybackSettingItem("appearance.liquid_controls_use_theme_color", localizedString(R.string.appearance_liquid_controls_theme_title, "液态控件跟随主题色"), SettingsRootCategory.ANIMATION_HAPTICS, "animation_glass", { context -> com.android.purebilibili.core.store.SettingsManager.getLiquidControlsUseThemeColor(context).map { if (it) localizedString(R.string.settings_search_topic_theme_color, "主题色") else localizedString(R.string.w16a_dir_default_palette, "默认配色") } }, target = SettingsSearchTarget.ANIMATION),
     PlaybackSettingItem("appearance.switch_thumb_mode", localizedString(R.string.w16a_dir_switch_thumb, "开关滑块颜色"), SettingsRootCategory.ANIMATION_HAPTICS, "animation_glass", { context -> com.android.purebilibili.core.store.SettingsManager.getLiquidSwitchThumbMode(context).map { mode -> context.getString(when (mode) { com.android.purebilibili.core.ui.LiquidSwitchThumbMode.THEME -> com.android.purebilibili.designsystem.R.string.ds_thumb_mode_theme; com.android.purebilibili.core.ui.LiquidSwitchThumbMode.DARK -> com.android.purebilibili.designsystem.R.string.ds_thumb_mode_dark; com.android.purebilibili.core.ui.LiquidSwitchThumbMode.LIGHT -> com.android.purebilibili.designsystem.R.string.ds_thumb_mode_light }) } }, target = SettingsSearchTarget.ANIMATION),

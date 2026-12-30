@@ -49,6 +49,13 @@ internal fun settingsSearchResultTitleResource(settingId: String): Int? = when (
     "notification.notify_dynamic_updates" -> R.string.notify_item_dynamic
     "notification.notify_live_alerts" -> R.string.notify_item_live
     "notification.resident_enabled" -> R.string.notify_item_resident
+    "notification.live_updates_enabled" -> R.string.live_update_settings_master_title
+    "notification.live_updates_permission" -> R.string.live_update_settings_permission_title
+    "notification.live_updates_download_clip" -> R.string.live_update_settings_download_title
+    "notification.live_updates_cast" -> R.string.live_update_settings_cast_title
+    "notification.live_updates_sleep_timer" -> R.string.live_update_settings_sleep_title
+    "notification.live_updates_live_reserve" -> R.string.live_update_settings_reserve_title
+    "notification.live_updates_preview" -> R.string.live_update_settings_preview_title
     else -> null
 }
 
@@ -85,5 +92,12 @@ internal fun settingsSearchResultSummaryResource(settingId: String): Int? = when
     "notification.notify_dynamic_updates" -> R.string.notify_dynamic
     "notification.notify_live_alerts" -> R.string.notify_live
     "notification.resident_enabled" -> R.string.notify_resident_enabled_desc
+    "notification.live_updates_enabled" -> R.string.live_update_settings_master_desc
+    "notification.live_updates_permission" -> R.string.live_update_settings_permission_denied
+    "notification.live_updates_download_clip" -> R.string.live_update_settings_download_desc
+    "notification.live_updates_cast" -> R.string.live_update_settings_cast_desc
+    "notification.live_updates_sleep_timer" -> R.string.live_update_settings_sleep_desc
+    "notification.live_updates_live_reserve" -> R.string.live_update_settings_reserve_desc
+    "notification.live_updates_preview" -> R.string.live_update_settings_preview_desc
     else -> null
 }

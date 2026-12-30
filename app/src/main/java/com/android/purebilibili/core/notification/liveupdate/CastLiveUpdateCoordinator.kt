@@ -32,64 +32,83 @@ internal object CastLiveUpdateCoordinator {
             var lastEmittedState: LiveUpdateCastState? = null
             var lastUpdatedElapsedMs = 0L
 
-            observeActiveCastPlaybackState()
-                .collect { activeState ->
-                    if (!activeState.isActive) {
-                        if (lastEmittedState != null) {
-                            lastEmittedState = null
-                            lastUpdatedElapsedMs = 0L
-                            LiveUpdateNotificationFactory.cancelCastNotification(appContext)
-                        }
-                        return@collect
+            combine(
+                observeActiveCastPlaybackState(),
+                LiveUpdatePreferences.observeSettings(appContext)
+                    .map { it.isFeatureEnabled(LiveUpdateFeature.CAST) }
+                    .distinctUntilChanged(),
+            ) { activeState, castLiveUpdateEnabled ->
+                activeState to castLiveUpdateEnabled
+            }.collect { (activeState, castLiveUpdateEnabled) ->
+                if (!activeState.isActive || !castLiveUpdateEnabled) {
+                    if (lastEmittedState != null) {
+                        lastEmittedState = null
+                        lastUpdatedElapsedMs = 0L
+                        LiveUpdateNotificationFactory.cancelCastNotification(appContext)
                     }
+                    return@collect
+                }
 
-                    if (!NotificationManagerCompat.from(appContext).areNotificationsEnabled()) {
-                        return@collect
-                    }
+                if (!NotificationManagerCompat.from(appContext).areNotificationsEnabled()) {
+                    return@collect
+                }
 
-                    val nextState = LiveUpdateCastState(
-                        title = activeState.title,
-                        deviceLabel = activeState.deviceLabel,
-                        isPlaying = activeState.isPlaying,
-                        isBuffering = activeState.isBuffering,
-                        currentPositionMs = activeState.currentPositionMs,
-                        durationMs = activeState.durationMs,
-                        sessionId = activeState.sessionId,
+                val nextState = LiveUpdateCastState(
+                    title = activeState.title,
+                    deviceLabel = activeState.deviceLabel,
+                    isPlaying = activeState.isPlaying,
+                    isBuffering = activeState.isBuffering,
+                    currentPositionMs = activeState.currentPositionMs,
+                    durationMs = activeState.durationMs,
+                    sessionId = activeState.sessionId,
+                    bufferedPositionMs = activeState.bufferedPositionMs,
+                    canSeek = activeState.canSeek,
+                )
+                val nowElapsedMs = SystemClock.elapsedRealtime()
+                if (!shouldEmitCastLiveUpdateNotification(
+                        previous = lastEmittedState,
+                        current = nextState,
+                        lastUpdatedElapsedMs = lastUpdatedElapsedMs,
+                        nowElapsedMs = nowElapsedMs,
                     )
-                    val nowElapsedMs = SystemClock.elapsedRealtime()
-                    if (!shouldEmitCastLiveUpdateNotification(
-                            previous = lastEmittedState,
-                            current = nextState,
-                            lastUpdatedElapsedMs = lastUpdatedElapsedMs,
-                            nowElapsedMs = nowElapsedMs,
-                        )
-                    ) {
-                        return@collect
-                    }
+                ) {
+                    return@collect
+                }
 
-                    runCatching {
-                        LiveUpdateNotificationFactory.postCastNotification(
-                            context = appContext,
-                            state = nextState,
-                            contentIntent = createLaunchAppPendingIntent(appContext),
-                            togglePlayPauseIntent = nextState.sessionId?.let { sessionId ->
+                runCatching {
+                    LiveUpdateNotificationFactory.postCastNotification(
+                        context = appContext,
+                        state = nextState,
+                        contentIntent = createLaunchAppPendingIntent(appContext),
+                        togglePlayPauseIntent = nextState.sessionId?.let { sessionId ->
+                            LiveUpdateActionReceiver.createCastActionPendingIntent(
+                                appContext,
+                                sessionId,
+                                if (nextState.isPlaying) LiveUpdateActionReceiver.ACTION_CAST_PAUSE
+                                else LiveUpdateActionReceiver.ACTION_CAST_PLAY,
+                            )
+                        },
+                        seekForwardIntent = nextState.sessionId
+                            ?.takeIf { nextState.canSeek && nextState.durationMs > 0L }
+                            ?.let { sessionId ->
                                 LiveUpdateActionReceiver.createCastActionPendingIntent(
                                     appContext,
                                     sessionId,
-                                    if (nextState.isPlaying) LiveUpdateActionReceiver.ACTION_CAST_PAUSE
-                                    else LiveUpdateActionReceiver.ACTION_CAST_PLAY,
+                                    LiveUpdateActionReceiver.ACTION_CAST_SEEK_FORWARD,
                                 )
                             },
-                            stopIntent = nextState.sessionId?.let { sessionId ->
-                                LiveUpdateActionReceiver.createCastActionPendingIntent(
-                                    appContext, sessionId, LiveUpdateActionReceiver.ACTION_CAST_STOP,
-                                )
-                            },
-                        )
-                        lastEmittedState = nextState
-                        lastUpdatedElapsedMs = nowElapsedMs
-                    }
+                        stopIntent = nextState.sessionId?.let { sessionId ->
+                            LiveUpdateActionReceiver.createCastActionPendingIntent(
+                                appContext,
+                                sessionId,
+                                LiveUpdateActionReceiver.ACTION_CAST_STOP,
+                            )
+                        },
+                    )
+                    lastEmittedState = nextState
+                    lastUpdatedElapsedMs = nowElapsedMs
                 }
+            }
         }
     }
 

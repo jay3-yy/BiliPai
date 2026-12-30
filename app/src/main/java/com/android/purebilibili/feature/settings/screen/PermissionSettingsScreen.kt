@@ -125,6 +125,24 @@ fun PermissionSettingsContent(
                 isNormal = false,
                 customCheck = { NotificationManagerCompat.from(it).areNotificationsEnabled() }
             ),
+            *(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
+                arrayOf(
+                    PermissionInfo(
+                        nameResId = R.string.permission_live_updates,
+                        permission = "android.permission.POST_PROMOTED_NOTIFICATIONS",
+                        descriptionResId = R.string.permission_live_updates_description,
+                        iconResId = glyphs.selectResource(R.drawable.ph_pulse_24, R.drawable.ms_speed_24),
+                        iconTint = rememberedSecondaryTextColor,
+                        isNormal = false,
+                        customCheck = {
+                            com.android.purebilibili.core.notification.liveupdate.LiveUpdateNotificationFactory
+                                .canPromoteLiveUpdates(it)
+                        }
+                    )
+                )
+            } else {
+                emptyArray()
+            }),
             PermissionInfo(
                 nameResId = R.string.permission_background_service,
                 permission = Manifest.permission.FOREGROUND_SERVICE,
@@ -211,8 +229,11 @@ fun PermissionSettingsContent(
                             info = info,
                             isGranted = permissionStates[info.permission],
                             onOpenSettings = {
-                                if (info.nameResId == R.string.permission_notifications) openSystemNotificationSettings(context)
-                                else openAppSettings(context)
+                                when (info.nameResId) {
+                                    R.string.permission_notifications -> openSystemNotificationSettings(context)
+                                    R.string.permission_live_updates -> openSystemLiveUpdateSettings(context)
+                                    else -> openAppSettings(context)
+                                }
                             },
                         )
                     }
@@ -370,5 +391,21 @@ internal fun openSystemNotificationSettings(context: Context) {
         openAppSettings(context)
     } catch (_: SecurityException) {
         openAppSettings(context)
+    }
+}
+
+internal fun openSystemLiveUpdateSettings(context: Context) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA) {
+        openSystemNotificationSettings(context)
+        return
+    }
+    try {
+        context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS).apply {
+            putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+        })
+    } catch (_: android.content.ActivityNotFoundException) {
+        openSystemNotificationSettings(context)
+    } catch (_: SecurityException) {
+        openSystemNotificationSettings(context)
     }
 }

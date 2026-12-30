@@ -128,16 +128,31 @@ class DownloadWorker(
             }
             attempt = DownloadManager.beginWorkerAttempt(taskId, workToken)
                 ?: return@withContext Result.success()
+            com.android.purebilibili.core.notification.liveupdate.LiveUpdateNotificationFactory
+                .cancelDownloadPausedNotification(applicationContext, taskId)
             telemetry.record(DownloadStage.FOREGROUND, DownloadOutcome.STARTED, attempt = attempt)
             setForeground(getForegroundInfo())
             foregroundStarted = true
             progressJob = launch {
+                var lastBytes = DownloadManager.tasks.value[taskId]?.downloadedSize ?: 0L
+                var lastSampleAtMs = android.os.SystemClock.elapsedRealtime()
                 while (isActive) {
-                    delay(2_000L)
+                    delay(1_500L)
                     if (!DownloadManager.ownsActiveWork(taskId, workToken)) break
-                    val progress = DownloadManager.tasks.value[taskId]?.progress ?: 0f
+                    val taskSnapshot = DownloadManager.tasks.value[taskId]
+                    val progress = taskSnapshot?.progress ?: 0f
+                    val nowMs = android.os.SystemClock.elapsedRealtime()
+                    val currentBytes = taskSnapshot?.downloadedSize ?: lastBytes
+                    val elapsedMs = (nowMs - lastSampleAtMs).coerceAtLeast(1L)
+                    val speedBytesPerSec = if (currentBytes >= lastBytes) {
+                        ((currentBytes - lastBytes) * 1_000L) / elapsedMs
+                    } else {
+                        0L
+                    }
+                    lastBytes = currentBytes
+                    lastSampleAtMs = nowMs
                     try {
-                        setForeground(getForegroundInfo(progress))
+                        setForeground(getForegroundInfo(progress, speedBytesPerSec))
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (error: Exception) {
@@ -150,6 +165,20 @@ class DownloadWorker(
                 DownloadManager.executeDownload(taskId, workToken, onStage)
             } else {
                 withTimeout(timeout) { DownloadManager.executeDownload(taskId, workToken, onStage) }
+            }
+            val completedTask = DownloadManager.tasks.value[taskId]
+            val hasMoreQueued = DownloadManager.tasks.value.values.any {
+                it.id != taskId && (it.status == DownloadStatus.DOWNLOADING ||
+                    it.status == DownloadStatus.PENDING ||
+                    it.status == DownloadStatus.QUEUED ||
+                    it.status == DownloadStatus.MERGING)
+            }
+            if (completedTask?.status == DownloadStatus.COMPLETED && !hasMoreQueued) {
+                com.android.purebilibili.core.notification.liveupdate.LiveUpdateNotificationFactory
+                    .postDownloadCompletedNotification(
+                        context = applicationContext,
+                        title = completedTask.title,
+                    )
             }
             Result.success()
         } catch (error: TimeoutCancellationException) {
@@ -206,14 +235,17 @@ class DownloadWorker(
     }
 
     // CoroutineWorker 要求的抽象实现；实际渲染走带进度的重载
-    override suspend fun getForegroundInfo(): ForegroundInfo = getForegroundInfo(0f)
+    override suspend fun getForegroundInfo(): ForegroundInfo = getForegroundInfo(0f, 0L)
 
-    private suspend fun getForegroundInfo(progress: Float): ForegroundInfo {
+    private suspend fun getForegroundInfo(progress: Float, speedBytesPerSec: Long = 0L): ForegroundInfo {
         val currentTaskId = inputData.getString(KEY_TASK_ID)
         val allTasks = DownloadManager.tasks.value
         val task = allTasks[currentTaskId]
         val remainingCount = allTasks.values.count {
-            it.status == DownloadStatus.DOWNLOADING || it.status == DownloadStatus.PENDING
+            it.status == DownloadStatus.DOWNLOADING ||
+                it.status == DownloadStatus.PENDING ||
+                it.status == DownloadStatus.QUEUED ||
+                it.status == DownloadStatus.MERGING
         }
         val percent = (progress.coerceIn(0f, 1f) * 100).toInt()
         val notification = com.android.purebilibili.core.notification.liveupdate.LiveUpdateNotificationFactory
@@ -224,6 +256,9 @@ class DownloadWorker(
                     progressPercent = percent,
                     remainingCount = remainingCount,
                     paused = task?.status == DownloadStatus.PAUSED,
+                    taskId = currentTaskId,
+                    merging = task?.status == DownloadStatus.MERGING,
+                    speedBytesPerSec = speedBytesPerSec,
                 ),
             )
 

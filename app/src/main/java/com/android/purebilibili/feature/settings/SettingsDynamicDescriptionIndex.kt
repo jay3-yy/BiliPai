@@ -48,6 +48,13 @@ private fun dynamicDescriptions() = mapOf(
     "appearance.back_to_top_button_enabled" to localizedString(R.string.w16a_ddesc_scroll_top, "已保存按钮位置，长按可拖动；在长页面显示回顶按钮"),
     "appearance.home_publish_time_visible" to localizedString(R.string.w16a_ddesc_pub_time, "发布时间显示在首页视频卡片上；隐藏发布时间，卡片信息更紧凑"),
     "notification.resident_enabled" to localizedString(R.string.w16a_ddesc_keep_alive, "保持应用后台运行以更及时地收到通知；会增加耗电，系统仍可能终止；需要先开启后台消息通知和可用的通知权限"),
+    "notification.live_updates_enabled" to localizedString(R.string.live_update_settings_master_desc, "在状态栏胶囊与锁屏卡片中实时展示进度、倒计时与快捷操作"),
+    "notification.live_updates_permission" to localizedString(R.string.live_update_settings_permission_denied, "未开启晋升权限，点击前往系统设置允许"),
+    "notification.live_updates_download_clip" to localizedString(R.string.live_update_settings_download_desc, "展示离线缓存分段进度、速率、剪辑导出状态及暂停取消按钮"),
+    "notification.live_updates_cast" to localizedString(R.string.live_update_settings_cast_desc, "在状态栏与锁屏直接暂停、快进 15 秒或断开投屏"),
+    "notification.live_updates_sleep_timer" to localizedString(R.string.live_update_settings_sleep_desc, "实时刷新倒计时或播完本集停，锁屏支持一键 +15 分续时"),
+    "notification.live_updates_live_reserve" to localizedString(R.string.live_update_settings_reserve_desc, "已预约直播临近开播时在胶囊展示紧凑倒计时"),
+    "notification.live_updates_preview" to localizedString(R.string.live_update_settings_preview_desc, "发送一条 15 秒多段进度演示胶囊，测试当前系统的状态栏与锁屏效果"),
 )
 
 private class SearchDescriptions {

@@ -65,7 +65,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -219,6 +221,24 @@ class BackgroundAudioService : MediaLibraryService() {
                 }
             }
         }
+        com.android.purebilibili.core.notification.liveupdate.LiveUpdatePreferences
+            .startSync(this@BackgroundAudioService)
+        scope.launch {
+            com.android.purebilibili.core.notification.liveupdate.LiveUpdatePreferences
+                .observeSettings(this@BackgroundAudioService)
+                .map { it.isFeatureEnabled(com.android.purebilibili.core.notification.liveupdate.LiveUpdateFeature.SLEEP_TIMER) }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect { sleepLiveUpdateEnabled ->
+                    if (!committed || snapshot?.sleepTimer == null) return@collect
+                    if (!sleepLiveUpdateEnabled) {
+                        com.android.purebilibili.core.notification.liveupdate.LiveUpdateNotificationFactory
+                            .cancelSleepTimerNotification(this@BackgroundAudioService)
+                    } else {
+                        scheduleSleepCountdown()
+                    }
+                }
+        }
         scope.launch {
             SystemMediaPreferences.observeAudioEffectPreferences(this@BackgroundAudioService).collect { prefs ->
                 if (prefs.amplification != audioEffectPrefs.amplification || !prefs.bluetoothSafeGainEnabled) {
@@ -321,7 +341,15 @@ class BackgroundAudioService : MediaLibraryService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (taskRemoved || nativeReleased) return START_NOT_STICKY
-        if (intent?.action == ACTION_PROMOTE || intent == null) {
+        val incomingAction = intent?.action
+        if (incomingAction == com.android.purebilibili.core.notification.liveupdate.LiveUpdateActionReceiver.ACTION_SLEEP_EXTEND_15M ||
+            incomingAction == com.android.purebilibili.core.notification.liveupdate.LiveUpdateActionReceiver.ACTION_SLEEP_TOGGLE_AFTER_CURRENT ||
+            incomingAction == com.android.purebilibili.core.notification.liveupdate.LiveUpdateActionReceiver.ACTION_SLEEP_CANCEL
+        ) {
+            handleSleepTimerLiveUpdateAction(incomingAction)
+            return START_STICKY
+        }
+        if (incomingAction == ACTION_PROMOTE || intent == null) {
             try {
                 val manager = getSystemService(NotificationManager::class.java)
                 manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, getString(R.string.w13_aud_bg_channel), NotificationManager.IMPORTANCE_LOW))
@@ -727,83 +755,162 @@ class BackgroundAudioService : MediaLibraryService() {
         player.repeatMode = if (!stopAfterCurrent && repeatCurrent) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
     }
 
+    private fun handleSleepTimerLiveUpdateAction(action: String) {
+        val current = snapshot ?: return
+        if (!committed) return
+        val nextTimer: PlaybackSleepTimer? = when (action) {
+            com.android.purebilibili.core.notification.liveupdate.LiveUpdateActionReceiver.ACTION_SLEEP_EXTEND_15M -> {
+                val now = android.os.SystemClock.elapsedRealtime()
+                val existing = current.sleepTimer as? PlaybackSleepTimer.Countdown
+                val baseRemainingMs = existing?.let { (it.deadlineMs - now).coerceAtLeast(0L) } ?: 0L
+                val newRemainingMs = baseRemainingMs + 15 * 60_000L
+                val totalMinutes = ((newRemainingMs + 59_999L) / 60_000L).toInt().coerceAtLeast(15)
+                PlaybackSleepTimer.Countdown(minutes = totalMinutes, deadlineMs = now + newRemainingMs)
+            }
+            com.android.purebilibili.core.notification.liveupdate.LiveUpdateActionReceiver.ACTION_SLEEP_TOGGLE_AFTER_CURRENT -> {
+                val activeItem = current.current ?: return
+                PlaybackSleepTimer.AfterCurrent(bvid = activeItem.bvid, cid = activeItem.cid)
+            }
+            com.android.purebilibili.core.notification.liveupdate.LiveUpdateActionReceiver.ACTION_SLEEP_CANCEL -> null
+            else -> return
+        }
+        val next = current.copy(sleepTimer = nextTimer)
+        snapshot = next
+        applySleepPlaybackMode(next)
+        scheduleSleepCountdown()
+        if (nextTimer != null && !player.playWhenReady) {
+            player.playWhenReady = true
+        }
+        scope.launch { persist() }
+    }
+
     private fun scheduleSleepCountdown() {
         sleepTimerJob?.cancel()
         sleepVolumeFadeController.cancelAndRestore(player)
         val currentSnapshot = snapshot
-        val timer = currentSnapshot?.sleepTimer as? PlaybackSleepTimer.Countdown
+        val timer = currentSnapshot?.sleepTimer
         if (!committed || timer == null) {
             com.android.purebilibili.core.notification.liveupdate.LiveUpdateNotificationFactory
                 .cancelSleepTimerNotification(this)
             sleepTimerJob = null
             return
         }
-        sleepTimerJob = scope.launch {
-            val remainingBeforeFade = (timer.deadlineMs - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L)
-            val deadlineEpochMs = System.currentTimeMillis() + remainingBeforeFade
-            val remainingMinutes = ((remainingBeforeFade + 59_999L) / 60_000L).toInt().coerceAtLeast(1)
-            val currentTitle = currentSnapshot.current?.title.orEmpty()
-            val launchIntent = PendingIntent.getActivity(
-                this@BackgroundAudioService,
-                43_022,
-                resolveActivePlaybackLaunchIntent(this@BackgroundAudioService, currentSnapshot.current?.bvid),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
+        val currentTitle = currentSnapshot.current?.title.orEmpty()
+        val launchIntent = PendingIntent.getActivity(
+            this@BackgroundAudioService,
             com.android.purebilibili.core.notification.liveupdate.LiveUpdateNotificationFactory
-                .postSleepTimerNotification(
-                    context = this@BackgroundAudioService,
-                    state = com.android.purebilibili.core.notification.liveupdate.LiveUpdateSleepTimerState(
-                        title = currentTitle,
-                        deadlineEpochMs = deadlineEpochMs,
-                        remainingMinutes = remainingMinutes,
-                        fadingOut = false,
-                    ),
-                    contentIntent = launchIntent,
-                )
-            val configuredFadeMs = normalizeSleepTimerFadeDurationSec(currentSnapshot.sleepTimerFadeDurationSec) * 1_000L
-            val fadeWindowMs = resolveSleepTimerFadeWindowMs(
-                remainingMs = remainingBeforeFade,
-                fadeEnabled = currentSnapshot.sleepTimerFadeEnabled,
-                configuredFadeMs = configuredFadeMs,
-            )
-            val waitMs = (remainingBeforeFade - fadeWindowMs).coerceAtLeast(0L)
-            if (waitMs > 0L) delay(waitMs)
-            var activeState = snapshot
-            if (activeState?.sleepTimer != timer) return@launch
-            var remainingNow = (timer.deadlineMs - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L)
-            var actualFadeMs = resolveSleepTimerFadeWindowMs(
-                remainingMs = remainingNow,
-                fadeEnabled = activeState.sleepTimerFadeEnabled,
-                configuredFadeMs = normalizeSleepTimerFadeDurationSec(activeState.sleepTimerFadeDurationSec) * 1_000L,
-            )
-            val extraWaitMs = resolveSleepTimerPostWakeDelayMs(remainingNow, actualFadeMs)
-            if (extraWaitMs > 0L) {
-                delay(extraWaitMs)
-                activeState = snapshot
-                if (activeState?.sleepTimer != timer) return@launch
-                remainingNow = (timer.deadlineMs - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L)
-                actualFadeMs = resolveSleepTimerFadeWindowMs(
-                    remainingMs = remainingNow,
-                    fadeEnabled = activeState.sleepTimerFadeEnabled,
-                    configuredFadeMs = normalizeSleepTimerFadeDurationSec(activeState.sleepTimerFadeDurationSec) * 1_000L,
-                )
+                .SLEEP_TIMER_LIVE_UPDATE_NOTIFICATION_ID,
+            resolveActivePlaybackLaunchIntent(this@BackgroundAudioService, currentSnapshot.current?.bvid),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        if (timer is PlaybackSleepTimer.AfterCurrent) {
+            sleepTimerJob = scope.launch {
+                var lastKey: Pair<String, Int?>? = null
+                while (isActive) {
+                    val activeState = snapshot
+                    if (activeState?.sleepTimer != timer || !committed) break
+                    val durationMs = player.duration.takeIf { it > 0L } ?: 0L
+                    val posMs = player.currentPosition.coerceAtLeast(0L)
+                    val progressPct = if (durationMs > 0L) {
+                        ((posMs.coerceIn(0L, durationMs) * 100L) / durationMs).toInt().coerceIn(0, 100)
+                    } else null
+                    val title = activeState.current?.title.orEmpty()
+                    val key = title to progressPct
+                    if (key != lastKey) {
+                        lastKey = key
+                        com.android.purebilibili.core.notification.liveupdate.LiveUpdateNotificationFactory
+                            .postSleepTimerNotification(
+                                context = this@BackgroundAudioService,
+                                state = com.android.purebilibili.core.notification.liveupdate.LiveUpdateSleepTimerState(
+                                    title = title,
+                                    deadlineEpochMs = 0L,
+                                    remainingMinutes = 0,
+                                    fadingOut = false,
+                                    mode = com.android.purebilibili.core.notification.liveupdate.LiveUpdateSleepMode.AFTER_CURRENT,
+                                    mediaProgressPercent = progressPct,
+                                ),
+                                contentIntent = launchIntent,
+                                routeToBackgroundService = true,
+                            )
+                    }
+                    delay(10_000L)
+                }
             }
-            if (actualFadeMs > 0L) {
+            return
+        }
+        val countdown = timer as? PlaybackSleepTimer.Countdown ?: return
+        sleepTimerJob = scope.launch {
+            val remainingBeforeFade = (countdown.deadlineMs - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+            fun postCountdownCapsule(remainingMs: Long, fadingOut: Boolean) {
+                val mins = ((remainingMs + 59_999L) / 60_000L).toInt().coerceAtLeast(1)
                 com.android.purebilibili.core.notification.liveupdate.LiveUpdateNotificationFactory
                     .postSleepTimerNotification(
                         context = this@BackgroundAudioService,
                         state = com.android.purebilibili.core.notification.liveupdate.LiveUpdateSleepTimerState(
-                            title = activeState.current?.title.orEmpty(),
-                            deadlineEpochMs = System.currentTimeMillis() + actualFadeMs,
-                            remainingMinutes = 1,
-                            fadingOut = true,
+                            title = snapshot?.current?.title.orEmpty().ifEmpty { currentTitle },
+                            deadlineEpochMs = System.currentTimeMillis() + remainingMs,
+                            remainingMinutes = mins,
+                            fadingOut = fadingOut,
+                            mode = com.android.purebilibili.core.notification.liveupdate.LiveUpdateSleepMode.COUNTDOWN,
+                            totalMinutes = countdown.minutes.coerceAtLeast(1),
+                            remainingMs = remainingMs,
                         ),
                         contentIntent = launchIntent,
+                        routeToBackgroundService = true,
                     )
             }
-            cancelSmoothResumeFadeIn()
-            sleepVolumeFadeController.fadeOutAndFinish(player, actualFadeMs) {
-                expireSleepCountdown(toleranceMs = 500L)
+            postCountdownCapsule(remainingBeforeFade, fadingOut = false)
+            val tickerJob = launch {
+                while (isActive) {
+                    val leftMs = (countdown.deadlineMs - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+                    val nextDelay = com.android.purebilibili.core.notification.liveupdate
+                        .resolveSleepTimerNextTickDelayMs(leftMs) ?: break
+                    delay(nextDelay)
+                    if (snapshot?.sleepTimer != countdown) break
+                    val updatedLeft = (countdown.deadlineMs - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+                    if (updatedLeft <= 0L) break
+                    postCountdownCapsule(updatedLeft, fadingOut = false)
+                }
+            }
+            try {
+                val configuredFadeMs = normalizeSleepTimerFadeDurationSec(currentSnapshot.sleepTimerFadeDurationSec) * 1_000L
+                val fadeWindowMs = resolveSleepTimerFadeWindowMs(
+                    remainingMs = remainingBeforeFade,
+                    fadeEnabled = currentSnapshot.sleepTimerFadeEnabled,
+                    configuredFadeMs = configuredFadeMs,
+                )
+                val waitMs = (remainingBeforeFade - fadeWindowMs).coerceAtLeast(0L)
+                if (waitMs > 0L) delay(waitMs)
+                var activeState = snapshot
+                if (activeState?.sleepTimer != countdown) return@launch
+                var remainingNow = (countdown.deadlineMs - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+                var actualFadeMs = resolveSleepTimerFadeWindowMs(
+                    remainingMs = remainingNow,
+                    fadeEnabled = activeState.sleepTimerFadeEnabled,
+                    configuredFadeMs = normalizeSleepTimerFadeDurationSec(activeState.sleepTimerFadeDurationSec) * 1_000L,
+                )
+                val extraWaitMs = resolveSleepTimerPostWakeDelayMs(remainingNow, actualFadeMs)
+                if (extraWaitMs > 0L) {
+                    delay(extraWaitMs)
+                    activeState = snapshot
+                    if (activeState?.sleepTimer != countdown) return@launch
+                    remainingNow = (countdown.deadlineMs - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+                    actualFadeMs = resolveSleepTimerFadeWindowMs(
+                        remainingMs = remainingNow,
+                        fadeEnabled = activeState.sleepTimerFadeEnabled,
+                        configuredFadeMs = normalizeSleepTimerFadeDurationSec(activeState.sleepTimerFadeDurationSec) * 1_000L,
+                    )
+                }
+                tickerJob.cancel()
+                if (actualFadeMs > 0L) {
+                    postCountdownCapsule(actualFadeMs, fadingOut = true)
+                }
+                cancelSmoothResumeFadeIn()
+                sleepVolumeFadeController.fadeOutAndFinish(player, actualFadeMs) {
+                    expireSleepCountdown(toleranceMs = 500L)
+                }
+            } finally {
+                tickerJob.cancel()
             }
         }
     }
@@ -824,6 +931,8 @@ class BackgroundAudioService : MediaLibraryService() {
         if (state.sleepTimer !is PlaybackSleepTimer.AfterCurrent) return
         val stopped = state.copy(sleepTimer = null)
         snapshot = stopped
+        com.android.purebilibili.core.notification.liveupdate.LiveUpdateNotificationFactory
+            .cancelSleepTimerNotification(this)
         player.pause()
         applySleepPlaybackMode(stopped)
     }

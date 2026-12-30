@@ -37,6 +37,7 @@ internal enum class SettingsIconRole(
     SPACE_PRIVACY_HIDDEN(R.drawable.ph_eye_closed_24),
     LOGIN_ACTIVITY(R.drawable.ic_settings_login_activity_24),
     MESSAGE_NOTIFICATION(R.drawable.ms_notifications_24, R.drawable.ph_bell_24),
+    LIVE_UPDATES(R.drawable.ms_speed_24, R.drawable.ph_pulse_24),
     CUSTOM_PUSH(R.drawable.ms_cloud_done_24, R.drawable.ph_cloud_check_24),
     BLOCKED_LIST(R.drawable.ms_block_24, R.drawable.ph_prohibit_24),
     SETTINGS_SHARE(R.drawable.ms_share_24, R.drawable.ph_share_network_24),

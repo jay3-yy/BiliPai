@@ -28,6 +28,28 @@ import kotlinx.coroutines.launch
 import com.android.purebilibili.R
 import androidx.compose.ui.res.stringResource
 
+internal fun requiresDownloadVipQuality(
+    qualityId: Int,
+    vipQualityIds: Set<Int> = emptySet(),
+): Boolean = qualityId > 0 && (qualityId in vipQualityIds || qualityId == 100 || qualityId >= 112)
+
+@Composable
+internal fun DownloadVipBadge(modifier: Modifier = Modifier) {
+    AppSurface(
+        color = MaterialTheme.colorScheme.tertiary,
+        shape = AppShapes.container(ContainerLevel.Tag),
+        modifier = modifier,
+    ) {
+        AppText(
+            text = stringResource(R.string.w9v_quality_requires_vip),
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onTertiary,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+        )
+    }
+}
+
 /**
  *  下载画质选择对话框
  */
@@ -78,20 +100,9 @@ fun DownloadQualityDialog(
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                                 color = AppSurfaceTokens.onSurfaceContainerHigh()
                             )
-                            if (qualityId in vipQualityIds) {
+                            if (requiresDownloadVipQuality(qualityId, vipQualityIds)) {
                                 Spacer(modifier = Modifier.width(AppSpacingTokens.Small))
-                                AppSurface(
-                                    color = MaterialTheme.colorScheme.tertiary,
-                                    shape = AppShapes.container(ContainerLevel.Tag)
-                                ) {
-                                    AppText(
-                                        text = "VIP",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onTertiary,
-                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
-                                    )
-                                }
+                                DownloadVipBadge()
                             }
                         }
                     }

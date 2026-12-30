@@ -336,6 +336,7 @@ internal fun VideoDetailDownloadOverlayAdapter(
             candidates = batchDownloadCandidates,
             isLoadingCandidates = isLoadingCandidates,
             failedExpansionCount = loadedCandidates.failedBvids.size,
+            vipQualityIds = successForDownload.vipQualityIds,
             onRetryExpansion = {
                 isLoadingCandidates = true
                 retryGeneration += 1

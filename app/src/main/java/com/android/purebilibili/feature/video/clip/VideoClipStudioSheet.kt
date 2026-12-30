@@ -44,6 +44,7 @@ import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.appVerticalScroll as verticalScroll
 import com.android.purebilibili.core.ui.rememberRichHapticFeedback
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.roundToLong
 import androidx.compose.ui.res.stringResource
@@ -303,7 +304,12 @@ internal fun VideoClipStudioSheet(
                                     exportedUri = resultUri
                                     exportProgress = 100
                                 } catch (cancelled: CancellationException) {
-                                    throw cancelled
+                                    if (!isActive) throw cancelled
+                                    exportProgress = 0
+                                    AppStatusPillBus.showOrToast(
+                                        context,
+                                        context.getString(R.string.live_update_clip_cancelled_toast),
+                                    )
                                 } catch (error: Exception) {
                                     errorMessage = context.getString(R.string.w10b_clip_export_failed_fmt, error.message ?: context.getString(R.string.w10b_clip_export_failed_default))
                                 } finally {
