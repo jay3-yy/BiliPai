@@ -1,8 +1,12 @@
 package com.android.purebilibili.feature.video.screen
 
+import android.app.Activity
 import android.content.pm.ActivityInfo
 import com.android.purebilibili.core.store.AppOrientationPolicy
 import com.android.purebilibili.core.store.FullscreenMode
+import com.android.purebilibili.core.util.AppDisplayContext
+import io.mockk.every
+import io.mockk.mockk
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -446,5 +450,63 @@ class VideoDetailFullscreenOrientationPolicyTest {
 
         assertEquals(ContinuousPlayerTransitionPhase.AwaitingPortrait, decision.phase)
         assertEquals(ContinuousPlayerOrientationRequest.Portrait, decision.orientationRequest)
+    }
+
+    @Test
+    fun `manual fullscreen toggle reports applied portrait and landscape orientations for settle cooldown`() {
+        var requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        val activity = mockk<Activity>(relaxed = true)
+        every { activity.isInMultiWindowMode } returns false
+        every { activity.isInPictureInPictureMode } returns false
+        every { activity.requestedOrientation } answers { requestedOrientation }
+        every { activity.requestedOrientation = any() } answers {
+            requestedOrientation = firstArg()
+        }
+
+        val phoneDisplayContext = AppDisplayContext(
+            currentWindowWidthDp = 412,
+            currentWindowHeightDp = 915,
+            maximumWindowWidthDp = 412,
+            maximumWindowHeightDp = 915,
+        )
+        val applied = mutableListOf<Int>()
+        toggleVideoDetailFullscreen(
+            activity = activity,
+            isOrientationDrivenFullscreen = true,
+            isFullscreenMode = false,
+            isCompactDevice = true,
+            fullscreenMode = FullscreenMode.HORIZONTAL,
+            systemAutoRotateEnabled = true,
+            isVerticalVideo = false,
+            appOrientationPolicy = AppOrientationPolicy.FOLLOW_SYSTEM,
+            displayContext = phoneDisplayContext,
+            onFullscreenRequestChange = {},
+            onManualPortraitHoldActiveChange = {},
+            onOrientationApplied = { applied += it },
+        )
+        assertEquals(listOf(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE), applied)
+
+        // Follow-system with system auto-rotate off exits via UNSPECIFIED, still reporting PORTRAIT cooldown.
+        toggleVideoDetailFullscreen(
+            activity = activity,
+            isOrientationDrivenFullscreen = true,
+            isFullscreenMode = true,
+            isCompactDevice = true,
+            fullscreenMode = FullscreenMode.HORIZONTAL,
+            systemAutoRotateEnabled = false,
+            isVerticalVideo = false,
+            appOrientationPolicy = AppOrientationPolicy.FOLLOW_SYSTEM,
+            displayContext = phoneDisplayContext,
+            onFullscreenRequestChange = {},
+            onManualPortraitHoldActiveChange = {},
+            onOrientationApplied = { applied += it },
+        )
+        assertEquals(
+            listOf(
+                ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
+                ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,
+            ),
+            applied,
+        )
     }
 }

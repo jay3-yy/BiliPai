@@ -421,7 +421,8 @@ internal fun toggleVideoDetailFullscreen(
         com.android.purebilibili.core.store.AppOrientationPolicy.AUTO,
     displayContext: AppDisplayContext? = null,
     onFullscreenRequestChange: (VideoDetailFullscreenRequest) -> Unit,
-    onManualPortraitHoldActiveChange: (Boolean) -> Unit
+    onManualPortraitHoldActiveChange: (Boolean) -> Unit,
+    onOrientationApplied: ((Int) -> Unit)? = null,
 ) {
     if (activity == null) return
     val effectiveHorizontalAdaptation =
@@ -514,11 +515,21 @@ internal fun toggleVideoDetailFullscreen(
         onFullscreenRequestChange(VideoDetailFullscreenRequest.None)
         val holdPortrait = shouldHoldPortraitAfterPhoneExit(appOrientationPolicy, systemAutoRotateEnabled)
         onManualPortraitHoldActiveChange(holdPortrait)
-        activity.applyPlayerRequestedOrientation(
-            requestedOrientation = if (holdPortrait) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                else com.android.purebilibili.core.util.resolveAppBaseRequestedOrientation(appOrientationPolicy),
-            displayContext = displayContext,
-        )
+        val exitOrientation = if (holdPortrait) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            else com.android.purebilibili.core.util.resolveAppBaseRequestedOrientation(appOrientationPolicy)
+        if (activity.applyPlayerRequestedOrientation(
+                requestedOrientation = exitOrientation,
+                displayContext = displayContext,
+            )
+        ) {
+            onOrientationApplied?.invoke(
+                if (holdPortrait || exitOrientation == ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) {
+                    ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                } else {
+                    exitOrientation
+                }
+            )
+        }
         return
     }
 
@@ -536,10 +547,13 @@ internal fun toggleVideoDetailFullscreen(
         }
     )
     onManualPortraitHoldActiveChange(false)
-    activity.applyPlayerRequestedOrientation(
-        requestedOrientation = targetOrientation,
-        displayContext = displayContext,
-    )
+    if (activity.applyPlayerRequestedOrientation(
+            requestedOrientation = targetOrientation,
+            displayContext = displayContext,
+        )
+    ) {
+        onOrientationApplied?.invoke(targetOrientation)
+    }
 }
 
 internal fun resolveNextPlayerHeightOffset(

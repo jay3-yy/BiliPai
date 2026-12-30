@@ -960,9 +960,10 @@ private fun VideoPlayerSectionContent(
         actions.onSubtitleDisplayModePreferenceOverrideChange
     val context = LocalContext.current
     val miniPlayerManagerForOverlay = remember(context) { MiniPlayerManager.getInstance(context) }
-    var pendingPostcardHintDraft by remember(bvid) {
+    val pendingPostcardHintDraftState = remember(bvid) {
         mutableStateOf<com.android.purebilibili.feature.video.postcard.VideoPostcardDraft?>(null)
     }
+    var pendingPostcardHintDraft by pendingPostcardHintDraftState
     val localDensity = LocalDensity.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val lifecycleState by lifecycleOwner.lifecycle.currentStateAsState()
@@ -1150,7 +1151,8 @@ private fun VideoPlayerSectionContent(
     var originalPlaybackParameters by remember(bvid) { mutableStateOf(PlaybackParameters.DEFAULT) }
     var effectiveLongPressSpeed by longPressGestureState.effectiveLongPressSpeed
     var longPressSpeedFeedbackVisible by remember { mutableStateOf(false) }
-    var longPressSpeedHintDismissed by remember(bvid) { mutableStateOf(false) }
+    val longPressSpeedHintDismissedState = remember(bvid) { mutableStateOf(false) }
+    var longPressSpeedHintDismissed by longPressSpeedHintDismissedState
     // 锁定状态不随 bvid 重置：切换合集（bvid 变化 → 播放器重建 → 速度回到
     // 设置播放速度）后仍保持锁定，由下方 LaunchedEffect(observedPlaybackSpeed, …)
     // 在新播放器就绪后自动把锁定倍速写回。
@@ -1277,8 +1279,10 @@ private fun VideoPlayerSectionContent(
     val playerViewState = remember { mutableStateOf<PlayerView?>(null) }
     var playerViewRef by playerViewState
     val measuredPlayerViewportSize = remember(bvid) { mutableStateOf(IntSize.Zero) }
-    var measuredBottomControlsHeightPx by remember(bvid) { mutableIntStateOf(0) }
-    var persistentChapterBarHeightPx by remember(bvid) { mutableIntStateOf(0) }
+    val measuredBottomControlsHeightPxState = remember(bvid) { mutableIntStateOf(0) }
+    var measuredBottomControlsHeightPx by measuredBottomControlsHeightPxState
+    val persistentChapterBarHeightPxState = remember(bvid) { mutableIntStateOf(0) }
+    var persistentChapterBarHeightPx by persistentChapterBarHeightPxState
     val ambientPresentation = LocalAmbientPresentation.current
     val statusBarBackdrop = state.statusBarBackdrop
     if (statusBarBackdrop != null) {
@@ -1405,7 +1409,7 @@ private fun VideoPlayerSectionContent(
     val aspectRatioSession = com.android.purebilibili.feature.video.ui.components.rememberPlayerAspectRatioSession(playerState.player, bvid)
     val sessionAspectRatio by aspectRatioSession.selection.collectAsStateWithLifecycle()
     //  视频比例状态
-    var currentAspectRatio by remember(aspectRatioSession) {
+    val currentAspectRatioState = remember(aspectRatioSession) {
         mutableStateOf(
             resolveSafeVideoAspectRatio(
                 preferred = sessionAspectRatio ?: fixedFullscreenAspectRatio.toVideoAspectRatio(),
@@ -1413,10 +1417,13 @@ private fun VideoPlayerSectionContent(
             )
         )
     }
+    var currentAspectRatio by currentAspectRatioState
 
     //  [新增] 视频翻转状态
-    var isFlippedHorizontal by remember { mutableStateOf(false) }
-    var isFlippedVertical by remember { mutableStateOf(false) }
+    val isFlippedHorizontalState = remember { mutableStateOf(false) }
+    var isFlippedHorizontal by isFlippedHorizontalState
+    val isFlippedVerticalState = remember { mutableStateOf(false) }
+    var isFlippedVertical by isFlippedVerticalState
     var ambientFlipSettling by remember { mutableStateOf(false) }
     LaunchedEffect(isFlippedHorizontal, isFlippedVertical) {
         ambientFlipSettling = true
@@ -2126,262 +2133,78 @@ private fun VideoPlayerSectionContent(
             showPlayerFeedback = showPlayerFeedback,
         )
 
-        val subtitleControls = rememberVideoPlayerSubtitleControls(
-            uiState = uiState,
-            bvid = bvid,
-            player = playerState.player,
-            audioManager = audioManager,
-            uiLayoutWidthDp = uiLayoutWidthDp,
-            subtitleAutoPreference = subtitleAutoPreference,
-            subtitleDisplayModePreferenceOverride = subtitleDisplayModePreferenceOverride,
-            onSubtitleDisplayModePreferenceOverrideChange = onSubtitleDisplayModePreferenceOverrideChange,
-            positionLocked = playerInteractionSettings.subtitlePositionLocked,
-        )
-
-        // 🖼️ [修复] 手势指示器：仅在亮度/音量/Seek 模式显示，避免上滑全屏时误显示亮度图标
-        val shouldShowGestureIndicator = isGestureVisible &&
-            !isInPipMode &&
-            (gestureMode == VideoGestureMode.Seek ||
-                gestureMode == VideoGestureMode.Brightness ||
-                gestureMode == VideoGestureMode.Volume)
-        val shouldShowSeekIndicator = shouldShowGestureIndicator && gestureMode == VideoGestureMode.Seek
-        val shouldShowLevelIndicator = shouldShowGestureIndicator &&
-            (gestureMode == VideoGestureMode.Brightness || gestureMode == VideoGestureMode.Volume)
-
-        val manualStartPending = manualStartState.manualStartPending
-        val keepCoverForManualStart = manualStartState.keepCoverForManualStart
-        val mediaSourceFailed = manualStartState.mediaSourceFailed
-        val loadFailed = manualStartState.loadFailed
-        val sourceRefreshError = manualStartState.sourceRefreshError
-        val isFirstFrameRendered = revealState.isFirstFrameRenderedState.value
-
-        VideoPlayerInteractiveFeedbackOverlays(
+        VideoPlayerSectionInteractiveAndSuccessStage(
             context = context,
+            scope = scope,
             settingsScope = settingsScope,
+            localDensity = localDensity,
+            configuration = configuration,
+            adaptiveInfo = adaptiveInfo,
+            audioManager = audioManager,
             state = state,
             actions = actions,
             uiState = uiState,
+            playerInteractionSettings = playerInteractionSettings,
+            playerInsightMode = playerInsightMode,
+            playbackCompletionBehavior = playbackCompletionBehavior,
+            uiLayoutWidthDp = uiLayoutWidthDp,
+            uiLayoutPolicy = uiLayoutPolicy,
             tabletopMediaModifier = tabletopMediaModifier,
             tabletopPlayback = tabletopPlayback,
+            playerTopInWindowPx = playerTopInWindowPx,
+            playerHostSizePx = playerHostSizePx,
             pageGlassSupported = pageGlassSupported,
             pageBackdropCapture = pageBackdropCapture,
-            subtitleControls = subtitleControls,
-            playerInteractionSettings = playerInteractionSettings,
-            showControls = showControls,
-            showControlsState = showControlsState,
-            endDrawerReservedWidthProvider = endDrawerReservedWidthProvider,
-            measuredPlayerViewportSize = measuredPlayerViewportSize,
-            measuredBottomControlsHeightPx = measuredBottomControlsHeightPx,
-            persistentChapterBarHeightPx = persistentChapterBarHeightPx,
-            shouldShowSeekIndicator = shouldShowSeekIndicator,
-            shouldShowLevelIndicator = shouldShowLevelIndicator,
-            seekTargetTimeProvider = { seekTargetTime },
-            startPositionProvider = { startPosition },
-            gestureMode = gestureMode,
-            gesturePercentProvider = { gesturePercent },
-            isScreenLocked = isScreenLocked,
-            isGestureVisible = isGestureVisible,
-            swipeToFullscreenHintFractionProvider = { swipeToFullscreenHintFraction },
-            seekCancelPending = seekCancelPending,
-            seekFeedbackGeneration = seekFeedbackGeneration,
-            seekFeedbackVisible = seekFeedbackVisible,
-            seekFeedbackText = seekFeedbackText,
-            onHideSeekFeedback = { seekFeedbackVisible = false },
-            gestureMotionSpec = gestureMotionSpec,
-            uiLayoutPolicy = uiLayoutPolicy,
-            jumpAheadCandidate = jumpAheadCandidate,
-            jumpAheadGeneration = jumpAheadGeneration,
-            doubleTapJumpAheadEnabled = doubleTapJumpAheadEnabled,
-            seekSceneHaptic = seekSceneHaptic,
-            commitExplicitSeek = { commitExplicitSeek(it) },
-            onClearJumpAheadCandidate = { jumpAheadCandidate = null },
-            hasBottomCenterHintSpace = (state.viewportWidthDpOverride ?: configuration.screenWidthDp) >= 560,
-            fullscreenSwipeUpMoreEnabled = fullscreenSwipeUpMoreEnabled,
-            showFullscreenRelatedDrawer = showFullscreenRelatedDrawer,
-            onShowFullscreenRelatedDrawerChange = { showFullscreenRelatedDrawer = it },
-            playbackCompletionBehavior = playbackCompletionBehavior,
-            endScreenNextCountdownEnabled = endScreenNextCountdownEnabled,
-            endScreenCountdownDismissed = endScreenCountdownDismissed,
-            onDismissEndScreenCountdown = { endScreenCountdownDismissed = true },
-            endScreenNextVideo = endScreenNextVideo,
-            endScreenCountdownSeconds = endScreenCountdownSeconds,
-            queuedNextItem = queuedNextItem,
-            fullscreenDrawerVideos = fullscreenDrawerVideos,
-            fullscreenDrawerQueue = fullscreenDrawerQueue,
-            twoFingerSpeedFeedbackVisible = twoFingerSpeedFeedbackVisible,
-            twoFingerFeedbackSpeed = twoFingerFeedbackSpeed,
-            twoFingerSpeedMode = twoFingerSpeedMode,
-            overlayDrawerHazeState = overlayDrawerHazeState,
-            zoomSnapHintText = zoomSnapHintText,
-            isMultiTouchActive = isMultiTouchActive,
-            scaleProvider = { scale },
-            pinchZoomSnapAndBadgeEnabled = pinchZoomSnapAndBadgeEnabled,
-            onRestorePicture = {
-                cancelZoomSettle()
-                scale = 1f
-                panX = 0f
-                panY = 0f
-                zoomSnapHintText = null
-            },
-            longPressSpeedLockEnabled = longPressSpeedLockEnabled,
-            isLongPressing = isLongPressing,
-            longPressSpeedLocked = longPressSpeedLocked,
-            longPressSpeedLockSensitivity = longPressSpeedLockSensitivity,
-            longPressSpeedHintDismissed = longPressSpeedHintDismissed,
-            longPressSpeedHintHidden = longPressSpeedHintHidden,
-            longPressSpeedHintStyle = longPressSpeedHintStyle,
-            longPressSlideSession = longPressSlideSession,
-            effectiveLongPressSpeedProvider = { effectiveLongPressSpeed },
-            longPressSpeedHintScale = longPressSpeedHintScale,
-            longPressSpeedHintAlpha = longPressSpeedHintAlpha,
-            longPressSpeedHintCloseEnabled = longPressSpeedHintCloseEnabled,
-            longPressSpeedSlideMode = longPressSpeedSlideMode,
-            onDismissLongPressSpeedHint = { longPressSpeedHintDismissed = true },
-            showLongPressSpeedLockHint = showLongPressSpeedLockHint,
-            onEnableLongPressSpeedLock = {
-                showLongPressSpeedLockHint = false
-                hasShownLongPressSpeedLockHintLocally = true
-                settingsScope.launch {
-                    com.android.purebilibili.core.store.SettingsManager
-                        .setLongPressSpeedLockEnabled(context, true)
-                    com.android.purebilibili.core.store.SettingsManager
-                        .setLongPressSpeedLockHintShown(context, true)
-                }
-            },
-            onDismissLongPressSpeedLockForever = {
-                showLongPressSpeedLockHint = false
-                hasShownLongPressSpeedLockHintLocally = true
-                finishLongPressSpeedGesture(gestureEnded = true)
-                settingsScope.launch {
-                    com.android.purebilibili.core.store.SettingsManager
-                        .setLongPressSpeedLockHintShown(context, true)
-                }
-            },
-        )
-
-        val startupOverlaysAllowed = !isInPipMode && !state.forceCoverOnly && !state.liveBackPreview &&
-            !suppressTransientOverlaysForTransition
-        val waitingForStartup = manualStartPending || (!keepCoverForManualStart &&
-            (uiState is VideoPlaybackUiState.Loading || (isBuffering && observedPlayWhenReady)))
-        val startupLoadingCandidate = playerVisualWorkActive && startupOverlaysAllowed &&
-            !hasPlayedCurrentMedia && !observedIsPlaying &&
-            !(playerState.player.isPlaying && isFirstFrameRendered) &&
-            !mediaSourceFailed && waitingForStartup
-        VideoPlayerStartupStatus(
-            player = playerState.player,
-            overlaysAllowed = startupOverlaysAllowed,
             playerVisualWorkActive = playerVisualWorkActive,
-            startupLoadingCandidate = startupLoadingCandidate,
-            manualStartPending = manualStartPending,
-            isBuffering = isBuffering,
-            mediaSourceFailed = mediaSourceFailed,
-            loadFailed = loadFailed,
-            contentTopInset = contentTopInset,
+            hasPlayedCurrentMedia = hasPlayedCurrentMedia,
             coverLayerZIndex = coverLayerZIndex,
-            onRetry = onReloadVideo.takeUnless { sourceRefreshError?.canRetry == false },
+            pbpRidgeSamples = pbpRidgeSamples,
+            fullscreenDrawerVideos = fullscreenDrawerVideos,
+            twoFingerSpeedMode = twoFingerSpeedMode,
+            gestureMotionSpec = gestureMotionSpec,
+            aspectRatioSession = aspectRatioSession,
+            currentAspectRatioState = currentAspectRatioState,
+            isFlippedHorizontalState = isFlippedHorizontalState,
+            isFlippedVerticalState = isFlippedVerticalState,
+            navigationHdrSurfaceRequired = navigationHdrSurfaceRequired,
+            effectiveFlippedHorizontal = effectiveFlippedHorizontal,
+            effectiveFlippedVertical = effectiveFlippedVertical,
+            showControlsState = showControlsState,
+            isScreenLockedState = isScreenLockedState,
+            measuredPlayerViewportSize = measuredPlayerViewportSize,
+            measuredBottomControlsHeightPxState = measuredBottomControlsHeightPxState,
+            persistentChapterBarHeightPxState = persistentChapterBarHeightPxState,
+            seekFeedbackGeneration = seekFeedbackGeneration,
+            seekFeedbackVisibleState = seekFeedbackVisibleState,
+            seekFeedbackText = seekFeedbackText,
+            sharedSeekSessionState = sharedSeekSessionState,
+            seekSliderMoving = seekSliderMoving,
+            pendingSeekPosition = pendingSeekPosition,
+            longPressSlideSession = longPressSlideSession,
+            longPressSpeedHintDismissedState = longPressSpeedHintDismissedState,
+            pendingPostcardHintDraftState = pendingPostcardHintDraftState,
+            miniPlayerManagerForOverlay = miniPlayerManagerForOverlay,
+            playerViewProvider = { playerViewRef },
+            videoSizeState = videoSizeState,
+            hapticsAndDrawerState = hapticsAndDrawerState,
+            dragGestureState = dragGestureState,
+            longPressGestureState = longPressGestureState,
+            transientUiState = transientUiState,
+            playbackObservationState = playbackObservationState,
+            danmakuRuntime = danmakuRuntime,
+            manualStartState = manualStartState,
+            revealState = revealState,
+            anime4kRuntime = anime4kRuntime,
+            anime4kConfig = anime4kConfig,
+            anime4kPluginInfo = anime4kPluginInfo,
+            anime4kPlugin = anime4kPlugin,
+            zoomController = zoomController,
+            commitExplicitSeek = ::commitExplicitSeek,
+            finishLongPressSpeedGesture = { finishLongPressSpeedGesture(gestureEnded = true) },
+            applyExplicitPlaybackSpeedChange = ::applyExplicitPlaybackSpeedChange,
+            showPlayerFeedback = showPlayerFeedback,
             onCopyPlaybackReport = onCopyPlaybackReport,
         )
-
-        if (uiState is VideoPlaybackUiState.Success && !isInPipMode) {
-            VideoPlayerSectionSuccessOverlay(
-                state = state,
-                actions = actions,
-                uiState = uiState,
-                runtime = VideoPlayerSuccessOverlayRuntime(
-                    videoPageStoryEnabled = playerInteractionSettings.videoPageStoryEnabled,
-                    context = context,
-                    scope = scope,
-                    settingsScope = settingsScope,
-                    localDensity = localDensity,
-                    configuration = configuration,
-                    adaptiveInfo = adaptiveInfo,
-                    playerInsightMode = playerInsightMode,
-                    measuredPlayerViewportSize = measuredPlayerViewportSize,
-                    playerHostSizePx = playerHostSizePx,
-                    uiLayoutWidthDp = uiLayoutWidthDp,
-                    showControls = showControls,
-                    onShowControlsChange = { showControls = it },
-                    isScreenLocked = isScreenLocked,
-                    onScreenLockedChange = { isScreenLocked = it },
-                    gestureMode = gestureMode,
-                    pendingSeekPosition = pendingSeekPosition,
-                    isBuffering = isBuffering,
-                    startupLoadingCandidate = startupLoadingCandidate,
-                    isFirstFrameRendered = isFirstFrameRendered,
-                    danmakuEnabled = danmakuEnabled,
-                    danmakuSettings = danmakuSettings,
-                    danmakuFullscreenPanelWidthMode = danmakuFullscreenPanelWidthMode,
-                    activeDanmakuScope = activeDanmakuScope,
-                    danmakuManager = danmakuManager,
-                    currentAspectRatio = currentAspectRatio,
-                    onCurrentAspectRatioChange = { currentAspectRatio = it },
-                    aspectRatioSession = aspectRatioSession,
-                    effectiveFlippedHorizontal = effectiveFlippedHorizontal,
-                    effectiveFlippedVertical = effectiveFlippedVertical,
-                    navigationHdrSurfaceRequired = navigationHdrSurfaceRequired,
-                    onToggleFlipHorizontal = { isFlippedHorizontal = !isFlippedHorizontal },
-                    onToggleFlipVertical = { isFlippedVertical = !isFlippedVertical },
-                    scale = scale,
-                    onVideoScaleChange = { nextScale ->
-                        val clamped = nextScale.coerceIn(0.5f, 2.0f)
-                        scale = clamped
-                        if (kotlin.math.abs(clamped - 1f) < 0.01f) {
-                            scale = 1f
-                            panX = 0f
-                            panY = 0f
-                        }
-                    },
-                    subtitleControls = subtitleControls,
-                    abLoopController = abLoopController,
-                    pbpRidgeSamples = pbpRidgeSamples,
-                    seekSliderMoving = seekSliderMoving,
-                    isLongPressing = isLongPressing,
-                    longPressSpeedLocked = longPressSpeedLocked,
-                    sharedSeekSessionState = sharedSeekSessionState,
-                    commitExplicitSeek = ::commitExplicitSeek,
-                    videoEnhancementEnabled = videoEnhancementEnabled,
-                    anime4kGlesAvailable = anime4kGlesAvailable,
-                    anime4kBypassReason = anime4kBypassReason,
-                    anime4kConfig = anime4kConfig,
-                    anime4kPluginInfo = anime4kPluginInfo,
-                    anime4kPlugin = anime4kPlugin,
-                    onAnime4kToggle = { enabled ->
-                        anime4kPipelineFailed = false
-                        videoEnhancementSessionOverride = enabled
-                    },
-                    showEndDrawer = showEndDrawer,
-                    endDrawerInitialTab = endDrawerInitialTab,
-                    endDrawerReservedWidthDp = endDrawerReservedWidthDp,
-                    endDrawerCloseProgress = endDrawerCloseProgress,
-                    endDrawerReservedWidthProvider = endDrawerReservedWidthProvider,
-                    onShowEndDrawer = { initialTab ->
-                        endDrawerInitialTab = initialTab
-                        showEndDrawer = true
-                    },
-                    onDismissEndDrawer = { showEndDrawer = false },
-                    overlayDrawerHazeState = overlayDrawerHazeState,
-                    lockHaptic = lockHaptic,
-                    onBottomControlsSizeChanged = { measuredBottomControlsHeightPx = it },
-                    onPersistentChapterBarHeightChanged = { persistentChapterBarHeightPx = it },
-                    showPlayerFeedback = showPlayerFeedback,
-                    playerViewProvider = { playerViewRef },
-                    videoSizeState = videoSizeState,
-                    captureScreenshot = captureScreenshot,
-                    applyExplicitPlaybackSpeedChange = ::applyExplicitPlaybackSpeedChange,
-                    showDanmakuPoolSheet = showDanmakuPoolSheet,
-                    onShowDanmakuPoolSheetChange = { showDanmakuPoolSheet = it },
-                    tabletopPlayback = tabletopPlayback,
-                    playerTopInWindowPx = playerTopInWindowPx,
-                    panelViewport = panelViewport,
-                    panelAvoidanceEnabled = panelAvoidanceEnabled,
-                    shouldShowLevelIndicator = shouldShowLevelIndicator,
-                    pageBackdropCapture = pageBackdropCapture,
-                    pendingPostcardHintDraft = pendingPostcardHintDraft,
-                    onClearPendingPostcardHint = { pendingPostcardHintDraft = null },
-                    miniPlayerManagerForOverlay = miniPlayerManagerForOverlay,
-                ),
-            )
-        }
         }
 
         VideoPlayerSwipeEpisodeHintOverlay(
@@ -7692,4 +7515,347 @@ private fun rememberSectionInteractionSettings(
         initialValue = initialPlayerInteractionSettings,
         lifecycle = lifecycleOwner.lifecycle,
     )
+}
+
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+@Composable
+private fun BoxScope.VideoPlayerSectionInteractiveAndSuccessStage(
+    context: Context,
+    scope: kotlinx.coroutines.CoroutineScope,
+    settingsScope: kotlinx.coroutines.CoroutineScope,
+    localDensity: androidx.compose.ui.unit.Density,
+    configuration: android.content.res.Configuration,
+    adaptiveInfo: com.android.purebilibili.core.util.AppWindowAdaptiveInfo,
+    audioManager: AudioManager,
+    state: VideoPlayerSectionState,
+    actions: VideoPlayerSectionActions,
+    uiState: VideoPlaybackUiState,
+    playerInteractionSettings: PlayerInteractionSettings,
+    playerInsightMode: com.android.purebilibili.core.store.player.PlayerSettingsStore.PlayerInsightMode,
+    playbackCompletionBehavior: com.android.purebilibili.core.store.PlaybackCompletionBehavior,
+    uiLayoutWidthDp: Int,
+    uiLayoutPolicy: VideoPlayerUiLayoutPolicy,
+    tabletopMediaModifier: Modifier,
+    tabletopPlayback: Boolean,
+    playerTopInWindowPx: Int,
+    playerHostSizePx: IntSize,
+    pageGlassSupported: Boolean,
+    pageBackdropCapture: PlayerPageBackdropCapture,
+    playerVisualWorkActive: Boolean,
+    hasPlayedCurrentMedia: Boolean,
+    coverLayerZIndex: Float,
+    pbpRidgeSamples: List<PbpRidgeSample>,
+    fullscreenDrawerVideos: List<com.android.purebilibili.data.model.response.RelatedVideo>,
+    twoFingerSpeedMode: TwoFingerSpeedGestureMode,
+    gestureMotionSpec: VideoGestureMotionSpec,
+    aspectRatioSession: com.android.purebilibili.feature.video.ui.components.PlayerAspectRatioSession,
+    currentAspectRatioState: MutableState<VideoAspectRatio>,
+    isFlippedHorizontalState: MutableState<Boolean>,
+    isFlippedVerticalState: MutableState<Boolean>,
+    navigationHdrSurfaceRequired: Boolean,
+    effectiveFlippedHorizontal: Boolean,
+    effectiveFlippedVertical: Boolean,
+    showControlsState: MutableState<Boolean>,
+    isScreenLockedState: MutableState<Boolean>,
+    measuredPlayerViewportSize: MutableState<IntSize>,
+    measuredBottomControlsHeightPxState: androidx.compose.runtime.MutableIntState,
+    persistentChapterBarHeightPxState: androidx.compose.runtime.MutableIntState,
+    seekFeedbackGeneration: Long,
+    seekFeedbackVisibleState: MutableState<Boolean>,
+    seekFeedbackText: String?,
+    sharedSeekSessionState: MutableState<com.android.purebilibili.feature.video.playback.session.PlaybackSeekSessionState>,
+    seekSliderMoving: Boolean,
+    pendingSeekPosition: Long?,
+    longPressSlideSession: LongPressSlideSpeedSessionState,
+    longPressSpeedHintDismissedState: MutableState<Boolean>,
+    pendingPostcardHintDraftState: MutableState<com.android.purebilibili.feature.video.postcard.VideoPostcardDraft?>,
+    miniPlayerManagerForOverlay: MiniPlayerManager,
+    playerViewProvider: () -> PlayerView?,
+    videoSizeState: Pair<Int, Int>,
+    hapticsAndDrawerState: VideoPlayerHapticsAndDrawerState,
+    dragGestureState: VideoPlayerDragGestureState,
+    longPressGestureState: VideoPlayerLongPressGestureState,
+    transientUiState: VideoPlayerTransientUiState,
+    playbackObservationState: VideoPlayerPlaybackObservationState,
+    danmakuRuntime: VideoPlayerDanmakuRuntime,
+    manualStartState: VideoPlayerManualStartState,
+    revealState: VideoPlayerRevealAndSurfaceState,
+    anime4kRuntime: VideoPlayerAnime4kRuntime,
+    anime4kConfig: Anime4KConfig,
+    anime4kPluginInfo: com.android.purebilibili.core.plugin.PluginInfo?,
+    anime4kPlugin: VideoEnhancementPluginApi?,
+    zoomController: VideoPlayerZoomController,
+    commitExplicitSeek: (Long, Boolean) -> Unit,
+    finishLongPressSpeedGesture: () -> Unit,
+    applyExplicitPlaybackSpeedChange: (Float) -> Unit,
+    showPlayerFeedback: (String) -> Unit,
+    onCopyPlaybackReport: () -> Unit,
+) {
+    val playerState = state.playerState
+    val isInPipMode = state.isInPipMode
+    val gestureMode = dragGestureState.gestureMode.value
+    val isGestureVisible = dragGestureState.isGestureVisible.value
+    val isBuffering = playbackObservationState.isBufferingState.value
+    val observedPlayWhenReady = playbackObservationState.observedPlayWhenReadyState.value
+    val observedIsPlaying = playbackObservationState.observedIsPlayingState.value
+
+    val subtitleControls = rememberVideoPlayerSubtitleControls(
+        uiState = uiState,
+        bvid = state.bvid,
+        player = playerState.player,
+        audioManager = audioManager,
+        uiLayoutWidthDp = uiLayoutWidthDp,
+        subtitleAutoPreference = playerInteractionSettings.subtitleAutoPreference,
+        subtitleDisplayModePreferenceOverride = state.subtitleDisplayModePreferenceOverride,
+        onSubtitleDisplayModePreferenceOverrideChange = actions.onSubtitleDisplayModePreferenceOverrideChange,
+        positionLocked = playerInteractionSettings.subtitlePositionLocked,
+    )
+
+    // 🖼️ [修复] 手势指示器：仅在亮度/音量/Seek 模式显示，避免上滑全屏时误显示亮度图标
+    val shouldShowGestureIndicator = isGestureVisible &&
+        !isInPipMode &&
+        (gestureMode == VideoGestureMode.Seek ||
+            gestureMode == VideoGestureMode.Brightness ||
+            gestureMode == VideoGestureMode.Volume)
+    val shouldShowSeekIndicator = shouldShowGestureIndicator && gestureMode == VideoGestureMode.Seek
+    val shouldShowLevelIndicator = shouldShowGestureIndicator &&
+        (gestureMode == VideoGestureMode.Brightness || gestureMode == VideoGestureMode.Volume)
+
+    val manualStartPending = manualStartState.manualStartPending
+    val keepCoverForManualStart = manualStartState.keepCoverForManualStart
+    val mediaSourceFailed = manualStartState.mediaSourceFailed
+    val loadFailed = manualStartState.loadFailed
+    val sourceRefreshError = manualStartState.sourceRefreshError
+    val isFirstFrameRendered = revealState.isFirstFrameRenderedState.value
+    val endScreenNextCountdownEnabled = com.android.purebilibili.core.store.shouldShowBottomRightEndScreenCountdown(
+        playerInteractionSettings.endScreenNextPromptMode
+    )
+
+    VideoPlayerInteractiveFeedbackOverlays(
+        context = context,
+        settingsScope = settingsScope,
+        state = state,
+        actions = actions,
+        uiState = uiState,
+        tabletopMediaModifier = tabletopMediaModifier,
+        tabletopPlayback = tabletopPlayback,
+        pageGlassSupported = pageGlassSupported,
+        pageBackdropCapture = pageBackdropCapture,
+        subtitleControls = subtitleControls,
+        playerInteractionSettings = playerInteractionSettings,
+        showControls = showControlsState.value,
+        showControlsState = showControlsState,
+        endDrawerReservedWidthProvider = hapticsAndDrawerState.endDrawerReservedWidthProvider,
+        measuredPlayerViewportSize = measuredPlayerViewportSize,
+        measuredBottomControlsHeightPx = measuredBottomControlsHeightPxState.intValue,
+        persistentChapterBarHeightPx = persistentChapterBarHeightPxState.intValue,
+        shouldShowSeekIndicator = shouldShowSeekIndicator,
+        shouldShowLevelIndicator = shouldShowLevelIndicator,
+        seekTargetTimeProvider = { dragGestureState.seekTargetTime.value },
+        startPositionProvider = { dragGestureState.startPosition.value },
+        gestureMode = gestureMode,
+        gesturePercentProvider = { dragGestureState.gesturePercent.value },
+        isScreenLocked = isScreenLockedState.value,
+        isGestureVisible = isGestureVisible,
+        swipeToFullscreenHintFractionProvider = { dragGestureState.swipeToFullscreenHintFraction.value },
+        seekCancelPending = dragGestureState.seekCancelPending.value,
+        seekFeedbackGeneration = seekFeedbackGeneration,
+        seekFeedbackVisible = seekFeedbackVisibleState.value,
+        seekFeedbackText = seekFeedbackText,
+        onHideSeekFeedback = { seekFeedbackVisibleState.value = false },
+        gestureMotionSpec = gestureMotionSpec,
+        uiLayoutPolicy = uiLayoutPolicy,
+        jumpAheadCandidate = transientUiState.jumpAheadCandidateState.value,
+        jumpAheadGeneration = transientUiState.jumpAheadGenerationState.value,
+        doubleTapJumpAheadEnabled = playerInteractionSettings.doubleTapJumpAheadEnabled,
+        seekSceneHaptic = hapticsAndDrawerState.seekSceneHaptic,
+        commitExplicitSeek = { commitExplicitSeek(it, false) },
+        onClearJumpAheadCandidate = { transientUiState.jumpAheadCandidateState.value = null },
+        hasBottomCenterHintSpace = (state.viewportWidthDpOverride ?: configuration.screenWidthDp) >= 560,
+        fullscreenSwipeUpMoreEnabled = playerInteractionSettings.fullscreenSwipeUpMoreEnabled,
+        showFullscreenRelatedDrawer = transientUiState.showFullscreenRelatedDrawerState.value,
+        onShowFullscreenRelatedDrawerChange = { transientUiState.showFullscreenRelatedDrawerState.value = it },
+        playbackCompletionBehavior = playbackCompletionBehavior,
+        endScreenNextCountdownEnabled = endScreenNextCountdownEnabled,
+        endScreenCountdownDismissed = transientUiState.endScreenCountdownDismissedState.value,
+        onDismissEndScreenCountdown = { transientUiState.endScreenCountdownDismissedState.value = true },
+        endScreenNextVideo = transientUiState.endScreenNextVideo,
+        endScreenCountdownSeconds = transientUiState.endScreenCountdownSecondsState.value,
+        queuedNextItem = transientUiState.queuedNextItem,
+        fullscreenDrawerVideos = fullscreenDrawerVideos,
+        fullscreenDrawerQueue = transientUiState.fullscreenDrawerQueue,
+        twoFingerSpeedFeedbackVisible = transientUiState.twoFingerSpeedFeedbackVisibleState.value,
+        twoFingerFeedbackSpeed = transientUiState.twoFingerFeedbackSpeedState.value,
+        twoFingerSpeedMode = twoFingerSpeedMode,
+        overlayDrawerHazeState = hapticsAndDrawerState.overlayDrawerHazeState,
+        zoomSnapHintText = transientUiState.zoomSnapHintTextState.value,
+        isMultiTouchActive = transientUiState.isMultiTouchActiveState.value,
+        scaleProvider = { zoomController.scaleState.value },
+        pinchZoomSnapAndBadgeEnabled = playerInteractionSettings.pinchZoomSnapAndBadgeEnabled,
+        onRestorePicture = {
+            zoomController.cancelSettle()
+            zoomController.scaleState.value = 1f
+            zoomController.panXState.value = 0f
+            zoomController.panYState.value = 0f
+            transientUiState.zoomSnapHintTextState.value = null
+        },
+        longPressSpeedLockEnabled = playerInteractionSettings.longPressSpeedLockEnabled,
+        isLongPressing = longPressGestureState.isLongPressing.value,
+        longPressSpeedLocked = longPressGestureState.longPressSpeedLocked.value,
+        longPressSpeedLockSensitivity = transientUiState.longPressSpeedLockSensitivity,
+        longPressSpeedHintDismissed = longPressSpeedHintDismissedState.value,
+        longPressSpeedHintHidden = playerInteractionSettings.longPressSpeedHintHidden,
+        longPressSpeedHintStyle = playerInteractionSettings.longPressSpeedHintStyle,
+        longPressSlideSession = longPressSlideSession,
+        effectiveLongPressSpeedProvider = { longPressGestureState.effectiveLongPressSpeed.value },
+        longPressSpeedHintScale = playerInteractionSettings.longPressSpeedHintScale,
+        longPressSpeedHintAlpha = playerInteractionSettings.longPressSpeedHintAlpha,
+        longPressSpeedHintCloseEnabled = playerInteractionSettings.longPressSpeedHintCloseEnabled,
+        longPressSpeedSlideMode = playerInteractionSettings.longPressSpeedSlideMode,
+        onDismissLongPressSpeedHint = { longPressSpeedHintDismissedState.value = true },
+        showLongPressSpeedLockHint = transientUiState.showLongPressSpeedLockHintState.value,
+        onEnableLongPressSpeedLock = {
+            transientUiState.showLongPressSpeedLockHintState.value = false
+            transientUiState.hasShownLongPressSpeedLockHintLocallyState.value = true
+            settingsScope.launch {
+                com.android.purebilibili.core.store.SettingsManager
+                    .setLongPressSpeedLockEnabled(context, true)
+                com.android.purebilibili.core.store.SettingsManager
+                    .setLongPressSpeedLockHintShown(context, true)
+            }
+        },
+        onDismissLongPressSpeedLockForever = {
+            transientUiState.showLongPressSpeedLockHintState.value = false
+            transientUiState.hasShownLongPressSpeedLockHintLocallyState.value = true
+            finishLongPressSpeedGesture()
+            settingsScope.launch {
+                com.android.purebilibili.core.store.SettingsManager
+                    .setLongPressSpeedLockHintShown(context, true)
+            }
+        },
+    )
+
+    val startupOverlaysAllowed = !isInPipMode && !state.forceCoverOnly && !state.liveBackPreview &&
+        !state.suppressTransientOverlaysForTransition
+    val waitingForStartup = manualStartPending || (!keepCoverForManualStart &&
+        (uiState is VideoPlaybackUiState.Loading || (isBuffering && observedPlayWhenReady)))
+    val startupLoadingCandidate = playerVisualWorkActive && startupOverlaysAllowed &&
+        !hasPlayedCurrentMedia && !observedIsPlaying &&
+        !(playerState.player.isPlaying && isFirstFrameRendered) &&
+        !mediaSourceFailed && waitingForStartup
+    VideoPlayerStartupStatus(
+        player = playerState.player,
+        overlaysAllowed = startupOverlaysAllowed,
+        playerVisualWorkActive = playerVisualWorkActive,
+        startupLoadingCandidate = startupLoadingCandidate,
+        manualStartPending = manualStartPending,
+        isBuffering = isBuffering,
+        mediaSourceFailed = mediaSourceFailed,
+        loadFailed = loadFailed,
+        contentTopInset = state.contentTopInset,
+        coverLayerZIndex = coverLayerZIndex,
+        onRetry = actions.onReloadVideo.takeUnless { sourceRefreshError?.canRetry == false },
+        onCopyPlaybackReport = onCopyPlaybackReport,
+    )
+
+    if (uiState is VideoPlaybackUiState.Success && !isInPipMode) {
+        VideoPlayerSectionSuccessOverlay(
+            state = state,
+            actions = actions,
+            uiState = uiState,
+            runtime = VideoPlayerSuccessOverlayRuntime(
+                videoPageStoryEnabled = playerInteractionSettings.videoPageStoryEnabled,
+                context = context,
+                scope = scope,
+                settingsScope = settingsScope,
+                localDensity = localDensity,
+                configuration = configuration,
+                adaptiveInfo = adaptiveInfo,
+                playerInsightMode = playerInsightMode,
+                measuredPlayerViewportSize = measuredPlayerViewportSize,
+                playerHostSizePx = playerHostSizePx,
+                uiLayoutWidthDp = uiLayoutWidthDp,
+                showControls = showControlsState.value,
+                onShowControlsChange = { showControlsState.value = it },
+                isScreenLocked = isScreenLockedState.value,
+                onScreenLockedChange = { isScreenLockedState.value = it },
+                gestureMode = gestureMode,
+                pendingSeekPosition = pendingSeekPosition,
+                isBuffering = isBuffering,
+                startupLoadingCandidate = startupLoadingCandidate,
+                isFirstFrameRendered = isFirstFrameRendered,
+                danmakuEnabled = danmakuRuntime.danmakuEnabled,
+                danmakuSettings = danmakuRuntime.danmakuSettings,
+                danmakuFullscreenPanelWidthMode = danmakuRuntime.danmakuFullscreenPanelWidthMode,
+                activeDanmakuScope = danmakuRuntime.activeDanmakuScope,
+                danmakuManager = hapticsAndDrawerState.danmakuManager,
+                currentAspectRatio = currentAspectRatioState.value,
+                onCurrentAspectRatioChange = { currentAspectRatioState.value = it },
+                aspectRatioSession = aspectRatioSession,
+                effectiveFlippedHorizontal = effectiveFlippedHorizontal,
+                effectiveFlippedVertical = effectiveFlippedVertical,
+                navigationHdrSurfaceRequired = navigationHdrSurfaceRequired,
+                onToggleFlipHorizontal = { isFlippedHorizontalState.value = !isFlippedHorizontalState.value },
+                onToggleFlipVertical = { isFlippedVerticalState.value = !isFlippedVerticalState.value },
+                scale = zoomController.scaleState.value,
+                onVideoScaleChange = { nextScale ->
+                    val clamped = nextScale.coerceIn(0.5f, 2.0f)
+                    zoomController.scaleState.value = clamped
+                    if (kotlin.math.abs(clamped - 1f) < 0.01f) {
+                        zoomController.scaleState.value = 1f
+                        zoomController.panXState.value = 0f
+                        zoomController.panYState.value = 0f
+                    }
+                },
+                subtitleControls = subtitleControls,
+                abLoopController = hapticsAndDrawerState.abLoopController,
+                pbpRidgeSamples = pbpRidgeSamples,
+                seekSliderMoving = seekSliderMoving,
+                isLongPressing = longPressGestureState.isLongPressing.value,
+                longPressSpeedLocked = longPressGestureState.longPressSpeedLocked.value,
+                sharedSeekSessionState = sharedSeekSessionState,
+                commitExplicitSeek = commitExplicitSeek,
+                videoEnhancementEnabled = anime4kRuntime.videoEnhancementEnabled,
+                anime4kGlesAvailable = anime4kRuntime.glesAvailable,
+                anime4kBypassReason = anime4kRuntime.bypassReason,
+                anime4kConfig = anime4kConfig,
+                anime4kPluginInfo = anime4kPluginInfo,
+                anime4kPlugin = anime4kPlugin,
+                onAnime4kToggle = { enabled ->
+                    anime4kRuntime.pipelineFailedState.value = false
+                    anime4kRuntime.sessionOverrideState.value = enabled
+                },
+                showEndDrawer = hapticsAndDrawerState.showEndDrawerState.value,
+                endDrawerInitialTab = hapticsAndDrawerState.endDrawerInitialTabState.value,
+                endDrawerReservedWidthDp = hapticsAndDrawerState.endDrawerReservedWidthDp,
+                endDrawerCloseProgress = hapticsAndDrawerState.endDrawerCloseProgress,
+                endDrawerReservedWidthProvider = hapticsAndDrawerState.endDrawerReservedWidthProvider,
+                onShowEndDrawer = { initialTab ->
+                    hapticsAndDrawerState.endDrawerInitialTabState.value = initialTab
+                    hapticsAndDrawerState.showEndDrawerState.value = true
+                },
+                onDismissEndDrawer = { hapticsAndDrawerState.showEndDrawerState.value = false },
+                overlayDrawerHazeState = hapticsAndDrawerState.overlayDrawerHazeState,
+                lockHaptic = hapticsAndDrawerState.lockHaptic,
+                onBottomControlsSizeChanged = { measuredBottomControlsHeightPxState.intValue = it },
+                onPersistentChapterBarHeightChanged = { persistentChapterBarHeightPxState.intValue = it },
+                showPlayerFeedback = showPlayerFeedback,
+                playerViewProvider = playerViewProvider,
+                videoSizeState = videoSizeState,
+                captureScreenshot = hapticsAndDrawerState.captureScreenshot,
+                applyExplicitPlaybackSpeedChange = applyExplicitPlaybackSpeedChange,
+                showDanmakuPoolSheet = hapticsAndDrawerState.showDanmakuPoolSheetState.value,
+                onShowDanmakuPoolSheetChange = { hapticsAndDrawerState.showDanmakuPoolSheetState.value = it },
+                tabletopPlayback = tabletopPlayback,
+                playerTopInWindowPx = playerTopInWindowPx,
+                panelViewport = hapticsAndDrawerState.panelViewport,
+                panelAvoidanceEnabled = hapticsAndDrawerState.panelAvoidanceEnabled,
+                shouldShowLevelIndicator = shouldShowLevelIndicator,
+                pageBackdropCapture = pageBackdropCapture,
+                pendingPostcardHintDraft = pendingPostcardHintDraftState.value,
+                onClearPendingPostcardHint = { pendingPostcardHintDraftState.value = null },
+                miniPlayerManagerForOverlay = miniPlayerManagerForOverlay,
+            ),
+        )
+    }
 }

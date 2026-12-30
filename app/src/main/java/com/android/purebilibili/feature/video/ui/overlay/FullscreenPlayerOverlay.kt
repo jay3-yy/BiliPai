@@ -481,12 +481,14 @@ private fun FullscreenPlayerOverlayContent(
         )
     }
 
-    val hideGlobalStatusBar = com.android.purebilibili.core.ui.LocalHideGlobalStatusBar.current
+    val latestHideGlobalStatusBar by rememberUpdatedState(
+        com.android.purebilibili.core.ui.LocalHideGlobalStatusBar.current
+    )
     val latestAppOrientationPolicy by rememberUpdatedState(
         com.android.purebilibili.core.util.LocalAppOrientationPolicy.current
     )
     // 进入全屏时设置横屏和沉浸式
-    DisposableEffect(context, lifecycleOwner, hideGlobalStatusBar) {
+    DisposableEffect(context, lifecycleOwner) {
         val activity = context.findHostActivity() ?: return@DisposableEffect onDispose {}
         val window = activity.window
         val originalOrientation = activity.requestedOrientation
@@ -541,7 +543,7 @@ private fun FullscreenPlayerOverlayContent(
             )
 
             AppWindowSystemUiController.restore(window, originalSystemUi)
-            if (hideGlobalStatusBar) {
+            if (latestHideGlobalStatusBar) {
                 com.android.purebilibili.core.ui.showSystemBarsRespectingGlobalPolicy(
                     insetsController = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView),
                     hideGlobalStatusBar = true,

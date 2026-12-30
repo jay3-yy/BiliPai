@@ -386,7 +386,14 @@ internal fun VideoDetailTabletLayoutHost(
             )
             .onSizeChanged { size ->
                 if (size.width > 0 && size.height > 0 && size != hostSizePx) {
-                    hostSizePx = size
+                    val measuredWidthDp = with(density) { size.width.toDp().value }
+                    val measuredHeightDp = with(density) { size.height.toDp().value }
+                    if (
+                        kotlin.math.abs(measuredWidthDp - resolvedWidthDp) > 0.5f ||
+                        kotlin.math.abs(measuredHeightDp - resolvedHeightDp) > 0.5f
+                    ) {
+                        hostSizePx = size
+                    }
                 }
             },
     ) {

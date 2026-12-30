@@ -278,6 +278,8 @@ internal fun VideoPlayerScreenLockEffects(
             }
         }
     }
+    val latestInPipMode by rememberUpdatedState(isInPipMode)
+    val latestPortraitFullscreen by rememberUpdatedState(isPortraitFullscreen)
     DisposableEffect(isFullscreen, isScreenLocked) {
         val shouldBlockAppScreenshot = isFullscreen && isScreenLocked
         val lockedActivity = if (shouldBlockAppScreenshot) {
@@ -294,13 +296,15 @@ internal fun VideoPlayerScreenLockEffects(
         }
         AppScreenshotGestureBlockState.fullscreenPlayerLocked = shouldBlockAppScreenshot
         onDispose {
-            // 因退出全屏而 dispose 时不得恢复快照的横屏方向：退出路径刚写入
+            // 因退出全屏或切入 PiP/竖屏全屏而 dispose 时不得恢复快照的横屏方向：退出路径刚写入
             // PORTRAIT，恢复 SENSOR_LANDSCAPE 会让界面跳回横屏。只有仍在全屏内
             // （用户仅关闭锁定）才回滚到锁定前的方向。
             if (
                 lockedActivity?.requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_LOCKED &&
                 previousRequestedOrientation != null &&
-                latestFullscreenForOrientationRestoreProvider()
+                latestFullscreenForOrientationRestoreProvider() &&
+                !latestInPipMode &&
+                !latestPortraitFullscreen
             ) {
                 lockedActivity.applyPlayerRequestedOrientation(previousRequestedOrientation)
             }

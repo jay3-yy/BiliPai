@@ -1902,6 +1902,7 @@ private fun VideoPlayerOverlayContent(
                 initialFontSize = danmakuComposerInitialFontSize,
                 initialText = danmakuComposerInitialText,
                 initialAttentionCommand = danmakuComposerInitialAttentionCommand,
+                vipColorAvailable = isVip,
                 onDraftChange = onDanmakuComposerDraftChange,
                 onSelectionChange = onDanmakuComposerSelectionChange
             )

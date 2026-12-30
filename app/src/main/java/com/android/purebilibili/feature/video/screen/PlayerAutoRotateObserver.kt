@@ -197,10 +197,9 @@ internal fun PhoneAutoRotateSensorEffect(
     val latestOnSensorExitToPortrait = rememberUpdatedState(onSensorExitToPortrait)
 
     val scope = rememberCoroutineScope()
-    DisposableEffect(
-        context, activity, lifecycleOwner, shouldObserve, appOrientationPolicy, autoRotateEnabled,
-        systemAutoRotateEnabled, manualFullscreenRequested, manualPortraitHoldActive, fullscreenMode,
-    ) {
+    // 策略与临时态均通过 rememberUpdatedState 读取，不将其列为 DisposableEffect key，
+    // 避免手动全屏标志翻转时注销并重建传感器监听、误取消 settler 保护期复判。
+    DisposableEffect(context, activity, lifecycleOwner, shouldObserve) {
         val hostActivity = activity
         if (!shouldObserve || hostActivity == null) {
             return@DisposableEffect onDispose {}

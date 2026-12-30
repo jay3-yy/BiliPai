@@ -1504,84 +1504,16 @@ internal fun VideoDetailScreenStateHolder(
     }
 
     //  用于跟踪组件是否正在退出，防止 SideEffect 覆盖恢复操作
-    var isScreenActive by rememberSaveable(currentBvid) { mutableStateOf(true) }
+    val isScreenActiveState = rememberSaveable(currentBvid) { mutableStateOf(true) }
+    var isScreenActive by isScreenActiveState
 
-    //  [关键] 保存进入前的状态栏配置（在 DisposableEffect 外部定义以便复用）
-    val window = remember { activity?.window }
-    var entryRequestedOrientation by rememberSaveable {
-        mutableIntStateOf(
-            resolveVideoDetailEntryOrientationSnapshot(
-                currentRequestedOrientation = activity?.requestedOrientation
-            )
-        )
-    }
-    val insetsController = remember {
-        if (window != null && activity != null) {
-            WindowCompat.getInsetsController(window, window.decorView)
-        } else null
-    }
-    var originalSystemBarsSnapshot by remember(window, insetsController) {
-        mutableStateOf(
-            resolveVideoDetailSystemBarsSnapshot(
-                statusBarColor = window?.let(::getWindowStatusBarColor),
-                navigationBarColor = window?.let(::getWindowNavigationBarColor),
-                lightStatusBars = insetsController?.isAppearanceLightStatusBars,
-                lightNavigationBars = insetsController?.isAppearanceLightNavigationBars,
-                systemBarsBehavior = insetsController?.systemBarsBehavior,
-                fallbackColor = android.graphics.Color.TRANSPARENT,
-                fallbackLightBars = true,
-                fallbackSystemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
-            )
-        )
-    }
-    //  [修复] 系统栏可见期间持续刷新快照：此前只在首次组合捕获一次，若用户在
-    //  沉浸播放期间切换深浅主题，退出时会恢复到陈旧的图标明暗/栏色。
-    //  仅在系统栏可见时刷新，避免把沉浸期间被本页隐藏的状态当作"原始状态"。
-    val hideGlobalStatusBar = com.android.purebilibili.core.ui.LocalHideGlobalStatusBar.current
-    SideEffect {
-        val controller = insetsController
-        val hostWindow = window
-        if (controller == null || hostWindow == null) return@SideEffect
-        val visibilityType = if (hideGlobalStatusBar) {
-            WindowInsetsCompat.Type.navigationBars()
-        } else {
-            WindowInsetsCompat.Type.systemBars()
-        }
-        val systemBarsVisible = ViewCompat.getRootWindowInsets(hostWindow.decorView)
-            ?.isVisible(visibilityType) ?: true
-        if (!systemBarsVisible) return@SideEffect
-        originalSystemBarsSnapshot = resolveVideoDetailSystemBarsSnapshot(
-            statusBarColor = getWindowStatusBarColor(hostWindow),
-            navigationBarColor = getWindowNavigationBarColor(hostWindow),
-            lightStatusBars = controller.isAppearanceLightStatusBars,
-            lightNavigationBars = controller.isAppearanceLightNavigationBars,
-            systemBarsBehavior = controller.systemBarsBehavior,
-            fallbackColor = android.graphics.Color.TRANSPARENT,
-            fallbackLightBars = true,
-            fallbackSystemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
-        )
-    }
-
-    //  [新增] 恢复状态栏的函数（可复用）
-    val restoreStatusBar = remember(hideGlobalStatusBar) {
-        {
-            if (window != null && insetsController != null) {
-                if (shouldShowSystemBarsOnVideoDetailExit()) {
-                    com.android.purebilibili.core.ui.showSystemBarsRespectingGlobalPolicy(
-                        insetsController = insetsController,
-                        hideGlobalStatusBar = hideGlobalStatusBar,
-                    )
-                }
-                if (!hideGlobalStatusBar) {
-                    insetsController.systemBarsBehavior = originalSystemBarsSnapshot.systemBarsBehavior
-                }
-                insetsController.isAppearanceLightStatusBars = originalSystemBarsSnapshot.lightStatusBars
-                insetsController.isAppearanceLightNavigationBars = originalSystemBarsSnapshot.lightNavigationBars
-                setWindowStatusBarColor(window, originalSystemBarsSnapshot.statusBarColor)
-                setWindowNavigationBarColor(window, originalSystemBarsSnapshot.navigationBarColor)
-            }
-        }
-    }
+    val systemBarsBackup = rememberVideoDetailSystemBarsBackupState(activity = activity)
+    val window = systemBarsBackup.window
+    var entryRequestedOrientation by systemBarsBackup.entryRequestedOrientationState
+    val insetsController = systemBarsBackup.insetsController
+    var originalSystemBarsSnapshot by systemBarsBackup.originalSystemBarsSnapshotState
+    val hideGlobalStatusBar = systemBarsBackup.hideGlobalStatusBar
+    val restoreStatusBar = systemBarsBackup.restoreStatusBar
 
     //  [修复] 包装的 onBack，在导航之前立即恢复状态栏并通知小窗管理器
     val miniPlayerMotion = com.android.purebilibili.feature.video.ui.overlay.LocalVideoMiniPlayerMotion.current
@@ -1589,10 +1521,14 @@ internal fun VideoDetailScreenStateHolder(
     val latestOnHomeClick by rememberUpdatedState(onHomeClick)
     val latestOnMarkReturningFromDetail by rememberUpdatedState(onMarkReturningFromDetail)
     val topBarActionHandler = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
-    var pendingTopBarActionRunnable by remember { mutableStateOf<Runnable?>(null) }
-    var isActuallyLeaving by rememberSaveable(currentBvid) { mutableStateOf(false) }
-    var forceCoverOnlyOnReturn by remember { mutableStateOf(false) }
-    var systemBarsReapplyGeneration by remember(currentBvid) { mutableIntStateOf(0) }
+    val pendingTopBarActionRunnableState = remember { mutableStateOf<Runnable?>(null) }
+    var pendingTopBarActionRunnable by pendingTopBarActionRunnableState
+    val isActuallyLeavingState = rememberSaveable(currentBvid) { mutableStateOf(false) }
+    var isActuallyLeaving by isActuallyLeavingState
+    val forceCoverOnlyOnReturnState = remember { mutableStateOf(false) }
+    var forceCoverOnlyOnReturn by forceCoverOnlyOnReturnState
+    val systemBarsReapplyGenerationState = remember(currentBvid) { mutableIntStateOf(0) }
+    var systemBarsReapplyGeneration by systemBarsReapplyGenerationState
     val transitionState = rememberVideoDetailTransitionState(
         bvid = bvid,
         sourceRoute = sourceRouteForSharedElement,
@@ -1669,77 +1605,20 @@ internal fun VideoDetailScreenStateHolder(
         isCardReturnExitInProgress = isCardReturnExitInProgress,
         isSessionReturningToCard = isSessionReturningToCard,
     )
-    val miuixVisualAssetsActive = shouldConsumeMiuixTransitionVisualAssets(
+    val residentCoverState = rememberVideoDetailResidentCoverState(
+        bvid = bvid,
+        sourceRouteForSharedElement = sourceRouteForSharedElement,
+        coverUrl = coverUrl,
+        uiState = uiState,
         entryOwnsMiuixCardTransition = entryOwnsMiuixCardTransition,
-        phase = videoCardDepthBackgroundState.phaseProvider(),
-        isReturnGestureInProgress = isCommittedCardReturn &&
-            videoCardDepthBackgroundState.isReturnGestureInProgressProvider(),
-        isGestureRestoreInProgress = isCommittedCardReturn &&
-            videoCardDepthBackgroundState.isGestureRestoreInProgressProvider(),
+        isCommittedCardReturn = isCommittedCardReturn,
+        videoCardDepthBackgroundState = videoCardDepthBackgroundState,
     )
-    val miuixCoverSnapshot =
-        com.android.purebilibili.core.ui.transition.LocalMiuixVideoCardTransitionState.current
-            .sourceChromeSnapshot
-            .takeIf { miuixVisualAssetsActive }
-    val entryClickCoverSnapshot = remember(bvid, sourceRouteForSharedElement) {
-        val expectedSourceKey = com.android.purebilibili.core.ui.transition
-            .normalizeSharedElementSourceRoute(sourceRouteForSharedElement)
-            ?.let { "$it:${bvid.trim()}" }
-        com.android.purebilibili.core.util.CardPositionManager.lastClickedVideoSourceChromeSnapshot
-            ?.takeIf {
-                expectedSourceKey != null &&
-                    com.android.purebilibili.core.util.CardPositionManager.lastClickedVideoSourceKey == expectedSourceKey
-            }
-    }
-    val clickCoverSnapshot =
-        com.android.purebilibili.core.util.CardPositionManager.lastClickedVideoSourceChromeSnapshot
-            // 相邻点击即使被导航防抖拒绝，也不能替换当前详情的封面来源。
-            .takeIf { miuixVisualAssetsActive && it === miuixCoverSnapshot }
-            ?: entryClickCoverSnapshot
-    val homePrefetchCover = remember(bvid) {
-        com.android.purebilibili.core.util.HomeCoverReturnPrefetchRegistry.snapshot()
-            .firstOrNull { it.bvid == bvid.trim() }
-    }
-    // 只保存当前 entry 已确认的来源封面，避免返回结束前重新请求详情兜底封面。
-    // 父子详情各自持有，不能在嵌套返回时接收另一个 entry 的封面身份。
-    var retainedStationaryCoverSource by remember(bvid, sourceRouteForSharedElement) {
-        mutableStateOf<VideoDetailResidentCoverSource?>(null)
-    }
-    val residentCoverSource = remember(
-        miuixCoverSnapshot,
-        clickCoverSnapshot,
-        homePrefetchCover,
-        coverUrl,
-        bvid,
-        retainedStationaryCoverSource,
-    ) {
-        resolveVideoDetailResidentCoverSource(
-            sourceChromeSnapshot = miuixCoverSnapshot,
-            clickChromeSnapshot = clickCoverSnapshot,
-            prefetchUrl = homePrefetchCover?.url,
-            prefetchCacheKey = homePrefetchCover?.cacheKey,
-            prefetchDecodeWidthPx = homePrefetchCover?.decodeWidthPx ?: 0,
-            prefetchDecodeHeightPx = homePrefetchCover?.decodeHeightPx ?: 0,
-            routeCoverUrl = coverUrl,
-            bvid = bvid,
-            retainedStationarySource = retainedStationaryCoverSource,
-        )
-    }
-    SideEffect {
-        if ((!miuixCoverSnapshot?.coverUrl.isNullOrBlank() ||
-                !clickCoverSnapshot?.coverUrl.isNullOrBlank()) &&
-            residentCoverSource != retainedStationaryCoverSource
-        ) {
-            retainedStationaryCoverSource = residentCoverSource
-        }
-    }
-    val hasResidentReturnCover = residentCoverSource != null
-    var hasDecodedResidentReturnCover by remember(residentCoverSource) {
-        mutableStateOf(false)
-    }
-    val detailContentReadyForLiveReturnMorph = shouldTreatVideoDetailContentReadyForLiveReturnMorph(
-        hasSuccessfulDetailContent = uiState is VideoPlaybackUiState.Success,
-    )
+    val miuixVisualAssetsActive = residentCoverState.miuixVisualAssetsActive
+    val residentCoverSource = residentCoverState.residentCoverSource
+    val hasResidentReturnCover = residentCoverState.hasResidentReturnCover
+    var hasDecodedResidentReturnCover by residentCoverState.hasDecodedResidentReturnCoverState
+    val detailContentReadyForLiveReturnMorph = residentCoverState.detailContentReadyForLiveReturnMorph
     // liveReturnMorph / ownership 依赖 player 首帧，见 playerState 定义之后。
 
     val nowPlayingReturnMotionAllowed by rememberUpdatedState(
@@ -1817,79 +1696,23 @@ internal fun VideoDetailScreenStateHolder(
         }
     }
 
-    LaunchedEffect(isExitTransitionInProgress, isActuallyLeaving, isCommittedCardReturn) {
-        if (shouldRestoreSystemBarsDuringVideoDetailExitTransition(
-                isExitTransitionInProgress = isExitTransitionInProgress,
-                isActuallyLeaving = isActuallyLeaving,
-                isCommittedCardReturn = isCommittedCardReturn,
-            )
-        ) {
-            isScreenActive = false
-            restoreStatusBar()
-            return@LaunchedEffect
-        }
-        if (
-            shouldReactivateVideoDetailSystemBarsAfterCancelledExit(
-                isExitTransitionInProgress = isExitTransitionInProgress,
-                isActuallyLeaving = isActuallyLeaving,
-                isScreenActive = isScreenActive,
-            )
-        ) {
-            isScreenActive = true
-            systemBarsReapplyGeneration += 1
-        }
-    }
-
-    var wasKeepLoadedContentForBackPreview by remember(currentBvid) {
-        mutableStateOf(keepLoadedContentForBackPreview)
-    }
-    LaunchedEffect(keepLoadedContentForBackPreview, isActuallyLeaving) {
-        if (
-            shouldReapplyVideoDetailSystemBarsAfterBecomingTop(
-                wasKeepLoadedContentForBackPreview = wasKeepLoadedContentForBackPreview,
-                keepLoadedContentForBackPreview = keepLoadedContentForBackPreview,
-                isActuallyLeaving = isActuallyLeaving,
-            )
-        ) {
-            isScreenActive = true
-            systemBarsReapplyGeneration += 1
-        }
-        wasKeepLoadedContentForBackPreview = keepLoadedContentForBackPreview
-    }
-
-    LaunchedEffect(predictiveBackCancelRecoveryGeneration) {
-        if (predictiveBackCancelRecoveryGeneration <= 0) return@LaunchedEffect
-        isScreenActive = true
-        systemBarsReapplyGeneration += 1
-    }
-
-    LaunchedEffect(currentBvid) {
-        pendingTopBarActionRunnable?.let(topBarActionHandler::removeCallbacks)
-        pendingTopBarActionRunnable = null
-        isScreenActive = true
-        forceCoverOnlyOnReturn = false
-        if (shouldClearStaleReturningStateOnVideoDetailEnter(isReturningFromDetail)) {
-            onClearReturningFromDetail()
-        }
-    }
-
-    DisposableEffect(lifecycleOwner, currentBvid) {
-        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_START) {
-                pendingTopBarActionRunnable?.let(topBarActionHandler::removeCallbacks)
-                pendingTopBarActionRunnable = null
-                isScreenActive = true
-                forceCoverOnlyOnReturn = false
-                if (shouldClearStaleReturningStateOnVideoDetailEnter(isReturningFromDetail)) {
-                    onClearReturningFromDetail()
-                }
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-        }
-    }
+    VideoDetailReturnLifecycleEffects(
+        currentBvid = currentBvid,
+        lifecycleOwner = lifecycleOwner,
+        isExitTransitionInProgress = isExitTransitionInProgress,
+        isActuallyLeaving = isActuallyLeaving,
+        isCommittedCardReturn = isCommittedCardReturn,
+        keepLoadedContentForBackPreview = keepLoadedContentForBackPreview,
+        predictiveBackCancelRecoveryGeneration = predictiveBackCancelRecoveryGeneration,
+        isReturningFromDetail = isReturningFromDetail,
+        onClearReturningFromDetail = onClearReturningFromDetail,
+        restoreStatusBar = restoreStatusBar,
+        topBarActionHandler = topBarActionHandler,
+        pendingTopBarActionRunnableState = pendingTopBarActionRunnableState,
+        isScreenActiveState = isScreenActiveState,
+        forceCoverOnlyOnReturnState = forceCoverOnlyOnReturnState,
+        systemBarsReapplyGenerationState = systemBarsReapplyGenerationState,
+    )
 
     // 🔄 自动横竖屏：紧凑窗口驱动全屏，大屏只自适应旋转并保留分栏。
     val autoRotateEnabled by remember(context) {
@@ -1966,61 +1789,31 @@ internal fun VideoDetailScreenStateHolder(
     }
 
     // 📱 [修复] 提升竖屏全屏状态到 Screen 级别，防止 VideoPlayerState 重建时状态丢失
-    val useSharedPortraitPlayer = shouldUseSharedPlayerForPortraitFullscreen()
-    val portraitPagerMotionSpec = remember {
-        resolveStandalonePortraitPagerMotionSpec()
-    }
-    val shouldAnimatePortraitPager = remember(useSharedPortraitPlayer, directPortraitEntryFromRoute) {
-        shouldAnimateStandalonePortraitPager(
-            useSharedPlayer = useSharedPortraitPlayer,
-            directPortraitEntry = directPortraitEntryFromRoute
-        )
-    }
-    val inlineReturnAnimMs = if (shouldAnimatePortraitPager) {
-        portraitPagerMotionSpec.inlineReturnDurationMillis
-    } else {
-        0
-    }
-    val inlinePlayerAlpha = animateFloatAsState(
-        targetValue = if (isPortraitFullscreen) 0f else 1f,
-        animationSpec = tween(
-            durationMillis = inlineReturnAnimMs,
-            easing = AppMotionEasing.M1Standard
-        ),
-        label = "inline-player-alpha"
-    )
-    val inlinePlayerScale = animateFloatAsState(
-        targetValue = if (isPortraitFullscreen) {
-            portraitPagerMotionSpec.inlineReturnInitialScale
-        } else {
-            1f
-        },
-        animationSpec = tween(
-            durationMillis = inlineReturnAnimMs,
-            easing = AppMotionEasing.M1Standard
-        ),
-        label = "inline-player-return-scale"
-    )
-    var portraitSyncSnapshotBvid by rememberSaveable { mutableStateOf<String?>(null) }
-    var portraitSyncSnapshotCid by remember { mutableLongStateOf(0L) }
-    var portraitSyncSnapshotPositionMs by remember { mutableLongStateOf(0L) }
-    var hasPendingPortraitSync by remember { mutableStateOf(false) }
-    var hasDeferredPortraitRestoreAfterExternalNavigation by rememberSaveable { mutableStateOf(false) }
-    var pendingMainReloadBvidAfterPortrait by rememberSaveable { mutableStateOf<String?>(null) }
-    var portraitPendingSelectionBvid by rememberSaveable { mutableStateOf<String?>(null) }
-    // 返回 morph 中栈已 pop 时 isVisible=false，仍须保活 surface，避免壳缩前半段黑掉。
-    val playbackSessionActiveForMorph = shouldKeepPlaybackSessionActiveForSharedReturnMorph(
-        isVisible = isPlaybackSessionActive,
+    val portraitSyncState = rememberVideoDetailPortraitSyncState(
+        currentBvid = currentBvid,
+        playbackTargetCid = playbackTargetCid,
+        directPortraitEntryFromRoute = directPortraitEntryFromRoute,
+        isPortraitFullscreen = isPortraitFullscreen,
+        isPlaybackSessionActive = isPlaybackSessionActive,
         sharedBoundsActive = sharedBoundsActive,
         isExitTransitionInProgress = isExitTransitionInProgress,
     )
-    val portraitExitScope = rememberCoroutineScope()
-    val portraitExitFrame = remember(currentBvid, playbackTargetCid) {
-        com.android.purebilibili.feature.video.ui.section.PortraitExitFrame(portraitExitScope)
-    }
-    val portraitTransitionHandoff = com.android.purebilibili.feature.video.ui.section
-        .rememberPortraitTransitionHandoffState()
-    val portraitFullscreenGeometry = remember(currentBvid) { PortraitInWindowFullscreenGeometry() }
+    val useSharedPortraitPlayer = portraitSyncState.useSharedPortraitPlayer
+    val portraitPagerMotionSpec = portraitSyncState.portraitPagerMotionSpec
+    val shouldAnimatePortraitPager = portraitSyncState.shouldAnimatePortraitPager
+    val inlinePlayerAlpha = portraitSyncState.inlinePlayerAlpha
+    val inlinePlayerScale = portraitSyncState.inlinePlayerScale
+    var portraitSyncSnapshotBvid by portraitSyncState.portraitSyncSnapshotBvidState
+    var portraitSyncSnapshotCid by portraitSyncState.portraitSyncSnapshotCidState
+    var portraitSyncSnapshotPositionMs by portraitSyncState.portraitSyncSnapshotPositionMsState
+    var hasPendingPortraitSync by portraitSyncState.hasPendingPortraitSyncState
+    var hasDeferredPortraitRestoreAfterExternalNavigation by portraitSyncState.hasDeferredPortraitRestoreAfterExternalNavigationState
+    var pendingMainReloadBvidAfterPortrait by portraitSyncState.pendingMainReloadBvidAfterPortraitState
+    var portraitPendingSelectionBvid by portraitSyncState.portraitPendingSelectionBvidState
+    val playbackSessionActiveForMorph = portraitSyncState.playbackSessionActiveForMorph
+    val portraitExitFrame = portraitSyncState.portraitExitFrame
+    val portraitTransitionHandoff = portraitSyncState.portraitTransitionHandoff
+    val portraitFullscreenGeometry = portraitSyncState.portraitFullscreenGeometry
     // 详情页内容共享这些状态对象，Compose 生成的内容方法只捕获对象，
     // 避免把每个设置、播放器句柄和转场字段展开为独立的 DEX 参数。
     androidx.compose.runtime.CompositionLocalProvider(
@@ -2371,6 +2164,19 @@ internal fun VideoDetailScreenStateHolder(
     val isContinuousPlayerMorphing = continuousFullscreenTransitionEnabled &&
         continuousPlayerPhase == ContinuousPlayerTransitionPhase.Collapsing
 
+    val lastPhoneAutoRotateLandscapeAppliedAtMsState = remember { mutableStateOf<Long?>(null) }
+    val lastPhoneAutoRotatePortraitAppliedAtMsState = remember { mutableStateOf<Long?>(null) }
+    fun recordPhoneOrientationApplied(appliedOrientation: Int) {
+        val nowMs = SystemClock.elapsedRealtime()
+        if (appliedOrientation == ActivityInfo.SCREEN_ORIENTATION_PORTRAIT) {
+            lastPhoneAutoRotatePortraitAppliedAtMsState.value = nowMs
+            lastPhoneAutoRotateLandscapeAppliedAtMsState.value = null
+        } else if (isLandscapeRequestedOrientation(appliedOrientation)) {
+            lastPhoneAutoRotateLandscapeAppliedAtMsState.value = nowMs
+            lastPhoneAutoRotatePortraitAppliedAtMsState.value = null
+        }
+    }
+
     fun applyContinuousPlayerDecision(decision: ContinuousPlayerTransitionDecision) {
         applyVideoDetailContinuousFullscreenDecision(
             decision = decision,
@@ -2383,6 +2189,7 @@ internal fun VideoDetailScreenStateHolder(
             fullscreenMode = fullscreenMode,
             systemAutoRotateEnabled = systemAutoRotateEnabled,
             appOrientationPolicy = appOrientationPolicy,
+            onOrientationApplied = ::recordPhoneOrientationApplied,
         )
     }
 
@@ -2425,8 +2232,6 @@ internal fun VideoDetailScreenStateHolder(
             adaptiveInfo = videoTransitionAdaptiveInfo,
         )
     }
-    val lastPhoneAutoRotateLandscapeAppliedAtMsState = remember { mutableStateOf<Long?>(null) }
-    val lastPhoneAutoRotatePortraitAppliedAtMsState = remember { mutableStateOf<Long?>(null) }
 
     VideoDetailRequestedOrientationEffect(
         autoRotateEnabled = autoRotateEnabled,
@@ -2812,6 +2617,7 @@ internal fun VideoDetailScreenStateHolder(
             continuousPlayerPhaseState = continuousPlayerPhaseState,
             applyContinuousPlayerDecision = ::applyContinuousPlayerDecision,
             latestOnImmersivePlaybackChangedState = latestOnImmersivePlaybackChangedState,
+            onOrientationApplied = ::recordPhoneOrientationApplied,
         )
     }
     val toggleFullscreen = { changeFullscreen(ContinuousPlayerTransitionEvent.Toggle) }
@@ -3167,6 +2973,16 @@ internal fun VideoDetailScreenStateHolder(
     }
     // 在主题提供器外创建两个内容槽，提供器只接收槽位引用。
     val routeSheetMainContent: @Composable BoxScope.() -> Unit = {
+        val inlineOccludedByPortraitPager = isPortraitFullscreen &&
+            activePortraitInWindowFullscreenMotion?.isMorphing != true
+        androidx.compose.runtime.CompositionLocalProvider(
+            com.android.purebilibili.core.ui.components.LocalPageImageLoadingAllowed provides
+                (com.android.purebilibili.core.ui.components.LocalPageImageLoadingAllowed.current &&
+                    !inlineOccludedByPortraitPager),
+            com.android.purebilibili.core.ui.LocalVisualWorkAllowed provides
+                (com.android.purebilibili.core.ui.LocalVisualWorkAllowed.current &&
+                    !inlineOccludedByPortraitPager),
+        ) {
         val engagementState by engagementStateHandle
         val sleepTimerMinutes by playerHandlesAndQueue.sleepTimerMinutesHandle
         val fullscreenDensity = androidx.compose.ui.platform.LocalDensity.current
@@ -3228,7 +3044,10 @@ internal fun VideoDetailScreenStateHolder(
                                     .fillMaxSize()
                                     .onSizeChanged { size ->
                                         if (size.width > 0) {
-                                            fullscreenViewportWidth = with(fullscreenDensity) { size.width.toDp() }
+                                            val measuredWidth = with(fullscreenDensity) { size.width.toDp() }
+                                            if (kotlin.math.abs(measuredWidth.value - fullscreenViewportWidth.value) > 0.5f) {
+                                                fullscreenViewportWidth = measuredWidth
+                                            }
                                         }
                                     }
                                     .largeScreenFullscreenEnterLayer(
@@ -3259,7 +3078,10 @@ internal fun VideoDetailScreenStateHolder(
                             .fillMaxSize()
                             .onSizeChanged { size ->
                                 if (size.width > 0) {
-                                    fullscreenViewportWidth = with(fullscreenDensity) { size.width.toDp() }
+                                    val measuredWidth = with(fullscreenDensity) { size.width.toDp() }
+                                    if (kotlin.math.abs(measuredWidth.value - fullscreenViewportWidth.value) > 0.5f) {
+                                        fullscreenViewportWidth = measuredWidth
+                                    }
                                 }
                             }
                             .largeScreenFullscreenEnterLayer(
@@ -3608,6 +3430,7 @@ internal fun VideoDetailScreenStateHolder(
                     }  // Phone layout
                 }  // Inline viewport
             }  // Inline playback
+        }
     }
 
     val routeSheetOverlayContent: @Composable BoxScope.() -> Unit = {
@@ -4624,6 +4447,7 @@ private fun applyVideoDetailContinuousFullscreenDecision(
     fullscreenMode: FullscreenMode,
     systemAutoRotateEnabled: Boolean,
     appOrientationPolicy: AppOrientationPolicy,
+    onOrientationApplied: ((Int) -> Unit)? = null,
 ) {
     var continuousPlayerPhase by continuousPlayerPhaseState
     var fullscreenRequest by fullscreenRequestState
@@ -4639,30 +4463,47 @@ private fun applyVideoDetailContinuousFullscreenDecision(
         ContinuousPlayerOrientationRequest.Landscape -> {
             fullscreenRequest = VideoDetailFullscreenRequest.Default
             manualPortraitHoldActive = false
-            activity?.applyPlayerRequestedOrientation(
-                requestedOrientation = resolvePhoneFullscreenEnterOrientation(
-                    fullscreenMode = fullscreenMode,
-                    isVerticalVideo = false,
-                ) ?: ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
-                displayContext = displayContext,
-            )
+            val targetOrientation = resolvePhoneFullscreenEnterOrientation(
+                fullscreenMode = fullscreenMode,
+                isVerticalVideo = false,
+            ) ?: ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            if (activity?.applyPlayerRequestedOrientation(
+                    requestedOrientation = targetOrientation,
+                    displayContext = displayContext,
+                ) == true
+            ) {
+                onOrientationApplied?.invoke(targetOrientation)
+            }
         }
         ContinuousPlayerOrientationRequest.Portrait -> {
             fullscreenRequest = VideoDetailFullscreenRequest.None
             if (shouldHoldPortraitAfterPhoneExit(appOrientationPolicy, systemAutoRotateEnabled)) {
                 manualPortraitHoldActive = true
-                activity?.applyPlayerRequestedOrientation(
-                    requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,
-                    displayContext = displayContext,
-                )
+                if (activity?.applyPlayerRequestedOrientation(
+                        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,
+                        displayContext = displayContext,
+                    ) == true
+                ) {
+                    onOrientationApplied?.invoke(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT)
+                }
             } else {
                 manualPortraitHoldActive = false
-                activity?.applyPlayerRequestedOrientation(
-                    requestedOrientation = com.android.purebilibili.core.util.resolveAppBaseRequestedOrientation(
-                        appOrientationPolicy
-                    ),
-                    displayContext = displayContext,
+                val exitOrientation = com.android.purebilibili.core.util.resolveAppBaseRequestedOrientation(
+                    appOrientationPolicy
                 )
+                if (activity?.applyPlayerRequestedOrientation(
+                        requestedOrientation = exitOrientation,
+                        displayContext = displayContext,
+                    ) == true
+                ) {
+                    onOrientationApplied?.invoke(
+                        if (exitOrientation == ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) {
+                            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                        } else {
+                            exitOrientation
+                        }
+                    )
+                }
             }
         }
     }
@@ -4862,7 +4703,7 @@ private fun VideoDetailRequestedOrientationEffect(
     ) {
         if (!orientationRequestsAllowed || isFullscreenPlayerLocked) return@LaunchedEffect
         if (usesInWindowFullscreen) return@LaunchedEffect
-        val requestedOrientation = resolvePhoneVideoRequestedOrientation(
+        fun resolveCandidateOrientation(): Int? = resolvePhoneVideoRequestedOrientation(
             autoRotateEnabled = sensorAutoRotateEnabled,
             systemAutoRotateEnabled = systemAutoRotateEnabled,
             fullscreenMode = if (singleVideoPortraitFullscreen) {
@@ -4886,19 +4727,23 @@ private fun VideoDetailRequestedOrientationEffect(
                 appOrientationPolicy == com.android.purebilibili.core.store.AppOrientationPolicy.LOCK_LANDSCAPE,
             isCurrentlyLandscape = isLandscape,
             appOrientationPolicy = appOrientationPolicy,
-        ) ?: return@LaunchedEffect
+        )
+        val initialRequestedOrientation = resolveCandidateOrientation() ?: return@LaunchedEffect
 
         val initialNowMs = SystemClock.elapsedRealtime()
         val remainingSettleMs = resolvePhoneAutoRotateRemainingSettleMs(
-            candidateOrientation = requestedOrientation,
+            candidateOrientation = initialRequestedOrientation,
             lastLandscapeAppliedAtMs = lastPhoneAutoRotateLandscapeAppliedAtMs,
             nowMs = initialNowMs,
             lastPortraitAppliedAtMs = lastPhoneAutoRotatePortraitAppliedAtMs,
         )
-        if (remainingSettleMs > 0L) {
-            // 若在 500ms 冷却期内发生显式状态变化，等待冷却结束再应用而非静默丢弃；
-            // 若期间有新的状态变化，Compose 会自动取消本次协程。
+        val requestedOrientation = if (remainingSettleMs > 0L) {
+            // 若在 500ms 冷却期内发生显式状态变化，等待冷却结束再重读当前方向决策，
+            // 避免用延迟前的旧目标覆盖传感器刚落定的精确横屏侧；期间状态变化会自动取消本协程。
             kotlinx.coroutines.delay(remainingSettleMs)
+            resolveCandidateOrientation() ?: return@LaunchedEffect
+        } else {
+            initialRequestedOrientation
         }
         val nowMs = SystemClock.elapsedRealtime()
         val targetToApply = resolvePhoneAutoRotateTargetToApply(
@@ -5073,6 +4918,7 @@ private fun changeVideoDetailFullscreen(
     continuousPlayerPhaseState: State<ContinuousPlayerTransitionPhase>,
     applyContinuousPlayerDecision: (ContinuousPlayerTransitionDecision) -> Unit,
     latestOnImmersivePlaybackChangedState: State<(Boolean) -> Unit>,
+    onOrientationApplied: ((Int) -> Unit)? = null,
 ) {
     val isPortraitFullscreen by isPortraitFullscreenState
     val isPipMode by isPipModeState
@@ -5128,7 +4974,8 @@ private fun changeVideoDetailFullscreen(
                 )
             }
         },
-        onManualPortraitHoldActiveChange = { active -> manualPortraitHoldActive = active }
+        onManualPortraitHoldActiveChange = { active -> manualPortraitHoldActive = active },
+        onOrientationApplied = onOrientationApplied,
     )
 }
 
@@ -5196,7 +5043,9 @@ private fun VideoDetailFullscreenPositionRestore(
                 newPosition: Player.PositionInfo,
                 reason: Int
             ) {
-                if (reason == Player.DISCONTINUITY_REASON_SEEK) {
+                if (reason == Player.DISCONTINUITY_REASON_SEEK ||
+                    reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION
+                ) {
                     pendingFullscreenPositionRestoreMs.longValue = -1L
                 }
             }
@@ -5983,4 +5832,394 @@ private fun rememberDetailSurfaceTransition(bvid: String, transitionEnabled: Boo
         )
     }
     return liveSurfaceCardTransitionEnabled to allowLivePlayerSharedElement
+}
+
+private class VideoDetailSystemBarsBackupState(
+    val window: android.view.Window?,
+    val entryRequestedOrientationState: androidx.compose.runtime.MutableIntState,
+    val insetsController: androidx.core.view.WindowInsetsControllerCompat?,
+    val originalSystemBarsSnapshotState: MutableState<VideoDetailSystemBarsSnapshot>,
+    val hideGlobalStatusBar: Boolean,
+    val restoreStatusBar: () -> Unit,
+)
+
+@Composable
+private fun rememberVideoDetailSystemBarsBackupState(
+    activity: Activity?,
+): VideoDetailSystemBarsBackupState {
+    val window = remember { activity?.window }
+    val entryRequestedOrientationState = rememberSaveable {
+        mutableIntStateOf(
+            resolveVideoDetailEntryOrientationSnapshot(
+                currentRequestedOrientation = activity?.requestedOrientation
+            )
+        )
+    }
+    val insetsController = remember {
+        if (window != null && activity != null) {
+            WindowCompat.getInsetsController(window, window.decorView)
+        } else null
+    }
+    val originalSystemBarsSnapshotState = remember(window, insetsController) {
+        mutableStateOf(
+            resolveVideoDetailSystemBarsSnapshot(
+                statusBarColor = window?.let(::getWindowStatusBarColor),
+                navigationBarColor = window?.let(::getWindowNavigationBarColor),
+                lightStatusBars = insetsController?.isAppearanceLightStatusBars,
+                lightNavigationBars = insetsController?.isAppearanceLightNavigationBars,
+                systemBarsBehavior = insetsController?.systemBarsBehavior,
+                fallbackColor = android.graphics.Color.TRANSPARENT,
+                fallbackLightBars = true,
+                fallbackSystemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
+            )
+        )
+    }
+    //  [修复] 系统栏可见期间持续刷新快照：此前只在首次组合捕获一次，若用户在
+    //  沉浸播放期间切换深浅主题，退出时会恢复到陈旧的图标明暗/栏色。
+    //  仅在系统栏可见时刷新，避免把沉浸期间被本页隐藏的状态当作"原始状态"。
+    val hideGlobalStatusBar = com.android.purebilibili.core.ui.LocalHideGlobalStatusBar.current
+    SideEffect {
+        val controller = insetsController
+        val hostWindow = window
+        if (controller == null || hostWindow == null) return@SideEffect
+        val visibilityType = if (hideGlobalStatusBar) {
+            WindowInsetsCompat.Type.navigationBars()
+        } else {
+            WindowInsetsCompat.Type.systemBars()
+        }
+        val systemBarsVisible = ViewCompat.getRootWindowInsets(hostWindow.decorView)
+            ?.isVisible(visibilityType) ?: true
+        if (!systemBarsVisible) return@SideEffect
+        originalSystemBarsSnapshotState.value = resolveVideoDetailSystemBarsSnapshot(
+            statusBarColor = getWindowStatusBarColor(hostWindow),
+            navigationBarColor = getWindowNavigationBarColor(hostWindow),
+            lightStatusBars = controller.isAppearanceLightStatusBars,
+            lightNavigationBars = controller.isAppearanceLightNavigationBars,
+            systemBarsBehavior = controller.systemBarsBehavior,
+            fallbackColor = android.graphics.Color.TRANSPARENT,
+            fallbackLightBars = true,
+            fallbackSystemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
+        )
+    }
+    val restoreStatusBar = remember(hideGlobalStatusBar) {
+        {
+            if (window != null && insetsController != null) {
+                if (shouldShowSystemBarsOnVideoDetailExit()) {
+                    com.android.purebilibili.core.ui.showSystemBarsRespectingGlobalPolicy(
+                        insetsController = insetsController,
+                        hideGlobalStatusBar = hideGlobalStatusBar,
+                    )
+                }
+                val snapshot = originalSystemBarsSnapshotState.value
+                if (!hideGlobalStatusBar) {
+                    insetsController.systemBarsBehavior = snapshot.systemBarsBehavior
+                }
+                insetsController.isAppearanceLightStatusBars = snapshot.lightStatusBars
+                insetsController.isAppearanceLightNavigationBars = snapshot.lightNavigationBars
+                setWindowStatusBarColor(window, snapshot.statusBarColor)
+                setWindowNavigationBarColor(window, snapshot.navigationBarColor)
+            }
+        }
+    }
+    return VideoDetailSystemBarsBackupState(
+        window = window,
+        entryRequestedOrientationState = entryRequestedOrientationState,
+        insetsController = insetsController,
+        originalSystemBarsSnapshotState = originalSystemBarsSnapshotState,
+        hideGlobalStatusBar = hideGlobalStatusBar,
+        restoreStatusBar = restoreStatusBar,
+    )
+}
+
+private class VideoDetailResidentCoverState(
+    val miuixVisualAssetsActive: Boolean,
+    val residentCoverSource: VideoDetailResidentCoverSource?,
+    val hasResidentReturnCover: Boolean,
+    val hasDecodedResidentReturnCoverState: MutableState<Boolean>,
+    val detailContentReadyForLiveReturnMorph: Boolean,
+)
+
+@Composable
+private fun rememberVideoDetailResidentCoverState(
+    bvid: String,
+    sourceRouteForSharedElement: String?,
+    coverUrl: String,
+    uiState: VideoPlaybackUiState,
+    entryOwnsMiuixCardTransition: Boolean,
+    isCommittedCardReturn: Boolean,
+    videoCardDepthBackgroundState: com.android.purebilibili.core.ui.transition.VideoCardTransitionBackgroundState,
+): VideoDetailResidentCoverState {
+    val miuixVisualAssetsActive = shouldConsumeMiuixTransitionVisualAssets(
+        entryOwnsMiuixCardTransition = entryOwnsMiuixCardTransition,
+        phase = videoCardDepthBackgroundState.phaseProvider(),
+        isReturnGestureInProgress = isCommittedCardReturn &&
+            videoCardDepthBackgroundState.isReturnGestureInProgressProvider(),
+        isGestureRestoreInProgress = isCommittedCardReturn &&
+            videoCardDepthBackgroundState.isGestureRestoreInProgressProvider(),
+    )
+    val miuixCoverSnapshot =
+        com.android.purebilibili.core.ui.transition.LocalMiuixVideoCardTransitionState.current
+            .sourceChromeSnapshot
+            .takeIf { miuixVisualAssetsActive }
+    val entryClickCoverSnapshot = remember(bvid, sourceRouteForSharedElement) {
+        val expectedSourceKey = com.android.purebilibili.core.ui.transition
+            .normalizeSharedElementSourceRoute(sourceRouteForSharedElement)
+            ?.let { "$it:${bvid.trim()}" }
+        com.android.purebilibili.core.util.CardPositionManager.lastClickedVideoSourceChromeSnapshot
+            ?.takeIf {
+                expectedSourceKey != null &&
+                    com.android.purebilibili.core.util.CardPositionManager.lastClickedVideoSourceKey == expectedSourceKey
+            }
+    }
+    val clickCoverSnapshot =
+        com.android.purebilibili.core.util.CardPositionManager.lastClickedVideoSourceChromeSnapshot
+            // 相邻点击即使被导航防抖拒绝，也不能替换当前详情的封面来源。
+            .takeIf { miuixVisualAssetsActive && it === miuixCoverSnapshot }
+            ?: entryClickCoverSnapshot
+    val homePrefetchCover = remember(bvid) {
+        com.android.purebilibili.core.util.HomeCoverReturnPrefetchRegistry.snapshot()
+            .firstOrNull { it.bvid == bvid.trim() }
+    }
+    // 只保存当前 entry 已确认的来源封面，避免返回结束前重新请求详情兜底封面。
+    // 父子详情各自持有，不能在嵌套返回时接收另一个 entry 的封面身份。
+    var retainedStationaryCoverSource by remember(bvid, sourceRouteForSharedElement) {
+        mutableStateOf<VideoDetailResidentCoverSource?>(null)
+    }
+    val residentCoverSource = remember(
+        miuixCoverSnapshot,
+        clickCoverSnapshot,
+        homePrefetchCover,
+        coverUrl,
+        bvid,
+        retainedStationaryCoverSource,
+    ) {
+        resolveVideoDetailResidentCoverSource(
+            sourceChromeSnapshot = miuixCoverSnapshot,
+            clickChromeSnapshot = clickCoverSnapshot,
+            prefetchUrl = homePrefetchCover?.url,
+            prefetchCacheKey = homePrefetchCover?.cacheKey,
+            prefetchDecodeWidthPx = homePrefetchCover?.decodeWidthPx ?: 0,
+            prefetchDecodeHeightPx = homePrefetchCover?.decodeHeightPx ?: 0,
+            routeCoverUrl = coverUrl,
+            bvid = bvid,
+            retainedStationarySource = retainedStationaryCoverSource,
+        )
+    }
+    SideEffect {
+        if ((!miuixCoverSnapshot?.coverUrl.isNullOrBlank() ||
+                !clickCoverSnapshot?.coverUrl.isNullOrBlank()) &&
+            residentCoverSource != retainedStationaryCoverSource
+        ) {
+            retainedStationaryCoverSource = residentCoverSource
+        }
+    }
+    val hasDecodedResidentReturnCoverState = remember(residentCoverSource) {
+        mutableStateOf(false)
+    }
+    return VideoDetailResidentCoverState(
+        miuixVisualAssetsActive = miuixVisualAssetsActive,
+        residentCoverSource = residentCoverSource,
+        hasResidentReturnCover = residentCoverSource != null,
+        hasDecodedResidentReturnCoverState = hasDecodedResidentReturnCoverState,
+        detailContentReadyForLiveReturnMorph = shouldTreatVideoDetailContentReadyForLiveReturnMorph(
+            hasSuccessfulDetailContent = uiState is VideoPlaybackUiState.Success,
+        ),
+    )
+}
+
+@Composable
+private fun VideoDetailReturnLifecycleEffects(
+    currentBvid: String,
+    lifecycleOwner: androidx.lifecycle.LifecycleOwner,
+    isExitTransitionInProgress: Boolean,
+    isActuallyLeaving: Boolean,
+    isCommittedCardReturn: Boolean,
+    keepLoadedContentForBackPreview: Boolean,
+    predictiveBackCancelRecoveryGeneration: Int,
+    isReturningFromDetail: Boolean,
+    onClearReturningFromDetail: () -> Unit,
+    restoreStatusBar: () -> Unit,
+    topBarActionHandler: android.os.Handler,
+    pendingTopBarActionRunnableState: MutableState<Runnable?>,
+    isScreenActiveState: MutableState<Boolean>,
+    forceCoverOnlyOnReturnState: MutableState<Boolean>,
+    systemBarsReapplyGenerationState: androidx.compose.runtime.MutableIntState,
+) {
+    LaunchedEffect(isExitTransitionInProgress, isActuallyLeaving, isCommittedCardReturn) {
+        if (shouldRestoreSystemBarsDuringVideoDetailExitTransition(
+                isExitTransitionInProgress = isExitTransitionInProgress,
+                isActuallyLeaving = isActuallyLeaving,
+                isCommittedCardReturn = isCommittedCardReturn,
+            )
+        ) {
+            isScreenActiveState.value = false
+            restoreStatusBar()
+            return@LaunchedEffect
+        }
+        if (
+            shouldReactivateVideoDetailSystemBarsAfterCancelledExit(
+                isExitTransitionInProgress = isExitTransitionInProgress,
+                isActuallyLeaving = isActuallyLeaving,
+                isScreenActive = isScreenActiveState.value,
+            )
+        ) {
+            isScreenActiveState.value = true
+            systemBarsReapplyGenerationState.intValue += 1
+        }
+    }
+
+    var wasKeepLoadedContentForBackPreview by remember(currentBvid) {
+        mutableStateOf(keepLoadedContentForBackPreview)
+    }
+    LaunchedEffect(keepLoadedContentForBackPreview, isActuallyLeaving) {
+        if (
+            shouldReapplyVideoDetailSystemBarsAfterBecomingTop(
+                wasKeepLoadedContentForBackPreview = wasKeepLoadedContentForBackPreview,
+                keepLoadedContentForBackPreview = keepLoadedContentForBackPreview,
+                isActuallyLeaving = isActuallyLeaving,
+            )
+        ) {
+            isScreenActiveState.value = true
+            systemBarsReapplyGenerationState.intValue += 1
+        }
+        wasKeepLoadedContentForBackPreview = keepLoadedContentForBackPreview
+    }
+
+    LaunchedEffect(predictiveBackCancelRecoveryGeneration) {
+        if (predictiveBackCancelRecoveryGeneration <= 0) return@LaunchedEffect
+        isScreenActiveState.value = true
+        systemBarsReapplyGenerationState.intValue += 1
+    }
+
+    LaunchedEffect(currentBvid) {
+        pendingTopBarActionRunnableState.value?.let(topBarActionHandler::removeCallbacks)
+        pendingTopBarActionRunnableState.value = null
+        isScreenActiveState.value = true
+        forceCoverOnlyOnReturnState.value = false
+        if (shouldClearStaleReturningStateOnVideoDetailEnter(isReturningFromDetail)) {
+            onClearReturningFromDetail()
+        }
+    }
+
+    DisposableEffect(lifecycleOwner, currentBvid) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_START) {
+                pendingTopBarActionRunnableState.value?.let(topBarActionHandler::removeCallbacks)
+                pendingTopBarActionRunnableState.value = null
+                isScreenActiveState.value = true
+                forceCoverOnlyOnReturnState.value = false
+                if (shouldClearStaleReturningStateOnVideoDetailEnter(isReturningFromDetail)) {
+                    onClearReturningFromDetail()
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+}
+
+private class VideoDetailPortraitSyncState(
+    val useSharedPortraitPlayer: Boolean,
+    val portraitPagerMotionSpec: StandalonePortraitPagerMotionSpec,
+    val shouldAnimatePortraitPager: Boolean,
+    val inlinePlayerAlpha: State<Float>,
+    val inlinePlayerScale: State<Float>,
+    val portraitSyncSnapshotBvidState: MutableState<String?>,
+    val portraitSyncSnapshotCidState: MutableLongState,
+    val portraitSyncSnapshotPositionMsState: MutableLongState,
+    val hasPendingPortraitSyncState: MutableState<Boolean>,
+    val hasDeferredPortraitRestoreAfterExternalNavigationState: MutableState<Boolean>,
+    val pendingMainReloadBvidAfterPortraitState: MutableState<String?>,
+    val portraitPendingSelectionBvidState: MutableState<String?>,
+    val playbackSessionActiveForMorph: Boolean,
+    val portraitExitFrame: com.android.purebilibili.feature.video.ui.section.PortraitExitFrame,
+    val portraitTransitionHandoff: com.android.purebilibili.feature.video.ui.section.PortraitTransitionHandoffState,
+    val portraitFullscreenGeometry: PortraitInWindowFullscreenGeometry,
+)
+
+@Composable
+private fun rememberVideoDetailPortraitSyncState(
+    currentBvid: String,
+    playbackTargetCid: Long,
+    directPortraitEntryFromRoute: Boolean,
+    isPortraitFullscreen: Boolean,
+    isPlaybackSessionActive: Boolean,
+    sharedBoundsActive: Boolean,
+    isExitTransitionInProgress: Boolean,
+): VideoDetailPortraitSyncState {
+    val useSharedPortraitPlayer = shouldUseSharedPlayerForPortraitFullscreen()
+    val portraitPagerMotionSpec = remember {
+        resolveStandalonePortraitPagerMotionSpec()
+    }
+    val shouldAnimatePortraitPager = remember(useSharedPortraitPlayer, directPortraitEntryFromRoute) {
+        shouldAnimateStandalonePortraitPager(
+            useSharedPlayer = useSharedPortraitPlayer,
+            directPortraitEntry = directPortraitEntryFromRoute
+        )
+    }
+    val inlineReturnAnimMs = if (shouldAnimatePortraitPager) {
+        portraitPagerMotionSpec.inlineReturnDurationMillis
+    } else {
+        0
+    }
+    val inlinePlayerAlpha = animateFloatAsState(
+        targetValue = if (isPortraitFullscreen) 0f else 1f,
+        animationSpec = tween(
+            durationMillis = inlineReturnAnimMs,
+            easing = AppMotionEasing.M1Standard
+        ),
+        label = "inline-player-alpha"
+    )
+    val inlinePlayerScale = animateFloatAsState(
+        targetValue = if (isPortraitFullscreen) {
+            portraitPagerMotionSpec.inlineReturnInitialScale
+        } else {
+            1f
+        },
+        animationSpec = tween(
+            durationMillis = inlineReturnAnimMs,
+            easing = AppMotionEasing.M1Standard
+        ),
+        label = "inline-player-return-scale"
+    )
+    val portraitSyncSnapshotBvidState = rememberSaveable { mutableStateOf<String?>(null) }
+    val portraitSyncSnapshotCidState = remember { mutableLongStateOf(0L) }
+    val portraitSyncSnapshotPositionMsState = remember { mutableLongStateOf(0L) }
+    val hasPendingPortraitSyncState = remember { mutableStateOf(false) }
+    val hasDeferredPortraitRestoreAfterExternalNavigationState = rememberSaveable { mutableStateOf(false) }
+    val pendingMainReloadBvidAfterPortraitState = rememberSaveable { mutableStateOf<String?>(null) }
+    val portraitPendingSelectionBvidState = rememberSaveable { mutableStateOf<String?>(null) }
+    // 返回 morph 中栈已 pop 时 isVisible=false，仍须保活 surface，避免壳缩前半段黑掉。
+    val playbackSessionActiveForMorph = shouldKeepPlaybackSessionActiveForSharedReturnMorph(
+        isVisible = isPlaybackSessionActive,
+        sharedBoundsActive = sharedBoundsActive,
+        isExitTransitionInProgress = isExitTransitionInProgress,
+    )
+    val portraitExitScope = rememberCoroutineScope()
+    val portraitExitFrame = remember(currentBvid, playbackTargetCid) {
+        com.android.purebilibili.feature.video.ui.section.PortraitExitFrame(portraitExitScope)
+    }
+    val portraitTransitionHandoff = com.android.purebilibili.feature.video.ui.section
+        .rememberPortraitTransitionHandoffState()
+    val portraitFullscreenGeometry = remember(currentBvid) { PortraitInWindowFullscreenGeometry() }
+    return VideoDetailPortraitSyncState(
+        useSharedPortraitPlayer = useSharedPortraitPlayer,
+        portraitPagerMotionSpec = portraitPagerMotionSpec,
+        shouldAnimatePortraitPager = shouldAnimatePortraitPager,
+        inlinePlayerAlpha = inlinePlayerAlpha,
+        inlinePlayerScale = inlinePlayerScale,
+        portraitSyncSnapshotBvidState = portraitSyncSnapshotBvidState,
+        portraitSyncSnapshotCidState = portraitSyncSnapshotCidState,
+        portraitSyncSnapshotPositionMsState = portraitSyncSnapshotPositionMsState,
+        hasPendingPortraitSyncState = hasPendingPortraitSyncState,
+        hasDeferredPortraitRestoreAfterExternalNavigationState = hasDeferredPortraitRestoreAfterExternalNavigationState,
+        pendingMainReloadBvidAfterPortraitState = pendingMainReloadBvidAfterPortraitState,
+        portraitPendingSelectionBvidState = portraitPendingSelectionBvidState,
+        playbackSessionActiveForMorph = playbackSessionActiveForMorph,
+        portraitExitFrame = portraitExitFrame,
+        portraitTransitionHandoff = portraitTransitionHandoff,
+        portraitFullscreenGeometry = portraitFullscreenGeometry,
+    )
 }

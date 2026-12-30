@@ -478,6 +478,7 @@ private class PlayerViewportRefreshController(
             }
             // 尺寸由原生宿主决定时等本帧布局完成，再按落定的外框重测 Media3 子树。
             // 显式尺寸也在绘制前校正一次，避免原生父布局只调整外框。
+            pendingPreDraw?.removeListener()
             pendingPreDraw = androidx.core.view.OneShotPreDrawListener.add(playerView) {
                 pendingPreDraw = null
                 if (requested == request && playerView.isAttachedToWindow) {

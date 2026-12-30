@@ -457,6 +457,22 @@ internal fun BangumiPlayerView(
         )
     }
 
+    val playerViewState = rememberUpdatedState(playerViewRef)
+    val anime4kWillTakeOverOnForeground = shouldRenderAnime4kPipeline ||
+        (anime4kBypassReason == com.android.purebilibili.feature.anime4k.Anime4KBypassReason.HOST_NOT_STARTED &&
+            videoSizeState.first > 0 && videoSizeState.second > 0)
+    BangumiPlayerForegroundRecoveryEffect(
+        context = context,
+        lifecycleOwner = lifecycleOwner,
+        exoPlayer = exoPlayer,
+        playbackIdentity = "${epId}_${cid}_${currentVideoUrl.hashCode()}",
+        playerViewState = playerViewState,
+        videoOutputRouter = videoOutputRouter,
+        danmakuManager = danmakuManager,
+        directVideoActive = !anime4kWillTakeOverOnForeground && !features.isAudioOnly && !features.isInPipMode,
+        isInPipMode = features.isInPipMode,
+    )
+
     val seekHaptic = rememberHapticFeedback(com.android.purebilibili.core.ui.AppHapticScene.PLAYER_SEEK)
     val latestSeekHaptic by rememberUpdatedState(seekHaptic)
     val seekHaptics = remember(exoPlayer, epId, cid) { SeekTickHapticPolicy() }
