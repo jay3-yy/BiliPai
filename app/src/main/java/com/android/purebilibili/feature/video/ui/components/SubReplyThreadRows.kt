@@ -42,7 +42,7 @@ internal data class SubReplyThreadRow(
         get() = showsParentElbow()
 
     fun showsParentElbow(maxIndent: Int = MAX_SUB_REPLY_THREAD_INDENT): Boolean =
-        !parentUnavailable && depth <= maxIndent
+        depth in 1..maxIndent
 
     fun hasNextDeepBranchReply(maxIndent: Int = MAX_SUB_REPLY_THREAD_INDENT): Boolean {
         if (depth <= maxIndent) return false
@@ -76,12 +76,8 @@ internal fun buildSubReplyThreadRows(
     }
     val rows = ArrayList<SubReplyThreadRow>(links.size)
     val levels = ArrayDeque<SubReplyThreadLevel>()
-    val topLevelIndices = children[null].orEmpty()
-    val lastRootChildIndex = topLevelIndices.lastOrNull { index ->
-        links[index].parentId == rootId || links[index].parentId == 0L
-    } ?: -1
-    // The root comment is rendered above the list and occupies depth zero.
-    levels.addLast(SubReplyThreadLevel(-1, topLevelIndices.iterator(), depth = 1, continuingRails = 0))
+    // The root is outside the reply forest. Direct replies start at the list edge.
+    levels.addLast(SubReplyThreadLevel(-1, children[null].orEmpty().iterator(), depth = 0, continuingRails = 0))
     while (levels.isNotEmpty()) {
         val level = levels.last()
         if (!level.replyIndices.hasNext()) {
@@ -97,9 +93,8 @@ internal fun buildSubReplyThreadRows(
         val replyId = links[index].replyId
         val depth = level.depth
         val parentId = links[index].parentId
-        val parentUnavailable = depth == 1 && parentId != rootId && parentId != 0L
-        // Keep a root rail through detached rows only while it has a real reply to reach.
-        val hasNextSibling = if (depth == 1) index < lastRootChildIndex else level.replyIndices.hasNext()
+        val parentUnavailable = depth == 0 && parentId != rootId && parentId != 0L
+        val hasNextSibling = level.replyIndices.hasNext()
         rows.add(
             SubReplyThreadRow(
                 replyId = replyId,
@@ -112,7 +107,7 @@ internal fun buildSubReplyThreadRows(
             )
         )
         val directReplies = children[replyId] ?: continue
-        val continuingRails = if (hasNextSibling && depth <= MAX_TRACKED_SUB_REPLY_RAIL_DEPTH) {
+        val continuingRails = if (hasNextSibling && depth in 1..MAX_TRACKED_SUB_REPLY_RAIL_DEPTH) {
             level.continuingRails or (1 shl (depth - 1))
         } else {
             level.continuingRails

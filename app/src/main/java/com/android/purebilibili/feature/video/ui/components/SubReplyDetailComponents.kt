@@ -474,7 +474,6 @@ private data class SubReplyDetailPage(
     val rootReply: ReplyItem?,
     val replies: List<ReplyItem>,
     val threadRows: List<SubReplyThreadRow>,
-    val connectsRoot: Boolean,
     val collapsedBranches: Set<Long>,
     val conversationMode: Boolean,
     val listState: LazyListState,
@@ -644,9 +643,6 @@ internal fun SubReplyDetailContent(
         threadRows.visibleThreadRows(displayedCollapsedBranches)
     }
     val hasHiddenThreadReplies = displayedThreadRows.size < threadRows.size
-    val connectsRoot = remember(threadRows) {
-        threadRows.any { it.depth == 1 && it.showsParentElbow }
-    }
     val allRepliesListState = key(threadRootId) { rememberLazyListState() }
     val conversationListState = key(threadRootId, activeConversationId) { rememberLazyListState() }
     // Keep separate states: the outgoing list must not jump when the next level resets.
@@ -909,7 +905,6 @@ internal fun SubReplyDetailContent(
                 rootReply = rootReply,
                 replies = visibleReplies,
                 threadRows = displayedThreadRows,
-                connectsRoot = connectsRoot,
                 collapsedBranches = displayedCollapsedBranches,
                 conversationMode = effectiveConversationMode,
                 listState = listState,
@@ -953,12 +948,6 @@ internal fun SubReplyDetailContent(
                 ) {
                     item(key = "root_reply") {
                         val threaded = page.threadRows.isNotEmpty()
-                        val connectRoot = page.connectsRoot
-                        val sectionStartPadding = if (threaded) {
-                            resolveReplyItemLayoutPolicy().dividerStartPaddingDp.dp
-                        } else {
-                            16.dp
-                        }
                         if (rootReply != null) {
                             val rootMenuBindings = resolveSubReplyDetailRowBindings(
                                 item = rootReply,
@@ -971,14 +960,7 @@ internal fun SubReplyDetailContent(
                                 onToggleTopComment = onToggleTopComment,
                             )
                             // The page transition owns reveal; avoid resizing the lazy-list anchor again.
-                            Box(
-                                modifier = Modifier.testTag(SUB_REPLY_DETAIL_ROOT_TAG).then(
-                                    if (connectRoot) Modifier.subReplyRootConnector(
-                                        color = threadConnectorColor,
-                                        startBelowAvatar = true,
-                                    ) else Modifier,
-                                ),
-                            ) {
+                            Box(modifier = Modifier.testTag(SUB_REPLY_DETAIL_ROOT_TAG)) {
                                 ReplyItemView(
                                     avatarListState = listState.takeIf { avatarPushEnabled && !threaded },
                                     avatarItemKey = "root_reply",
@@ -1012,10 +994,7 @@ internal fun SubReplyDetailContent(
                                 )
                             }
                         }
-                        Column(
-                            modifier = if (connectRoot) Modifier.subReplyRootConnector(threadConnectorColor)
-                            else Modifier,
-                        ) {
+                        Column {
                             AppHorizontalDivider(
                                 thickness = layoutPolicy.sectionDividerThicknessDp.dp,
                                 color = appearance.sectionDividerColor
@@ -1024,7 +1003,7 @@ internal fun SubReplyDetailContent(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(
-                                        start = sectionStartPadding,
+                                        start = 16.dp,
                                         end = 16.dp,
                                         top = layoutPolicy.sectionVerticalPaddingDp.dp,
                                         bottom = layoutPolicy.sectionVerticalPaddingDp.dp,
@@ -1067,45 +1046,21 @@ internal fun SubReplyDetailContent(
                                             .padding(horizontal = 4.dp, vertical = 6.dp)
                                     )
                                 } else if (rootReply != null) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                                    ) {
-                                        SubReplyStyleToggleButton(
-                                            threaded = threadedRepliesEnabled,
-                                            enabled = !isLoading,
-                                            tint = appearance.sortTint,
-                                            onToggle = {
-                                                val nextThreaded = !threadedRepliesEnabled
-                                                styleMorphState.requestAnimatedToggle()
-                                                collapsedBranches = emptySet()
-                                                styleMorphScope.launch {
-                                                    SettingsManager.setSubReplyThreadedEnabled(context, nextThreaded)
-                                                }
-                                            },
-                                        )
-                                        Row(
-                                            modifier = Modifier
-                                                .testTag(SUB_REPLY_DETAIL_SORT_TAG)
-                                                .clickable(enabled = !isLoading) { onSortModeChange(sortMode.toggled()) }
-                                                .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                                                .padding(horizontal = 6.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            AppIcon(
-                                                imageVector = Icons.AutoMirrored.Outlined.Sort,
-                                                contentDescription = stringResource(R.string.w10v_switch_subreply_sort),
-                                                tint = appearance.sortTint,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                            AppText(
-                                                text = sortMode.label,
-                                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                                                color = appearance.sortTint
-                                            )
-                                        }
-                                    }
+                                    SubReplySectionActions(
+                                        threaded = threadedRepliesEnabled,
+                                        sortMode = sortMode,
+                                        enabled = !isLoading,
+                                        tint = appearance.sortTint,
+                                        onSortModeChange = onSortModeChange,
+                                        onToggle = {
+                                            val nextThreaded = !threadedRepliesEnabled
+                                            styleMorphState.requestAnimatedToggle()
+                                            collapsedBranches = emptySet()
+                                            styleMorphScope.launch {
+                                                SettingsManager.setSubReplyThreadedEnabled(context, nextThreaded)
+                                            }
+                                        },
+                                    )
                                 }
                             }
                             AppHorizontalDivider(
@@ -1163,7 +1118,7 @@ internal fun SubReplyDetailContent(
                                 },
                                 modifier = Modifier.fillMaxWidth(),
                                 maxIndent = maxThreadIndent,
-                            ) { indent ->
+                            ) { indent, branchAction ->
                                 val itemMenuBindings = resolveSubReplyDetailRowBindings(
                                     item = item,
                                     currentMid = currentMid,
@@ -1211,6 +1166,8 @@ internal fun SubReplyDetailContent(
                                     threadReplyToName = threadRow?.takeIf { it.depth > maxThreadIndent }
                                         ?.parentSourceIndex?.let { visibleReplies[it].member.uname },
                                     threadParentUnavailable = threadRow?.parentUnavailable == true,
+                                    isThreadRow = threadRow != null,
+                                    threadBranchAction = branchAction,
                                     onConversationClick = if (shouldRenderSubReplyConversationAction(item, true)) {
                                         {
                                             captureListScrollForConversation()
@@ -1470,6 +1427,49 @@ private fun Modifier.subReplyStyleMorphLayer(
             translationY = 0f
             alpha = 1f
             renderEffect = null
+        }
+    }
+}
+
+@Composable
+private fun SubReplySectionActions(
+    threaded: Boolean,
+    sortMode: SubReplySortMode,
+    enabled: Boolean,
+    tint: Color,
+    onSortModeChange: (SubReplySortMode) -> Unit,
+    onToggle: () -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        SubReplyStyleToggleButton(
+            threaded = threaded,
+            enabled = enabled,
+            tint = tint,
+            onToggle = onToggle,
+        )
+        Row(
+            modifier = Modifier
+                .testTag(SUB_REPLY_DETAIL_SORT_TAG)
+                .clickable(enabled = enabled) { onSortModeChange(sortMode.toggled()) }
+                .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                .padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            AppIcon(
+                imageVector = Icons.AutoMirrored.Outlined.Sort,
+                contentDescription = stringResource(R.string.w10v_switch_subreply_sort),
+                tint = tint,
+                modifier = Modifier.size(16.dp),
+            )
+            AppText(
+                text = sortMode.label,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                color = tint,
+            )
         }
     }
 }

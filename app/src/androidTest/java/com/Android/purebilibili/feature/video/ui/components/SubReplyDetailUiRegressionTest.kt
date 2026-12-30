@@ -15,6 +15,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
@@ -650,6 +651,86 @@ class SubReplyDetailUiRegressionTest {
         composeTestRule.onNodeWithText("加载更多回复").assertIsDisplayed()
         composeTestRule.onNodeWithText("折叠中的回复").assertDoesNotExist()
         composeTestRule.runOnIdle { state.value = state.value.copy(isEnd = true) }
+    }
+
+    @Test
+    fun deepThread_collapsingAncestorPreservesNestedCollapseAndSiblingBranches() = withThreadedReplies {
+        val initial = buildSubReplyState()
+        val root = requireNotNull(initial.rootReply).copy(content = ReplyContent(message = "主评论"))
+        fun reply(id: Long, parent: Long, name: String, body: String) = ReplyItem(
+            rpid = id, root = root.rpid, parent = parent, mid = id,
+            member = ReplyMember(mid = id.toString(), uname = name),
+            content = ReplyContent(message = body),
+        )
+        val state = initial.copy(
+            rootReply = root, isEnd = true,
+            items = listOf(
+                reply(201, root.rpid, "小雨", "第一条讨论"),
+                reply(202, 201, "山茶", "分支一"),
+                reply(203, 202, "青松", "第三层：这里有两个并列回复"),
+                reply(204, 203, "白露", "第四层：较长的正文应当自然换行，不应被树状连线或右边的按钮遮挡。"),
+                reply(205, 204, "秋水", "第五层"),
+                reply(206, 205, "远山", "第六层"),
+                reply(207, 203, "星河", "第四层的另一条回复"),
+                reply(208, 202, "竹影", "第三层的另一条回复"),
+                reply(209, 201, "落日", "分支二"),
+                reply(210, root.rpid, "海风", "独立讨论"),
+                reply(211, 210, "云朵", "独立讨论的回复"),
+            ).toImmutableList(),
+        )
+        composeTestRule.setContent {
+            MaterialTheme {
+                SubReplySheet(
+                    state = state, emoteMap = emptyMap(), onDismiss = {},
+                    onSortModeChange = {}, onRefresh = {}, onLoadMore = {},
+                )
+            }
+        }
+        val list = composeTestRule.onNode(hasScrollToIndexAction() and hasAnyAncestor(hasTestTag(SUB_REPLY_DETAIL_LIST_TAG)))
+        fun item(id: Int) = composeTestRule.onNodeWithTag("$SUB_REPLY_DETAIL_ITEM_TAG_PREFIX$id", useUnmergedTree = true)
+        fun action(id: Int, label: String) = composeTestRule.onNode(
+            hasText(label) and hasAnyAncestor(hasTestTag("$SUB_REPLY_DETAIL_ITEM_TAG_PREFIX$id")),
+        )
+        fun left(index: Int, id: Int): Float {
+            list.performScrollToIndex(index)
+            return item(id).assertIsDisplayed().fetchSemanticsNode().boundsInRoot.left
+        }
+        composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            composeTestRule.onAllNodes(hasText("收起回复")).fetchSemanticsNodes().isNotEmpty()
+        }
+        val first = left(1, 201)
+        val second = left(2, 202)
+        val third = left(3, 203)
+        assertTrue(first < second && second < third)
+        val railX = third + with(composeTestRule.density) { 30.dp.toPx() }
+        assertTrue(action(203, "收起回复").fetchSemanticsNode().boundsInRoot.left > railX)
+        assertTrue(
+            composeTestRule.onNodeWithText("第三层：这里有两个并列回复", useUnmergedTree = true)
+                .fetchSemanticsNode().boundsInRoot.left > railX
+        )
+        val fourth = left(4, 204)
+        val fifth = left(5, 205)
+        val sixth = left(6, 206)
+        assertTrue(third <= fourth && fourth <= fifth && fifth <= sixth)
+        assertEquals(fourth, left(7, 207), 1f)
+        assertEquals(third, left(8, 208), 1f)
+        assertEquals(second, left(9, 209), 1f)
+        assertEquals(first, left(10, 210), 1f)
+
+        list.performScrollToIndex(3)
+        action(203, "收起回复").performClick()
+        action(203, "展开 4 条回复").assertIsDisplayed()
+        item(204).assertDoesNotExist()
+        list.performScrollToIndex(1)
+        action(201, "收起回复").performClick()
+        action(201, "展开 8 条回复").assertIsDisplayed()
+        item(202).assertDoesNotExist()
+        item(211).assertIsDisplayed()
+        action(201, "展开 8 条回复").performClick()
+        list.performScrollToIndex(3)
+        action(203, "展开 4 条回复").performClick()
+        assertEquals(sixth, left(6, 206), 1f)
+        assertEquals(first, left(10, 210), 1f)
     }
 
     private fun withThreadedReplies(test: () -> Unit) {

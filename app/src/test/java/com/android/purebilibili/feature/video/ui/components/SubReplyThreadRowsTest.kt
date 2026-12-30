@@ -24,6 +24,8 @@ class SubReplyThreadRowsTest {
         val loaded = firstPage + parent
         val complete = buildSubReplyThreadRows(rootId = 10L, links = loaded.subReplyThreadLinks())
         assertEquals(listOf(sibling, parent, child), complete.map { loaded[it.sourceIndex] })
+        assertEquals(listOf(0, 0, 1), complete.map { it.depth })
+        assertEquals(0, complete.last().continuingRails)
         assertTrue(complete.last().showsParentElbow)
         assertEquals(parent, complete.last().parentSourceIndex?.let { loaded[it] })
         assertEquals(
@@ -44,7 +46,7 @@ class SubReplyThreadRowsTest {
         val rows = buildSubReplyThreadRows(10L, links)
 
         assertEquals(listOf(20L, 30L, 40L, 50L, 60L), rows.map { it.replyId })
-        assertEquals(listOf(true, true, false, false, true), rows.map { it.showsParentElbow })
+        assertEquals(listOf(false, true, true, false, true), rows.map { it.showsParentElbow })
         assertEquals(listOf(30L, 40L), rows.subList(2, 4).map { row ->
             row.parentSourceIndex?.let { links[it].replyId }
         })
@@ -64,11 +66,11 @@ class SubReplyThreadRowsTest {
         val rows = buildSubReplyThreadRows(10L, links)
 
         assertEquals(listOf(20L, 30L, 40L, 50L, 60L, 70L), rows.map { it.replyId })
-        assertEquals(listOf(false, false, true, true, false, false), rows.map { it.hasNextDeepBranchReply(maxIndent = 2) })
-        assertEquals(listOf(true, true, false, false, false, true), rows.map { it.showsParentElbow(maxIndent = 2) })
-        assertEquals(listOf(false, false, false, false, false, false), rows.map { it.hasNextDeepBranchReply(maxIndent = 3) })
-        assertEquals(listOf(true, true, true, false, true, true), rows.map { it.showsParentElbow(maxIndent = 3) })
-        assertEquals(listOf(true, true, true, true, true, true), rows.map { it.showsParentElbow(maxIndent = 4) })
+        assertEquals(listOf(false, false, true, true, false, false), rows.map { it.hasNextDeepBranchReply(maxIndent = 1) })
+        assertEquals(listOf(false, true, false, false, false, true), rows.map { it.showsParentElbow(maxIndent = 1) })
+        assertEquals(listOf(false, false, false, false, false, false), rows.map { it.hasNextDeepBranchReply(maxIndent = 2) })
+        assertEquals(listOf(false, true, true, false, true, true), rows.map { it.showsParentElbow(maxIndent = 2) })
+        assertEquals(listOf(false, true, true, true, true, true), rows.map { it.showsParentElbow(maxIndent = 3) })
     }
 
     @Test
