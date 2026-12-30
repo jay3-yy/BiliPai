@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release708_hl_ai_t">AI 多協定適配與設定匯入匯出</string>
+    <string name="release708_hl_ai_d">支援 OpenAI、Anthropic、Gemini 等多協定預設，相容 ccswitch:// 與 magpie:// 深度連結一鍵匯入匯出，並拆分模型管理子頁。</string>
+    <string name="release708_hl_ai_badge">外掛與 AI</string>
+    <string name="release708_hl_sidebar_t">大螢幕液態玻璃側邊欄與拖動色散開關</string>
+    <string name="release708_hl_sidebar_d">平板與大螢幕側邊欄支援液態玻璃側向 Dock，進階調參新增「上下拖動色散」開關，動態 UP 列表新增「顯示自己」開關。</string>
+    <string name="release708_hl_sidebar_badge">外觀與動態</string>
+    <string name="release708_hl_perf_t">效能採集與主執行緒卡頓診斷升級</string>
+    <string name="release708_hl_perf_d">新增主執行緒阻塞看門狗與 HWUI 瓶頸分析，頂部懸浮列支援快速標記，採集結束後可補充標籤並一鍵分享給開發者。</string>
+    <string name="release708_hl_perf_badge">診斷</string>
+    <string name="release708_hl_danmaku_t">彈幕漸層色增強與本人彈幕豁免過濾</string>
+    <string name="release708_hl_danmaku_d">支援大會員漸層色陣列解析與發送色回退策略，本人發送的彈幕不再被類型過濾規則隱藏。</string>
+    <string name="release708_hl_danmaku_badge">播放與彈幕</string>
+    <string name="release708_hl_fixes_t">番劇前景恢復、Toy 網頁與導覽最佳化</string>
+    <string name="release708_hl_fixes_d">修復番劇切背景返回恢復與全螢幕旋轉問題，同步雙域 Cookie 適配 Toy H5 導覽，最佳化頁面焦點恢復與無圖示開屏啟動。</string>
+    <string name="release708_hl_fixes_badge">修復</string>
+</resources>

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release708_hl_ai_t">Multi-protocol AI &amp; config import/export</string>
+    <string name="release708_hl_ai_d">Added OpenAI, Anthropic, and Gemini protocol presets, ccswitch:// and magpie:// deep-link import/export, and dedicated model management subpages.</string>
+    <string name="release708_hl_ai_badge">Plugins &amp; AI</string>
+    <string name="release708_hl_sidebar_t">Liquid Glass sidebar &amp; drag dispersion toggle</string>
+    <string name="release708_hl_sidebar_d">Enabled Liquid Glass side dock on tablets and large screens, added a drag dispersion toggle in advanced tuning, and added a Show Self option in Dynamic UP list.</string>
+    <string name="release708_hl_sidebar_badge">Appearance &amp; Feed</string>
+    <string name="release708_hl_perf_t">Upgraded performance capture &amp; stall diagnostics</string>
+    <string name="release708_hl_perf_d">Added main-thread stall watchdog, HWUI bottleneck breakdown, draggable top capture bar with quick mark, and a finish dialog to attach feedback tags before sharing.</string>
+    <string name="release708_hl_perf_badge">Diagnostics</string>
+    <string name="release708_hl_danmaku_t">Gradient danmaku &amp; self-sent filter exemption</string>
+    <string name="release708_hl_danmaku_d">Supported VIP gradient color array parsing and send-color fallback, and kept your own sent danmaku visible regardless of type filters.</string>
+    <string name="release708_hl_danmaku_badge">Playback &amp; Danmaku</string>
+    <string name="release708_hl_fixes_t">Bangumi recovery, Toy H5 &amp; navigation fixes</string>
+    <string name="release708_hl_fixes_d">Fixed Bangumi foreground recovery and fullscreen rotation edge cases, synced dual-domain cookies for Toy H5 navigation, and refined focus restoration and no-icon splash.</string>
+    <string name="release708_hl_fixes_badge">Fixes</string>
+</resources>

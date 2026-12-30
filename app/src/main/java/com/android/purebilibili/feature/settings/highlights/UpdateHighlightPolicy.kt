@@ -1505,7 +1505,8 @@ internal val updateHighlightCatalog: List<UpdateHighlight>
         release0149Highlights(690) + release0150Highlights(692) + release0151Highlights(693) +
         release0152Highlights(694) + release0153Highlights(696) + release0154Highlights(697) +
         release0155Highlights(700) + release0156Highlights(701) + release0157Highlights(702) +
-        release0158Highlights(704) + release0159Highlights(705) + release0160Highlights(707)
+        release0158Highlights(704) + release0159Highlights(705) + release0160Highlights(707) +
+        release0161Highlights(708)
 
 private fun supportAuthorHighlight(versionCode: Int): UpdateHighlight = UpdateHighlight(
     id = "support_author_polish_$versionCode",
@@ -1874,6 +1875,58 @@ private fun release0153Highlights(versionCode: Int): List<UpdateHighlight> = lis
         badge = localizedString(R.string.w16a_hl_home_settings_btn, "首页设置"),
         actionLabel = localizedString(R.string.w16a_hl_home_settings_btn, "首页设置"),
         icon = UpdateHighlightIcon.HOME,
+    ),
+)
+
+private fun release0161Highlights(versionCode: Int): List<UpdateHighlight> = listOf(
+    supportAuthorHighlight(versionCode),
+    UpdateHighlight(
+        id = "ai_protocol_import_0161_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release708_hl_ai_t, "AI 多协议适配与配置导入导出"),
+        description = localizedString(R.string.release708_hl_ai_d, "支持 OpenAI、Anthropic、Gemini 等多协议预设，兼容 ccswitch:// 与 magpie:// 深度链接一键导入导出，并拆分模型管理子页。"),
+        badge = localizedString(R.string.release708_hl_ai_badge, "插件与 AI"),
+        action = UpdateHighlightAction.OPEN_PLUGINS_SETTINGS,
+        actionLabel = localizedString(R.string.settings_category_plugins_title, "插件中心"),
+        icon = UpdateHighlightIcon.VIDEO_COMPANION,
+    ),
+    UpdateHighlight(
+        id = "liquid_sidebar_dynamic_0161_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release708_hl_sidebar_t, "大屏液态玻璃侧边栏与拖动色散开关"),
+        description = localizedString(R.string.release708_hl_sidebar_d, "平板与大屏侧边栏支持液态玻璃侧向 Dock，高级调参新增「上下拖动色散」开关，动态 UP 列表新增「显示自己」开关。"),
+        badge = localizedString(R.string.release708_hl_sidebar_badge, "外观与动态"),
+        action = UpdateHighlightAction.OPEN_APPEARANCE_SETTINGS,
+        actionLabel = localizedString(R.string.release655_hl_appearance_action, "外观设置"),
+        icon = UpdateHighlightIcon.PALETTE,
+    ),
+    UpdateHighlight(
+        id = "perf_diagnostics_0161_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release708_hl_perf_t, "性能采集与主线程卡顿诊断升级"),
+        description = localizedString(R.string.release708_hl_perf_d, "新增主线程阻塞看门狗与 HWUI 瓶颈分析，顶部悬浮条支持快速标记，采集结束后可补充标签并一键分享给开发者。"),
+        badge = localizedString(R.string.release708_hl_perf_badge, "诊断"),
+        action = UpdateHighlightAction.OPEN_SETTINGS,
+        actionLabel = localizedString(R.string.release705_hl_ai_action, "前往设置"),
+        icon = UpdateHighlightIcon.SPEED,
+    ),
+    UpdateHighlight(
+        id = "danmaku_gradual_0161_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release708_hl_danmaku_t, "弹幕渐变色增强与本人弹幕豁免过滤"),
+        description = localizedString(R.string.release708_hl_danmaku_d, "支持大会员渐变色数组解析与发送色回退策略，本人发送的弹幕不再被类型过滤规则隐藏。"),
+        badge = localizedString(R.string.release708_hl_danmaku_badge, "播放与弹幕"),
+        action = UpdateHighlightAction.OPEN_PLAYBACK_SETTINGS,
+        actionLabel = localizedString(R.string.release653_hl_player_action, "播放设置"),
+        icon = UpdateHighlightIcon.PLAY_CIRCLE,
+    ),
+    UpdateHighlight(
+        id = "stability_web_nav_0161_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release708_hl_fixes_t, "番剧前景恢复、Toy 网页与导航优化"),
+        description = localizedString(R.string.release708_hl_fixes_d, "修复番剧切后台返回恢复与全屏旋转问题，同步双域 Cookie 适配 Toy H5 导航，优化页面焦点恢复与无图标开屏启动。"),
+        badge = localizedString(R.string.release708_hl_fixes_badge, "修复"),
+        icon = UpdateHighlightIcon.TUNE,
     ),
 )
 
