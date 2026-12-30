@@ -2,6 +2,9 @@ package com.android.purebilibili.feature.web
 
 import android.content.Context
 import android.webkit.CookieManager
+import android.webkit.WebView
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -16,7 +19,7 @@ import kotlin.coroutines.resume
 private val cookieSyncLock = Mutex()
 
 /** Resolve the current main account at page creation, including after an Activity is restored. */
-internal suspend fun syncBilibiliLoginCookies(context: Context) {
+internal suspend fun syncBilibiliLoginCookies(context: Context, browser: WebView? = null) {
     cookieSyncLock.withLock {
         val cookies = withContext(Dispatchers.IO) {
             requireNotNull(context.contentResolver.call(
@@ -27,23 +30,31 @@ internal suspend fun syncBilibiliLoginCookies(context: Context) {
             ))
         }
         withContext(Dispatchers.Main) {
-            val manager = CookieManager.getInstance()
+            val manager = if (browser != null &&
+                WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
+            ) {
+                WebViewCompat.getProfile(browser).cookieManager
+            } else {
+                CookieManager.getInstance()
+            }
             manager.setAcceptCookie(true)
             val headers = buildList {
-                for (name in cookies.keySet()) {
-                    val value = cookies.getString(name) ?: continue
-                    buildBilibiliWebCookie(name, value)?.let { add(it) }
-                }
-                for (name in WEB_LOGIN_COOKIE_NAMES) {
-                    if (cookies.getString(name).isNullOrBlank()) {
-                        buildExpiredBilibiliWebCookie(name)?.let { add(it) }
+                for (domain in BILIBILI_WEB_COOKIE_DOMAINS) {
+                    for (name in cookies.keySet()) {
+                        val value = cookies.getString(name) ?: continue
+                        buildBilibiliWebCookie(name, value, domain)?.let { add(it) }
+                    }
+                    for (name in WEB_LOGIN_COOKIE_NAMES) {
+                        if (cookies.getString(name).isNullOrBlank()) {
+                            buildExpiredBilibiliWebCookie(name, domain)?.let { add(it) }
+                        }
                     }
                 }
             }
-            writeCookiesAndAwait(manager, headers)
-        }
-        withContext(Dispatchers.IO) {
-            CookieManager.getInstance().flush()
+            for (header in headers) {
+                manager.setCookie(BILIBILI_WEB_COOKIE_TARGET, header)
+            }
+            manager.flush()
         }
     }
 }

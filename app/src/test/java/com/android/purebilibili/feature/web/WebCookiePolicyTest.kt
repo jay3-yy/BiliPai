@@ -10,11 +10,15 @@ class WebCookiePolicyTest {
     @Test
     fun writesBilibiliCookiesForHttpsAndThirdPartyIframes() {
         assertEquals(
-            "SESSDATA=token; Domain=.bilibili.com; Path=/; Secure; SameSite=None",
+            "SESSDATA=token; Domain=.bilibili.com; Path=/; Secure; SameSite=Lax",
             buildBilibiliWebCookie("SESSDATA", "token"),
         )
         assertEquals(
-            "SESSDATA=; Domain=.bilibili.com; Path=/; Secure; SameSite=None; Max-Age=0",
+            "SESSDATA=token; Domain=.biligame.com; Path=/; Secure; SameSite=Lax",
+            buildBilibiliWebCookie("SESSDATA", "token", "biligame.com"),
+        )
+        assertEquals(
+            "SESSDATA=; Domain=.bilibili.com; Path=/; Secure; SameSite=Lax; Max-Age=0",
             buildExpiredBilibiliWebCookie("SESSDATA"),
         )
     }
@@ -35,5 +39,26 @@ class WebCookiePolicyTest {
         assertFalse(shouldEnableThirdPartyCookiesForBilibiliPage("https://bilibili.com.evil.example/"))
         assertFalse(shouldEnableThirdPartyCookiesForBilibiliPage("bilibili://space/realname/1"))
         assertFalse(shouldEnableThirdPartyCookiesForBilibiliPage(""))
+    }
+
+    @Test
+    fun onlyToyPagesClaimToBeOpenedInBilibiliApp() {
+        val base = "MobileBrowser/1.0"
+        val toy = "https://www.bilibili.com/toy/abc/index.html?open_mode=1"
+        val toyPerf = "https://www.bilibili.com/toy/abc/index.html?open_mode=1&display_mode=2"
+        val square = "https://www.bilibili.com/h5/btoy/square/"
+        val normal = "https://www.bilibili.com/video/BV1xx411c7mD"
+        val external = "https://example.com/toy/abc/"
+        assertTrue(isBilibiliToyPageUrl(toy))
+        assertTrue(isBilibiliToyPageUrl(square))
+        assertTrue(isBilibiliToyPageUrl("https://www.bilibili.com/btoy/square"))
+        assertFalse(isBilibiliToyPageUrl(normal))
+        assertFalse(isBilibiliToyPageUrl(external))
+        assertFalse(isBilibiliToyPageUrl("https://www.bilibili.com/video/123"))
+        assertEquals("$base $BILIBILI_APP_UA_MARKER", resolveBilibiliWebUserAgent(toyPerf, base))
+        assertEquals("$base $BILIBILI_APP_UA_MARKER", resolveBilibiliWebUserAgent(square, base))
+        assertEquals(base, resolveBilibiliWebUserAgent(toy.replace("/toy/", "/video/"), base))
+        assertEquals(base, resolveBilibiliWebUserAgent(normal, base))
+        assertEquals(base, resolveBilibiliWebUserAgent(external, base))
     }
 }

@@ -2,12 +2,14 @@ package com.android.purebilibili.feature.web
 
 import android.content.Intent
 import android.content.res.ColorStateList
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Message
 import android.os.Parcel
 import android.text.TextUtils
 import android.util.TypedValue
@@ -35,9 +37,12 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import com.android.purebilibili.R
 import com.android.purebilibili.core.util.BilibiliNavigationTarget
 import com.android.purebilibili.core.util.Logger
+import com.android.purebilibili.core.util.isBilibiliWebHost
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -338,17 +343,13 @@ open class IsolatedWebBrowserActivity : ComponentActivity() {
         }
         lifecycleScope.launch {
             try {
-                syncBilibiliLoginCookies(this@IsolatedWebBrowserActivity)
+                attachWebView(root, initialUrl, restoreHistory, darkTheme, surfaceColor, mobileUserAgent)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                Logger.w(TAG, "Could not obtain the current browser session", error)
+                Logger.w(TAG, "Could not attach the browser", error)
                 Toast.makeText(this@IsolatedWebBrowserActivity, R.string.w15_web_render_err, Toast.LENGTH_SHORT).show()
                 finish()
-                return@launch
-            }
-            if (!isFinishing) {
-                attachWebView(root, initialUrl, restoreHistory, darkTheme, surfaceColor, mobileUserAgent)
             }
         }
 
@@ -370,7 +371,7 @@ open class IsolatedWebBrowserActivity : ComponentActivity() {
         if (browser != null && browser.canGoBack()) browser.goBack() else finish()
     }
 
-    private fun attachWebView(
+    private suspend fun attachWebView(
         root: LinearLayout,
         initialUrl: String,
         restoreHistory: Bundle?,
@@ -402,7 +403,10 @@ open class IsolatedWebBrowserActivity : ComponentActivity() {
                 androidx.webkit.WebSettingsCompat.setAlgorithmicDarkeningAllowed(settings, darkTheme && !shortReviewReport)
             }
             if (mobileUserAgent || shortReviewReport || creatorWeeklyReport || bilibiliWebPage) {
-                settings.userAgentString = MOBILE_USER_AGENT
+                settings.userAgentString = when {
+                    shortReviewReport || creatorWeeklyReport -> MOBILE_USER_AGENT
+                    else -> resolveBilibiliWebUserAgent(currentPageUrl, MOBILE_USER_AGENT)
+                }
             }
             if (shortReviewReport || creatorWeeklyReport) {
                 settings.useWideViewPort = true
@@ -410,26 +414,40 @@ open class IsolatedWebBrowserActivity : ComponentActivity() {
             if (shortReviewReport) {
                 settings.loadWithOverviewMode = true
                 setShortReviewReportTheme(darkTheme, surfaceColor)
-                webChromeClient = object : WebChromeClient() {
-                    override fun onShowFileChooser(
-                        webView: WebView,
-                        filePathCallback: ValueCallback<Array<Uri>>,
-                        fileChooserParams: FileChooserParams,
-                    ): Boolean {
-                        if (!isShortReviewReportUrl(webView.url.orEmpty())) return false
-                        val bw = webView as BrowserWebView
-                        bw.beginReportFileSelection(
-                            filePathCallback,
-                            fileChooserParams.mode == FileChooserParams.MODE_OPEN_MULTIPLE,
-                        )
-                        try {
-                            reportImagePicker.launch("image/*")
-                        } catch (_: Exception) {
-                            bw.finishReportFileSelection(emptyList())
-                            Toast.makeText(this@IsolatedWebBrowserActivity, R.string.w15_web_picker_err, Toast.LENGTH_SHORT).show()
-                        }
-                        return true
+            }
+            settings.setSupportMultipleWindows(bilibiliWebPage)
+            webChromeClient = object : WebChromeClient() {
+                override fun onShowFileChooser(
+                    webView: WebView,
+                    filePathCallback: ValueCallback<Array<Uri>>,
+                    fileChooserParams: FileChooserParams,
+                ): Boolean {
+                    if (!shortReviewReport || !isShortReviewReportUrl(webView.url.orEmpty())) return false
+                    val bw = webView as BrowserWebView
+                    bw.beginReportFileSelection(
+                        filePathCallback,
+                        fileChooserParams.mode == FileChooserParams.MODE_OPEN_MULTIPLE,
+                    )
+                    try {
+                        reportImagePicker.launch("image/*")
+                    } catch (_: Exception) {
+                        bw.finishReportFileSelection(emptyList())
+                        Toast.makeText(this@IsolatedWebBrowserActivity, R.string.w15_web_picker_err, Toast.LENGTH_SHORT).show()
                     }
+                    return true
+                }
+
+                // B 站 H5 的 toy.navigate 等走 window.open，WebView 默认会直接吞掉
+                override fun onCreateWindow(
+                    view: WebView,
+                    isDialog: Boolean,
+                    isUserGesture: Boolean,
+                    resultMsg: Message,
+                ): Boolean {
+                    if (!shouldEnableThirdPartyCookiesForBilibiliPage(view.url.orEmpty())) {
+                        return false
+                    }
+                    return openCapturedPopup(view, resultMsg, darkTheme, creatorWeeklyReport)
                 }
             }
             webViewClient = object : WebViewClient() {
@@ -438,7 +456,7 @@ open class IsolatedWebBrowserActivity : ComponentActivity() {
                     if (!loadedUrl.isNullOrBlank()) {
                         currentPageUrl = loadedUrl
                         if (shouldEnableThirdPartyCookiesForBilibiliPage(loadedUrl)) {
-                            view.settings.userAgentString = MOBILE_USER_AGENT
+                            view.settings.userAgentString = resolveBilibiliWebUserAgent(loadedUrl, MOBILE_USER_AGENT)
                             CookieManager.getInstance().setAcceptThirdPartyCookies(view, true)
                         }
                     }
@@ -449,9 +467,20 @@ open class IsolatedWebBrowserActivity : ComponentActivity() {
                     (view as? BrowserWebView)?.applyShortReviewReportTheme(loadedUrl)
                 }
 
+                override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+                    super.onPageStarted(view, url, favicon)
+                    // 不支持 document start script 的 WebView 兜底
+                    if (url != null && isBilibiliToyPageUrl(url)) {
+                        view.evaluateJavascript(BILIBILI_TOY_WEB_SHIM, null)
+                    }
+                }
+
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                    if (request?.isForMainFrame != true) return false
+                    if (request == null) return false
                     val requestUrl = request.url?.toString() ?: return false
+                    if (!request.isForMainFrame) {
+                        return interceptSubframeUrl(view, request, requestUrl, creatorWeeklyReport)
+                    }
                     return interceptUrl(view, requestUrl, request.hasGesture(), creatorWeeklyReport)
                 }
 
@@ -476,9 +505,35 @@ open class IsolatedWebBrowserActivity : ComponentActivity() {
             CookieManager.getInstance().setAcceptThirdPartyCookies(browser, true)
         }
         webView = browser
+        if (bilibiliWebPage &&
+            WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
+        ) {
+            runCatching {
+                // 需早于 toy-host 初始化执行，否则它会认为 biliInjectV2 不可用
+                WebViewCompat.addDocumentStartJavaScript(
+                    browser,
+                    BILIBILI_TOY_WEB_SHIM,
+                    setOf(
+                        "https://www.bilibili.com",
+                        "https://www.bilibilitoy.com",
+                        "https://www.bebox.net",
+                    ),
+                )
+            }
+        }
         root.addView(browser)
         if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
             WebViewProcessTimerBudget.activate(this, browser)
+        }
+        try {
+            syncBilibiliLoginCookies(this@IsolatedWebBrowserActivity, browser)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Logger.w(TAG, "Could not obtain the current browser session", error)
+            Toast.makeText(this@IsolatedWebBrowserActivity, R.string.w15_web_render_err, Toast.LENGTH_SHORT).show()
+            finish()
+            return
         }
         if (restoreHistory == null || !browser.restoreRequestedPage(restoreHistory, initialUrl)) {
             browser.loadRequestedUrl(currentPageUrl)
@@ -547,6 +602,84 @@ open class IsolatedWebBrowserActivity : ComponentActivity() {
         } catch (_: android.content.ActivityNotFoundException) {
             externalOpenGate.release()
             Toast.makeText(this, R.string.w15_web_no_app, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    // window.open 不新建窗口，截获首个 URL 交回统一导航策略
+    private fun openCapturedPopup(
+        owner: WebView,
+        resultMsg: Message,
+        darkTheme: Boolean,
+        creatorWeeklyReport: Boolean,
+    ): Boolean {
+        val transport = resultMsg.obj as? WebView.WebViewTransport ?: return false
+        val popup = BrowserWebView(browserThemeContext(this, darkTheme)).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+        }
+        var routed = false
+        fun route(rawUrl: String?) {
+            val url = rawUrl?.trim().orEmpty()
+            if (routed || url.isEmpty() || url.startsWith("about:", true) || url.startsWith("javascript:", true)) return
+            routed = true
+            popup.stopLoading()
+            owner.post {
+                popup.destroy()
+                if (isFinishing) return@post
+                if (!interceptUrl(owner, url, hasUserGesture = true, creatorWeeklyReport = creatorWeeklyReport)) {
+                    owner.loadUrl(url)
+                }
+            }
+        }
+        popup.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                val url = request?.url?.toString()
+                if (url.isNullOrBlank() || url.startsWith("about:", true) || url.startsWith("javascript:", true)) return false
+                route(url)
+                return true
+            }
+
+            @Deprecated("Deprecated in Java")
+            override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean {
+                if (url.isNullOrBlank() || url.startsWith("about:", true) || url.startsWith("javascript:", true)) return false
+                route(url)
+                return true
+            }
+
+            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                super.onPageStarted(view, url, favicon)
+                route(url)
+            }
+        }
+        transport.webView = popup
+        resultMsg.sendToTarget()
+        return true
+    }
+
+    // Toy iframe 内的作者/关注链接是子 frame 导航，需同样拦截
+    private fun interceptSubframeUrl(
+        view: WebView?,
+        request: WebResourceRequest,
+        requestUrl: String,
+        creatorWeeklyReport: Boolean,
+    ): Boolean {
+        val uri = request.url ?: return false
+        val scheme = uri.scheme?.lowercase().orEmpty()
+        val isBilibiliScheme = scheme == "bilibili" || scheme == "bili"
+        if (!isBilibiliScheme && !isBilibiliWebHost(uri.host)) return false
+        val action = resolveWebViewNavigationAction(
+            urlString = requestUrl,
+            hasUserGesture = request.hasGesture(),
+            fromCreatorWeeklyReport = creatorWeeklyReport || isCreatorWeeklyReportUrl(view?.url.orEmpty()),
+        )
+        return when (action) {
+            is WebViewNavigationAction.DispatchTarget,
+            is WebViewNavigationAction.OpenExternal,
+            is WebViewNavigationAction.Block,
+            -> interceptUrl(view, requestUrl, request.hasGesture(), creatorWeeklyReport)
+            is WebViewNavigationAction.LoadInWebView -> isBilibiliScheme &&
+                interceptUrl(view, requestUrl, request.hasGesture(), creatorWeeklyReport)
+            WebViewNavigationAction.AllowWebLoad -> false
         }
     }
 
