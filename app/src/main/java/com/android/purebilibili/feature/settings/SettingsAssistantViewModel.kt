@@ -154,6 +154,13 @@ internal class SettingsAssistantViewModel(application: Application) : AndroidVie
             }
         }
         viewModelScope.launch {
+            SettingsAssistantHistoryStore.archiveRevision.collect { rev ->
+                if (rev > 0L) {
+                    loadHistoryForIdentity(TokenManager.accountIdentity.value)
+                }
+            }
+        }
+        viewModelScope.launch {
             SettingsAssistantStore.slotsFlow(application)
                 .catch {
                     reset()
@@ -1828,6 +1835,7 @@ internal class SettingsAssistantViewModel(application: Application) : AndroidVie
                             toolActivities = response.toolActivities,
                             loadedSkills = combinedSkills,
                             usedNativeTools = response.usedNativeTools,
+                            usage = response.usage,
                         )
                     }
                     persistActiveSessionAsync()

@@ -11,6 +11,7 @@ import com.android.purebilibili.core.ai.AiRequestErrorKind
 import com.android.purebilibili.core.ai.AiSkill
 import com.android.purebilibili.core.ai.AiTemperaturePreset
 import com.android.purebilibili.core.ai.AiTextBudget
+import com.android.purebilibili.core.ai.AiTokenUsage
 import com.android.purebilibili.core.ai.AiToolCallRequest
 import com.android.purebilibili.core.ai.AiToolDescriptor
 import com.android.purebilibili.core.ai.appendProviderReasoningParams
@@ -36,6 +37,7 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 import okio.BufferedSource
 
 internal typealias AssistantProvider = AiModelProvider
@@ -86,6 +88,7 @@ internal data class AssistantResponse(
     val toolActivities: List<String> = emptyList(),
     val loadedSkills: List<String> = emptyList(),
     val usedNativeTools: Boolean = false,
+    val usage: AiTokenUsage? = null,
 )
 
 internal fun AiConfigException.toAssistantConfigException(): AssistantConfigException =
@@ -159,6 +162,7 @@ internal data class AssistantTurn(
     val videoCard: AssistantVideoCard? = null,
     val personalVideoCardOmitted: Boolean = false,
     val usedNativeTools: Boolean = false,
+    val usage: AiTokenUsage? = null,
 )
 
 internal fun List<AssistantTurn>.updateGenerating(
@@ -411,6 +415,11 @@ internal fun assistantToolRequestBody(
 ): JsonObject = buildJsonObject {
     put("model", model)
     put("stream", stream)
+    if (stream) {
+        putJsonObject("stream_options") {
+            put("include_usage", true)
+        }
+    }
     appendProviderReasoningParams(
         provider = provider,
         endpoint = endpoint,

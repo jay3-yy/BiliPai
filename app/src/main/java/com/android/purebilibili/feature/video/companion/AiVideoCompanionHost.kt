@@ -107,6 +107,7 @@ internal fun VideoCompanionOverlayHost(
         onSend = handle.controller::send,
         onStop = handle.controller::stopGenerating,
         onNewChat = handle.controller::newChat,
+        onSelectSession = handle.controller::selectSession,
         onRefreshPosition = handle.controller::refreshSnapshotPosition,
         onToggleSpoilerSafe = handle.controller::toggleSpoilerSafe,
         onSelectInsight = handle.controller::selectInsight,

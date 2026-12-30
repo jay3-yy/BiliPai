@@ -191,6 +191,7 @@ internal data class AiToolStreamResponse(
     val finishReason: String?,
     val reasoning: String = "",
     val leakedToolMarkup: Boolean = false,
+    val usage: AiTokenUsage? = null,
 )
 
 private val completeLeakedToolBlockPatterns = listOf(
@@ -536,7 +537,10 @@ internal fun readAiResponseWithTools(
 
     if (isJson || source.peek().readByte() == '{'.code.toByte()) {
         if (source.request(maxEventBytes + 1)) throw IOException("Oversized response")
-        val choice = extractToolChoice(source.readUtf8())
+        val root = Json.parseToJsonElement(source.readUtf8()).jsonObject
+        if ("error" in root) throw IOException("Provider error")
+        val usage = extractAiTokenUsage(root)
+        val choice = root["choices"]?.jsonArray?.firstOrNull()?.jsonObject
         val messageObj = choice?.get("message") as? JsonObject
         val rawText = choice?.strField("message", "content").orEmpty()
         val text = sanitizeLeakedAiToolMarkup(rawText, isStreaming = false)
@@ -566,22 +570,24 @@ internal fun readAiResponseWithTools(
             finishReason = finishReason,
             reasoning = reasoning,
             leakedToolMarkup = leakedMarkup,
+            usage = usage,
         )
     }
 
     val answer = StringBuilder()
     val reasoningBuilder = StringBuilder()
     val event = StringBuilder()
-    var ended = false
+    var seenFinishReason = false
     var truncated = false
     var finalReason: String? = null
+    var usage: AiTokenUsage? = null
     var notifiedReasoning = false
     var lastUpdate = 0L
     var lastPublishedText = ""
     var publishedReasoning = 0
     var lastReasoningUpdate = 0L
     try {
-        while (!ended) {
+        while (true) {
             val eof = source.exhausted()
             val line = when {
                 eof -> ""
@@ -590,7 +596,9 @@ internal fun readAiResponseWithTools(
                 else -> source.readUtf8()
             }.removePrefix("\uFEFF")
             if (line.startsWith(":")) {
-                if (eof) throw IOException("Interrupted stream")
+                if (eof) {
+                    if (seenFinishReason) break else throw IOException("Interrupted stream")
+                }
                 continue
             }
             if (line.startsWith("data:")) {
@@ -603,7 +611,10 @@ internal fun readAiResponseWithTools(
                 event.clear()
                 if (payload == "[DONE]") break
                 if (payload.isNotEmpty()) {
-                    val choice = extractToolChoice(payload)
+                    val root = Json.parseToJsonElement(payload).jsonObject
+                    if ("error" in root) throw IOException("Provider error")
+                    extractAiTokenUsage(root)?.let { usage = it }
+                    val choice = root["choices"]?.jsonArray?.firstOrNull()?.jsonObject
                     if (choice != null) {
                         val deltaObj = choice["delta"] as? JsonObject
                         val msgObj = choice["message"] as? JsonObject
@@ -641,18 +652,20 @@ internal fun readAiResponseWithTools(
                         if (!reason.isNullOrEmpty()) {
                             finalReason = reason
                             when (reason) {
-                                "stop", "tool_calls" -> ended = true
+                                "stop", "tool_calls" -> seenFinishReason = true
                                 "length", "content_filter" -> {
                                     truncated = true
-                                    ended = true
+                                    seenFinishReason = true
                                 }
-                                else -> ended = true
+                                else -> seenFinishReason = true
                             }
                         }
                     }
                 }
             }
-            if (eof && !ended) throw IOException("Interrupted stream")
+            if (eof) {
+                if (seenFinishReason) break else throw IOException("Interrupted stream")
+            }
         }
     } finally {
         if (reasoningBuilder.length > publishedReasoning) onReasoningText(reasoningBuilder.toString())
@@ -679,6 +692,7 @@ internal fun readAiResponseWithTools(
         finishReason = finalReason,
         reasoning = reasoningBuilder.toString(),
         leakedToolMarkup = leakedMarkup,
+        usage = usage,
     )
 }
 

@@ -2145,20 +2145,27 @@ private fun AssistantComposerCapsule(
     onStop: () -> Unit,
     onConfigure: () -> Unit,
 ) {
-    var focused by remember { mutableStateOf(false) }
     val accent = AppContentColors.accent()
-    val borderColor = if (focused) accent.copy(alpha = 0.65f) else AppSurfaceTokens.outline().copy(alpha = 0.24f)
-    val textStyle = MaterialTheme.typography.bodyLarge.copy(color = AppContentColors.primaryText())
+    val placeholder = when {
+        !configured -> "先配置模型与 API Key 即可开始自由对话…"
+        personalContext != null -> "直接发送将解读「${personalContext.source.title}」，或输入你想问的…"
+        else -> "随便问、附带个人数据解读，或让我查改设置…"
+    }
 
-    Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = AppSurfaceTokens.surfaceContainerHigh(),
-        border = BorderStroke(if (focused) 1.25.dp else 0.75.dp, borderColor),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
+    AiChatComposerShell(
+        draft = draft,
+        onEditDraft = onEdit,
+        placeholder = placeholder,
+        enabled = true,
+        canSend = canSend,
+        generating = generating,
+        onSend = onSend,
+        onStop = onStop,
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+        maxLines = 5,
+        imeAction = if (configured) ImeAction.Send else ImeAction.Done,
+        stopLabel = stringResource(R.string.settings_ai_assistant_stop),
+        headerContent = {
             AssistantPersonalContextStrip(
                 attachment = personalContext,
                 loading = loadingPersonalContext,
@@ -2176,253 +2183,70 @@ private fun AssistantComposerCapsule(
                     onRemove = onRemoveAttachedImage,
                 )
             }
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 15.dp, end = 15.dp, top = 11.dp, bottom = 2.dp),
-            ) {
-                if (draft.isEmpty()) {
-                    AppText(
-                        text = when {
-                            !configured -> "先配置模型与 API Key 即可开始自由对话…"
-                            personalContext != null -> "直接发送将解读「${personalContext.source.title}」，或输入你想问的…"
-                            else -> "随便问、附带个人数据解读，或让我查改设置…"
-                        },
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = AppContentColors.secondaryText().copy(alpha = 0.72f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+        },
+        toolbarContent = {
+            if (configured) {
+                AppIconButton(
+                    onClick = onPickImage,
+                    enabled = !generating && !attachingImage && canAttachMoreImages,
+                    modifier = Modifier.size(40.dp),
+                ) {
+                    AppIcon(
+                        imageVector = rememberSettingsVector(R.drawable.ph_image_24, R.drawable.ms_image_24),
+                        contentDescription = if (attachingImage) "正在处理图片" else "添加图片",
+                        tint = if (!generating && canAttachMoreImages) AppContentColors.secondaryText() else AppContentColors.disabled(),
+                        modifier = Modifier.size(20.dp),
                     )
                 }
-                BasicTextField(
-                    value = draft,
-                    onValueChange = onEdit,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 24.dp)
-                        .onFocusChanged { focused = it.isFocused },
-                    textStyle = textStyle,
-                    cursorBrush = SolidColor(accent),
-                    maxLines = 5,
-                    keyboardOptions = KeyboardOptions(
-                        imeAction = if (configured) ImeAction.Send else ImeAction.Done,
-                    ),
-                    keyboardActions = KeyboardActions(onSend = { onSend() }),
+                AiChatComposerPill(
+                    label = personalContext?.source?.shortLabel ?: "个人数据",
+                    selected = personalContext != null,
+                    enabled = !generating,
+                    icon = rememberSettingsVector(R.drawable.ph_user_circle_24, R.drawable.ms_person_24),
+                    onClick = onOpenPersonalContextPicker,
                 )
+                AiChatComposerPill(
+                    label = "思考·${reasoningEffort.shortLabel}",
+                    selected = reasoningEffort != AiReasoningEffort.AUTO,
+                    enabled = !generating,
+                    icon = rememberSettingsVector(R.drawable.ph_sliders_24, R.drawable.ms_tune_24),
+                    onClick = onOpenReasoningPicker,
+                )
+                if (hasSkills) {
+                    AiChatComposerPill(
+                        label = pinnedSkill?.name ?: "技能",
+                        selected = pinnedSkill != null,
+                        enabled = !generating,
+                        icon = settingsAssistantIcon(),
+                        onClick = onOpenSkillPicker,
+                        trailingContent = if (pinnedSkill != null && !generating) {
+                            {
+                                AppIcon(
+                                    imageVector = rememberSettingsVector(R.drawable.ph_x_24, R.drawable.ms_close_24),
+                                    contentDescription = "取消固定技能",
+                                    tint = accent,
+                                    modifier = Modifier
+                                        .size(14.dp)
+                                        .clickable(role = Role.Button, onClick = onClearPinnedSkill),
+                                )
+                            }
+                        } else null,
+                    )
+                }
             }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 6.dp, end = 8.dp, bottom = 5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .horizontalScroll(rememberScrollState()),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+        },
+        trailingAction = if (!configured) {
+            {
+                AppButton(
+                    onClick = onConfigure,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 7.dp),
+                    modifier = Modifier.heightIn(min = 38.dp),
                 ) {
-                    if (configured) {
-                        AppIconButton(
-                            onClick = onPickImage,
-                            enabled = !generating && !attachingImage && canAttachMoreImages,
-                            modifier = Modifier.size(40.dp),
-                        ) {
-                            AppIcon(
-                                imageVector = rememberSettingsVector(R.drawable.ph_image_24, R.drawable.ms_image_24),
-                                contentDescription = if (attachingImage) "正在处理图片" else "添加图片",
-                                tint = if (!generating && canAttachMoreImages) AppContentColors.secondaryText() else AppContentColors.disabled(),
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                        Surface(
-                            onClick = onOpenPersonalContextPicker,
-                            enabled = !generating,
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (personalContext != null) {
-                                accent.copy(alpha = 0.14f)
-                            } else {
-                                AppSurfaceTokens.surfaceContainer()
-                            },
-                            modifier = Modifier.heightIn(min = 32.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                AppIcon(
-                                    imageVector = rememberSettingsVector(R.drawable.ph_user_circle_24, R.drawable.ms_person_24),
-                                    contentDescription = null,
-                                    tint = if (personalContext != null) accent else AppContentColors.secondaryText(),
-                                    modifier = Modifier.size(14.dp),
-                                )
-                                AppText(
-                                    text = personalContext?.source?.shortLabel ?: "个人数据",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (personalContext != null) accent else AppContentColors.secondaryText(),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                        val reasoningCustomized = reasoningEffort != AiReasoningEffort.AUTO
-                        Surface(
-                            onClick = onOpenReasoningPicker,
-                            enabled = !generating,
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (reasoningCustomized) {
-                                accent.copy(alpha = 0.14f)
-                            } else {
-                                AppSurfaceTokens.surfaceContainer()
-                            },
-                            modifier = Modifier.heightIn(min = 32.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                AppIcon(
-                                    imageVector = rememberSettingsVector(R.drawable.ph_sliders_24, R.drawable.ms_tune_24),
-                                    contentDescription = null,
-                                    tint = if (reasoningCustomized) accent else AppContentColors.secondaryText(),
-                                    modifier = Modifier.size(14.dp),
-                                )
-                                AppText(
-                                    text = "思考·${reasoningEffort.shortLabel}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (reasoningCustomized) accent else AppContentColors.secondaryText(),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                        if (hasSkills) {
-                            Surface(
-                                onClick = onOpenSkillPicker,
-                                enabled = !generating,
-                                shape = RoundedCornerShape(14.dp),
-                                color = if (pinnedSkill != null) {
-                                    accent.copy(alpha = 0.14f)
-                                } else {
-                                    AppSurfaceTokens.surfaceContainer()
-                                },
-                                modifier = Modifier.heightIn(min = 32.dp),
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                ) {
-                                    AppIcon(
-                                        imageVector = settingsAssistantIcon(),
-                                        contentDescription = null,
-                                        tint = if (pinnedSkill != null) accent else AppContentColors.secondaryText(),
-                                        modifier = Modifier.size(14.dp),
-                                    )
-                                    AppText(
-                                        text = pinnedSkill?.name ?: "技能",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = if (pinnedSkill != null) accent else AppContentColors.secondaryText(),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    if (pinnedSkill != null && !generating) {
-                                        AppIcon(
-                                            imageVector = rememberSettingsVector(R.drawable.ph_x_24, R.drawable.ms_close_24),
-                                            contentDescription = "取消固定技能",
-                                            tint = accent,
-                                            modifier = Modifier
-                                                .size(14.dp)
-                                                .clickable(role = Role.Button, onClick = onClearPinnedSkill),
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    if (draft.isNotEmpty() && !generating) {
-                        AppIconButton(
-                            onClick = { onEdit("") },
-                            modifier = Modifier.size(38.dp),
-                        ) {
-                            AppIcon(
-                                imageVector = rememberSettingsVector(R.drawable.ph_x_24, R.drawable.ms_close_24),
-                                contentDescription = "清空输入",
-                                tint = AppContentColors.secondaryText(),
-                                modifier = Modifier.size(17.dp),
-                            )
-                        }
-                    }
-                }
-                when {
-                    generating -> Surface(
-                        onClick = onStop,
-                        shape = RoundedCornerShape(20.dp),
-                        color = AppContentColors.error().copy(alpha = 0.14f),
-                        modifier = Modifier.heightIn(min = 38.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            AppIcon(
-                                imageVector = rememberSettingsVector(R.drawable.ph_stop_circle_24, R.drawable.ms_stop_circle_24),
-                                contentDescription = null,
-                                tint = AppContentColors.error(),
-                                modifier = Modifier.size(18.dp),
-                            )
-                            AppText(
-                                text = stringResource(R.string.settings_ai_assistant_stop),
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-                                color = AppContentColors.error(),
-                            )
-                        }
-                    }
-                    !configured -> AppButton(
-                        onClick = onConfigure,
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 7.dp),
-                        modifier = Modifier.heightIn(min = 38.dp),
-                    ) {
-                        AppText(stringResource(R.string.settings_ai_assistant_configure))
-                    }
-                    else -> Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .clickable(
-                                enabled = canSend,
-                                role = Role.Button,
-                                onClick = onSend,
-                            )
-                            .semantics { contentDescription = "发送" },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (canSend) accent else AppSurfaceTokens.surfaceContainer(),
-                                ),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            AppIcon(
-                                imageVector = rememberSettingsVector(R.drawable.ph_arrow_up_24, R.drawable.ms_keyboard_arrow_up_24),
-                                contentDescription = null,
-                                tint = if (canSend) AppContentColors.onAccent() else AppContentColors.disabled(),
-                                modifier = Modifier.size(19.dp),
-                            )
-                        }
-                    }
+                    AppText(stringResource(R.string.settings_ai_assistant_configure))
                 }
             }
-        }
-    }
+        } else null,
+    )
 }
 
 @Composable
@@ -2578,9 +2402,10 @@ private fun AssistantTurnCard(
         ) {
             AssistantReplyHeader(turn = turn, config = config)
             if (turn.reasoning.isNotBlank()) {
-                AssistantReasoningBlock(
+                AiChatReasoningBlock(
                     reasoning = turn.reasoning,
                     isStreamingReasoning = turn.status == AssistantStatus.GENERATING && turn.answer.isEmpty(),
+                    stateKey = turn.id,
                 )
             }
             if (turn.toolActivities.isNotEmpty()) {
@@ -2671,6 +2496,11 @@ private fun AssistantTurnCard(
                     onOpenSetting = onOpenSetting,
                     onPreviewNativeSetting = onPreviewNativeSetting,
                 )
+            }
+            if (turn.status != AssistantStatus.GENERATING) {
+                turn.usage?.takeIf { it.hasAnyData }?.let { usage ->
+                    AiChatUsageMetaRow(usage = usage)
+                }
             }
             AssistantTurnFooterBar(
                 turn = turn,
@@ -2858,7 +2688,7 @@ private fun AssistantTurnFooterBar(
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         if (showCopy) {
-            AssistantMiniActionButton(
+            AiChatMiniActionButton(
                 icon = if (copied) {
                     rememberSettingsVector(R.drawable.ph_check_24, R.drawable.ms_check_24)
                 } else {
@@ -2873,7 +2703,7 @@ private fun AssistantTurnFooterBar(
             )
         }
         if (showRetry) {
-            AssistantMiniActionButton(
+            AiChatMiniActionButton(
                 icon = rememberSettingsVector(R.drawable.ph_arrows_clockwise_24, R.drawable.ms_refresh_24),
                 label = stringResource(R.string.settings_ai_assistant_retry),
                 tint = AppContentColors.accent(),
@@ -2881,7 +2711,7 @@ private fun AssistantTurnFooterBar(
             )
         }
         if (showRegenerate) {
-            AssistantMiniActionButton(
+            AiChatMiniActionButton(
                 icon = rememberSettingsVector(R.drawable.ph_arrows_clockwise_24, R.drawable.ms_refresh_24),
                 label = "重新生成",
                 tint = AppContentColors.secondaryText(),
@@ -2889,7 +2719,7 @@ private fun AssistantTurnFooterBar(
             )
         }
         if (showSwitchModel) {
-            AssistantMiniActionButton(
+            AiChatMiniActionButton(
                 icon = rememberSettingsVector(R.drawable.ph_arrows_left_right_24, R.drawable.ms_swap_horiz_24),
                 label = "换模型重答",
                 tint = AppContentColors.secondaryText(),
@@ -2897,97 +2727,12 @@ private fun AssistantTurnFooterBar(
             )
         }
         if (showRestore) {
-            AssistantMiniActionButton(
+            AiChatMiniActionButton(
                 icon = rememberSettingsVector(R.drawable.ph_pencil_line_24, R.drawable.ms_edit_note_24),
                 label = if (turn.status == AssistantStatus.COMPLETE) "重新编辑提问" else stringResource(R.string.settings_ai_assistant_restore),
                 tint = AppContentColors.secondaryText(),
                 onClick = onRestore,
             )
-        }
-    }
-}
-
-@Composable
-private fun AssistantMiniActionButton(
-    icon: ImageVector,
-    label: String,
-    tint: Color,
-    onClick: () -> Unit,
-) {
-    AppTextButton(
-        onClick = onClick,
-        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-        modifier = Modifier.heightIn(min = 36.dp),
-    ) {
-        AppIcon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = tint,
-            modifier = Modifier.size(15.dp),
-        )
-        Spacer(Modifier.width(5.dp))
-        AppText(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = tint,
-        )
-    }
-}
-
-@Composable
-private fun AssistantReasoningBlock(
-    reasoning: String,
-    isStreamingReasoning: Boolean,
-) {
-    var expanded by remember(isStreamingReasoning) { mutableStateOf(isStreamingReasoning) }
-    Surface(
-        onClick = { expanded = !expanded },
-        shape = RoundedCornerShape(12.dp),
-        color = AppSurfaceTokens.surfaceContainer(),
-        border = BorderStroke(0.75.dp, AppSurfaceTokens.outline().copy(alpha = 0.18f)),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                AppIcon(
-                    imageVector = settingsAssistantIcon(),
-                    contentDescription = null,
-                    tint = AppContentColors.secondaryText(),
-                    modifier = Modifier.size(15.dp),
-                )
-                AppText(
-                    text = if (isStreamingReasoning) "深度思考中…" else "思考过程（${reasoning.length} 字）",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = AppContentColors.secondaryText(),
-                    modifier = Modifier.weight(1f),
-                )
-                AppIcon(
-                    imageVector = if (expanded) {
-                        rememberSettingsVector(R.drawable.ph_caret_up_24, R.drawable.ms_keyboard_arrow_up_24)
-                    } else {
-                        rememberSettingsVector(R.drawable.ph_caret_down_24, R.drawable.ms_keyboard_arrow_down_24)
-                    },
-                    contentDescription = if (expanded) "收起" else "展开",
-                    tint = AppContentColors.secondaryText(),
-                    modifier = Modifier.size(15.dp),
-                )
-            }
-            if (expanded) {
-                SelectionContainer {
-                    AppText(
-                        text = reasoning,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = AppContentColors.secondaryText(),
-                    )
-                }
-            }
         }
     }
 }

@@ -4,6 +4,7 @@ import java.io.IOException
 import java.io.InterruptedIOException
 import java.net.SocketTimeoutException
 import java.util.Locale
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
@@ -11,6 +12,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -667,10 +669,95 @@ internal fun describeAiModelCapabilities(
     if (AiModelFeature.WEB_SEARCH in spec.features) add("原生联网")
 }
 
+@Serializable
+internal data class AiTokenUsage(
+    val promptTokens: Int = 0,
+    val completionTokens: Int = 0,
+    val totalTokens: Int = 0,
+    val cachedPromptTokens: Int = 0,
+    val cacheCreationTokens: Int = 0,
+    val reasoningTokens: Int = 0,
+    val hasCacheMetrics: Boolean = false,
+) {
+    val effectiveTotalTokens: Int
+        get() = if (totalTokens > 0) totalTokens else promptTokens + completionTokens
+
+    val hasAnyData: Boolean
+        get() = promptTokens > 0 || completionTokens > 0 || totalTokens > 0
+
+    /** 提示词缓存命中率（0..100）。仅当有 promptTokens 且服务端返回缓存指标或命中数 > 0 时非空。 */
+    val cacheHitRatePercent: Int?
+        get() = when {
+            promptTokens <= 0 -> null
+            cachedPromptTokens > 0 -> ((cachedPromptTokens.toLong() * 100L) / promptTokens.toLong()).toInt().coerceIn(0, 100)
+            hasCacheMetrics -> 0
+            else -> null
+        }
+
+    operator fun plus(other: AiTokenUsage?): AiTokenUsage {
+        if (other == null || !other.hasAnyData) return this
+        if (!hasAnyData) return other
+        return AiTokenUsage(
+            promptTokens = promptTokens + other.promptTokens,
+            completionTokens = completionTokens + other.completionTokens,
+            totalTokens = effectiveTotalTokens + other.effectiveTotalTokens,
+            cachedPromptTokens = cachedPromptTokens + other.cachedPromptTokens,
+            cacheCreationTokens = cacheCreationTokens + other.cacheCreationTokens,
+            reasoningTokens = reasoningTokens + other.reasoningTokens,
+            hasCacheMetrics = hasCacheMetrics || other.hasCacheMetrics,
+        )
+    }
+}
+
+internal fun extractAiTokenUsage(root: JsonObject): AiTokenUsage? {
+    val usageObj = root["usage"] as? JsonObject ?: return null
+    fun JsonObject.intField(key: String): Int? =
+        (get(key) as? JsonPrimitive)?.intOrNull?.takeIf { it >= 0 }
+
+    val prompt = usageObj.intField("prompt_tokens")
+        ?: usageObj.intField("input_tokens")
+        ?: 0
+    val completion = usageObj.intField("completion_tokens")
+        ?: usageObj.intField("output_tokens")
+        ?: 0
+    val total = usageObj.intField("total_tokens") ?: (prompt + completion)
+
+    val promptDetails = usageObj["prompt_tokens_details"] as? JsonObject
+        ?: usageObj["input_tokens_details"] as? JsonObject
+    val completionDetails = usageObj["completion_tokens_details"] as? JsonObject
+        ?: usageObj["output_tokens_details"] as? JsonObject
+
+    val cachedFromDetails = promptDetails?.intField("cached_tokens")
+    val cachedDeepSeek = usageObj.intField("prompt_cache_hit_tokens")
+    val cachedAnthropic = usageObj.intField("cache_read_input_tokens")
+    val cacheMissDeepSeek = usageObj.intField("prompt_cache_miss_tokens")
+    val cacheCreation = usageObj.intField("cache_creation_input_tokens") ?: 0
+    val reasoning = completionDetails?.intField("reasoning_tokens") ?: 0
+
+    val cached = cachedFromDetails ?: cachedDeepSeek ?: cachedAnthropic ?: 0
+    val hasCacheMetrics = cachedFromDetails != null ||
+        cachedDeepSeek != null ||
+        cachedAnthropic != null ||
+        cacheMissDeepSeek != null ||
+        cacheCreation > 0
+
+    val result = AiTokenUsage(
+        promptTokens = prompt,
+        completionTokens = completion,
+        totalTokens = total,
+        cachedPromptTokens = cached,
+        cacheCreationTokens = cacheCreation,
+        reasoningTokens = reasoning,
+        hasCacheMetrics = hasCacheMetrics,
+    )
+    return result.takeIf { it.hasAnyData }
+}
+
 internal data class AiTextResponse(
     val answer: String,
     val truncated: Boolean = false,
     val reasoning: String = "",
+    val usage: AiTokenUsage? = null,
 )
 
 internal fun classifyAiRequestError(error: Throwable): AiRequestErrorKind = when (error) {
@@ -975,6 +1062,11 @@ internal fun buildAiChatRequestBody(
 ): JsonObject = buildJsonObject {
     put("model", model)
     put("stream", stream)
+    if (stream) {
+        putJsonObject("stream_options") {
+            put("include_usage", true)
+        }
+    }
     appendProviderReasoningParams(
         provider = provider,
         endpoint = endpoint,
@@ -1057,11 +1149,14 @@ internal fun validateAiInputBudget(
     }
 }
 
-private fun extractChoice(payload: String): JsonObject? {
+private fun parseAiPayloadRoot(payload: String): JsonObject {
     val json = Json.parseToJsonElement(payload).jsonObject
     if ("error" in json) throw IOException("Provider error")
-    return json["choices"]?.jsonArray?.firstOrNull()?.jsonObject
+    return json
 }
+
+private fun extractChoice(root: JsonObject): JsonObject? =
+    root["choices"]?.jsonArray?.firstOrNull()?.jsonObject
 
 private fun JsonObject.textField(objectField: String, key: String): String =
     ((get(objectField) as? JsonObject)?.get(key) as? JsonPrimitive)
@@ -1091,7 +1186,9 @@ internal fun readAiTextResponse(
     val maxAnswerChars = budget.maxAnswerChars
     if (isJson || source.peek().readByte() == '{'.code.toByte()) {
         if (source.request(maxEventBytes + 1)) throw IOException("Oversized response")
-        val choice = extractChoice(source.readUtf8())
+        val root = parseAiPayloadRoot(source.readUtf8())
+        val choice = extractChoice(root)
+        val usage = extractAiTokenUsage(root)
         val rawText = choice?.answerText("message").orEmpty()
         val text = sanitizeLeakedAiToolMarkup(rawText, isStreaming = false)
         val reasoning = choice?.reasoningText("message").orEmpty().take(maxAnswerChars)
@@ -1103,21 +1200,27 @@ internal fun readAiTextResponse(
             onReasoningText(reasoning)
         }
         onText(text)
-        return AiTextResponse(answer = text, truncated = isTruncatedFinishReason(finishReason), reasoning = reasoning)
+        return AiTextResponse(
+            answer = text,
+            truncated = isTruncatedFinishReason(finishReason),
+            reasoning = reasoning,
+            usage = usage,
+        )
     }
 
     val answer = StringBuilder()
     val reasoningBuilder = StringBuilder()
     val event = StringBuilder()
-    var ended = false
+    var seenFinishReason = false
     var truncated = false
+    var usage: AiTokenUsage? = null
     var notifiedReasoning = false
     var lastUpdate = 0L
     var lastPublishedText = ""
     var publishedReasoning = 0
     var lastReasoningUpdate = 0L
     try {
-        while (!ended) {
+        while (true) {
             val eof = source.exhausted()
             val line = when {
                 eof -> ""
@@ -1126,7 +1229,9 @@ internal fun readAiTextResponse(
                 else -> source.readUtf8()
             }.removePrefix("\uFEFF")
             if (line.startsWith(":")) {
-                if (eof) throw IOException("Interrupted stream")
+                if (eof) {
+                    if (seenFinishReason) break else throw IOException("Interrupted stream")
+                }
                 continue
             }
             if (line.startsWith("data:")) {
@@ -1139,7 +1244,9 @@ internal fun readAiTextResponse(
                 event.clear()
                 if (payload == "[DONE]") break
                 if (payload.isNotEmpty()) {
-                    val choice = extractChoice(payload)
+                    val root = parseAiPayloadRoot(payload)
+                    extractAiTokenUsage(root)?.let { usage = it }
+                    val choice = extractChoice(root)
                     if (choice != null) {
                         val reasoningDelta = choice.reasoningText("delta").ifEmpty { choice.reasoningText("message") }
                         if (reasoningDelta.isNotEmpty()) {
@@ -1173,17 +1280,19 @@ internal fun readAiTextResponse(
                         val reason = choice["finish_reason"]?.jsonPrimitive?.contentOrNull
                         when {
                             reason.isNullOrEmpty() -> Unit
-                            reason == "stop" -> ended = true
+                            reason == "stop" -> seenFinishReason = true
                             isTruncatedFinishReason(reason) -> {
                                 truncated = true
-                                ended = true
+                                seenFinishReason = true
                             }
-                            else -> ended = true
+                            else -> seenFinishReason = true
                         }
                     }
                 }
             }
-            if (eof && !ended) throw IOException("Interrupted stream")
+            if (eof) {
+                if (seenFinishReason) break else throw IOException("Interrupted stream")
+            }
         }
     } finally {
         if (reasoningBuilder.length > publishedReasoning) onReasoningText(reasoningBuilder.toString())
@@ -1194,5 +1303,10 @@ internal fun readAiTextResponse(
     }
     val finalAnswer = sanitizeLeakedAiToolMarkup(answer.toString(), isStreaming = false)
     if (finalAnswer.isBlank()) throw AiEmptyAnswerException()
-    return AiTextResponse(answer = finalAnswer, truncated = truncated, reasoning = reasoningBuilder.toString())
+    return AiTextResponse(
+        answer = finalAnswer,
+        truncated = truncated,
+        reasoning = reasoningBuilder.toString(),
+        usage = usage,
+    )
 }

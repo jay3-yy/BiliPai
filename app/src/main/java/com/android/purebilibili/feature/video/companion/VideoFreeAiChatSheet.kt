@@ -9,7 +9,9 @@ import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -19,6 +21,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -27,11 +30,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -54,26 +56,34 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.android.purebilibili.R
 import com.android.purebilibili.core.ai.AiImageAttachment
 import com.android.purebilibili.core.ai.AiReasoningEffort
 import com.android.purebilibili.core.ai.formatAiModelNativeInlineSummary
 import com.android.purebilibili.core.ai.inferAiProviderSlotVendor
-import com.android.purebilibili.feature.settings.rememberAiModelNativeSpec
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.AppModalBottomSheet
 import com.android.purebilibili.core.ui.AppSurfaceTokens
-import com.android.purebilibili.core.ui.components.AppButton
 import com.android.purebilibili.core.ui.components.AppContentCard
-import com.android.purebilibili.core.ui.components.AppFilterChip
+import com.android.purebilibili.core.ui.components.AppIcon
+import com.android.purebilibili.core.ui.components.AppIconButton
 import com.android.purebilibili.core.ui.components.AppLazyColumn
 import com.android.purebilibili.core.ui.components.AppOutlinedButton
-import com.android.purebilibili.core.ui.components.AppOutlinedTextField
 import com.android.purebilibili.core.ui.components.AppPreferenceGroup
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
+import com.android.purebilibili.feature.settings.AiChatComposerPill
+import com.android.purebilibili.feature.settings.AiChatComposerShell
+import com.android.purebilibili.feature.settings.AiChatMiniActionButton
+import com.android.purebilibili.feature.settings.AiChatReasoningBlock
+import com.android.purebilibili.feature.settings.AiChatUsageMetaRow
 import com.android.purebilibili.feature.settings.AiProviderLogoBadge
 import com.android.purebilibili.feature.settings.AssistantMarkdownContent
+import com.android.purebilibili.feature.settings.AssistantSessionRecord
 import com.android.purebilibili.feature.settings.IntelligentUiAction
+import com.android.purebilibili.feature.settings.rememberAiModelNativeSpec
+import com.android.purebilibili.feature.settings.rememberSettingsVector
+import com.android.purebilibili.feature.settings.settingsAssistantIcon
 import com.android.purebilibili.feature.video.note.formatVideoNoteTimestamp
 import kotlinx.coroutines.delay
 
@@ -86,6 +96,7 @@ internal fun VideoFreeAiChatSheet(
     onSend: (String?) -> Unit,
     onStop: () -> Unit,
     onNewChat: () -> Unit,
+    onSelectSession: (String) -> Unit = {},
     onRefreshPosition: () -> Unit,
     onToggleSpoilerSafe: () -> Unit,
     onSelectInsight: (CompanionInsightKind?) -> Unit,
@@ -115,6 +126,7 @@ internal fun VideoFreeAiChatSheet(
     val reversedVisibleTurns = remember(visibleTurns) { visibleTurns.asReversed() }
     val previewState = rememberLazyListState()
     var insightDrawerExpanded by remember { mutableStateOf(false) }
+    var historyDrawerExpanded by remember { mutableStateOf(false) }
     val canSend = state.config?.isReady == true && !state.generating &&
         (insight?.ready ?: state.draft.isNotBlank())
     val keyboard = LocalSoftwareKeyboardController.current
@@ -143,25 +155,50 @@ internal fun VideoFreeAiChatSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(max = maxHeight)
+                .navigationBarsPadding()
                 .imePadding()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .padding(horizontal = 14.dp)
+                .padding(bottom = 10.dp),
         ) {
             VideoFreeChatHeader(
                 config = state.config,
                 hasTurns = visibleTurns.isNotEmpty(),
+                hasHistory = state.sessions.isNotEmpty(),
+                historyExpanded = historyDrawerExpanded,
                 generating = state.generating,
+                onToggleHistory = { historyDrawerExpanded = !historyDrawerExpanded },
                 onRefreshPosition = onRefreshPosition,
-                onNewChat = onNewChat,
+                onNewChat = {
+                    historyDrawerExpanded = false
+                    onNewChat()
+                },
+            )
+
+            if (historyDrawerExpanded && state.sessions.isNotEmpty()) {
+                VideoFreeChatHistoryStrip(
+                    sessions = state.sessions,
+                    activeSessionId = state.activeSessionId,
+                    enabled = !state.generating,
+                    onSelect = { sessionId ->
+                        historyDrawerExpanded = false
+                        onSelectSession(sessionId)
+                    },
+                )
+            }
+
+            HorizontalDivider(
+                modifier = Modifier.padding(top = 6.dp),
+                color = AppSurfaceTokens.divider().copy(alpha = 0.25f),
             )
 
             AppLazyColumn(
                 state = if (insight != null) previewState else listState,
-                modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false),
                 reverseLayout = insight == null && visibleTurns.isNotEmpty(),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = PaddingValues(vertical = 4.dp),
+                contentPadding = PaddingValues(top = 10.dp, bottom = 12.dp),
             ) {
                 if (insight != null) {
                     item(key = "insight_preview", contentType = "insight_preview") {
@@ -206,143 +243,233 @@ internal fun VideoFreeAiChatSheet(
                 }
             }
 
-            state.inlineMessage?.let { msg ->
-                AppText(
-                    text = msg,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (state.inlineIsError) AppContentColors.error() else AppContentColors.accent(),
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                )
-            }
-
-            if (!state.spoilerSafe && state.attachedImages.isNotEmpty()) {
-                VideoFreeChatAttachedImagesRow(
-                    images = state.attachedImages,
-                    enabled = !state.generating,
-                    onRemove = onRemoveAttachedImage,
-                )
-            }
-
-            if (insightDrawerExpanded) {
-                val availableInsights = if (state.spoilerSafe) {
-                    SPOILER_SAFE_INSIGHTS
-                } else {
-                    CompanionInsightKind.entries
-                }
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    availableInsights.forEach { kind ->
-                        val selected = insight?.kind == kind
-                        AppFilterChip(
-                            selected = selected,
-                            enabled = !state.generating,
-                            onClick = {
-                                keyboard?.hide()
-                                onSelectInsight(if (selected) null else kind)
-                                insightDrawerExpanded = false
-                            },
-                            label = { AppText(kind.title, maxLines = 1) },
-                            modifier = Modifier.heightIn(min = 44.dp),
-                        )
-                    }
-                }
-            }
-
-            VideoFreeChatContextCapsules(
-                positionMs = state.snapshot?.positionMs,
-                loadingSubtitles = state.loadingSubtitles,
-                subtitleCount = state.subtitleCount,
-                spoilerSafe = state.spoilerSafe,
-                activeInsightKind = insight?.kind,
-                insightDrawerExpanded = insightDrawerExpanded,
-                attachVideoInfo = state.attachVideoInfo,
-                attachSubtitles = state.attachSubtitles,
-                attachedImageCount = state.attachedImages.size,
-                capturingFrame = state.capturingFrame,
-                generating = state.generating,
-                configReady = configured,
-                reasoningEffort = state.config?.reasoningEffort ?: AiReasoningEffort.AUTO,
-                skills = state.skills,
-                pinnedSkillId = state.pinnedSkillId,
-                onToggleSpoilerSafe = {
-                    insightDrawerExpanded = false
-                    onToggleSpoilerSafe()
-                },
-                onToggleInsightDrawer = {
-                    if (state.spoilerSafe) {
-                        keyboard?.hide()
-                        val peaksSelected = insight?.kind == CompanionInsightKind.PEAKS
-                        onSelectInsight(if (peaksSelected) null else CompanionInsightKind.PEAKS)
-                    } else {
-                        insightDrawerExpanded = !insightDrawerExpanded
-                    }
-                },
-                onToggleVideoInfo = onToggleVideoInfo,
-                onToggleSubtitles = onToggleSubtitles,
-                onCaptureFrame = onCaptureFrame,
-                onPickGalleryImage = {
-                    imagePicker.launch(
-                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                    )
-                },
-                onCycleReasoningEffort = onCycleReasoningEffort,
-                onTogglePinnedSkill = onTogglePinnedSkill,
+            HorizontalDivider(
+                color = AppSurfaceTokens.divider().copy(alpha = 0.28f),
             )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                AppOutlinedTextField(
-                    value = state.draft,
-                    onValueChange = onEditDraft,
-                    placeholderText = when {
-                        !configured -> "请先在「设置 → 插件中心 → BiliPai AI」配置 API Key"
-                        insight != null -> insight.kind.prompt
-                        state.spoilerSafe -> "只问已播放内容，或输入想了解的梗…"
-                        else -> "结合视频、评论或弹幕提问…"
-                    },
-                    enabled = configured && !state.generating,
-                    maxLines = 3,
-                    modifier = Modifier.weight(1f),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                    keyboardActions = KeyboardActions(onSend = {
-                        if (canSend) {
-                            keyboard?.hide()
-                            onSend(null)
-                        }
-                    }),
-                )
-                if (state.generating) {
-                    AppTextButton(onClick = onStop, modifier = Modifier.heightIn(min = 48.dp)) {
-                        AppText("停止", color = AppContentColors.error())
+                state.inlineMessage?.let { msg ->
+                    AppText(
+                        text = msg,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (state.inlineIsError) AppContentColors.error() else AppContentColors.accent(),
+                        modifier = Modifier
+                            .padding(horizontal = 4.dp)
+                            .semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
+
+                if (insightDrawerExpanded) {
+                    val availableInsights = if (state.spoilerSafe) {
+                        SPOILER_SAFE_INSIGHTS
+                    } else {
+                        CompanionInsightKind.entries
                     }
-                } else {
-                    AppButton(
-                        enabled = canSend,
-                        onClick = {
-                            keyboard?.hide()
-                            onSend(null)
-                        },
-                        modifier = Modifier.heightIn(min = 48.dp),
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        AppText(if (insight?.ready == true) "发送分析" else "发送")
+                        availableInsights.forEach { kind ->
+                            val selected = insight?.kind == kind
+                            AiChatComposerPill(
+                                label = kind.title,
+                                selected = selected,
+                                enabled = !state.generating,
+                                onClick = {
+                                    keyboard?.hide()
+                                    onSelectInsight(if (selected) null else kind)
+                                    insightDrawerExpanded = false
+                                },
+                            )
+                        }
                     }
                 }
+
+                VideoFreeChatContextCapsules(
+                    positionMs = state.snapshot?.positionMs,
+                    loadingSubtitles = state.loadingSubtitles,
+                    subtitleCount = state.subtitleCount,
+                    spoilerSafe = state.spoilerSafe,
+                    activeInsightKind = insight?.kind,
+                    insightDrawerExpanded = insightDrawerExpanded,
+                    attachVideoInfo = state.attachVideoInfo,
+                    attachSubtitles = state.attachSubtitles,
+                    generating = state.generating,
+                    onToggleSpoilerSafe = {
+                        insightDrawerExpanded = false
+                        onToggleSpoilerSafe()
+                    },
+                    onToggleInsightDrawer = {
+                        if (state.spoilerSafe) {
+                            keyboard?.hide()
+                            val peaksSelected = insight?.kind == CompanionInsightKind.PEAKS
+                            onSelectInsight(if (peaksSelected) null else CompanionInsightKind.PEAKS)
+                        } else {
+                            insightDrawerExpanded = !insightDrawerExpanded
+                        }
+                    },
+                    onToggleVideoInfo = onToggleVideoInfo,
+                    onToggleSubtitles = onToggleSubtitles,
+                )
+
+                VideoFreeChatComposer(
+                    state = state,
+                    configured = configured,
+                    canSend = canSend,
+                    insight = insight,
+                    onEditDraft = onEditDraft,
+                    onSend = {
+                        keyboard?.hide()
+                        onSend(null)
+                    },
+                    onStop = onStop,
+                    onCaptureFrame = onCaptureFrame,
+                    onPickGalleryImage = {
+                        imagePicker.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        )
+                    },
+                    onRemoveAttachedImage = onRemoveAttachedImage,
+                    onCycleReasoningEffort = onCycleReasoningEffort,
+                    onTogglePinnedSkill = onTogglePinnedSkill,
+                )
             }
         }
     }
 }
 
 @Composable
+private fun VideoFreeChatComposer(
+    state: VideoFreeAiChatUiState,
+    configured: Boolean,
+    canSend: Boolean,
+    insight: CompanionInsight?,
+    onEditDraft: (String) -> Unit,
+    onSend: () -> Unit,
+    onStop: () -> Unit,
+    onCaptureFrame: () -> Unit,
+    onPickGalleryImage: () -> Unit,
+    onRemoveAttachedImage: (Int) -> Unit,
+    onCycleReasoningEffort: () -> Unit,
+    onTogglePinnedSkill: (String) -> Unit,
+) {
+    val accent = AppContentColors.accent()
+    val canAddImage = !state.spoilerSafe && state.attachedImages.size < 2 && !state.capturingFrame && !state.generating
+    val reasoningEffort = state.config?.reasoningEffort ?: AiReasoningEffort.AUTO
+    val videoSkills = remember(state.skills) {
+        state.skills.filter { it.enabled && (it.id == "visual-deep-dive" || !it.isBuiltin) }
+    }
+
+    AiChatComposerShell(
+        draft = state.draft,
+        onEditDraft = onEditDraft,
+        placeholder = when {
+            !configured -> "请先在「设置 → 插件中心 → BiliPai AI」配置 API Key"
+            insight != null -> insight.kind.prompt
+            state.spoilerSafe -> "只问已播放内容，或输入想了解的梗…"
+            else -> "结合视频、评论或弹幕提问…"
+        },
+        enabled = configured && !state.generating,
+        canSend = canSend,
+        generating = state.generating,
+        onSend = onSend,
+        onStop = onStop,
+        maxLines = 4,
+        imeAction = if (configured) ImeAction.Send else ImeAction.Done,
+        headerContent = if (!state.spoilerSafe && state.attachedImages.isNotEmpty()) {
+            {
+                VideoFreeChatAttachedImagesRow(
+                    images = state.attachedImages,
+                    enabled = !state.generating,
+                    onRemove = onRemoveAttachedImage,
+                )
+            }
+        } else null,
+        toolbarContent = {
+            if (configured) {
+                AppIconButton(
+                    onClick = onCaptureFrame,
+                    enabled = canAddImage,
+                    modifier = Modifier.size(36.dp),
+                ) {
+                    AppIcon(
+                        imageVector = rememberSettingsVector(R.drawable.ph_video_camera_24, R.drawable.ms_video_camera_back_24),
+                        contentDescription = if (state.capturingFrame) "正在截帧" else "附带当前画面",
+                        tint = if (canAddImage) AppContentColors.secondaryText() else AppContentColors.disabled(),
+                        modifier = Modifier.size(19.dp),
+                    )
+                }
+                AppIconButton(
+                    onClick = onPickGalleryImage,
+                    enabled = canAddImage,
+                    modifier = Modifier.size(36.dp),
+                ) {
+                    AppIcon(
+                        imageVector = rememberSettingsVector(R.drawable.ph_image_24, R.drawable.ms_image_24),
+                        contentDescription = "添加相册图片",
+                        tint = if (canAddImage) AppContentColors.secondaryText() else AppContentColors.disabled(),
+                        modifier = Modifier.size(19.dp),
+                    )
+                }
+                AiChatComposerPill(
+                    label = "思考·${reasoningEffort.shortLabel}",
+                    selected = reasoningEffort != AiReasoningEffort.AUTO,
+                    enabled = !state.generating,
+                    icon = rememberSettingsVector(R.drawable.ph_sliders_24, R.drawable.ms_tune_24),
+                    onClick = onCycleReasoningEffort,
+                )
+                videoSkills.forEach { skill ->
+                    AiChatComposerPill(
+                        label = skill.name,
+                        selected = state.pinnedSkillId == skill.id,
+                        enabled = !state.generating,
+                        icon = settingsAssistantIcon(),
+                        onClick = { onTogglePinnedSkill(skill.id) },
+                    )
+                }
+            }
+        },
+        trailingAction = if (insight?.ready == true && !state.generating) {
+            {
+                Surface(
+                    onClick = onSend,
+                    enabled = canSend,
+                    shape = RoundedCornerShape(18.dp),
+                    color = if (canSend) accent else AppSurfaceTokens.surfaceContainer(),
+                    modifier = Modifier.heightIn(min = 36.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AppText(
+                            text = "发送分析",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = if (canSend) AppContentColors.onAccent() else AppContentColors.disabled(),
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                }
+            }
+        } else null,
+    )
+}
+
+@Composable
 private fun VideoFreeChatHeader(
     config: com.android.purebilibili.core.ai.AiSharedModelConfig?,
     hasTurns: Boolean,
+    hasHistory: Boolean,
+    historyExpanded: Boolean,
     generating: Boolean,
+    onToggleHistory: () -> Unit,
     onRefreshPosition: () -> Unit,
     onNewChat: () -> Unit,
 ) {
@@ -360,9 +487,11 @@ private fun VideoFreeChatHeader(
         if (config?.isReady == true) inferAiProviderSlotVendor(config.provider, config.endpoint, config.model) else null
     }
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(
             modifier = Modifier.weight(1f),
@@ -370,12 +499,14 @@ private fun VideoFreeChatHeader(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (vendor != null) {
-                AiProviderLogoBadge(vendor = vendor, size = 26.dp)
+                AiProviderLogoBadge(vendor = vendor, size = 28.dp)
             }
             Column(modifier = Modifier.weight(1f)) {
                 AppText(
                     text = "BiliPai AI",
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 val sub = if (config?.isReady == true) {
                     if (specSummary.isNotEmpty()) "${config.model} · $specSummary" else config.model
@@ -391,21 +522,125 @@ private fun VideoFreeChatHeader(
                 )
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            AppTextButton(
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            if (hasHistory) {
+                AppIconButton(
+                    enabled = !generating,
+                    onClick = onToggleHistory,
+                    modifier = Modifier.size(38.dp),
+                ) {
+                    AppIcon(
+                        imageVector = rememberSettingsVector(
+                            R.drawable.ph_clock_counter_clockwise_24,
+                            R.drawable.ms_history_24,
+                        ),
+                        contentDescription = if (historyExpanded) "收起历史对话" else "共享历史对话",
+                        tint = when {
+                            generating -> AppContentColors.disabled()
+                            historyExpanded -> AppContentColors.accent()
+                            else -> AppContentColors.secondaryText()
+                        },
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+            AppIconButton(
                 enabled = !generating,
                 onClick = onRefreshPosition,
-                modifier = Modifier.heightIn(min = 40.dp),
+                modifier = Modifier.size(38.dp),
             ) {
-                AppText("刷新进度")
+                AppIcon(
+                    imageVector = rememberSettingsVector(R.drawable.ph_arrows_clockwise_24, R.drawable.ms_refresh_24),
+                    contentDescription = "刷新播放进度",
+                    tint = if (!generating) AppContentColors.secondaryText() else AppContentColors.disabled(),
+                    modifier = Modifier.size(20.dp),
+                )
             }
             if (hasTurns) {
-                AppTextButton(
+                AppIconButton(
                     enabled = !generating,
                     onClick = onNewChat,
-                    modifier = Modifier.heightIn(min = 40.dp),
+                    modifier = Modifier.size(38.dp),
                 ) {
-                    AppText("新对话")
+                    AppIcon(
+                        imageVector = rememberSettingsVector(R.drawable.ph_note_pencil_24, R.drawable.ms_edit_note_24),
+                        contentDescription = "新对话",
+                        tint = if (!generating) AppContentColors.secondaryText() else AppContentColors.disabled(),
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VideoFreeChatHistoryStrip(
+    sessions: List<AssistantSessionRecord>,
+    activeSessionId: String?,
+    enabled: Boolean,
+    onSelect: (String) -> Unit,
+) {
+    val accent = AppContentColors.accent()
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp, bottom = 2.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        AppText(
+            text = "共享历史对话（与 BiliPai AI 助手同步）",
+            style = MaterialTheme.typography.labelSmall,
+            color = AppContentColors.secondaryText(),
+            modifier = Modifier.padding(horizontal = 2.dp),
+        )
+        LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(
+                items = sessions.take(12),
+                key = { it.id },
+                contentType = { "shared_history_session" },
+            ) { session ->
+                val active = session.id == activeSessionId
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (active) accent.copy(alpha = 0.14f) else AppSurfaceTokens.surfaceContainer(),
+                    border = BorderStroke(
+                        0.75.dp,
+                        if (active) accent.copy(alpha = 0.45f) else AppSurfaceTokens.outline().copy(alpha = 0.18f),
+                    ),
+                    modifier = Modifier
+                        .widthIn(min = 132.dp, max = 210.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(enabled = enabled) { onSelect(session.id) },
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        AppText(
+                            text = session.title,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                            ),
+                            color = if (active) accent else AppContentColors.primaryText(),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        val sourceTag = if (session.sourceVideoBvid != null) "视频伴读" else "AI 助手"
+                        AppText(
+                            text = "$sourceTag · ${session.turns.size} 轮",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = AppContentColors.secondaryText(),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }
@@ -465,7 +700,9 @@ private fun VideoFreeChatAttachedImagesRow(
     onRemove: (Int) -> Unit,
 ) {
     LazyRow(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 12.dp, end = 12.dp, top = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         itemsIndexed(images, key = { idx, img -> "${idx}_${img.byteSize}_${img.width}" }) { index, attachment ->
@@ -488,7 +725,7 @@ private fun VideoFreeChatAttachedImagesRow(
                             bitmap = bitmap,
                             contentDescription = "已附带图片 ${index + 1}",
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)),
+                            modifier = Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)),
                         )
                     }
                     AppText(
@@ -522,33 +759,20 @@ private fun VideoFreeChatContextCapsules(
     insightDrawerExpanded: Boolean,
     attachVideoInfo: Boolean,
     attachSubtitles: Boolean,
-    attachedImageCount: Int,
-    capturingFrame: Boolean,
     generating: Boolean,
-    configReady: Boolean,
-    reasoningEffort: AiReasoningEffort,
-    skills: List<com.android.purebilibili.core.ai.AiSkill>,
-    pinnedSkillId: String?,
     onToggleSpoilerSafe: () -> Unit,
     onToggleInsightDrawer: () -> Unit,
     onToggleVideoInfo: () -> Unit,
     onToggleSubtitles: () -> Unit,
-    onCaptureFrame: () -> Unit,
-    onPickGalleryImage: () -> Unit,
-    onCycleReasoningEffort: () -> Unit,
-    onTogglePinnedSkill: (String) -> Unit,
 ) {
     val posLabel = remember(positionMs) {
         positionMs?.let { formatVideoNoteTimestamp(it / 1000L) } ?: "00:00"
     }
+    val hasSubtitles = subtitleCount > 0 || loadingSubtitles
     val subtitleLabel = when {
         loadingSubtitles -> "字幕加载中…"
         subtitleCount > 0 -> "字幕 · ${subtitleCount}句"
         else -> "无字幕"
-    }
-    val canAddImage = !spoilerSafe && attachedImageCount < 2 && !capturingFrame && !generating
-    val videoSkills = remember(skills) {
-        skills.filter { it.enabled && (it.id == "visual-deep-dive" || !it.isBuiltin) }
     }
     val insightChipLabel = when {
         spoilerSafe -> CompanionInsightKind.PEAKS.title
@@ -557,70 +781,55 @@ private fun VideoFreeChatContextCapsules(
     }
     LazyRow(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         item(key = "cap_video") {
-            AppFilterChip(
+            AiChatComposerPill(
+                label = if (spoilerSafe) "位置 · $posLabel" else "视频 · $posLabel",
                 selected = attachVideoInfo,
+                icon = rememberSettingsVector(R.drawable.ph_play_circle_24, R.drawable.ms_play_circle_outline_24),
                 onClick = onToggleVideoInfo,
-                label = { AppText(if (spoilerSafe) "位置 · $posLabel" else "视频 · $posLabel", maxLines = 1) },
             )
         }
-        item(key = "cap_sub") {
-            AppFilterChip(
-                selected = attachSubtitles && subtitleCount > 0,
-                enabled = subtitleCount > 0 && !loadingSubtitles,
-                onClick = onToggleSubtitles,
-                label = { AppText(subtitleLabel, maxLines = 1) },
-            )
+        if (hasSubtitles) {
+            item(key = "cap_sub") {
+                AiChatComposerPill(
+                    label = subtitleLabel,
+                    selected = attachSubtitles && subtitleCount > 0,
+                    enabled = subtitleCount > 0 && !loadingSubtitles,
+                    icon = rememberSettingsVector(R.drawable.ph_subtitles_24, R.drawable.ms_subtitles_24),
+                    onClick = onToggleSubtitles,
+                )
+            }
         }
         item(key = "cap_insights", contentType = "toggle") {
-            AppFilterChip(
+            AiChatComposerPill(
+                label = insightChipLabel,
                 selected = activeInsightKind != null || insightDrawerExpanded,
                 enabled = !generating,
+                icon = rememberSettingsVector(R.drawable.ph_chats_24, R.drawable.ms_comment_24),
                 onClick = onToggleInsightDrawer,
-                label = { AppText(insightChipLabel, maxLines = 1) },
             )
         }
         item(key = "spoiler_safe", contentType = "toggle") {
-            AppFilterChip(
+            AiChatComposerPill(
+                label = if (spoilerSafe) "防剧透 · 已开" else "防剧透",
                 selected = spoilerSafe,
                 enabled = !generating,
+                icon = rememberSettingsVector(R.drawable.ph_shield_check_24, R.drawable.ms_shield_24),
                 onClick = onToggleSpoilerSafe,
-                label = { AppText(if (spoilerSafe) "防剧透 · 已开" else "防剧透", maxLines = 1) },
             )
         }
-        item(key = "cap_frame") {
-            AppFilterChip(
-                selected = false,
-                enabled = canAddImage,
-                onClick = onCaptureFrame,
-                label = { AppText(if (capturingFrame) "截帧中…" else "+ 当前画面", maxLines = 1) },
-            )
-        }
-        item(key = "cap_gallery") {
-            AppFilterChip(
-                selected = false,
-                enabled = canAddImage,
-                onClick = onPickGalleryImage,
-                label = { AppText("+ 相册图片", maxLines = 1) },
-            )
-        }
-        item(key = "cap_reasoning") {
-            AppFilterChip(
-                selected = reasoningEffort != AiReasoningEffort.AUTO,
-                enabled = !generating && configReady,
-                onClick = onCycleReasoningEffort,
-                label = { AppText("思考·${reasoningEffort.shortLabel}", maxLines = 1) },
-            )
-        }
-        items(videoSkills, key = { "skill_${it.id}" }) { skill ->
-            AppFilterChip(
-                selected = pinnedSkillId == skill.id,
-                enabled = !generating,
-                onClick = { onTogglePinnedSkill(skill.id) },
-                label = { AppText("Skill: ${skill.name}", maxLines = 1) },
-            )
+        if (!hasSubtitles) {
+            item(key = "cap_sub_empty") {
+                AiChatComposerPill(
+                    label = subtitleLabel,
+                    selected = false,
+                    enabled = false,
+                    icon = rememberSettingsVector(R.drawable.ph_subtitles_24, R.drawable.ms_subtitles_24),
+                    onClick = onToggleSubtitles,
+                )
+            }
         }
     }
 }
@@ -638,9 +847,6 @@ private fun VideoFreeChatTurnCard(
     val accent = AppContentColors.accent()
     val codeBg = AppSurfaceTokens.surfaceContainerHigh()
     var copied by remember(turn.id, turn.answer) { mutableStateOf(false) }
-    var reasoningExpanded by remember(turn.id, turn.answer.isEmpty()) {
-        mutableStateOf(turn.status == VideoFreeChatTurnStatus.GENERATING && turn.answer.isEmpty())
-    }
     LaunchedEffect(copied) {
         if (copied) {
             delay(1800)
@@ -689,41 +895,11 @@ private fun VideoFreeChatTurnCard(
                     )
                 }
                 if (turn.reasoning.isNotBlank()) {
-                    AppContentCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        containerColor = AppSurfaceTokens.surfaceContainer(),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                AppText(
-                                    text = "思考过程（${turn.reasoning.length} 字）",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = AppContentColors.secondaryText(),
-                                )
-                                AppTextButton(
-                                    onClick = { reasoningExpanded = !reasoningExpanded },
-                                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
-                                    modifier = Modifier.heightIn(min = 28.dp),
-                                ) {
-                                    AppText(if (reasoningExpanded) "收起" else "展开")
-                                }
-                            }
-                            if (reasoningExpanded) {
-                                SelectionContainer {
-                                    AppText(
-                                        text = turn.reasoning,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = AppContentColors.secondaryText(),
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    AiChatReasoningBlock(
+                        reasoning = turn.reasoning,
+                        isStreamingReasoning = turn.status == VideoFreeChatTurnStatus.GENERATING && turn.answer.isEmpty(),
+                        stateKey = turn.id,
+                    )
                 }
                 CompanionPeakButtons(turn.peaks, onSeekTimestampSec)
                 if (turn.answer.isNotEmpty()) {
@@ -769,37 +945,50 @@ private fun VideoFreeChatTurnCard(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         turn.timestampsSec.forEach { sec ->
-                            AppOutlinedButton(
+                            AiChatComposerPill(
+                                label = formatVideoNoteTimestamp(sec),
+                                selected = false,
+                                icon = rememberSettingsVector(R.drawable.ph_play_circle_24, R.drawable.ms_play_circle_outline_24),
                                 onClick = { onSeekTimestampSec(sec) },
-                                modifier = Modifier.heightIn(min = 36.dp),
-                            ) {
-                                AppText(formatVideoNoteTimestamp(sec))
-                            }
+                            )
                         }
                     }
                 }
+                if (turn.status != VideoFreeChatTurnStatus.GENERATING) {
+                    turn.usage?.takeIf { it.hasAnyData }?.let { usage ->
+                        AiChatUsageMetaRow(usage = usage)
+                    }
+                }
                 if (turn.status != VideoFreeChatTurnStatus.GENERATING && turn.answer.isNotBlank()) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(top = 2.dp),
+                        color = AppSurfaceTokens.divider().copy(alpha = 0.25f),
+                    )
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        AppTextButton(
+                        AiChatMiniActionButton(
+                            icon = if (copied) {
+                                rememberSettingsVector(R.drawable.ph_check_24, R.drawable.ms_check_24)
+                            } else {
+                                rememberSettingsVector(R.drawable.ph_copy_24, R.drawable.ms_content_copy_24)
+                            },
+                            label = if (copied) "已复制" else "复制",
+                            tint = if (copied) accent else AppContentColors.secondaryText(),
                             onClick = {
                                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                 cm?.setPrimaryClip(ClipData.newPlainText("BiliPai AI", turn.answer))
                                 copied = true
                             },
-                            modifier = Modifier.heightIn(min = 40.dp),
-                        ) {
-                            AppText(if (copied) "已复制" else "复制")
-                        }
-                        AppTextButton(
+                        )
+                        AiChatMiniActionButton(
+                            icon = rememberSettingsVector(R.drawable.ph_note_pencil_24, R.drawable.ms_edit_note_24),
+                            label = if (turn.appendedToDraft) "已追加草稿" else "追加到笔记草稿",
+                            tint = AppContentColors.secondaryText(),
                             enabled = !turn.appendedToDraft,
                             onClick = onAppendToDraft,
-                            modifier = Modifier.heightIn(min = 40.dp),
-                        ) {
-                            AppText(if (turn.appendedToDraft) "已追加草稿" else "追加到笔记草稿")
-                        }
+                        )
                     }
                 }
             }

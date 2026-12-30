@@ -12,6 +12,7 @@ import com.android.purebilibili.core.ai.AiSharedModelConfig
 import com.android.purebilibili.core.ai.AiSkill
 import com.android.purebilibili.core.ai.AiSkillStore
 import com.android.purebilibili.core.ai.AiTextBudget
+import com.android.purebilibili.core.ai.AiTokenUsage
 import com.android.purebilibili.core.ai.buildAiChatRequestBody
 import com.android.purebilibili.core.ai.containsSensitiveAiSecret
 import com.android.purebilibili.core.ai.encodeUriToAiImageAttachment
@@ -20,8 +21,13 @@ import com.android.purebilibili.core.ai.matchAutoTriggeredSkill
 import com.android.purebilibili.core.ai.resolveAiReasoningControlProfile
 import com.android.purebilibili.core.plugin.BuiltinPluginIds
 import com.android.purebilibili.core.plugin.PluginManager
+import com.android.purebilibili.core.store.AccountSessionIdentity
 import com.android.purebilibili.core.store.TokenManager
 import com.android.purebilibili.core.subtitle.SubtitleCue
+import com.android.purebilibili.feature.settings.AssistantPersistedTurn
+import com.android.purebilibili.feature.settings.AssistantSessionRecord
+import com.android.purebilibili.feature.settings.AssistantStatus
+import com.android.purebilibili.feature.settings.SettingsAssistantHistoryStore
 import com.android.purebilibili.feature.video.note.VideoNoteBlock
 import com.android.purebilibili.feature.video.note.formatVideoNoteTimestamp
 import kotlinx.coroutines.CancellationException
@@ -57,6 +63,8 @@ internal data class VideoFreeChatTurn(
     val protectedUntilMs: Long? = null,
     val insightSummary: String? = null,
     val peaks: List<DanmakuPeak> = emptyList(),
+    val modelLabel: String = "",
+    val usage: AiTokenUsage? = null,
 )
 
 @Immutable
@@ -75,6 +83,8 @@ internal data class VideoFreeAiChatUiState(
     val pinnedSkillId: String? = null,
     val draft: String = "",
     val turns: List<VideoFreeChatTurn> = emptyList(),
+    val activeSessionId: String? = null,
+    val sessions: List<AssistantSessionRecord> = emptyList(),
     val inlineMessage: String? = null,
     val inlineIsError: Boolean = false,
 ) {
@@ -317,10 +327,12 @@ internal class VideoFreeAiChatController(
                 inlineMessage = null,
                 inlineIsError = false,
                 turns = if (sameVideo) it.turns else emptyList(),
+                activeSessionId = if (sameVideo) it.activeSessionId else null,
                 attachedImages = if (sameVideo) it.attachedImages else emptyList(),
             )
         }
         observeConfig()
+        loadSharedHistory(autoRestoreBvid = mergedSnap?.bvid)
         if (mergedSnap != null && mergedSnap.cues.isEmpty() && mergedSnap.loadSource != null) {
             loadSubtitlesQuietly(mergedSnap)
         }
@@ -356,10 +368,14 @@ internal class VideoFreeAiChatController(
                     capturingFrame = false,
                     loadingSubtitles = false,
                     turns = emptyList(),
+                    activeSessionId = null,
                     attachedImages = emptyList(),
                     inlineMessage = if (it.visible) "视频或分 P 已切换，对话已重置。" else null,
                     inlineIsError = false,
                 )
+            }
+            if (_state.value.visible) {
+                loadSharedHistory(autoRestoreBvid = fresh?.bvid)
             }
         }
     }
@@ -488,7 +504,34 @@ internal class VideoFreeAiChatController(
         clearInsight()
         askJob?.cancel()
         _state.update {
-            it.copy(turns = emptyList(), attachedImages = emptyList(), inlineMessage = null, inlineIsError = false)
+            it.copy(
+                turns = emptyList(),
+                activeSessionId = null,
+                attachedImages = emptyList(),
+                inlineMessage = null,
+                inlineIsError = false,
+            )
+        }
+    }
+
+    fun selectSession(sessionId: String) {
+        val current = _state.value
+        if (current.generating) return
+        val target = current.sessions.firstOrNull { it.id == sessionId } ?: return
+        clearInsight()
+        val durationSec = current.snapshot?.durationMs?.takeIf { it > 0L }?.div(1000L)
+        val restoredTurns = target.turns.map { persisted ->
+            persisted.toVideoFreeChatTurn(maxDurationSec = durationSec)
+        }
+        nextTurnId = maxOf(nextTurnId, restoredTurns.maxOfOrNull { it.id } ?: 0L)
+        _state.update {
+            it.copy(
+                activeSessionId = target.id,
+                turns = restoredTurns,
+                attachedImages = emptyList(),
+                inlineMessage = null,
+                inlineIsError = false,
+            )
         }
     }
 
@@ -525,6 +568,9 @@ internal class VideoFreeAiChatController(
         if (last.status != VideoFreeChatTurnStatus.GENERATING) return
         askJob?.cancel()
         updateTurn(last.id) { it.copy(status = VideoFreeChatTurnStatus.STOPPED, thinking = false) }
+        if (last.answer.isNotBlank()) {
+            persistActiveSessionAsync()
+        }
     }
 
     private fun clearInsight(preserveSkipped: Boolean = false) {
@@ -696,6 +742,7 @@ internal class VideoFreeAiChatController(
                     protectedUntilMs = latestSnap?.positionMs?.takeIf { before.spoilerSafe },
                     insightSummary = insight?.summary,
                     peaks = insight?.peaks.orEmpty(),
+                    modelLabel = config.model,
                 ),
             )
         }
@@ -749,8 +796,10 @@ internal class VideoFreeAiChatController(
                             thinking = false,
                             truncated = response.truncated,
                             timestampsSec = timestamps,
+                            usage = response.usage,
                         )
                     }
+                    persistActiveSessionAsync()
                 }
             } catch (cancel: CancellationException) {
                 throw cancel
@@ -836,9 +885,10 @@ internal class VideoFreeAiChatController(
                 AiSkillStore.skillsFlow(app),
                 AiSessionRuntime.keyClearEpoch,
                 AiSessionRuntime.pluginGenerationFlow.map { it[BuiltinPluginIds.SETTINGS_ASSISTANT] ?: 0L },
-            ) { cfg, skillList, _, _ -> cfg to skillList }
+                SettingsAssistantHistoryStore.archiveRevision,
+            ) { cfg, skillList, _, _, rev -> Triple(cfg, skillList, rev) }
                 .distinctUntilChanged()
-                .collect { (cfg, skillList) ->
+                .collect { (cfg, skillList, rev) ->
                     val old = _state.value.config
                     if (old != null && (old.identity != cfg.identity || old.endpoint != cfg.endpoint || old.revision != cfg.revision)) {
                         stopGenerating()
@@ -853,6 +903,12 @@ internal class VideoFreeAiChatController(
                     _state.update { state ->
                         val keepPin = state.pinnedSkillId?.takeIf { id -> skillList.any { it.id == id && it.enabled } }
                         state.copy(config = cfg, skills = skillList, pinnedSkillId = keepPin)
+                    }
+                    if (old?.identity != cfg.identity || rev > 0L) {
+                        loadSharedHistory(
+                            identityOverride = cfg.identity,
+                            autoRestoreBvid = if (old?.identity != cfg.identity) _state.value.snapshot?.bvid else null,
+                        )
                     }
                 }
         }
@@ -879,6 +935,86 @@ internal class VideoFreeAiChatController(
         }
     }
 
+    private fun loadSharedHistory(
+        identityOverride: AccountSessionIdentity? = null,
+        autoRestoreBvid: String? = null,
+    ) {
+        val identity = identityOverride ?: _state.value.config?.identity ?: TokenManager.accountIdentity.value
+        scope.launch {
+            try {
+                val loaded = SettingsAssistantHistoryStore(identity).loadSessions(app)
+                if (TokenManager.accountIdentity.value.generation != identity.generation) return@launch
+                _state.update { state ->
+                    val shouldAutoRestore = autoRestoreBvid != null &&
+                        state.turns.isEmpty() &&
+                        state.activeSessionId == null &&
+                        !state.spoilerSafe &&
+                        state.snapshot?.bvid == autoRestoreBvid
+                    val matched = if (shouldAutoRestore) {
+                        loaded.firstOrNull { it.sourceVideoBvid == autoRestoreBvid && it.turns.isNotEmpty() }
+                    } else null
+                    if (matched != null) {
+                        val durationSec = state.snapshot?.durationMs?.takeIf { it > 0L }?.div(1000L)
+                        val restored = matched.turns.map { it.toVideoFreeChatTurn(maxDurationSec = durationSec) }
+                        nextTurnId = maxOf(nextTurnId, restored.maxOfOrNull { it.id } ?: 0L)
+                        state.copy(
+                            sessions = loaded,
+                            activeSessionId = matched.id,
+                            turns = restored,
+                        )
+                    } else {
+                        state.copy(sessions = loaded)
+                    }
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                Unit
+            }
+        }
+    }
+
+    private fun persistActiveSessionAsync() {
+        val snapshot = _state.value
+        val identity = snapshot.config?.identity ?: TokenManager.accountIdentity.value
+        if (TokenManager.accountIdentity.value.generation != identity.generation) return
+        val persistedTurns = snapshot.turns
+            .filter { it.status != VideoFreeChatTurnStatus.GENERATING && (it.answer.isNotBlank() || it.status == VideoFreeChatTurnStatus.FAILED) }
+            .map { it.toPersistedTurn(fallbackModelLabel = snapshot.config?.model.orEmpty()) }
+        if (persistedTurns.isEmpty()) return
+        val sessionIdSnapshot = snapshot.activeSessionId
+        val videoSnap = snapshot.snapshot
+        val defaultTitle = videoSnap?.videoTitle?.trim()?.takeIf { it.isNotBlank() }?.let { "视频 · ${it.take(22)}" }
+
+        scope.launch {
+            try {
+                val saved = SettingsAssistantHistoryStore(identity).upsertPersistedSession(
+                    context = app,
+                    sessionId = sessionIdSnapshot,
+                    title = defaultTitle,
+                    turns = persistedTurns,
+                    sourceVideoBvid = videoSnap?.bvid,
+                    sourceVideoTitle = videoSnap?.videoTitle,
+                )
+                if (saved != null && TokenManager.accountIdentity.value.generation == identity.generation) {
+                    val (resolvedId, updatedList) = saved
+                    _state.update { state ->
+                        val nextActive = if (state.turns.isNotEmpty() && (state.activeSessionId == null || state.activeSessionId == sessionIdSnapshot)) {
+                            resolvedId
+                        } else {
+                            state.activeSessionId
+                        }
+                        state.copy(activeSessionId = nextActive, sessions = updatedList)
+                    }
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                Unit
+            }
+        }
+    }
+
     private fun updateTurn(turnId: Long, transform: (VideoFreeChatTurn) -> VideoFreeChatTurn) {
         _state.update { state ->
             val idx = state.turns.indexOfFirst { it.id == turnId }
@@ -888,4 +1024,49 @@ internal class VideoFreeAiChatController(
             state.copy(turns = updated)
         }
     }
+}
+
+private fun VideoFreeChatTurn.toPersistedTurn(fallbackModelLabel: String): AssistantPersistedTurn =
+    AssistantPersistedTurn(
+        id = id,
+        question = question.take(2_000),
+        answer = answer.take(12_000),
+        reasoning = reasoning.take(6_000),
+        modelLabel = modelLabel.ifBlank { fallbackModelLabel }.take(80),
+        statusName = when (status) {
+            VideoFreeChatTurnStatus.COMPLETE -> AssistantStatus.COMPLETE.name
+            VideoFreeChatTurnStatus.FAILED -> AssistantStatus.FAILED.name
+            VideoFreeChatTurnStatus.STOPPED,
+            VideoFreeChatTurnStatus.GENERATING,
+            -> AssistantStatus.STOPPED.name
+        },
+        truncated = truncated,
+        attachedImageCount = attachedImageCount,
+        attachedPersonalContextLabel = insightSummary?.take(80),
+        loadedSkills = listOfNotNull(usedSkillName?.takeIf { it.isNotBlank() }),
+        usage = usage,
+    )
+
+private fun AssistantPersistedTurn.toVideoFreeChatTurn(maxDurationSec: Long?): VideoFreeChatTurn {
+    val restoredStatus = when (statusName) {
+        AssistantStatus.FAILED.name -> VideoFreeChatTurnStatus.FAILED
+        AssistantStatus.STOPPED.name -> VideoFreeChatTurnStatus.STOPPED
+        else -> VideoFreeChatTurnStatus.COMPLETE
+    }
+    return VideoFreeChatTurn(
+        id = id,
+        question = question,
+        answer = answer,
+        reasoning = reasoning,
+        status = restoredStatus,
+        truncated = truncated,
+        attachedImageCount = attachedImageCount,
+        usedSkillName = loadedSkills.firstOrNull(),
+        timestampsSec = if (restoredStatus == VideoFreeChatTurnStatus.COMPLETE) {
+            extractTimestampSecondsFromText(answer, maxDurationSec = maxDurationSec)
+        } else emptyList(),
+        insightSummary = attachedPersonalContextLabel,
+        modelLabel = modelLabel,
+        usage = usage,
+    )
 }

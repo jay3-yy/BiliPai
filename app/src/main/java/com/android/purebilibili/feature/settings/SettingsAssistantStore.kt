@@ -17,6 +17,7 @@ import com.android.purebilibili.core.ai.AiTaskLease
 import com.android.purebilibili.core.ai.AiTaskSessionSnapshot
 import com.android.purebilibili.core.ai.AiTemperaturePreset
 import com.android.purebilibili.core.ai.AiTextBudget
+import com.android.purebilibili.core.ai.AiTokenUsage
 import com.android.purebilibili.core.ai.AiToolDescriptor
 import com.android.purebilibili.core.ai.AiToolEntrySurface
 import com.android.purebilibili.core.ai.AiToolGateRequest
@@ -115,6 +116,7 @@ internal suspend fun runSettingsAssistantToolLoop(
     val reasoningParts = mutableListOf<String>()
     var totalStepsUsed = 0
     var usedNativeTools = false
+    var totalUsage: AiTokenUsage? = null
 
     val cachedProfile = AiEndpointCapabilityCache.get(endpoint, model)
     var effectiveEffort = if (cachedProfile.supportsReasoningParam == AiCapabilitySupport.UNSUPPORTED) {
@@ -167,6 +169,7 @@ internal suspend fun runSettingsAssistantToolLoop(
             truncated = resp.truncated,
             reasoning = resp.reasoning,
             usedNativeTools = false,
+            usage = resp.usage,
         )
     }
 
@@ -231,6 +234,7 @@ internal suspend fun runSettingsAssistantToolLoop(
                                 truncated = fallbackResp.truncated,
                                 reasoning = fallbackResp.reasoning,
                                 usedNativeTools = false,
+                                usage = fallbackResp.usage,
                             )
                         }
                         throw http2
@@ -254,6 +258,7 @@ internal suspend fun runSettingsAssistantToolLoop(
                         truncated = fallbackResp.truncated,
                         reasoning = fallbackResp.reasoning,
                         usedNativeTools = false,
+                        usage = fallbackResp.usage,
                     )
                 }
             } else {
@@ -261,6 +266,9 @@ internal suspend fun runSettingsAssistantToolLoop(
             }
         }
         latestResponse = response
+        response.usage?.let { roundUsage ->
+            totalUsage = totalUsage?.let { it + roundUsage } ?: roundUsage
+        }
         if (response.reasoning.isNotBlank()) reasoningParts += response.reasoning
 
         if (response.toolCalls.isEmpty()) {
@@ -280,6 +288,7 @@ internal suspend fun runSettingsAssistantToolLoop(
                     loadedSkills = loadedSkills,
                     activities = activities,
                     usedNativeTools = usedNativeTools,
+                    usage = totalUsage,
                 )
             }
             // 模型把原始工具标签（如 DSML）当正文输出且无有效文本时，立刻转入收尾无工具总结
@@ -417,6 +426,9 @@ internal suspend fun runSettingsAssistantToolLoop(
     }
     val fallbackText = sanitizeLeakedAiToolMarkup(latestResponse?.text.orEmpty(), isStreaming = false)
         .ifBlank { fallbackAnswerIfStructuredPresent(proposedBySettingId, proposedOrgByKey, liveWidgets, pendingPersonalRequest) }
+    finalResp.usage?.let { roundUsage ->
+        totalUsage = totalUsage?.let { it + roundUsage } ?: roundUsage
+    }
     return buildFinalAssistantResponse(
         answer = cleanedFinal.ifBlank { fallbackText },
         truncated = finalResp.truncated,
@@ -429,6 +441,7 @@ internal suspend fun runSettingsAssistantToolLoop(
         loadedSkills = loadedSkills,
         activities = activities,
         usedNativeTools = usedNativeTools,
+        usage = totalUsage,
     )
 }
 
@@ -457,6 +470,7 @@ private fun buildFinalAssistantResponse(
     loadedSkills: Set<String>,
     activities: List<String>,
     usedNativeTools: Boolean,
+    usage: AiTokenUsage? = null,
 ): AssistantResponse {
     val proposedItems = proposedBySettingId.values.toList()
     val plan = if (proposedItems.isNotEmpty()) {
@@ -498,6 +512,7 @@ private fun buildFinalAssistantResponse(
         toolActivities = activities.toList(),
         loadedSkills = loadedSkills.toList(),
         usedNativeTools = usedNativeTools,
+        usage = usage,
     )
 }
 
