@@ -1,13 +1,17 @@
 package com.android.purebilibili.feature.settings
 
 import android.app.Application
+import com.android.purebilibili.core.ai.AiApiFormat
 import com.android.purebilibili.core.ai.AiCapabilitySupport
 import com.android.purebilibili.core.ai.AiConfigException
 import com.android.purebilibili.core.ai.AiEndpointCapabilityCache
 import com.android.purebilibili.core.ai.AiHttpError
 import com.android.purebilibili.core.ai.AiImageAttachment
+import com.android.purebilibili.core.ai.AiImportedProfileCandidate
 import com.android.purebilibili.core.ai.AiModelConfigStore
 import com.android.purebilibili.core.ai.AiModelProvider
+import com.android.purebilibili.core.ai.AiProviderProfile
+import com.android.purebilibili.core.ai.AiProviderProfileSnapshot
 import com.android.purebilibili.core.ai.AiProviderSlotSnapshot
 import com.android.purebilibili.core.ai.AiReasoningEffort
 import com.android.purebilibili.core.ai.AiSceneId
@@ -34,7 +38,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 internal const val SETTINGS_ASSISTANT_MAX_TOOL_ROUNDS = 5
-internal const val SETTINGS_ASSISTANT_MAX_TOOL_STEPS = 14
+internal const val SETTINGS_ASSISTANT_MAX_TOOL_STEPS = 24
 private const val TOOL_WRAP_UP_NUDGE = "【系统提示】本轮工具调用次数已达上限，请停止调用任何工具，直接基于以上已查到的结果用自然语言给用户清晰、完整的最终回答（禁止输出任何 DSML 或工具调用标签）。"
 
 internal data class SettingsAssistantModelConfig(
@@ -47,6 +51,17 @@ internal data class SettingsAssistantModelConfig(
     val customSystemPrompt: String = "",
     val reasoningEffort: AiReasoningEffort = AiReasoningEffort.AUTO,
     val temperaturePreset: AiTemperaturePreset = AiTemperaturePreset.DEFAULT,
+    val activeProfileId: String = "",
+    val profileName: String = "",
+    val apiFormat: AiApiFormat = AiApiFormat.OPENAI_CHAT,
+    val fallbackEndpoints: List<String> = emptyList(),
+    val savedModels: List<String> = emptyList(),
+    val customHeaders: Map<String, String> = emptyMap(),
+    val timeoutSeconds: Int? = null,
+    val customTemperature: Double? = null,
+    val topP: Double? = null,
+    val maxOutputTokens: Int? = null,
+    val extraBodyJson: String = "",
 ) {
     val isReady: Boolean
         get() = hasApiKey || !requiresApiKeyForEndpoint(endpoint)
@@ -61,6 +76,17 @@ internal data class SettingsAssistantModelConfig(
         customSystemPrompt = customSystemPrompt,
         reasoningEffort = reasoningEffort,
         temperaturePreset = temperaturePreset,
+        activeProfileId = activeProfileId,
+        profileName = profileName,
+        apiFormat = apiFormat,
+        fallbackEndpoints = fallbackEndpoints,
+        savedModels = savedModels,
+        customHeaders = customHeaders,
+        timeoutSeconds = timeoutSeconds,
+        customTemperature = customTemperature,
+        topP = topP,
+        maxOutputTokens = maxOutputTokens,
+        extraBodyJson = extraBodyJson,
     )
 
     companion object {
@@ -75,6 +101,17 @@ internal data class SettingsAssistantModelConfig(
                 customSystemPrompt = config.customSystemPrompt,
                 reasoningEffort = config.reasoningEffort,
                 temperaturePreset = config.temperaturePreset,
+                activeProfileId = config.activeProfileId,
+                profileName = config.profileName,
+                apiFormat = config.apiFormat,
+                fallbackEndpoints = config.fallbackEndpoints,
+                savedModels = config.savedModels,
+                customHeaders = config.customHeaders,
+                timeoutSeconds = config.timeoutSeconds,
+                customTemperature = config.customTemperature,
+                topP = config.topP,
+                maxOutputTokens = config.maxOutputTokens,
+                extraBodyJson = config.extraBodyJson,
             )
     }
 }
@@ -106,7 +143,8 @@ internal suspend fun runSettingsAssistantToolLoop(
 ): AssistantResponse {
     val messages = initialMessages.toMutableList()
     val seenCallIds = linkedSetOf<String>()
-    val proposedBySettingId = linkedMapOf<String, AssistantSettingChangeItem>()
+    val proposedByProfile = linkedMapOf<String, LinkedHashMap<String, AssistantSettingChangeItem>>()
+    val explicitPlansByName = linkedMapOf<String, AssistantChangePlan>()
     val proposedOrgByKey = linkedMapOf<String, PersonalOrganizationItem>()
     var pendingPersonalRequest: PendingPersonalContextAuthRequest? = null
     val liveWidgets = mutableListOf<IntelligentUiSpec>()
@@ -276,11 +314,17 @@ internal suspend fun runSettingsAssistantToolLoop(
             if (cleanedAnswer.isNotBlank() || !response.leakedToolMarkup) {
                 return buildFinalAssistantResponse(
                     answer = cleanedAnswer.ifBlank {
-                        fallbackAnswerIfStructuredPresent(proposedBySettingId, proposedOrgByKey, liveWidgets, pendingPersonalRequest)
+                        fallbackAnswerIfStructuredPresent(
+                            hasProposedPlans = proposedByProfile.isNotEmpty() || explicitPlansByName.isNotEmpty(),
+                            proposedOrgByKey = proposedOrgByKey,
+                            liveWidgets = liveWidgets,
+                            pendingPersonalRequest = pendingPersonalRequest,
+                        )
                     },
                     truncated = response.truncated,
                     reasoning = reasoningParts.joinToString("\n\n"),
-                    proposedBySettingId = proposedBySettingId,
+                    proposedByProfile = proposedByProfile,
+                    explicitPlansByName = explicitPlansByName,
                     proposedOrgByKey = proposedOrgByKey,
                     pendingPersonalContextRequest = pendingPersonalRequest,
                     liveWidgets = liveWidgets,
@@ -329,7 +373,16 @@ internal suspend fun runSettingsAssistantToolLoop(
             if (outcome.callId.isNotBlank()) seenCallIds += outcome.callId
             if (outcome.executed) totalStepsUsed += 1
             outcome.proposedChange?.let { change ->
-                proposedBySettingId[change.settingId] = change
+                val profileKey = outcome.proposedProfileName.trim()
+                if (profileKey in proposedByProfile || proposedByProfile.size < MAX_ASSISTANT_PROPOSED_PLANS) {
+                    proposedByProfile.getOrPut(profileKey) { linkedMapOf() }[change.settingId] = change
+                }
+            }
+            for (plan in outcome.proposedPlans) {
+                val key = plan.title.ifBlank { plan.planId }
+                if (key in explicitPlansByName || explicitPlansByName.size < MAX_ASSISTANT_PROPOSED_PLANS) {
+                    explicitPlansByName[key] = plan
+                }
             }
             outcome.personalContextRequest?.let { req ->
                 if (pendingPersonalRequest == null) {
@@ -425,7 +478,14 @@ internal suspend fun runSettingsAssistantToolLoop(
         cleanedFinal = sanitizeLeakedAiToolMarkup(finalResp.text, isStreaming = false)
     }
     val fallbackText = sanitizeLeakedAiToolMarkup(latestResponse?.text.orEmpty(), isStreaming = false)
-        .ifBlank { fallbackAnswerIfStructuredPresent(proposedBySettingId, proposedOrgByKey, liveWidgets, pendingPersonalRequest) }
+        .ifBlank {
+            fallbackAnswerIfStructuredPresent(
+                hasProposedPlans = proposedByProfile.isNotEmpty() || explicitPlansByName.isNotEmpty(),
+                proposedOrgByKey = proposedOrgByKey,
+                liveWidgets = liveWidgets,
+                pendingPersonalRequest = pendingPersonalRequest,
+            )
+        }
     finalResp.usage?.let { roundUsage ->
         totalUsage = totalUsage?.let { it + roundUsage } ?: roundUsage
     }
@@ -433,7 +493,8 @@ internal suspend fun runSettingsAssistantToolLoop(
         answer = cleanedFinal.ifBlank { fallbackText },
         truncated = finalResp.truncated,
         reasoning = reasoningParts.joinToString("\n\n"),
-        proposedBySettingId = proposedBySettingId,
+        proposedByProfile = proposedByProfile,
+        explicitPlansByName = explicitPlansByName,
         proposedOrgByKey = proposedOrgByKey,
         pendingPersonalContextRequest = pendingPersonalRequest,
         liveWidgets = liveWidgets,
@@ -446,12 +507,12 @@ internal suspend fun runSettingsAssistantToolLoop(
 }
 
 private fun fallbackAnswerIfStructuredPresent(
-    proposedBySettingId: Map<String, AssistantSettingChangeItem>,
+    hasProposedPlans: Boolean,
     proposedOrgByKey: Map<String, PersonalOrganizationItem>,
     liveWidgets: List<IntelligentUiSpec>,
     pendingPersonalRequest: PendingPersonalContextAuthRequest?,
 ): String = when {
-    proposedBySettingId.isNotEmpty() -> "已为你整理好设置修改建议，请在下方确认应用。"
+    hasProposedPlans -> "已为你整理好设置配置方案，请在下方查看并确认应用。"
     proposedOrgByKey.isNotEmpty() -> "已为你整理好 B 站收藏/关注分组方案，请在下方查看并确认执行。"
     liveWidgets.isNotEmpty() -> "已为你整理好当前信息，请查看下方卡片。"
     pendingPersonalRequest != null -> "请在下方授权卡片中选择要附带的个人数据粒度并确认。"
@@ -462,7 +523,8 @@ private fun buildFinalAssistantResponse(
     answer: String,
     truncated: Boolean,
     reasoning: String,
-    proposedBySettingId: Map<String, AssistantSettingChangeItem>,
+    proposedByProfile: Map<String, Map<String, AssistantSettingChangeItem>>,
+    explicitPlansByName: Map<String, AssistantChangePlan> = emptyMap(),
     proposedOrgByKey: Map<String, PersonalOrganizationItem> = emptyMap(),
     pendingPersonalContextRequest: PendingPersonalContextAuthRequest? = null,
     liveWidgets: List<IntelligentUiSpec>,
@@ -472,20 +534,36 @@ private fun buildFinalAssistantResponse(
     usedNativeTools: Boolean,
     usage: AiTokenUsage? = null,
 ): AssistantResponse {
-    val proposedItems = proposedBySettingId.values.toList()
-    val plan = if (proposedItems.isNotEmpty()) {
-        AssistantChangePlan(
-            planId = UUID.randomUUID().toString(),
-            items = proposedItems,
-            summary = if (proposedItems.size == 1) {
-                "修改「${proposedItems.first().title}」"
-            } else {
-                "批量调整 ${proposedItems.size} 项 BiliPai 设置"
-            },
-        )
-    } else {
-        null
+    val mergedPlans = linkedMapOf<String, AssistantChangePlan>()
+    for ((key, plan) in explicitPlansByName) {
+        if (plan.items.isNotEmpty() && mergedPlans.size < MAX_ASSISTANT_PROPOSED_PLANS) {
+            mergedPlans[key] = plan
+        }
     }
+    for ((profileName, itemsMap) in proposedByProfile) {
+        val items = itemsMap.values.toList()
+        if (items.isEmpty()) continue
+        if (profileName in mergedPlans) {
+            val existing = mergedPlans.getValue(profileName)
+            val combined = linkedMapOf<String, AssistantSettingChangeItem>()
+            existing.items.forEach { combined[it.settingId] = it }
+            items.forEach { combined[it.settingId] = it }
+            mergedPlans[profileName] = existing.copy(items = combined.values.toList())
+        } else if (mergedPlans.size < MAX_ASSISTANT_PROPOSED_PLANS) {
+            mergedPlans[profileName] = AssistantChangePlan(
+                planId = UUID.randomUUID().toString(),
+                items = items,
+                summary = if (items.size == 1) {
+                    "修改「${items.first().title}」"
+                } else {
+                    "批量调整 ${items.size} 项 BiliPai 设置"
+                },
+                title = profileName,
+            )
+        }
+    }
+    val plans = mergedPlans.values.toList()
+    val primaryPlan = plans.firstOrNull()
     val orgItems = proposedOrgByKey.values.toList()
     val orgPlan = if (orgItems.isNotEmpty()) {
         PersonalOrganizationPlan(
@@ -504,7 +582,8 @@ private fun buildFinalAssistantResponse(
         answer = answer,
         truncated = truncated,
         reasoning = reasoning,
-        proposedPlan = plan,
+        proposedPlan = primaryPlan,
+        proposedPlans = plans,
         pendingPersonalContextRequest = pendingPersonalContextRequest,
         proposedOrganizationPlan = orgPlan,
         liveWidgets = liveWidgets,
@@ -529,7 +608,126 @@ internal class SettingsAssistantStore(private val identity: AccountSessionIdenti
             AiModelConfigStore.slotsFlow(context).map { (active, slots) ->
                 SettingsAssistantModelConfig.fromSharedConfig(active) to slots
             }
+
+        fun profilesFlow(
+            context: Application,
+        ): Flow<Pair<SettingsAssistantModelConfig, List<AiProviderProfileSnapshot>>> =
+            AiModelConfigStore.profilesFlow(context).map { (active, profiles) ->
+                SettingsAssistantModelConfig.fromSharedConfig(active) to profiles
+            }
+
+        fun profilesWithBindingsFlow(
+            context: Application,
+            scene: AiSceneId? = null,
+        ): Flow<Triple<SettingsAssistantModelConfig, List<AiProviderProfileSnapshot>, Map<AiSceneId, String>>> =
+            AiModelConfigStore.profilesWithBindingsFlow(context, scene).map { (active, profiles, bindings) ->
+                Triple(SettingsAssistantModelConfig.fromSharedConfig(active), profiles, bindings)
+            }
     }
+
+    suspend fun saveSceneProfileBinding(
+        context: Application,
+        scene: AiSceneId,
+        profileId: String?,
+    ): SettingsAssistantModelConfig = try {
+        SettingsAssistantModelConfig.fromSharedConfig(
+            shared.saveSceneProfileBinding(context, scene, profileId)
+        )
+    } catch (error: AiConfigException) {
+        throw error.toAssistantConfigException()
+    }
+
+    suspend fun switchActiveProfileForScene(
+        context: Application,
+        scene: AiSceneId,
+        profileId: String,
+    ): SettingsAssistantModelConfig = try {
+        SettingsAssistantModelConfig.fromSharedConfig(
+            shared.switchActiveProfileForScene(context, scene, profileId)
+        )
+    } catch (error: AiConfigException) {
+        throw error.toAssistantConfigException()
+    }
+
+    suspend fun switchActiveModelForScene(
+        context: Application,
+        scene: AiSceneId,
+        model: String,
+    ): SettingsAssistantModelConfig = try {
+        SettingsAssistantModelConfig.fromSharedConfig(
+            shared.switchActiveModelForScene(context, scene, model)
+        )
+    } catch (error: AiConfigException) {
+        throw error.toAssistantConfigException()
+    }
+
+    suspend fun moveProfileOrder(
+        context: Application,
+        profileId: String,
+        delta: Int,
+    ): List<AiProviderProfile> = shared.moveProfileOrder(context, profileId, delta)
+
+    suspend fun saveProfile(
+        context: Application,
+        profile: AiProviderProfile,
+        apiKey: String,
+        activate: Boolean = true,
+    ): SettingsAssistantModelConfig = try {
+        SettingsAssistantModelConfig.fromSharedConfig(
+            shared.saveProfile(context, profile, apiKey, activate)
+        )
+    } catch (error: AiConfigException) {
+        throw error.toAssistantConfigException()
+    }
+
+    suspend fun importProfilesBatch(
+        context: Application,
+        candidates: List<AiImportedProfileCandidate>,
+        activateFirst: Boolean = true,
+    ): SettingsAssistantModelConfig = try {
+        SettingsAssistantModelConfig.fromSharedConfig(
+            shared.importProfilesBatch(context, candidates, activateFirst)
+        )
+    } catch (error: AiConfigException) {
+        throw error.toAssistantConfigException()
+    }
+
+    suspend fun switchActiveProfile(
+        context: Application,
+        profileId: String,
+    ): SettingsAssistantModelConfig = try {
+        SettingsAssistantModelConfig.fromSharedConfig(
+            shared.switchActiveProfile(context, profileId)
+        )
+    } catch (error: AiConfigException) {
+        throw error.toAssistantConfigException()
+    }
+
+    suspend fun duplicateProfile(
+        context: Application,
+        profileId: String,
+    ): AiProviderProfile = try {
+        shared.duplicateProfile(context, profileId)
+    } catch (error: AiConfigException) {
+        throw error.toAssistantConfigException()
+    }
+
+    suspend fun deleteProfile(
+        context: Application,
+        profileId: String,
+    ): SettingsAssistantModelConfig =
+        SettingsAssistantModelConfig.fromSharedConfig(shared.deleteProfile(context, profileId))
+
+    suspend fun clearProfileApiKey(
+        context: Application,
+        profileId: String,
+    ): SettingsAssistantModelConfig =
+        SettingsAssistantModelConfig.fromSharedConfig(shared.clearProfileApiKey(context, profileId))
+
+    suspend fun readProfileApiKeyForExport(
+        context: Application,
+        profileId: String,
+    ): String = shared.readProfileApiKeyForExport(context, profileId)
 
     suspend fun save(
         context: Application,
@@ -610,8 +808,11 @@ internal class SettingsAssistantStore(private val identity: AccountSessionIdenti
         endpoint: String,
         apiKey: String,
         provider: AssistantProvider? = null,
+        apiFormat: AiApiFormat = AiApiFormat.OPENAI_CHAT,
+        customHeaders: Map<String, String> = emptyMap(),
+        profileId: String? = null,
     ): List<String> = try {
-        shared.fetchModels(context, endpoint, apiKey, provider)
+        shared.fetchModels(context, endpoint, apiKey, provider, apiFormat, customHeaders, profileId)
     } catch (error: AiConfigException) {
         throw error.toAssistantConfigException()
     }
@@ -622,8 +823,11 @@ internal class SettingsAssistantStore(private val identity: AccountSessionIdenti
         model: String,
         apiKey: String,
         provider: AssistantProvider? = null,
+        apiFormat: AiApiFormat = AiApiFormat.OPENAI_CHAT,
+        customHeaders: Map<String, String> = emptyMap(),
+        profileId: String? = null,
     ): Unit = try {
-        shared.testConnection(context, endpoint, model, apiKey, provider)
+        shared.testConnection(context, endpoint, model, apiKey, provider, apiFormat, customHeaders, profileId)
     } catch (error: AiConfigException) {
         throw error.toAssistantConfigException()
     }
@@ -634,8 +838,11 @@ internal class SettingsAssistantStore(private val identity: AccountSessionIdenti
         model: String,
         apiKey: String,
         provider: AssistantProvider? = null,
+        apiFormat: AiApiFormat = AiApiFormat.OPENAI_CHAT,
+        customHeaders: Map<String, String> = emptyMap(),
+        profileId: String? = null,
     ): Long = try {
-        shared.measureConnectionLatencyMs(context, endpoint, model, apiKey, provider)
+        shared.measureConnectionLatencyMs(context, endpoint, model, apiKey, provider, apiFormat, customHeaders, profileId)
     } catch (error: AiConfigException) {
         throw error.toAssistantConfigException()
     }
@@ -702,6 +909,7 @@ internal class SettingsAssistantStore(private val identity: AccountSessionIdenti
                         context = context,
                         config = config.toSharedConfig(),
                         requestBody = requestBody,
+                        scene = AiSceneId.SETTINGS_ASSISTANT,
                         budget = AiTextBudget(),
                         current = current,
                         onReasoning = onReasoning,

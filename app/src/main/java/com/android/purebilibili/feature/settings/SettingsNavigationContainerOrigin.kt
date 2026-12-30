@@ -25,6 +25,7 @@ import com.android.purebilibili.core.ui.transition.isVisibleReturnLanding
 import com.android.purebilibili.core.ui.transition.navigationReturnLanding
 import com.android.purebilibili.navigation3.BiliPaiNavKey
 import com.android.purebilibili.navigation3.sharedContainerSourceCaptureAndHide
+import top.yukonga.miuix.kmp.nav.core.navEntryRestorableFocus
 
 /** 仅登记实际点击的设置行或按钮入口，开关、编辑器和弹窗保持原有操作。 */
 @Composable
@@ -97,6 +98,7 @@ internal fun SettingsNavigationContainerOrigin(
     }
     content(
         Modifier
+            .navEntryRestorableFocus(itemId = target)
             .navigationReturnLanding(
                 landing = origin.returnLanding,
                 sharedBoundsReleased = origin.sharedBounds == null,

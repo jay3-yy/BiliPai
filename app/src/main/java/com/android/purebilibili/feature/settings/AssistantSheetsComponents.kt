@@ -39,7 +39,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.android.purebilibili.R
 import com.android.purebilibili.core.ai.AiImageAttachment
-import com.android.purebilibili.core.ai.AiProviderSlotSnapshot
+import com.android.purebilibili.core.ai.AiProviderProfileSnapshot
 import com.android.purebilibili.core.ai.formatAiModelNativeInlineSummary
 import com.android.purebilibili.core.ai.inferAiProviderSlotVendor
 import com.android.purebilibili.core.ui.AppAlertDialog
@@ -319,22 +319,22 @@ private fun AssistantHistorySessionCard(
 @Composable
 internal fun AssistantRegenerateModelSheet(
     config: SettingsAssistantModelConfig,
-    slots: List<AiProviderSlotSnapshot>,
+    profiles: List<AiProviderProfileSnapshot>,
     fetchedModels: List<String>,
     busy: Boolean,
     onDismiss: () -> Unit,
     onRegenerateWithModel: (String) -> Unit,
-    onRegenerateWithProvider: (AssistantProvider) -> Unit,
+    onRegenerateWithProfile: (String) -> Unit,
 ) {
-    val modelCandidates = remember(config.provider, config.model, fetchedModels) {
-        (listOf(config.model) + fetchedModels + config.provider.recommendedModels)
+    val modelCandidates = remember(config.provider, config.model, config.savedModels, fetchedModels) {
+        (listOf(config.model) + config.savedModels + fetchedModels + config.provider.recommendedModels)
             .map { it.trim() }
             .filter { it.isNotEmpty() }
             .distinct()
-            .take(10)
+            .take(12)
     }
-    val otherSlots = remember(slots, config.provider) {
-        slots.filter { it.isReady && it.provider != config.provider }
+    val otherProfiles = remember(profiles, config.activeProfileId) {
+        profiles.filter { it.isReady && it.id != config.activeProfileId }
     }
 
     AppModalBottomSheet(
@@ -364,7 +364,7 @@ internal fun AssistantRegenerateModelSheet(
                 }
             }
             AppText(
-                text = "当前服务商（${config.provider.displayName()}）可选模型：",
+                text = "当前配置（${config.profileName.ifBlank { config.provider.displayName() }}）可选模型：",
                 style = MaterialTheme.typography.labelLarge,
                 color = AppContentColors.secondaryText(),
             )
@@ -394,30 +394,36 @@ internal fun AssistantRegenerateModelSheet(
                     )
                 }
             }
-            if (otherSlots.isNotEmpty()) {
+            if (otherProfiles.isNotEmpty()) {
                 AppText(
-                    text = "或切换其他已配置服务商对比回答：",
+                    text = "或切换其他已保存配置对比回答：",
                     style = MaterialTheme.typography.labelLarge,
                     color = AppContentColors.secondaryText(),
                 )
                 AppPreferenceGroup {
-                    otherSlots.forEach { slot ->
-                        val vendor = inferAiProviderSlotVendor(slot.provider, slot.endpoint, slot.model)
+                    otherProfiles.forEach { snap ->
+                        val p = snap.profile
+                        val vendor = inferAiProviderSlotVendor(p.provider, p.endpoint, p.model)
                         val slotSpec = rememberAiModelNativeSpec(
-                            modelId = slot.model,
-                            provider = slot.provider,
-                            endpoint = slot.endpoint,
+                            modelId = p.model,
+                            provider = p.provider,
+                            endpoint = p.endpoint,
                         )
                         val specSummary = remember(slotSpec) {
                             formatAiModelNativeInlineSummary(slotSpec, includeOutput = false, maxFeatureCount = 3)
                         }
                         AppPreference(
-                            title = slot.provider.displayName(),
-                            subtitle = if (specSummary.isNotEmpty()) "${slot.model} · $specSummary" else slot.model,
+                            title = snap.displayName,
+                            subtitle = buildString {
+                                append(p.apiFormat.shortLabel)
+                                append(" · ")
+                                append(p.model)
+                                if (specSummary.isNotEmpty()) append(" · ").append(specSummary)
+                            },
                             leadingContent = { AiProviderLogoBadge(vendor = vendor, size = 24.dp) },
                             showChevron = false,
                             onClick = if (busy) null else {
-                                { onRegenerateWithProvider(slot.provider) }
+                                { onRegenerateWithProfile(snap.id) }
                             },
                         )
                     }

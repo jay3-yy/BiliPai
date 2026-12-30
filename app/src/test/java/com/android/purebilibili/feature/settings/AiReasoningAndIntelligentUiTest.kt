@@ -233,4 +233,51 @@ class AiReasoningAndIntelligentUiTest {
         )
         assertNull(sanitizeSessionForPersistence(leaked))
     }
+
+    @Test
+    fun parsesMarkdownTableAlignmentsAndComputesAlignedColumnWidths() {
+        val raw = """
+            | # | 标题 | UP 主 | 时长 |
+            | :---: | --- | --- | ---: |
+            | 1 | 【毕导】看了这个视频，你会释怀你倒霉的一生 | 毕导 | 9:12 |
+            | 2 | 为什么人类会喝酒，酒精为什么是一级致癌物 | 鹿哥Gust | 8:45 |
+            | 4 | 宇宙中最罕见的恒星 | 西瓜新视界 | 8:00 |
+        """.trimIndent()
+        val blocks = parseAssistantMarkdownBlocks(raw, isStreaming = false)
+        assertEquals(1, blocks.size)
+        val table = assertIs<AssistantMarkdownBlock.Table>(blocks[0])
+        assertEquals(
+            listOf(
+                MarkdownTableAlignment.CENTER,
+                MarkdownTableAlignment.START,
+                MarkdownTableAlignment.START,
+                MarkdownTableAlignment.END,
+            ),
+            table.alignments,
+        )
+
+        // 常见手机屏宽（328dp 卡片宽度）下 4 列表可完整显示且每列有统一确定宽度，序号列紧凑、标题列最宽
+        val phoneMetrics = computeMarkdownTableLayoutMetrics(
+            headers = table.headers,
+            rows = table.rows,
+            availableWidthDp = 328f,
+        )
+        assertEquals(4, phoneMetrics.columnWidthsDp.size)
+        assertFalse(phoneMetrics.horizontalScrollRequired, "4-column playlist table should fit phone width without clipping")
+        assertTrue(phoneMetrics.columnWidthsDp[0] < 45f, "Index column should stay compact, got ${phoneMetrics.columnWidthsDp[0]}")
+        assertTrue(phoneMetrics.columnWidthsDp[1] > phoneMetrics.columnWidthsDp[2], "Title column should be wider than author column")
+        assertTrue(phoneMetrics.columnWidthsDp[3] >= 44f, "Duration column should fit 8:00 cleanly")
+
+        // 7 列超宽表自动启用横向滚动并保持整表统一列宽
+        val wideHeaders = listOf("#", "标题", "UP 主", "分区", "播放量", "点赞", "时长")
+        val wideRows = listOf(listOf("1", "超长视频标题测试文本内容展示", "测试UP主名称", "科普", "128.5万", "10.2万", "12:34"))
+        val wideMetrics = computeMarkdownTableLayoutMetrics(
+            headers = wideHeaders,
+            rows = wideRows,
+            availableWidthDp = 320f,
+        )
+        assertEquals(7, wideMetrics.columnWidthsDp.size)
+        assertTrue(wideMetrics.horizontalScrollRequired)
+        assertTrue(wideMetrics.totalTableWidthDp > 320f)
+    }
 }

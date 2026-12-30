@@ -63,6 +63,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.android.purebilibili.R
 import com.android.purebilibili.core.ai.AiImageAttachment
+import com.android.purebilibili.core.ai.AiProviderProfileSnapshot
 import com.android.purebilibili.core.ai.AiProviderSlotSnapshot
 import com.android.purebilibili.core.ai.AiReasoningEffort
 import com.android.purebilibili.core.ai.AiSkill
@@ -303,12 +304,15 @@ internal fun SettingsAssistantScreen(
         )
     }
     if (showModelSwitcher && assistant != null && state != null) {
+        val fetchedForActive = state.config?.let { cfg ->
+            state.fetchedModelsByProfileId[cfg.activeProfileId] ?: state.fetchedModelsByProvider[cfg.provider]
+        }.orEmpty()
         AssistantProviderQuickSwitchSheet(
             config = state.config,
-            slots = state.configuredSlots,
+            profiles = state.configuredProfiles,
             turns = state.turns,
             draft = state.draft,
-            fetchedModels = state.config?.let { state.fetchedModelsByProvider[it.provider] }.orEmpty(),
+            fetchedModels = fetchedForActive,
             fetchingModels = state.fetchingModels,
             busy = state.generating || state.switchingProvider,
             onDismiss = { showModelSwitcher = false },
@@ -317,9 +321,9 @@ internal fun SettingsAssistantScreen(
                 assistant.switchModel(modelId)
             },
             onFetchModels = assistant::fetchModelsForCurrentProvider,
-            onSwitchProvider = { provider ->
+            onSwitchProfile = { profileId ->
                 showModelSwitcher = false
-                assistant.switchProvider(provider)
+                assistant.switchProfile(profileId)
             },
             onOpenCatalog = {
                 showModelSwitcher = false
@@ -353,10 +357,12 @@ internal fun SettingsAssistantScreen(
     val regenerateTurn = regenerateTargetTurnId?.let { id -> state?.turns?.firstOrNull { it.id == id } }
     if (regenerateTurn != null && assistant != null && state?.config != null) {
         val activeConfig = state.config
+        val fetchedForActive = state.fetchedModelsByProfileId[activeConfig.activeProfileId]
+            ?: state.fetchedModelsByProvider[activeConfig.provider].orEmpty()
         AssistantRegenerateModelSheet(
             config = activeConfig,
-            slots = state.configuredSlots,
-            fetchedModels = state.fetchedModelsByProvider[activeConfig.provider].orEmpty(),
+            profiles = state.configuredProfiles,
+            fetchedModels = fetchedForActive,
             busy = state.generating || state.switchingProvider,
             onDismiss = { regenerateTargetTurnId = null },
             onRegenerateWithModel = { targetModel ->
@@ -375,7 +381,7 @@ internal fun SettingsAssistantScreen(
                     )
                 }
             },
-            onRegenerateWithProvider = { targetProvider ->
+            onRegenerateWithProfile = { targetProfileId ->
                 regenerateTargetTurnId = null
                 scope.launch {
                     val matched = withContext(Dispatchers.Default) {
@@ -387,7 +393,7 @@ internal fun SettingsAssistantScreen(
                         results = matched,
                         entries = matched.toContextEntries(settingsState),
                         settingsState = settingsState,
-                        overrideProvider = targetProvider,
+                        overrideProfileId = targetProfileId,
                     )
                 }
             },
@@ -654,11 +660,8 @@ private fun AssistantChangePlanDialog(
     AppAlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         title = {
-            val titleText = if (actionableCount > 1) {
-                "${stringResource(R.string.settings_ai_action_preview_title)}（$actionableCount 项）"
-            } else {
-                stringResource(R.string.settings_ai_action_preview_title)
-            }
+            val baseTitle = plan.title.ifBlank { stringResource(R.string.settings_ai_action_preview_title) }
+            val titleText = if (actionableCount > 1) "$baseTitle（$actionableCount 项）" else baseTitle
             AppText(titleText)
         },
         text = {
@@ -666,6 +669,13 @@ private fun AssistantChangePlanDialog(
                 modifier = Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                if (plan.title.isNotBlank() && plan.summary.isNotBlank()) {
+                    AppText(
+                        text = plan.summary,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = AppContentColors.secondaryText(),
+                    )
+                }
                 plan.items.forEach { item ->
                     AssistantChangeItemSummaryRow(item = item)
                 }
@@ -790,7 +800,7 @@ private fun AssistantResetDialog(onDismiss: () -> Unit, onConfirm: () -> Unit) {
 @Composable
 private fun AssistantProviderQuickSwitchSheet(
     config: SettingsAssistantModelConfig?,
-    slots: List<AiProviderSlotSnapshot>,
+    profiles: List<AiProviderProfileSnapshot>,
     turns: List<AssistantTurn>,
     draft: String,
     fetchedModels: List<String>,
@@ -799,17 +809,17 @@ private fun AssistantProviderQuickSwitchSheet(
     onDismiss: () -> Unit,
     onSwitchModel: (String) -> Unit,
     onFetchModels: () -> Unit,
-    onSwitchProvider: (AssistantProvider) -> Unit,
+    onSwitchProfile: (String) -> Unit,
     onOpenCatalog: () -> Unit,
     onOpenFullConfig: () -> Unit,
 ) {
-    val activeModels = remember(config?.provider, config?.model, fetchedModels) {
+    val activeModels = remember(config?.provider, config?.model, config?.savedModels, fetchedModels) {
         if (config == null) emptyList()
-        else (listOf(config.model) + fetchedModels + config.provider.recommendedModels)
+        else (listOf(config.model) + config.savedModels + fetchedModels + config.provider.recommendedModels)
             .map { it.trim() }
             .filter { it.isNotEmpty() }
             .distinct()
-            .take(10)
+            .take(12)
     }
     val activeSpec = if (config != null && config.isReady) {
         rememberAiModelNativeSpec(
@@ -869,7 +879,7 @@ private fun AssistantProviderQuickSwitchSheet(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     AppText(
-                        text = "${config.provider.displayName()} 模型快切",
+                        text = "${config.profileName.ifBlank { config.provider.displayName() }} 模型快切",
                         style = MaterialTheme.typography.labelLarge,
                         color = AppContentColors.secondaryText(),
                     )
@@ -918,35 +928,38 @@ private fun AssistantProviderQuickSwitchSheet(
                     }
                 }
             }
-            if (slots.isNotEmpty()) {
+            if (profiles.isNotEmpty()) {
                 AppText(
-                    text = "已配置服务商",
+                    text = "已配置服务商（${profiles.size}）",
                     style = MaterialTheme.typography.labelLarge,
                     color = AppContentColors.secondaryText(),
                 )
                 AppPreferenceGroup {
-                    slots.forEach { slot ->
-                        val vendor = inferAiProviderSlotVendor(slot.provider, slot.endpoint, slot.model)
+                    profiles.forEach { snap ->
+                        val p = snap.profile
+                        val vendor = inferAiProviderSlotVendor(p.provider, p.endpoint, p.model)
                         val slotSpec = rememberAiModelNativeSpec(
-                            modelId = slot.model,
-                            provider = slot.provider,
-                            endpoint = slot.endpoint,
+                            modelId = p.model,
+                            provider = p.provider,
+                            endpoint = p.endpoint,
                         )
                         val specSummary = remember(slotSpec) {
                             formatAiModelNativeInlineSummary(slotSpec, includeOutput = false, maxFeatureCount = 3)
                         }
                         val subtitle = buildString {
-                            append(slot.model)
+                            append(p.apiFormat.shortLabel)
+                            append(" · ")
+                            append(p.model)
                             if (specSummary.isNotEmpty()) append(" · ").append(specSummary)
-                            if (slot.isActive) append(" · 当前使用")
+                            if (snap.isActive) append(" · 当前使用")
                         }
                         AppPreference(
-                            title = slot.provider.displayName(),
+                            title = snap.displayName,
                             subtitle = subtitle,
                             leadingContent = {
                                 AiProviderLogoBadge(vendor = vendor, size = 26.dp)
                             },
-                            trailingContent = if (slot.isActive) {
+                            trailingContent = if (snap.isActive) {
                                 {
                                     AppIcon(
                                         imageVector = rememberSettingsVector(R.drawable.ph_check_24, R.drawable.ms_check_24),
@@ -959,8 +972,8 @@ private fun AssistantProviderQuickSwitchSheet(
                             showChevron = false,
                             onClick = if (busy) null else {
                                 {
-                                    if (slot.isActive) onDismiss()
-                                    else onSwitchProvider(slot.provider)
+                                    if (snap.isActive) onDismiss()
+                                    else onSwitchProfile(snap.id)
                                 }
                             },
                         )
@@ -1563,13 +1576,7 @@ private fun AssistantChatHeaderBar(
             )
             if (contextUsage != null && contextUsage.activeHistoryTurns > 0) {
                 if (nativeSpec.contextWindowLabel != null) {
-                    val featOnly = nativeSpec.orderedFeatures.take(3).joinToString("/") { it.shortLabel }
-                    buildString {
-                        append("约 ${contextUsage.estimatedLabel}/${nativeSpec.contextWindowLabel} 上下文")
-                        if (featOnly.isNotEmpty()) append(" · ").append(featOnly)
-                    }
-                } else if (base.isNotEmpty()) {
-                    "约 ${contextUsage.estimatedLabel} · $base"
+                    "约 ${contextUsage.estimatedLabel}/${nativeSpec.contextWindowLabel} 上下文"
                 } else {
                     "约 ${contextUsage.estimatedLabel} tokens"
                 }
@@ -1617,7 +1624,7 @@ private fun AssistantChatHeaderBar(
                     AppText(
                         text = when {
                             switching -> "切换模型中…"
-                            ready && config != null -> "${config.provider.displayName()} · ${config.model}"
+                            ready && config != null -> "${config.profileName.ifBlank { config.provider.displayName() }} · ${config.model}"
                             else -> "尚未配置模型 · 点此配置"
                         },
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
@@ -2415,6 +2422,17 @@ private fun AssistantTurnCard(
                     onToggle = { showToolTrace = !showToolTrace },
                 )
             }
+            if (turn.answer.isNotEmpty() || turn.status == AssistantStatus.GENERATING) {
+                AssistantMarkdownContent(
+                    markdown = turn.answer,
+                    accentColor = accent,
+                    codeBgColor = codeBg,
+                    isStreaming = turn.status == AssistantStatus.GENERATING && turn.answer.isNotEmpty(),
+                    turnStateKey = "turn_${turn.id}",
+                    planBusy = planBusy,
+                    onIntelligentUiAction = onIntelligentUiAction,
+                )
+            }
             turn.videoCard?.let { card ->
                 AssistantVideoResults(card, onPlayVideos)
             } ?: if (turn.personalVideoCardOmitted) {
@@ -2434,24 +2452,26 @@ private fun AssistantTurnCard(
                     )
                 }
             }
-            if (turn.answer.isNotEmpty() || turn.status == AssistantStatus.GENERATING) {
-                AssistantMarkdownContent(
-                    markdown = turn.answer,
-                    accentColor = accent,
-                    codeBgColor = codeBg,
-                    isStreaming = turn.status == AssistantStatus.GENERATING && turn.answer.isNotEmpty(),
-                    turnStateKey = "turn_${turn.id}",
-                    planBusy = planBusy,
-                    onIntelligentUiAction = onIntelligentUiAction,
-                )
-            }
-            if (turn.status != AssistantStatus.GENERATING && turn.proposedPlan != null) {
-                AssistantProposedPlanCard(
-                    plan = turn.proposedPlan,
-                    planStatus = turn.planStatus,
-                    planBusy = planBusy,
-                    onOpenPlan = { onOpenProposedPlan(turn.proposedPlan) },
-                )
+            if (turn.status != AssistantStatus.GENERATING) {
+                val plans = turn.effectiveProposedPlans
+                when {
+                    plans.size > 1 -> AssistantMultiPlanSelectorCard(
+                        turnId = turn.id,
+                        plans = plans,
+                        statusForPlan = { turn.statusForPlan(it) },
+                        planBusy = planBusy,
+                        onOpenPlan = onOpenProposedPlan,
+                    )
+                    plans.size == 1 -> {
+                        val singlePlan = plans.first()
+                        AssistantProposedPlanCard(
+                            plan = singlePlan,
+                            planStatus = turn.statusForPlan(singlePlan.planId),
+                            planBusy = planBusy,
+                            onOpenPlan = { onOpenProposedPlan(singlePlan) },
+                        )
+                    }
+                }
             }
             if (turn.status != AssistantStatus.GENERATING && turn.proposedOrganizationPlan != null) {
                 AssistantPersonalOrganizationPlanCard(
@@ -2498,8 +2518,18 @@ private fun AssistantTurnCard(
                 )
             }
             if (turn.status != AssistantStatus.GENERATING) {
+                val turnModelSpec = if (config != null) {
+                    rememberAiModelNativeSpec(
+                        modelId = turn.modelLabel.ifBlank { config.model },
+                        provider = config.provider,
+                        endpoint = config.endpoint,
+                    )
+                } else null
                 turn.usage?.takeIf { it.hasAnyData }?.let { usage ->
-                    AiChatUsageMetaRow(usage = usage)
+                    AiChatUsageMetaRow(
+                        usage = usage,
+                        contextWindowTokens = turnModelSpec?.contextWindowTokens,
+                    )
                 }
             }
             AssistantTurnFooterBar(
@@ -2737,6 +2767,103 @@ private fun AssistantTurnFooterBar(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AssistantMultiPlanSelectorCard(
+    turnId: Long,
+    plans: List<AssistantChangePlan>,
+    statusForPlan: (String) -> AssistantChangePlanStatus,
+    planBusy: Boolean,
+    onOpenPlan: (AssistantChangePlan) -> Unit,
+) {
+    val defaultIndex = remember(turnId, plans.size) {
+        plans.indexOfFirst { it.recommended }.takeIf { it >= 0 } ?: 0
+    }
+    var selectedIndex by rememberSaveable(turnId, plans.size) { mutableIntStateOf(defaultIndex) }
+    val safeIndex = selectedIndex.coerceIn(0, (plans.size - 1).coerceAtLeast(0))
+    val activePlan = plans[safeIndex]
+    val activeStatus = statusForPlan(activePlan.planId)
+    val actionableCount = activePlan.actionableItems.size
+    val statusBadge = when (activeStatus) {
+        AssistantChangePlanStatus.PROPOSED -> if (actionableCount > 0) "待确认" else "无需变更"
+        AssistantChangePlanStatus.APPLIED -> "已应用"
+        AssistantChangePlanStatus.UNDONE -> "已撤销"
+    }
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = AppSurfaceTokens.surfaceContainer(),
+        border = BorderStroke(0.75.dp, AppSurfaceTokens.outline().copy(alpha = 0.22f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                AppText(
+                    text = "可选配置方案（${plans.size} 套）",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                )
+                AppText(
+                    text = statusBadge,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (activeStatus == AssistantChangePlanStatus.APPLIED) AppContentColors.accent() else AppContentColors.secondaryText(),
+                )
+            }
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                plans.forEachIndexed { index, plan ->
+                    val chipStatus = statusForPlan(plan.planId)
+                    val baseLabel = plan.title.ifBlank { "方案 ${index + 1}" }
+                    val decoratedLabel = when {
+                        chipStatus == AssistantChangePlanStatus.APPLIED -> "$baseLabel · 已应用"
+                        plan.recommended -> "推荐 · $baseLabel"
+                        else -> baseLabel
+                    }
+                    AppFilterChip(
+                        selected = index == safeIndex,
+                        onClick = { selectedIndex = index },
+                        label = { AppText(decoratedLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    )
+                }
+            }
+            if (activePlan.summary.isNotBlank()) {
+                AppText(
+                    text = activePlan.summary,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AppContentColors.secondaryText(),
+                )
+            }
+            AssistantProposedPlanItemsList(items = activePlan.items)
+            val applyTitle = activePlan.title.ifBlank { "方案 ${safeIndex + 1}" }
+            if (actionableCount > 0 && activeStatus != AssistantChangePlanStatus.APPLIED) {
+                AppButton(
+                    enabled = !planBusy,
+                    onClick = { onOpenPlan(activePlan) },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
+                ) {
+                    AppText("确认并应用「$applyTitle」（$actionableCount 项）", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            } else if (activeStatus == AssistantChangePlanStatus.APPLIED) {
+                AppOutlinedButton(
+                    enabled = !planBusy,
+                    onClick = { onOpenPlan(activePlan) },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
+                ) {
+                    AppText("查看「$applyTitle」当前差异", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun AssistantProposedPlanCard(
     plan: AssistantChangePlan,
@@ -2766,7 +2893,7 @@ private fun AssistantProposedPlanCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 AppText(
-                    text = "建议的设置变更（${plan.items.size} 项）",
+                    text = plan.title.ifBlank { "建议的设置变更（${plan.items.size} 项）" },
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                 )
                 AppText(
@@ -2775,27 +2902,14 @@ private fun AssistantProposedPlanCard(
                     color = if (planStatus == AssistantChangePlanStatus.APPLIED) AppContentColors.accent() else AppContentColors.secondaryText(),
                 )
             }
-            plan.items.forEach { item ->
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    val valueLine = when {
-                        item.unavailableReason != null -> "${item.title} · 暂不可用（${item.unavailableReason}）"
-                        item.alreadyAtTarget -> "${item.title} · 已是「${item.targetDisplayValue}」"
-                        else -> "${item.title}：${item.currentDisplayValue} → ${item.targetDisplayValue}"
-                    }
-                    AppText(
-                        text = valueLine,
-                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                        color = if (item.unavailableReason != null) AppContentColors.error() else AppContentColors.primaryText(),
-                    )
-                    item.coupledHint?.let { hint ->
-                        AppText(
-                            text = "联动：$hint",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = AppContentColors.accent(),
-                        )
-                    }
-                }
+            if (plan.title.isNotBlank() && plan.summary.isNotBlank()) {
+                AppText(
+                    text = plan.summary,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AppContentColors.secondaryText(),
+                )
             }
+            AssistantProposedPlanItemsList(items = plan.items)
             if (actionableCount > 0 && planStatus != AssistantChangePlanStatus.APPLIED) {
                 AppButton(
                     enabled = !planBusy,
@@ -2814,6 +2928,35 @@ private fun AssistantProposedPlanCard(
                     modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
                 ) {
                     AppText("查看当前设置差异")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AssistantProposedPlanItemsList(
+    items: List<AssistantSettingChangeItem>,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        items.forEach { item ->
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                val valueLine = when {
+                    item.unavailableReason != null -> "${item.title} · 暂不可用（${item.unavailableReason}）"
+                    item.alreadyAtTarget -> "${item.title} · 已是「${item.targetDisplayValue}」"
+                    else -> "${item.title}：${item.currentDisplayValue} → ${item.targetDisplayValue}"
+                }
+                AppText(
+                    text = valueLine,
+                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                    color = if (item.unavailableReason != null) AppContentColors.error() else AppContentColors.primaryText(),
+                )
+                item.coupledHint?.let { hint ->
+                    AppText(
+                        text = "联动：$hint",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = AppContentColors.accent(),
+                    )
                 }
             }
         }

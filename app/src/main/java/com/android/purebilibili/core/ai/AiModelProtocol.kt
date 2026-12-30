@@ -781,27 +781,13 @@ internal fun isLocalAiHost(rawHost: String): Boolean {
     return rawHost == "localhost" || rawHost == "::1" || rawHost == "127.0.0.1"
 }
 
-internal fun isLocalAiHttpEndpoint(endpoint: String): Boolean {
-    val raw = endpoint.trim().let { if (it.endsWith("#") && it.indexOf('#') == it.lastIndex) it.dropLast(1) else it }
-    val url = raw.toHttpUrlOrNull() ?: return false
-    return !url.isHttps && url.scheme == "http" && isLocalAiHost(url.host)
-}
+internal fun isLocalAiHttpEndpoint(endpoint: String): Boolean =
+    isLocalOrPrivateAiHttpEndpoint(endpoint)
 
-internal fun requiresApiKeyForEndpoint(endpoint: String): Boolean = !isLocalAiHttpEndpoint(endpoint)
+internal fun requiresApiKeyForEndpoint(endpoint: String): Boolean = !isLocalOrPrivateAiHttpEndpoint(endpoint)
 
-internal fun validateAiEndpoint(endpoint: String): String {
-    val trimmed = endpoint.trim()
-    val url = trimmed.toHttpUrlOrNull() ?: throw AiConfigException(AiConfigErrorKind.INVALID_URL)
-    if (url.username.isNotEmpty() || url.password.isNotEmpty() || url.fragment != null || url.query != null) {
-        throw AiConfigException(AiConfigErrorKind.INVALID_URL)
-    }
-    if (!url.isHttps && !isLocalAiHost(url.host)) {
-        throw AiConfigException(AiConfigErrorKind.INSECURE_PUBLIC_HTTP)
-    }
-    return trimmed
-}
-
-private val versionedBasePathSuffixRegex = Regex("""(?:/v\d+(?:beta)?(?:/openai)?|/openai)$""", RegexOption.IGNORE_CASE)
+internal fun validateAiEndpoint(endpoint: String): String =
+    validateOpenAiCompatibleEndpoint(endpoint)
 
 /**
  * 将用户输入的 Base URL 或完整聊天地址规范化为最终 Chat Completions 请求地址：
@@ -811,46 +797,14 @@ private val versionedBasePathSuffixRegex = Regex("""(?:/v\d+(?:beta)?(?:/openai)
  * - 版本化基路径（如 `/v1`、`/v1beta/openai`、`/paas/v4`）自动补全 `/chat/completions`；
  * - 其他自定义基路径自动补全 `/v1/chat/completions`。
  */
-internal fun normalizeAiChatEndpoint(rawInput: String): String {
-    val trimmed = rawInput.trim()
-    if (trimmed.isEmpty()) throw AiConfigException(AiConfigErrorKind.INVALID_URL)
-    val forceExact = trimmed.endsWith("#") && trimmed.indexOf('#') == trimmed.lastIndex
-    val stripped = if (forceExact) trimmed.dropLast(1).trimEnd() else trimmed
-    val validated = validateAiEndpoint(stripped)
-    if (forceExact) return validated
-
-    val url = validated.toHttpUrlOrNull() ?: throw AiConfigException(AiConfigErrorKind.INVALID_URL)
-    val path = url.encodedPath.trimEnd('/')
-    val normalizedPath = when {
-        path.endsWith("/chat/completions") || path.endsWith("/completions") -> path
-        path.isEmpty() -> "/v1/chat/completions"
-        versionedBasePathSuffixRegex.containsMatchIn(path) -> "$path/chat/completions"
-        else -> "$path/v1/chat/completions"
-    }
-    if (normalizedPath == url.encodedPath) return validated
-    return url.newBuilder().encodedPath(normalizedPath).query(null).fragment(null).build().toString()
-}
+internal fun normalizeAiChatEndpoint(rawInput: String): String =
+    normalizeAiEndpointForFormat(rawInput, AiApiFormat.OPENAI_CHAT)
 
 internal fun previewNormalizedAiChatEndpoint(rawInput: String): String? =
-    runCatching { normalizeAiChatEndpoint(rawInput) }.getOrNull()
+    previewNormalizedAiEndpointForFormat(rawInput, AiApiFormat.OPENAI_CHAT)
 
-internal fun resolveAiModelsEndpoint(chatEndpoint: String): String {
-    val trimmed = chatEndpoint.trim()
-    val forceExact = trimmed.endsWith("#") && trimmed.indexOf('#') == trimmed.lastIndex
-    val cleanInput = if (forceExact) trimmed.dropLast(1).trimEnd() else trimmed
-    val validated = validateAiEndpoint(cleanInput)
-    val url = validated.toHttpUrlOrNull() ?: throw AiConfigException(AiConfigErrorKind.INVALID_URL)
-    val path = url.encodedPath.trimEnd('/')
-    val modelsPath = when {
-        path.endsWith("/chat/completions") -> path.removeSuffix("/chat/completions") + "/models"
-        path.endsWith("/completions") -> path.removeSuffix("/completions") + "/models"
-        path.endsWith("/models") -> path
-        path.isEmpty() -> "/v1/models"
-        versionedBasePathSuffixRegex.containsMatchIn(path) -> "$path/models"
-        else -> "$path/v1/models"
-    }
-    return url.newBuilder().encodedPath(modelsPath).query(null).fragment(null).build().toString()
-}
+internal fun resolveAiModelsEndpoint(chatEndpoint: String): String =
+    resolveAiModelsEndpointForFormat(chatEndpoint, AiApiFormat.OPENAI_CHAT)
 
 internal data class AiClipboardImportSuggestion(
     val provider: AiModelProvider? = null,

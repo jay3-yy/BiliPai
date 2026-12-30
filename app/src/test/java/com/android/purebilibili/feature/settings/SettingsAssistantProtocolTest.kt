@@ -20,16 +20,17 @@ class SettingsAssistantProtocolTest {
             "http://127.0.0.1:11434/v1/chat/completions",
             validateAssistantEndpoint("http://127.0.0.1:11434/v1/chat/completions"),
         )
-        for (host in listOf("192.168.1.20", "10.0.0.5", "172.16.1.2", "model.local", "model.lan", "x.localhost")) {
-            assertFailsWith<AssistantConfigException> { validateAssistantEndpoint("http://$host/v1") }
+        for (host in listOf("192.168.1.20", "10.0.0.5", "172.16.1.2", "model.local", "model.lan")) {
+            assertEquals("http://$host/v1", validateAssistantEndpoint("http://$host/v1"))
         }
+        assertFailsWith<AssistantConfigException> { validateAssistantEndpoint("http://x.localhost/v1") }
         assertFailsWith<AssistantConfigException> { validateAssistantEndpoint("https://example.com/api?key=secret") }
         assertTrue(isLocalHttpEndpoint("http://[::1]:11434/v1"))
         assertEquals(
             "http://localhost:8000/v1/chat/completions",
             validateAssistantEndpoint("http://localhost:8000/v1/chat/completions"),
         )
-        assertFalse(isLocalHttpEndpoint("http://10.0.0.5:8080/v1/chat/completions"))
+        assertTrue(isLocalHttpEndpoint("http://10.0.0.5:8080/v1/chat/completions"))
         assertFalse(isLocalHttpEndpoint("https://192.168.1.20/v1/chat/completions"))
 
         val publicHttp = runCatching { validateAssistantEndpoint("http://example.com/v1/chat/completions") }.exceptionOrNull()

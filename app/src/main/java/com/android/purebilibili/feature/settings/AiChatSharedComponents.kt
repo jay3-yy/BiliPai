@@ -49,12 +49,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.android.purebilibili.R
 import com.android.purebilibili.core.ai.AiTokenUsage
+import com.android.purebilibili.core.ai.formatAiTokenCount
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.AppSurfaceTokens
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppIconButton
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
+import java.util.Locale
 
 /**
  * 统一的 AI 思考过程折叠条，在设置页助手与视频伴侣弹窗间共用。
@@ -382,71 +384,94 @@ internal fun formatAiUsageTokenCount(tokens: Int): String = when {
  * 统一的 AI 单轮用量与提示词缓存命中率详情条，在设置页助手与视频伴侣弹窗共用。
  */
 @OptIn(ExperimentalLayoutApi::class)
+internal fun formatAiContextWindowUsageLabel(
+    promptTokens: Int,
+    contextWindowTokens: Int?,
+): String? {
+    if (promptTokens <= 0 || contextWindowTokens == null || contextWindowTokens <= 0) return null
+    val windowLabel = formatAiTokenCount(contextWindowTokens) ?: return null
+    val pct = (promptTokens.toDouble() * 100.0) / contextWindowTokens.toDouble()
+    val pctText = when {
+        pct < 1.0 -> "<1%"
+        pct < 10.0 -> String.format(Locale.ROOT, "%.1f%%", pct)
+        else -> "${pct.toInt().coerceAtMost(100)}%"
+    }
+    return "上下文 ${formatAiUsageTokenCount(promptTokens)}/$windowLabel ($pctText)"
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AiChatUsageMetaRow(
     usage: AiTokenUsage,
+    contextWindowTokens: Int? = null,
     modifier: Modifier = Modifier,
 ) {
     if (!usage.hasAnyData) return
     val accent = AppContentColors.accent()
     val cacheHitRate = usage.cacheHitRatePercent
-    val tokenSummary = buildList {
-        if (usage.promptTokens > 0) add("输入 ${formatAiUsageTokenCount(usage.promptTokens)}")
+    val contextLabel = remember(usage.promptTokens, contextWindowTokens) {
+        formatAiContextWindowUsageLabel(usage.promptTokens, contextWindowTokens)
+    }
+
+    FlowRow(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (usage.promptTokens > 0) {
+            UsageMetaPill(text = "输入 ${formatAiUsageTokenCount(usage.promptTokens)}")
+        }
         if (usage.completionTokens > 0) {
             val outText = if (usage.reasoningTokens > 0) {
-                "输出 ${formatAiUsageTokenCount(usage.completionTokens)}（思考 ${formatAiUsageTokenCount(usage.reasoningTokens)}）"
+                "输出 ${formatAiUsageTokenCount(usage.completionTokens)} · 思考 ${formatAiUsageTokenCount(usage.reasoningTokens)}"
             } else {
                 "输出 ${formatAiUsageTokenCount(usage.completionTokens)}"
             }
-            add(outText)
+            UsageMetaPill(text = outText)
         }
-        if (isEmpty() && usage.effectiveTotalTokens > 0) {
-            add("总计 ${formatAiUsageTokenCount(usage.effectiveTotalTokens)}")
+        if (usage.promptTokens <= 0 && usage.completionTokens <= 0 && usage.effectiveTotalTokens > 0) {
+            UsageMetaPill(text = "总计 ${formatAiUsageTokenCount(usage.effectiveTotalTokens)}")
         }
-    }.joinToString(" · ")
-
-    FlowRow(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        if (tokenSummary.isNotEmpty()) {
-            Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = AppSurfaceTokens.surfaceContainer(),
-            ) {
-                AppText(
-                    text = tokenSummary,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = AppContentColors.secondaryText(),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                )
-            }
+        if (contextLabel != null) {
+            UsageMetaPill(text = contextLabel)
         }
         if (cacheHitRate != null) {
             val hit = cacheHitRate > 0
             val cacheLabel = when {
-                hit -> "缓存命中 $cacheHitRate%（${formatAiUsageTokenCount(usage.cachedPromptTokens)}）"
+                hit -> "缓存命中 $cacheHitRate% (${formatAiUsageTokenCount(usage.cachedPromptTokens)})"
                 usage.cacheCreationTokens > 0 -> "缓存写入 ${formatAiUsageTokenCount(usage.cacheCreationTokens)}"
                 else -> "缓存 0%"
             }
-            Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = if (hit) accent.copy(alpha = 0.12f) else AppSurfaceTokens.surfaceContainer(),
-            ) {
-                AppText(
-                    text = cacheLabel,
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontWeight = if (hit) FontWeight.Medium else FontWeight.Normal,
-                    ),
-                    color = if (hit) accent else AppContentColors.secondaryText(),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                )
-            }
+            UsageMetaPill(
+                text = cacheLabel,
+                highlighted = hit,
+                accent = accent,
+            )
         }
+    }
+}
+
+@Composable
+private fun UsageMetaPill(
+    text: String,
+    highlighted: Boolean = false,
+    accent: Color = AppContentColors.accent(),
+) {
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = if (highlighted) accent.copy(alpha = 0.13f) else AppSurfaceTokens.surfaceContainer(),
+    ) {
+        AppText(
+            text = text,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = if (highlighted) FontWeight.Medium else FontWeight.Normal,
+            ),
+            color = if (highlighted) accent else AppContentColors.secondaryText(),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+        )
     }
 }

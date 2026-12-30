@@ -1,12 +1,15 @@
 package com.android.purebilibili.feature.settings
 
 import android.app.Application
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.android.purebilibili.core.store.TokenManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -36,32 +39,39 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.purebilibili.R
+import com.android.purebilibili.core.ai.AiPendingImportBus
+import com.android.purebilibili.core.ai.AiProviderProfile
+import com.android.purebilibili.core.ai.AiProviderProfileSnapshot
+import com.android.purebilibili.core.ai.AiSceneId
+import com.android.purebilibili.core.ai.newAiProfileId
+import com.android.purebilibili.core.ai.previewNormalizedAiEndpointForFormat
+import com.android.purebilibili.core.ai.requiresApiKeyForEndpoint
 import com.android.purebilibili.core.plugin.BuiltinPlugin
 import com.android.purebilibili.core.plugin.BuiltinPluginIds
 import com.android.purebilibili.core.plugin.PluginInfo
+import com.android.purebilibili.core.store.TokenManager
 import com.android.purebilibili.core.ui.AppAlertDialog
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.AppDialogAction
 import com.android.purebilibili.core.ui.AppDialogActionTone
+import com.android.purebilibili.core.ui.LocalBottomBarContentPadding
 import com.android.purebilibili.core.ui.components.AppButton
 import com.android.purebilibili.core.ui.components.AppFilterChip
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppIconButton
 import com.android.purebilibili.core.ui.components.AppOutlinedButton
 import com.android.purebilibili.core.ui.components.AppOutlinedTextField
+import com.android.purebilibili.core.ui.transition.SharedCardContainerHost
+import com.android.purebilibili.core.ui.transition.sharedCardContainerBounds
 import com.android.purebilibili.core.ui.components.AppPreference
 import com.android.purebilibili.core.ui.components.AppPreferenceGroup
-import com.android.purebilibili.core.ui.components.AppSegmentOption
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
-import com.android.purebilibili.core.util.localizedString
+import com.android.purebilibili.feature.settings.ui.SettingsPageScaffold
 import com.android.purebilibili.plugin.sdk.PluginCapability
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 internal fun settingsAssistantEnabled(plugins: List<PluginInfo>): Boolean? =
     plugins.firstOrNull { it.plugin.id == BuiltinPluginIds.SETTINGS_ASSISTANT }?.enabled
@@ -94,8 +104,8 @@ internal fun assistantConfigErrorMessageRes(kind: AssistantConfigErrorKind): Int
 internal object SettingsAssistantPlugin : BuiltinPlugin {
     override val id = BuiltinPluginIds.SETTINGS_ASSISTANT
     override val name get() = "BiliPai AI"
-    override val description get() = "导入自己的 API Key，不限话题自由对话并支持自定义提示词；按需自动查改 BiliPai 设置，视频页可直接附带视频上下文自由提问。"
-    override val version = "2.0.0"
+    override val description get() = "全面开放多服务商、多协议与模型导入配置（兼容 Magpie / CC Switch / JSON / TOML / 局域网模型）；支持分场景独立绑定与批量并发测速。"
+    override val version = "2.1.0"
     override val capabilityManifest: com.android.purebilibili.plugin.sdk.PluginCapabilityManifest
         get() = super<BuiltinPlugin>.capabilityManifest.copy(capabilities = setOf(PluginCapability.NETWORK))
 
@@ -123,13 +133,13 @@ internal object SettingsAssistantPlugin : BuiltinPlugin {
         onOpenAssistantChat: (() -> Unit)?,
     ) {
         var loaded by remember(app) {
-            mutableStateOf<Pair<SettingsAssistantModelConfig, Map<AssistantProvider, com.android.purebilibili.core.ai.AiProviderSlotSnapshot>>?>(null)
+            mutableStateOf<Triple<SettingsAssistantModelConfig, List<AiProviderProfileSnapshot>, Map<AiSceneId, String>>?>(null)
         }
         var failed by remember { mutableStateOf(false) }
         LaunchedEffect(app) {
             try {
-                SettingsAssistantStore.slotsFlow(app).collect { pair ->
-                    loaded = pair
+                SettingsAssistantStore.profilesWithBindingsFlow(app).collect { triple ->
+                    loaded = triple
                     failed = false
                 }
             } catch (cancel: CancellationException) {
@@ -141,11 +151,12 @@ internal object SettingsAssistantPlugin : BuiltinPlugin {
         if (failed && loaded == null) {
             AppText(stringResource(R.string.settings_ai_assistant_load_error), modifier = modifier)
         }
-        loaded?.let { (active, slots) ->
+        loaded?.let { (active, profiles, sceneBindings) ->
             AssistantModelForm(
                 app = app,
                 saved = active,
-                slots = slots,
+                profiles = profiles,
+                sceneBindings = sceneBindings,
                 modifier = modifier,
                 onOpenAssistantChat = onOpenAssistantChat,
             )
@@ -154,614 +165,638 @@ internal object SettingsAssistantPlugin : BuiltinPlugin {
 }
 
 @Composable
-private fun AssistantModelForm(
-    app: Application,
-    saved: SettingsAssistantModelConfig,
-    slots: Map<AssistantProvider, com.android.purebilibili.core.ai.AiProviderSlotSnapshot>,
-    modifier: Modifier,
+internal fun AiModelSettingsHostScreen(
+    onBack: () -> Unit,
     onOpenAssistantChat: (() -> Unit)? = null,
 ) {
+    val app = LocalContext.current.applicationContext as Application
+    val identity by TokenManager.accountIdentity.collectAsStateWithLifecycle()
+    androidx.compose.runtime.key(identity) {
+        AiModelSettingsAccountHost(
+            app = app,
+            onBack = onBack,
+            onOpenAssistantChat = onOpenAssistantChat,
+        )
+    }
+}
+
+@Composable
+private fun AiModelSettingsAccountHost(
+    app: Application,
+    onBack: () -> Unit,
+    onOpenAssistantChat: (() -> Unit)?,
+) {
+    var loaded by remember(app) {
+        mutableStateOf<Triple<SettingsAssistantModelConfig, List<AiProviderProfileSnapshot>, Map<AiSceneId, String>>?>(null)
+    }
+    var failed by remember { mutableStateOf(false) }
+    LaunchedEffect(app) {
+        try {
+            SettingsAssistantStore.profilesWithBindingsFlow(app).collect { triple ->
+                loaded = triple
+                failed = false
+            }
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            failed = true
+        }
+    }
+    val bottomContentPadding = LocalBottomBarContentPadding.current
+    val currentLoaded = loaded
+    if (currentLoaded == null) {
+        SettingsPageScaffold(
+            title = SettingsAssistantPlugin.name,
+            onBack = onBack,
+            backContentDescription = stringResource(R.string.common_back),
+            bottomContentPadding = bottomContentPadding + 16.dp,
+            scrollHost = SettingsPageScrollHost.External,
+        ) {
+            AppText(
+                text = if (failed) stringResource(R.string.settings_ai_assistant_load_error)
+                else stringResource(R.string.w16a_calculating_dots),
+                modifier = Modifier.padding(16.dp),
+                color = AppContentColors.secondaryText(),
+            )
+        }
+        return
+    }
+
+    val (saved, profiles, sceneBindings) = currentLoaded
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val store = remember(saved.identity) { SettingsAssistantStore(saved.identity) }
-    var provider by rememberSaveable(saved.identity) { mutableStateOf(saved.provider) }
-    var endpoint by rememberSaveable(saved.identity) { mutableStateOf(saved.endpoint) }
-    var model by rememberSaveable(saved.identity) { mutableStateOf(saved.model) }
-    var apiKey by remember { mutableStateOf("") }
-    var showApiKey by remember { mutableStateOf(false) }
-    var saving by remember { mutableStateOf(false) }
-    var testing by remember { mutableStateOf(false) }
-    var fetchingModels by remember { mutableStateOf(false) }
-    var fetchedModels by remember(provider, endpoint) { mutableStateOf<List<String>>(emptyList()) }
-    var showAllModelsDialog by remember { mutableStateOf(false) }
-    var showPresetPicker by remember { mutableStateOf(false) }
-    var showImportPasteDialog by remember { mutableStateOf(false) }
-    var importPasteInitialText by remember { mutableStateOf("") }
-    var importPasteError by remember { mutableStateOf<String?>(null) }
-    var pendingImportPreview by remember { mutableStateOf<PendingAiImportPreview?>(null) }
-    var latencyByProvider by remember(saved.identity) {
-        mutableStateOf<Map<AssistantProvider, AiProviderLatencyState>>(emptyMap())
-    }
-    var confirmClearKey by remember { mutableStateOf(false) }
-    var affectedScenesForClear by remember { mutableStateOf<List<com.android.purebilibili.core.ai.AiSceneId>>(emptyList()) }
-    var feedback by remember { mutableStateOf<AssistantFormFeedback?>(null) }
-
-    fun selectProviderForEdit(selected: AssistantProvider) {
-        provider = selected
-        val slot = slots[selected]
-        endpoint = slot?.endpoint?.ifBlank { selected.endpoint } ?: selected.endpoint
-        model = slot?.model?.ifBlank { selected.defaultModel } ?: selected.defaultModel
-        apiKey = ""
-        showApiKey = false
-        feedback = null
+    val controller = remember(saved.identity) {
+        val initial = profiles.firstOrNull { it.isActive }?.profile
+            ?: profiles.firstOrNull()?.profile
+            ?: AiProviderProfile(
+                id = saved.activeProfileId.ifBlank { newAiProfileId() },
+                name = saved.profileName.ifBlank { saved.provider.displayName(context) },
+                provider = saved.provider,
+                apiFormat = saved.apiFormat,
+                endpoint = saved.endpoint,
+                fallbackEndpoints = saved.fallbackEndpoints,
+                model = saved.model,
+                savedModels = saved.savedModels,
+                customHeaders = saved.customHeaders,
+                timeoutSeconds = saved.timeoutSeconds,
+                customTemperature = saved.customTemperature,
+                topP = saved.topP,
+                maxOutputTokens = saved.maxOutputTokens,
+                extraBodyJson = saved.extraBodyJson,
+            )
+        AiModelConfigFormController(app, context, scope, store, initial)
     }
 
-    fun tryOpenImportPreview(raw: String): Boolean {
-        val parsed = com.android.purebilibili.core.ai.parseClipboardAiImport(raw) ?: return false
-        val targetProvider = parsed.provider ?: provider
-        val existingSlot = slots[targetProvider]
-        val resolvedEndpoint = parsed.endpoint
-            ?: existingSlot?.endpoint?.ifBlank { targetProvider.endpoint }
-            ?: targetProvider.endpoint
-        val resolvedModel = parsed.model
-            ?: existingSlot?.model?.ifBlank { targetProvider.defaultModel }
-            ?: targetProvider.defaultModel
-        pendingImportPreview = PendingAiImportPreview(
-            suggestion = parsed,
-            targetProvider = targetProvider,
-            resolvedEndpoint = resolvedEndpoint,
-            resolvedModel = resolvedModel,
-            resolvedApiKey = parsed.apiKey.orEmpty(),
-            willOverwriteExisting = existingSlot?.isReady == true,
-        )
-        showImportPasteDialog = false
-        importPasteError = null
-        return true
+    DisposableEffect(controller) {
+        onDispose { controller.dispose() }
     }
 
-    val selectedSlot = slots[provider]
-    val normalizedPreview = remember(endpoint) {
-        com.android.purebilibili.core.ai.previewNormalizedAiChatEndpoint(endpoint)
-    }
-    val effectiveEndpoint = normalizedPreview ?: endpoint.trim()
-    val isLocalLoopback = !com.android.purebilibili.core.ai.requiresApiKeyForEndpoint(effectiveEndpoint)
-    val slotHasKey = selectedSlot?.hasApiKey == true
-    val keepKey = slotHasKey && effectiveEndpoint == selectedSlot?.endpoint
-    val busy = saving || testing || fetchingModels
-    val hasAuthOrLocal = keepKey || apiKey.isNotBlank() || isLocalLoopback
-    val canFetchModels = !busy && normalizedPreview != null && hasAuthOrLocal
-    val canSubmit = canFetchModels && model.isNotBlank()
-    val isSwitchingSavedProvider = provider != saved.provider &&
-        selectedSlot?.isReady == true &&
-        effectiveEndpoint == selectedSlot.endpoint &&
-        model.trim() == selectedSlot.model &&
-        apiKey.isBlank()
+    val openDetailRef = remember { arrayOfNulls<(AiSettingsSubDestination) -> Unit>(1) }
+    val closeDetailRef = remember { arrayOfNulls<() -> Unit>(1) }
+    val replaceDetailRef = remember { arrayOfNulls<(AiSettingsSubDestination) -> Unit>(1) }
 
+    val incomingDeepLink by AiPendingImportBus.pendingRawImport.collectAsStateWithLifecycle()
+    LaunchedEffect(incomingDeepLink) {
+        val raw = AiPendingImportBus.consume() ?: return@LaunchedEffect
+        closeDetailRef[0]?.invoke()
+        if (!controller.tryOpenImportPreview(raw)) {
+            controller.importInitialText = raw
+            controller.importError = "未能从链接中解析出有效配置，请检查后重试。"
+            controller.showImportDialog = true
+        }
+    }
+
+    val normalizedPreview = remember(controller.endpoint, controller.apiFormat) {
+        previewNormalizedAiEndpointForFormat(controller.endpoint, controller.apiFormat)
+    }
+    val effectiveEndpoint = normalizedPreview ?: controller.endpoint.trim()
+
+    SharedCardContainerHost(
+        saver = aiSettingsSubDestinationSaver,
+        keyOf = { it.sourceKey },
+        content = { openDetail, _ ->
+            openDetailRef[0] = openDetail
+            AiModelOverviewPage(
+                app = app,
+                context = context,
+                saved = saved,
+                profiles = profiles,
+                sceneBindings = sceneBindings,
+                controller = controller,
+                bottomContentPadding = bottomContentPadding,
+                onBack = onBack,
+                onOpenAssistantChat = onOpenAssistantChat,
+                onOpenPresetPicker = { sourceKey ->
+                    openDetail(AiSettingsSubDestination(AiSettingsSubPage.PRESET_PICKER, sourceKey))
+                },
+                onOpenProfileEditor = { target ->
+                    controller.loadProfile(target)
+                    openDetail(
+                        AiSettingsSubDestination(
+                            page = AiSettingsSubPage.PROFILE_EDITOR,
+                            sourceKey = aiProfileCardSharedKey(target.id),
+                        ),
+                    )
+                },
+                onDuplicateAndEdit = { snap ->
+                    controller.duplicateProfile(snap)
+                    openDetail(
+                        AiSettingsSubDestination(
+                            page = AiSettingsSubPage.PROFILE_EDITOR,
+                            sourceKey = aiProfileCardSharedKey(snap.id),
+                        ),
+                    )
+                },
+            )
+        },
+        destination = { target, closeDetail, replaceDetail, _, destinationModifier ->
+            closeDetailRef[0] = closeDetail
+            replaceDetailRef[0] = replaceDetail
+            when (target.page) {
+                AiSettingsSubPage.PRESET_PICKER -> AiPresetPickerPage(
+                    bottomContentPadding = bottomContentPadding,
+                    onBack = closeDetail,
+                    onSelectPreset = { preset ->
+                        controller.applyPreset(preset)
+                        replaceDetail(
+                            AiSettingsSubDestination(
+                                page = AiSettingsSubPage.PROFILE_EDITOR,
+                                sourceKey = target.sourceKey,
+                                cameFromPresetPicker = true,
+                            ),
+                        )
+                    },
+                    onCreateBlankCustom = {
+                        controller.createBlankCustom()
+                        replaceDetail(
+                            AiSettingsSubDestination(
+                                page = AiSettingsSubPage.PROFILE_EDITOR,
+                                sourceKey = target.sourceKey,
+                                cameFromPresetPicker = true,
+                            ),
+                        )
+                    },
+                    onOpenImport = {
+                        val clip = readClipboardText(context).orEmpty().trim()
+                        if (clip.isEmpty() || !controller.tryOpenImportPreview(clip)) {
+                            controller.importInitialText = clip
+                            controller.importError = null
+                            controller.showImportDialog = true
+                        }
+                    },
+                    modifier = destinationModifier,
+                )
+
+                AiSettingsSubPage.PROFILE_EDITOR, AiSettingsSubPage.OVERVIEW -> {
+                    val backFromEditor: () -> Unit = {
+                        if (target.cameFromPresetPicker) {
+                            replaceDetail(
+                                AiSettingsSubDestination(
+                                    page = AiSettingsSubPage.PRESET_PICKER,
+                                    sourceKey = target.sourceKey,
+                                ),
+                            )
+                        } else {
+                            controller.feedback = null
+                            closeDetail()
+                        }
+                    }
+                    BackHandler(enabled = target.cameFromPresetPicker) {
+                        backFromEditor()
+                    }
+                    AiProfileEditorPage(
+                        context = context,
+                        saved = saved,
+                        profiles = profiles,
+                        controller = controller,
+                        bottomContentPadding = bottomContentPadding,
+                        onBack = backFromEditor,
+                        onOpenPresetPicker = {
+                            replaceDetail(
+                                AiSettingsSubDestination(
+                                    page = AiSettingsSubPage.PRESET_PICKER,
+                                    sourceKey = target.sourceKey,
+                                ),
+                            )
+                        },
+                        onSavedAndDone = closeDetail,
+                        onCopyEndpoint = { ep ->
+                            if (copyText(context, ep)) {
+                                controller.feedback = AssistantFormFeedback(
+                                    R.string.settings_ai_assistant_endpoint_copied,
+                                    isSuccess = true,
+                                )
+                            }
+                        },
+                        onReadClipboard = { readClipboardText(context).orEmpty() },
+                        modifier = destinationModifier,
+                    )
+                }
+            }
+        },
+    )
+
+    AssistantModelFormDialogs(
+        app = app,
+        context = context,
+        store = store,
+        saved = saved,
+        profiles = profiles,
+        effectiveEndpoint = effectiveEndpoint,
+        controller = controller,
+        onPrefillOpenEditor = {
+            val dest = AiSettingsSubDestination(
+                page = AiSettingsSubPage.PROFILE_EDITOR,
+                sourceKey = AI_SETTINGS_SHARED_KEY_BOTTOM_ADD,
+            )
+            openDetailRef[0]?.invoke(dest) ?: replaceDetailRef[0]?.invoke(dest)
+        },
+        onImportCompleted = { closeDetailRef[0]?.invoke() },
+    )
+}
+
+@Composable
+private fun AiModelOverviewPage(
+    app: Application,
+    context: Context,
+    saved: SettingsAssistantModelConfig,
+    profiles: List<AiProviderProfileSnapshot>,
+    sceneBindings: Map<AiSceneId, String>,
+    controller: AiModelConfigFormController,
+    bottomContentPadding: androidx.compose.ui.unit.Dp,
+    onBack: () -> Unit,
+    onOpenAssistantChat: (() -> Unit)?,
+    onOpenPresetPicker: (String) -> Unit,
+    onOpenProfileEditor: (AiProviderProfile) -> Unit,
+    onDuplicateAndEdit: (AiProviderProfileSnapshot) -> Unit,
+) {
+    SettingsPageScaffold(
+        title = SettingsAssistantPlugin.name,
+        onBack = onBack,
+        backContentDescription = stringResource(R.string.plug_back_to_plugins),
+        bottomContentPadding = bottomContentPadding + 16.dp,
+        scrollHost = SettingsPageScrollHost.LazyColumn,
+        actions = {
+            AppIconButton(
+                enabled = !controller.busy,
+                onClick = { onOpenPresetPicker(AI_SETTINGS_SHARED_KEY_TOP_ADD) },
+                modifier = sharedCardContainerBounds(
+                    modifier = Modifier.size(48.dp),
+                    key = AI_SETTINGS_SHARED_KEY_TOP_ADD,
+                ),
+            ) {
+                AppIcon(
+                    imageVector = rememberSettingsVector(R.drawable.ph_plus_24, R.drawable.ms_add_24),
+                    contentDescription = "新建服务商配置",
+                )
+            }
+        },
+        lazyListContent = {
+            item(key = "overview_body", contentType = "overview_body") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .imePadding(),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    if (onOpenAssistantChat != null) {
+                        AppPreferenceGroup {
+                            val activeLabel = saved.profileName.ifBlank { saved.provider.displayName() }
+                            AppPreference(
+                                title = if (saved.isReady) "打开 BiliPai AI 对话" else "BiliPai AI（尚未配置模型）",
+                                subtitle = if (saved.isReady) {
+                                    "全局默认：$activeLabel（${saved.apiFormat.shortLabel}）· ${saved.model}。不限话题自由发挥，支持分场景独立绑定与视频页伴读。"
+                                } else {
+                                    "点击下方「导入」或「+ 新建」配置自己的模型（支持 Magpie / CC Switch / JSON / TOML / 局域网模型）。"
+                                },
+                                onClick = onOpenAssistantChat,
+                            )
+                        }
+                    }
+
+                    controller.feedback?.let { fb ->
+                        val text = when {
+                            !fb.rawMessage.isNullOrBlank() -> fb.rawMessage
+                            fb.formatArg != null -> stringResource(fb.messageRes, fb.formatArg)
+                            else -> stringResource(fb.messageRes)
+                        }
+                        AppText(
+                            text = text,
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (fb.isSuccess) AppContentColors.accent() else AppContentColors.error(),
+                        )
+                    }
+
+                    AiProfileSwitchboardSection(
+                        profiles = profiles,
+                        sceneBindings = sceneBindings,
+                        editingProfileId = "",
+                        latencyByProfileId = controller.latencyByProfileId,
+                        sortMode = controller.sortMode,
+                        batchTesting = controller.batchTesting,
+                        batchTestDone = controller.batchTestDone,
+                        batchTestTotal = controller.batchTestTotal,
+                        busy = controller.busy,
+                        onSortModeChange = { controller.sortMode = it },
+                        onBatchTestToggle = { controller.toggleBatchSpeedTest(profiles) },
+                        onQuickSwitch = controller::quickSwitch,
+                        onTestProfile = controller::testSingleProfile,
+                        onEditProfile = { snap -> onOpenProfileEditor(snap.profile) },
+                        onMoveProfile = controller::moveProfile,
+                        onDuplicateProfile = onDuplicateAndEdit,
+                        onExportProfile = { controller.exportTargets = listOf(it) },
+                        onDeleteProfile = { controller.deleteTarget = it },
+                        onOpenImport = {
+                            val clip = readClipboardText(context).orEmpty().trim()
+                            if (clip.isEmpty() || !controller.tryOpenImportPreview(clip)) {
+                                controller.importInitialText = clip
+                                controller.importError = null
+                                controller.showImportDialog = true
+                            }
+                        },
+                        onOpenPresetPicker = { onOpenPresetPicker(AI_SETTINGS_SHARED_KEY_BOTTOM_ADD) },
+                        onExportAll = { if (profiles.isNotEmpty()) controller.exportTargets = profiles },
+                    )
+
+                    AiSceneBindingsSection(
+                        globalActive = saved,
+                        profiles = profiles,
+                        sceneBindings = sceneBindings,
+                        busy = controller.busy,
+                        onBindScene = controller::bindScene,
+                    )
+
+                    AssistantModelCapabilitiesSection(
+                        model = saved.model,
+                        endpoint = saved.endpoint,
+                        reasoningEffort = saved.reasoningEffort,
+                        temperaturePreset = saved.temperaturePreset,
+                        busy = controller.busy,
+                        provider = saved.provider,
+                        onChangePrefs = controller::updateGenerationPrefs,
+                    )
+
+                    AssistantSkillsManagerSection(
+                        app = app,
+                        identity = saved.identity,
+                        busy = controller.busy,
+                        onFeedback = { msg, ok ->
+                            controller.feedback = AssistantFormFeedback(messageRes = 0, isSuccess = ok, rawMessage = msg)
+                        },
+                    )
+
+                    AssistantCustomPromptSection(
+                        savedPrompt = saved.customSystemPrompt,
+                        busy = controller.busy,
+                        onSavePrompt = controller::saveCustomPrompt,
+                    )
+                }
+            }
+        },
+    )
+}
+
+@Composable
+private fun AssistantModelForm(
+    app: Application,
+    saved: SettingsAssistantModelConfig,
+    profiles: List<AiProviderProfileSnapshot>,
+    sceneBindings: Map<AiSceneId, String>,
+    modifier: Modifier,
+    onOpenAssistantChat: (() -> Unit)? = null,
+) {
+    // 兼容旧嵌入式调用方：渲染精简入口
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val store = remember(saved.identity) { SettingsAssistantStore(saved.identity) }
+    val controller = remember(saved.identity) {
+        val initial = profiles.firstOrNull { it.isActive }?.profile
+            ?: profiles.firstOrNull()?.profile
+            ?: AiProviderProfile(
+                id = saved.activeProfileId.ifBlank { newAiProfileId() },
+                name = saved.profileName.ifBlank { saved.provider.displayName(context) },
+                provider = saved.provider,
+                apiFormat = saved.apiFormat,
+                endpoint = saved.endpoint,
+                model = saved.model,
+            )
+        AiModelConfigFormController(app, context, scope, store, initial)
+    }
+    DisposableEffect(controller) { onDispose { controller.dispose() } }
     Column(modifier.imePadding(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        // 统一 BiliPai AI 入口卡片：配好自己的 API Key 后即可在任意场景自由使用
         if (onOpenAssistantChat != null) {
             AppPreferenceGroup {
                 AppPreference(
                     title = if (saved.isReady) "打开 BiliPai AI 对话" else "BiliPai AI（尚未配置模型）",
-                    subtitle = if (saved.isReady) {
-                        "当前模型：${saved.provider.displayName()} · ${saved.model}。不限话题自由发挥，随口即可查/改 BiliPai 设置，视频页点右上角 ✨ 也可直接结合视频提问。"
-                    } else {
-                        "在下方导入或配置自己的 API Key 即可全应用通用（支持自由对话、查改设置与视频页自由提问）。"
-                    },
+                    subtitle = saved.model,
                     onClick = onOpenAssistantChat,
                 )
             }
         }
-        // CC Switch 风格服务商切换面板：已配置卡片一键启用、实时测速、智能导入预览与预设添加
-        AiProviderSwitchboardSection(
-            slots = slots,
-            editingProvider = provider,
-            latencyByProvider = latencyByProvider,
-            busy = busy,
-            onQuickSwitch = { target ->
-                saving = true
-                feedback = null
-                scope.launch {
-                    try {
-                        val updated = withContext(Dispatchers.IO) {
-                            store.switchActiveProvider(app, target)
-                        }
-                        provider = updated.provider
-                        endpoint = updated.endpoint
-                        model = updated.model
-                        apiKey = ""
-                        showApiKey = false
-                        feedback = AssistantFormFeedback(
-                            messageRes = 0,
-                            isSuccess = true,
-                            rawMessage = "已切换当前服务商为 ${target.displayName(context)}（${updated.model}）",
-                        )
-                    } catch (cancel: CancellationException) {
-                        throw cancel
-                    } catch (error: Exception) {
-                        val res = (error as? AssistantConfigException)?.let { assistantConfigErrorMessageRes(it.kind) }
-                            ?: R.string.settings_ai_assistant_save_error
-                        feedback = AssistantFormFeedback(res, isSuccess = false)
-                    } finally {
-                        saving = false
-                    }
-                }
-            },
-            onTestSlot = { target ->
-                val slot = slots[target] ?: return@AiProviderSwitchboardSection
-                latencyByProvider = latencyByProvider + (target to AiProviderLatencyState.Testing)
-                scope.launch {
-                    try {
-                        val latencyMs = store.measureConnectionLatencyMs(
-                            context = app,
-                            endpoint = slot.endpoint,
-                            model = slot.model,
-                            apiKey = "",
-                            provider = target,
-                        )
-                        latencyByProvider = latencyByProvider + (target to AiProviderLatencyState.Success(latencyMs))
-                    } catch (cancel: CancellationException) {
-                        throw cancel
-                    } catch (error: Exception) {
-                        latencyByProvider = latencyByProvider + (target to AiProviderLatencyState.Failed(assistantErrorMessageRes(error)))
-                    }
-                }
-            },
-            onEditSlot = { target ->
-                if (provider != target) {
-                    selectProviderForEdit(target)
-                }
-            },
-            onOpenImport = {
-                val clip = readClipboardText(context).orEmpty().trim()
-                if (clip.isNotEmpty() && tryOpenImportPreview(clip)) {
-                    // 剪贴板已直接命中有效配置，直接弹出预览确认框
-                } else {
-                    importPasteInitialText = clip
-                    importPasteError = null
-                    showImportPasteDialog = true
-                }
-            },
-            onOpenPresetPicker = { showPresetPicker = true },
-        )
+    }
+}
 
-        // ① 服务商与接口地址（所有预设均支持编辑中转 Base URL 并实时预览最终路径）
-        AssistantProviderSection(
-            provider = provider,
-            slots = slots,
-            endpoint = endpoint,
-            model = model,
-            normalizedPreview = normalizedPreview,
-            busy = busy,
-            showLocalHttpHint = isLocalLoopback,
-            onProviderChange = { selected ->
-                if (provider != selected) {
-                    selectProviderForEdit(selected)
-                }
-            },
-            onEndpointChange = { next ->
-                val prevNormalized = com.android.purebilibili.core.ai.previewNormalizedAiChatEndpoint(endpoint)
-                val nextNormalized = com.android.purebilibili.core.ai.previewNormalizedAiChatEndpoint(next)
-                if (nextNormalized != prevNormalized && next.trim() != endpoint.trim()) {
-                    apiKey = ""
-                    showApiKey = false
-                }
-                endpoint = next
-                feedback = null
-            },
-            onResetDefaultEndpoint = {
-                if (provider != AssistantProvider.CUSTOM) {
-                    endpoint = provider.endpoint
-                    apiKey = ""
-                    showApiKey = false
-                    feedback = null
-                }
-            },
-            onCopyEndpoint = {
-                if (copyText(context, effectiveEndpoint)) {
-                    feedback = AssistantFormFeedback(R.string.settings_ai_assistant_endpoint_copied, isSuccess = true)
-                }
-            },
+@Composable
+internal fun AssistantFormActionFooter(
+    feedback: AssistantFormFeedback?,
+    canSubmit: Boolean,
+    testing: Boolean,
+    busy: Boolean,
+    hasExistingSnapshot: Boolean,
+    canSaveAsNew: Boolean,
+    slotHasKey: Boolean,
+    onTest: () -> Unit,
+    onSave: () -> Unit,
+    onSaveAsNew: () -> Unit,
+    onRequestClearKey: () -> Unit,
+) {
+    feedback?.let {
+        val text = when {
+            !it.rawMessage.isNullOrBlank() -> it.rawMessage
+            it.formatArg != null -> stringResource(it.messageRes, it.formatArg)
+            else -> stringResource(it.messageRes)
+        }
+        AppText(
+            text = text,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            style = MaterialTheme.typography.bodySmall,
+            color = if (it.isSuccess) AppContentColors.accent() else AppContentColors.error(),
         )
-
-        // ② API Key（按主流依赖顺序紧跟地址之后，填完立即解锁下方拉取模型；本地回环可留空）
-        AssistantKeySection(
-            apiKey = apiKey,
-            showApiKey = showApiKey,
-            keepKey = keepKey,
-            savedHasKey = slotHasKey,
-            isLocalLoopback = isLocalLoopback,
-            configChanged = slotHasKey && (!keepKey || selectedSlot?.model != model.trim() || apiKey.isNotBlank()),
-            busy = busy,
-            onApiKeyChange = {
-                apiKey = it
-                feedback = null
-            },
-            onToggleVisible = { showApiKey = !showApiKey },
-            onPasteKey = {
-                val pasted = readClipboardText(context)?.trim().orEmpty()
-                if (pasted.isNotEmpty()) {
-                    apiKey = pasted
-                    feedback = null
-                }
-            },
-        )
-
-        // ③ 模型选择（已解锁拉取模型，且预设更换中转站时仍保留推荐芯片）
-        AssistantModelSection(
-            provider = provider,
-            endpoint = effectiveEndpoint,
-            model = model,
-            fetchedModels = fetchedModels,
-            busy = busy,
-            fetchingModels = fetchingModels,
-            canFetchModels = canFetchModels,
-            onModelChange = {
-                model = it
-                feedback = null
-            },
-            onFetchModels = {
-                val targetEndpoint = endpoint.trim()
-                val key = apiKey.trim()
-                fetchingModels = true
-                feedback = null
-                scope.launch {
-                    try {
-                        val list = store.fetchModels(app, targetEndpoint, key, provider)
-                        fetchedModels = list
-                        if (list.isEmpty()) {
-                            feedback = AssistantFormFeedback(R.string.settings_ai_assistant_models_empty, isSuccess = false)
-                        } else {
-                            if (model.isBlank()) model = list.first()
-                            val sampleIds = list.take(3).joinToString("、")
-                            val moreSuffix = if (list.size > 3) " 等" else ""
-                            feedback = AssistantFormFeedback(
-                                messageRes = 0,
-                                isSuccess = true,
-                                rawMessage = "已获取 ${list.size} 个模型（具体编号：$sampleIds$moreSuffix）",
-                            )
-                        }
-                    } catch (cancel: CancellationException) {
-                        throw cancel
-                    } catch (error: Exception) {
-                        feedback = AssistantFormFeedback(assistantErrorMessageRes(error), isSuccess = false)
-                    } finally {
-                        fetchingModels = false
-                    }
-                }
-            },
-            onShowAllModels = { showAllModelsDialog = true },
-        )
-
-        feedback?.let {
-            val text = when {
-                !it.rawMessage.isNullOrBlank() -> it.rawMessage
-                it.formatArg != null -> stringResource(it.messageRes, it.formatArg)
-                else -> stringResource(it.messageRes)
-            }
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        AppOutlinedButton(
+            enabled = canSubmit,
+            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+            onClick = onTest,
+        ) {
             AppText(
-                text = text,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                style = MaterialTheme.typography.bodySmall,
-                color = if (it.isSuccess) AppContentColors.accent() else AppContentColors.error(),
+                stringResource(
+                    if (testing) R.string.settings_ai_assistant_testing
+                    else R.string.settings_ai_assistant_test_connection,
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
-
-        // ④ 测试与保存 / 一键切换已配置服务商
+        AppButton(
+            enabled = canSubmit,
+            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+            onClick = onSave,
+        ) {
+            AppText(
+                stringResource(R.string.settings_ai_assistant_save_config),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+    if (hasExistingSnapshot) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             AppOutlinedButton(
-                enabled = canSubmit,
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                onClick = {
-                    val targetEndpoint = endpoint.trim()
-                    val targetModel = model.trim()
-                    val key = apiKey.trim()
-                    testing = true
-                    feedback = null
-                    latencyByProvider = latencyByProvider + (provider to AiProviderLatencyState.Testing)
-                    scope.launch {
-                        try {
-                            val latencyMs = store.measureConnectionLatencyMs(app, targetEndpoint, targetModel, key, provider)
-                            latencyByProvider = latencyByProvider + (provider to AiProviderLatencyState.Success(latencyMs))
-                            feedback = AssistantFormFeedback(
-                                messageRes = 0,
-                                isSuccess = true,
-                                rawMessage = "连接成功（延迟 ${latencyMs} ms）",
-                            )
-                        } catch (cancel: CancellationException) {
-                            throw cancel
-                        } catch (error: Exception) {
-                            val errRes = assistantErrorMessageRes(error)
-                            latencyByProvider = latencyByProvider + (provider to AiProviderLatencyState.Failed(errRes))
-                            feedback = AssistantFormFeedback(errRes, isSuccess = false)
-                        } finally {
-                            testing = false
-                        }
-                    }
-                },
+                enabled = canSaveAsNew,
+                modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+                onClick = onSaveAsNew,
             ) {
-                AppText(
-                    stringResource(
-                        if (testing) R.string.settings_ai_assistant_testing
-                        else R.string.settings_ai_assistant_test_connection,
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                AppText("另存为新配置", maxLines = 1)
             }
-            AppButton(
-                enabled = canSubmit,
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                onClick = {
-                    val targetEndpoint = endpoint.trim()
-                    val targetModel = model.trim()
-                    val key = apiKey.trim()
-                    saving = true
-                    feedback = null
-                    scope.launch {
-                        try {
-                            val updated = withContext(Dispatchers.IO) {
-                                store.saveForProvider(app, provider, targetEndpoint, targetModel, key)
-                            }
-                            endpoint = updated.endpoint
-                            model = updated.model
-                            apiKey = ""
-                            showApiKey = false
-                            feedback = AssistantFormFeedback(R.string.settings_ai_assistant_saved, isSuccess = true)
-                        } catch (cancel: CancellationException) {
-                            throw cancel
-                        } catch (error: Exception) {
-                            val res = (error as? AssistantConfigException)?.let { assistantConfigErrorMessageRes(it.kind) }
-                                ?: R.string.settings_ai_assistant_save_error
-                            feedback = AssistantFormFeedback(res, isSuccess = false)
-                        } finally {
-                            saving = false
-                        }
-                    }
-                },
-            ) {
-                AppText(
-                    if (isSwitchingSavedProvider) "切换并生效"
-                    else stringResource(R.string.settings_ai_assistant_save_config),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            if (slotHasKey) {
+                AppTextButton(
+                    enabled = !busy,
+                    modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+                    onClick = onRequestClearKey,
+                ) {
+                    AppText(stringResource(R.string.settings_ai_assistant_clear_key), color = AppContentColors.error())
+                }
             }
         }
-
-        if (slotHasKey) {
-            AppTextButton(
-                enabled = !busy,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                onClick = {
-                    scope.launch {
-                        affectedScenesForClear = try {
-                            if (provider == saved.provider) {
-                                store.listAffectedScenesForKeyClear(app)
-                            } else {
-                                emptyList()
-                            }
-                        } catch (cancel: CancellationException) {
-                            throw cancel
-                        } catch (_: Exception) {
-                            feedback = AssistantFormFeedback(R.string.settings_ai_assistant_load_error, isSuccess = false)
-                            return@launch
-                        }
-                        confirmClearKey = true
-                    }
-                },
-            ) {
-                AppText(stringResource(R.string.settings_ai_assistant_clear_key), color = AppContentColors.error())
-            }
-        }
-
-        // ⑤ 模型能力与生成参数（按厂商官方文档控制思考强度 + 创意度，默认留空兼容全部推理模型）
-        AssistantModelCapabilitiesSection(
-            model = model.trim().ifBlank { saved.model },
-            endpoint = effectiveEndpoint.ifBlank { saved.endpoint },
-            reasoningEffort = saved.reasoningEffort,
-            temperaturePreset = saved.temperaturePreset,
-            busy = busy,
-            provider = provider,
-            onChangePrefs = { nextEffort, nextTemp ->
-                saving = true
-                feedback = null
-                scope.launch {
-                    try {
-                        withContext(Dispatchers.IO) {
-                            store.saveGenerationPrefs(app, nextEffort, nextTemp)
-                        }
-                        feedback = AssistantFormFeedback(
-                            messageRes = 0,
-                            isSuccess = true,
-                            rawMessage = "已更新生成参数（${nextEffort.label} · ${nextTemp.label}）",
-                        )
-                    } catch (cancel: CancellationException) {
-                        throw cancel
-                    } catch (_: Exception) {
-                        feedback = AssistantFormFeedback(R.string.settings_ai_assistant_save_error, isSuccess = false)
-                    } finally {
-                        saving = false
-                    }
-                }
-            },
-        )
-
-        // ⑥ Skills 技能管理（内置场景技能 + 粘贴导入标准 SKILL.md）
-        AssistantSkillsManagerSection(
-            app = app,
-            identity = saved.identity,
-            busy = busy,
-            onFeedback = { msg, ok ->
-                feedback = AssistantFormFeedback(messageRes = 0, isSuccess = ok, rawMessage = msg)
-            },
-        )
-
-        // ⑦ 自定义系统提示词（自由定制 AI 风格与行为，全应用通用）
-        AssistantCustomPromptSection(
-            savedPrompt = saved.customSystemPrompt,
-            busy = busy,
-            onSavePrompt = { nextPrompt ->
-                saving = true
-                feedback = null
-                scope.launch {
-                    try {
-                        withContext(Dispatchers.IO) {
-                            store.saveCustomSystemPrompt(app, nextPrompt)
-                        }
-                        feedback = AssistantFormFeedback(
-                            messageRes = 0,
-                            isSuccess = true,
-                            rawMessage = if (nextPrompt.isBlank()) "已恢复默认自由提示词" else "已保存自定义系统提示词",
-                        )
-                    } catch (cancel: CancellationException) {
-                        throw cancel
-                    } catch (error: Exception) {
-                        feedback = AssistantFormFeedback(
-                            messageRes = 0,
-                            isSuccess = false,
-                            rawMessage = error.message ?: "保存提示词失败",
-                        )
-                    } finally {
-                        saving = false
-                    }
-                }
-            },
-        )
     }
+}
 
-    if (showPresetPicker) {
-        AiProviderPresetPickerDialog(
-            slots = slots,
-            onDismiss = { showPresetPicker = false },
-            onSelectProvider = { chosen ->
-                showPresetPicker = false
-                selectProviderForEdit(chosen)
-            },
-            onSelectOllamaLocal = {
-                showPresetPicker = false
-                provider = AssistantProvider.CUSTOM
-                endpoint = "http://127.0.0.1:11434/v1"
-                model = ""
-                apiKey = ""
-                showApiKey = false
-                feedback = AssistantFormFeedback(
-                    messageRes = 0,
-                    isSuccess = true,
-                    rawMessage = "已填入 Ollama 本地地址，点击「获取模型」即可拉取本机已安装模型。",
-                )
-            },
-        )
-    }
-
-    if (showImportPasteDialog) {
-        AiImportPasteDialog(
-            initialText = importPasteInitialText,
-            errorText = importPasteError,
+@Composable
+private fun AssistantModelFormDialogs(
+    app: Application,
+    context: Context,
+    store: SettingsAssistantStore,
+    saved: SettingsAssistantModelConfig,
+    profiles: List<AiProviderProfileSnapshot>,
+    effectiveEndpoint: String,
+    controller: AiModelConfigFormController,
+    onPrefillOpenEditor: () -> Unit = {},
+    onImportCompleted: () -> Unit = {},
+) {
+    if (controller.showImportDialog) {
+        AiUniversalImportDialog(
+            initialText = controller.importInitialText,
+            errorText = controller.importError,
             onReadClipboard = { readClipboardText(context).orEmpty().trim() },
             onDismiss = {
-                showImportPasteDialog = false
-                importPasteError = null
+                controller.showImportDialog = false
+                controller.importError = null
             },
             onParse = { raw ->
-                if (!tryOpenImportPreview(raw)) {
-                    importPasteError = "未识别到有效的接口地址、API Key 或 ccswitch:// 链接，请检查粘贴内容。"
+                if (!controller.tryOpenImportPreview(raw)) {
+                    controller.importError = "未识别到有效的 Magpie / CC Switch 链接、JSON、TOML、.env 或接口地址与 API Key。"
                 }
             },
         )
     }
 
-    pendingImportPreview?.let { preview ->
-        AiImportConfirmDialog(
-            preview = preview,
-            onDismiss = { pendingImportPreview = null },
-            onFillIntoFormOnly = {
-                provider = preview.targetProvider
-                endpoint = preview.resolvedEndpoint
-                model = preview.resolvedModel
-                apiKey = preview.resolvedApiKey
-                showApiKey = false
-                pendingImportPreview = null
-                feedback = AssistantFormFeedback(
-                    messageRes = 0,
-                    isSuccess = true,
-                    rawMessage = "已将导入内容预填到表单，核对后点击保存即可生效。",
+    controller.pendingImportBatch?.let { batch ->
+        AiBatchImportConfirmDialog(
+            batch = batch,
+            onDismiss = { controller.pendingImportBatch = null },
+            onFillSingleIntoForm = { item ->
+                controller.fillImportedCandidate(item)
+                onPrefillOpenEditor()
+            },
+            onConfirmImport = { selected, activateFirst ->
+                controller.confirmImportBatch(selected, activateFirst)
+                onImportCompleted()
+            },
+        )
+    }
+
+    controller.exportTargets?.let { targets ->
+        AiExportConfigDialog(
+            targetProfiles = targets,
+            onReadKeyForProfile = { id -> store.readProfileApiKeyForExport(app, id) },
+            onCopyResult = { exported ->
+                if (copyText(context, exported)) {
+                    controller.feedback = AssistantFormFeedback(0, true, rawMessage = "已复制导出配置到剪贴板")
+                }
+            },
+            onDismiss = { controller.exportTargets = null },
+        )
+    }
+
+    controller.deleteTarget?.let { target ->
+        AppAlertDialog(
+            onDismissRequest = { controller.deleteTarget = null },
+            title = { AppText("删除配置「${target.displayName}」？") },
+            text = {
+                AppText(
+                    if (target.isActive) {
+                        "将永久删除该配置及其加密保存的 API Key，若存在其他可用配置将自动回退，否则清空当前启用状态。"
+                    } else {
+                        "将永久删除该配置及其加密保存的 API Key，不影响当前正在使用的其他配置。"
+                    }
                 )
             },
-            onConfirmSave = { activateImmediately ->
-                pendingImportPreview = null
-                saving = true
-                feedback = null
-                scope.launch {
-                    try {
-                        val updated = withContext(Dispatchers.IO) {
-                            store.saveForProvider(
-                                context = app,
-                                provider = preview.targetProvider,
-                                endpoint = preview.resolvedEndpoint,
-                                model = preview.resolvedModel,
-                                apiKey = preview.resolvedApiKey,
-                                activate = activateImmediately,
-                            )
-                        }
-                        if (activateImmediately) {
-                            provider = updated.provider
-                            endpoint = updated.endpoint
-                            model = updated.model
-                            apiKey = ""
-                            showApiKey = false
-                        }
-                        feedback = AssistantFormFeedback(
-                            messageRes = 0,
-                            isSuccess = true,
-                            rawMessage = if (activateImmediately) {
-                                "已导入并切换至 ${preview.targetProvider.displayName(context)}（${preview.resolvedModel}）"
-                            } else {
-                                "已将 ${preview.targetProvider.displayName(context)} 加入服务商列表（当前使用保持不变）"
-                            },
-                        )
-                    } catch (cancel: CancellationException) {
-                        throw cancel
-                    } catch (error: Exception) {
-                        val res = (error as? AssistantConfigException)?.let { assistantConfigErrorMessageRes(it.kind) }
-                            ?: R.string.settings_ai_assistant_save_error
-                        feedback = AssistantFormFeedback(res, isSuccess = false)
-                    } finally {
-                        saving = false
-                    }
+            confirmButton = {
+                AppDialogAction(
+                    tone = AppDialogActionTone.DESTRUCTIVE,
+                    onClick = { controller.deleteProfileConfirmed(target, profiles) },
+                ) { AppText("删除") }
+            },
+            dismissButton = {
+                AppDialogAction(onClick = { controller.deleteTarget = null }) {
+                    AppText(stringResource(R.string.common_cancel))
                 }
             },
         )
     }
 
-    if (showAllModelsDialog && fetchedModels.isNotEmpty()) {
+    if (controller.showAllModelsDialog && controller.fetchedModels.isNotEmpty()) {
         AssistantModelPickerDialog(
-            provider = provider,
+            provider = controller.provider,
             endpoint = effectiveEndpoint,
-            models = fetchedModels,
-            selectedModel = model.trim(),
-            onDismiss = { showAllModelsDialog = false },
+            models = controller.fetchedModels,
+            selectedModel = controller.model.trim(),
+            savedModels = controller.savedModels,
+            onDismiss = { controller.showAllModelsDialog = false },
             onSelect = { chosen ->
-                model = chosen
-                feedback = null
-                showAllModelsDialog = false
+                controller.model = chosen
+                if (chosen !in controller.savedModels) {
+                    controller.savedModels = (listOf(chosen) + controller.savedModels).distinct()
+                }
+                controller.feedback = null
+                controller.showAllModelsDialog = false
             },
+            onTogglePin = controller::togglePinModel,
         )
     }
 
-    if (confirmClearKey) {
-        val sceneSummary = affectedScenesForClear.joinToString("、") { it.displayName }
+    if (controller.confirmClearKey) {
+        val sceneSummary = controller.affectedScenesForClear.joinToString("、") { it.displayName }
         AppAlertDialog(
-            onDismissRequest = { confirmClearKey = false },
+            onDismissRequest = { controller.confirmClearKey = false },
             title = { AppText(stringResource(R.string.settings_ai_assistant_clear_key)) },
             text = {
                 val baseHint = stringResource(R.string.settings_ai_assistant_clear_key_hint)
                 val fullHint = when {
-                    provider != saved.provider -> "仅清除 ${provider.displayName()} 已保存的密钥，不影响当前正在使用的服务商。"
-                    affectedScenesForClear.size > 1 -> "$baseHint\n\n将同时影响已授权场景：$sceneSummary，并立即取消正在进行的请求。"
+                    controller.editingProfileId != saved.activeProfileId ->
+                        "仅清除当前编辑配置已保存的密钥，不影响正在使用的其他配置。"
+                    controller.affectedScenesForClear.size > 1 ->
+                        "$baseHint\n\n将同时影响已授权场景：$sceneSummary，并立即取消正在进行的请求。"
                     else -> "$baseHint\n\n将取消正在进行的请求。"
                 }
                 AppText(fullHint)
@@ -769,29 +804,11 @@ private fun AssistantModelForm(
             confirmButton = {
                 AppDialogAction(
                     tone = AppDialogActionTone.DESTRUCTIVE,
-                    onClick = {
-                        confirmClearKey = false
-                        saving = true
-                        feedback = null
-                        scope.launch {
-                            try {
-                                store.clearApiKey(app, provider)
-                                apiKey = ""
-                                showApiKey = false
-                                feedback = AssistantFormFeedback(R.string.settings_ai_assistant_key_cleared, isSuccess = true)
-                            } catch (cancel: CancellationException) {
-                                throw cancel
-                            } catch (_: Exception) {
-                                feedback = AssistantFormFeedback(R.string.settings_ai_assistant_save_error, isSuccess = false)
-                            } finally {
-                                saving = false
-                            }
-                        }
-                    },
+                    onClick = controller::clearKeyConfirmed,
                 ) { AppText(stringResource(R.string.common_clear)) }
             },
             dismissButton = {
-                AppDialogAction(onClick = { confirmClearKey = false }) {
+                AppDialogAction(onClick = { controller.confirmClearKey = false }) {
                     AppText(stringResource(R.string.common_cancel))
                 }
             },
@@ -799,145 +816,40 @@ private fun AssistantModelForm(
     }
 }
 
-@Composable
-private fun AssistantProviderSection(
-    provider: AssistantProvider,
-    slots: Map<AssistantProvider, com.android.purebilibili.core.ai.AiProviderSlotSnapshot>,
-    endpoint: String,
-    model: String,
-    normalizedPreview: String?,
-    busy: Boolean,
-    showLocalHttpHint: Boolean,
-    onProviderChange: (AssistantProvider) -> Unit,
-    onEndpointChange: (String) -> Unit,
-    onResetDefaultEndpoint: () -> Unit,
-    onCopyEndpoint: () -> Unit,
-) {
-    val isModifiedPreset = provider != AssistantProvider.CUSTOM &&
-        endpoint.trim().isNotEmpty() &&
-        (normalizedPreview ?: endpoint.trim()) != provider.endpoint
-    val showPreviewLine = normalizedPreview != null && normalizedPreview != endpoint.trim()
-
-    AppPreferenceGroup {
-        SettingsSingleChoicePreference(
-            title = stringResource(R.string.settings_ai_assistant_provider),
-            subtitle = "各服务商独立保存密钥，支持随时切换或填写兼容中转站 Base URL",
-            leadingContent = {
-                AiProviderLogoBadge(
-                    vendor = com.android.purebilibili.core.ai.inferAiProviderSlotVendor(provider, endpoint, model),
-                    size = 24.dp,
-                )
-            },
-            optionLeading = { entry ->
-                val slot = slots[entry]
-                AiProviderLogoBadge(
-                    vendor = com.android.purebilibili.core.ai.inferAiProviderSlotVendor(
-                        entry,
-                        slot?.endpoint?.ifBlank { entry.endpoint } ?: entry.endpoint,
-                        slot?.model.orEmpty(),
-                    ),
-                    size = 22.dp,
-                )
-            },
-            options = AssistantProvider.entries.map { entry ->
-                val slot = slots[entry]
-                val suffix = when {
-                    slot?.isActive == true && slot.isReady -> " · 当前"
-                    slot?.isReady == true -> " · 已配置"
-                    else -> ""
-                }
-                AppSegmentOption(entry, "${entry.displayName()}$suffix")
-            },
-            selectedValue = provider,
-            enabled = !busy,
-            onSelectionChange = onProviderChange,
-        )
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                AppText(
-                    stringResource(R.string.settings_ai_assistant_endpoint),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = AppContentColors.secondaryText(),
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (isModifiedPreset) {
-                        AppTextButton(
-                            enabled = !busy,
-                            onClick = onResetDefaultEndpoint,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                            modifier = Modifier.heightIn(min = 36.dp),
-                        ) {
-                            AppText("恢复默认")
-                        }
-                    }
-                    AppIconButton(onClick = onCopyEndpoint, enabled = !busy, modifier = Modifier.size(40.dp)) {
-                        AppIcon(
-                            rememberSettingsVector(R.drawable.ph_copy_24, R.drawable.ms_content_copy_24),
-                            stringResource(R.string.settings_ai_assistant_copy_endpoint),
-                        )
-                    }
-                }
-            }
-            AppOutlinedTextField(
-                value = endpoint,
-                onValueChange = onEndpointChange,
-                placeholderText = provider.endpoint.ifBlank { "https://api.example.com/v1（支持仅填 Base URL）" },
-                enabled = !busy,
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-            )
-            if (showPreviewLine) {
-                AppText(
-                    text = "实际请求地址：$normalizedPreview（末尾加 # 可保留原路径）",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = AppContentColors.accent(),
-                )
-            }
-            if (showLocalHttpHint) {
-                AppText(
-                    stringResource(R.string.settings_ai_assistant_local_http_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = AppContentColors.secondaryText(),
-                )
-            }
-        }
-    }
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AssistantModelSection(
+internal fun AssistantModelSection(
     provider: AssistantProvider,
     endpoint: String,
     model: String,
+    savedModels: List<String>,
     fetchedModels: List<String>,
     busy: Boolean,
     fetchingModels: Boolean,
     canFetchModels: Boolean,
     onModelChange: (String) -> Unit,
+    onPinCurrentModel: () -> Unit,
+    onRemoveSavedModel: (String) -> Unit,
     onFetchModels: () -> Unit,
     onShowAllModels: () -> Unit,
 ) {
-    val chips = remember(provider, fetchedModels) {
-        (fetchedModels.ifEmpty { provider.recommendedModels }).distinct()
+    val chips = remember(provider, savedModels, fetchedModels) {
+        (savedModels + fetchedModels + provider.recommendedModels)
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
     }
     val visibleChips = remember(chips, model) {
         val current = model.trim()
-        val head = chips.take(8)
+        val head = chips.take(10)
         if (current.isNotEmpty() && current in chips && current !in head) {
-            listOf(current) + head.take(7)
+            listOf(current) + head.take(9)
         } else {
             head
         }
     }
+    val canPinCurrent = model.trim().isNotEmpty() && model.trim() !in savedModels
+
     AppPreferenceGroup {
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
@@ -952,42 +864,57 @@ private fun AssistantModelSection(
                     stringResource(R.string.settings_ai_assistant_model),
                     style = MaterialTheme.typography.titleSmall,
                 )
-                AppTextButton(
-                    enabled = canFetchModels,
-                    onClick = onFetchModels,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                    modifier = Modifier.heightIn(min = 40.dp),
-                ) {
-                    AppIcon(
-                        rememberSettingsVector(R.drawable.ph_arrows_clockwise_24, R.drawable.ms_refresh_24),
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    AppText(
-                        stringResource(
-                            if (fetchingModels) R.string.settings_ai_assistant_fetching_models
-                            else R.string.settings_ai_assistant_fetch_models,
-                        ),
-                        modifier = Modifier.padding(start = 6.dp),
-                    )
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (canPinCurrent) {
+                        AppTextButton(
+                            enabled = !busy,
+                            onClick = onPinCurrentModel,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                            modifier = Modifier.heightIn(min = 38.dp),
+                        ) {
+                            AppText("+ 收藏模型")
+                        }
+                    }
+                    AppTextButton(
+                        enabled = canFetchModels,
+                        onClick = onFetchModels,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier.heightIn(min = 38.dp),
+                    ) {
+                        AppIcon(
+                            rememberSettingsVector(R.drawable.ph_arrows_clockwise_24, R.drawable.ms_refresh_24),
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        AppText(
+                            stringResource(
+                                if (fetchingModels) R.string.settings_ai_assistant_fetching_models
+                                else R.string.settings_ai_assistant_fetch_models,
+                            ),
+                            modifier = Modifier.padding(start = 6.dp),
+                        )
+                    }
                 }
             }
             AppOutlinedTextField(
                 value = model,
                 onValueChange = onModelChange,
-                placeholderText = provider.defaultModel.ifBlank { "model-id" },
+                placeholderText = provider.defaultModel.ifBlank { "自由输入任意模型 ID，如 claude-sonnet-4-5 / gpt-5 / qwen3:14b" },
                 enabled = !busy,
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
             if (visibleChips.isNotEmpty()) {
-                if (fetchedModels.isNotEmpty()) {
-                    AppText(
-                        text = "已拉取 ${fetchedModels.size} 个模型，点击芯片即可填入具体模型编号：",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = AppContentColors.secondaryText(),
-                    )
+                val hint = when {
+                    fetchedModels.isNotEmpty() -> "已拉取 ${fetchedModels.size} 个远端模型，点选即可切换："
+                    savedModels.isNotEmpty() -> "已保存模型与推荐模型（对话页可一键快切）："
+                    else -> "推荐模型（也可自由输入任意模型编号）："
                 }
+                AppText(
+                    text = hint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AppContentColors.secondaryText(),
+                )
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -999,6 +926,7 @@ private fun AssistantModelSection(
                             provider = provider,
                             endpoint = endpoint,
                         )
+                        val isSavedPin = option in savedModels && option != model.trim()
                         AppFilterChip(
                             selected = model.trim() == option,
                             enabled = !busy,
@@ -1006,6 +934,20 @@ private fun AssistantModelSection(
                             leadingIcon = {
                                 AiProviderLogoBadge(vendor = chipSpec.vendor, size = 16.dp)
                             },
+                            trailingIcon = if (isSavedPin) {
+                                {
+                                    AppIconButton(
+                                        onClick = { onRemoveSavedModel(option) },
+                                        modifier = Modifier.size(18.dp),
+                                    ) {
+                                        AppIcon(
+                                            rememberSettingsVector(R.drawable.ph_x_24, R.drawable.ms_close_24),
+                                            contentDescription = "移除模型 $option",
+                                            modifier = Modifier.size(12.dp),
+                                        )
+                                    }
+                                }
+                            } else null,
                             label = {
                                 AppText(
                                     formatAiModelChipLabel(option, chipSpec),
@@ -1015,7 +957,7 @@ private fun AssistantModelSection(
                             },
                         )
                     }
-                    if (fetchedModels.size > visibleChips.size) {
+                    if (fetchedModels.isNotEmpty()) {
                         AppTextButton(
                             enabled = !busy,
                             onClick = onShowAllModels,
@@ -1031,7 +973,7 @@ private fun AssistantModelSection(
 }
 
 @Composable
-private fun AssistantKeySection(
+internal fun AssistantKeySection(
     apiKey: String,
     showApiKey: Boolean,
     keepKey: Boolean,
@@ -1070,7 +1012,7 @@ private fun AssistantKeySection(
                 value = apiKey,
                 onValueChange = onApiKeyChange,
                 placeholderText = when {
-                    isLocalLoopback -> "本地回环服务可留空（如 Ollama / llama.cpp）"
+                    isLocalLoopback -> "本地 / 局域网服务可留空（如 Ollama / LM Studio / Magpie）"
                     keepKey -> stringResource(R.string.settings_ai_assistant_api_key_hint)
                     else -> stringResource(R.string.settings_ai_assistant_api_key_placeholder)
                 },
@@ -1099,7 +1041,7 @@ private fun AssistantKeySection(
             )
             if (isLocalLoopback) {
                 AppText(
-                    "检测到本地回环地址：如服务未启用鉴权可直接留空，并直接拉取模型或保存。",
+                    "检测到本机或局域网地址：如服务未启用鉴权可直接留空，直接拉取模型或保存。",
                     style = MaterialTheme.typography.bodySmall,
                     color = AppContentColors.secondaryText(),
                 )
@@ -1127,8 +1069,10 @@ private fun AssistantModelPickerDialog(
     endpoint: String,
     models: List<String>,
     selectedModel: String,
+    savedModels: List<String>,
     onDismiss: () -> Unit,
     onSelect: (String) -> Unit,
+    onTogglePin: (String) -> Unit,
 ) {
     var filter by remember { mutableStateOf("") }
     val filtered = remember(models, filter) {
@@ -1148,7 +1092,7 @@ private fun AssistantModelPickerDialog(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Column(
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 340.dp).verticalScroll(rememberScrollState()),
                 ) {
                     filtered.forEach { option ->
                         val spec = rememberAiModelNativeSpec(
@@ -1164,6 +1108,7 @@ private fun AssistantModelPickerDialog(
                             )
                         }
                         val currentLabel = if (option == selectedModel) " · 当前已选" else ""
+                        val pinned = option in savedModels
                         val subtitle = buildString {
                             append(spec.vendor.displayName)
                             if (nativeSummary.isNotEmpty()) append(" · ").append(nativeSummary)
@@ -1175,6 +1120,15 @@ private fun AssistantModelPickerDialog(
                             leadingContent = {
                                 AiProviderLogoBadge(vendor = spec.vendor, size = 22.dp)
                             },
+                            trailingContent = {
+                                AppTextButton(
+                                    onClick = { onTogglePin(option) },
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                                ) {
+                                    AppText(if (pinned) "已收藏" else "收藏")
+                                }
+                            },
+                            showChevron = false,
                             onClick = { onSelect(option) },
                         )
                     }
@@ -1293,7 +1247,7 @@ private fun readClipboardText(context: Context): String? {
     return clip.getItemAt(0).coerceToText(context)?.toString()
 }
 
-private data class AssistantFormFeedback(
+internal data class AssistantFormFeedback(
     @StringRes val messageRes: Int,
     val isSuccess: Boolean,
     val formatArg: Int? = null,

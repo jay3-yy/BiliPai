@@ -2316,13 +2316,20 @@ internal fun PluginCenterDetailScreen(
             val plugins by PluginManager.pluginsFlow.collectAsStateWithLifecycle()
             val pluginInfo = plugins.firstOrNull { it.plugin.id == key.pluginId }
             if (pluginInfo != null) {
-                PluginDetailScreen(
-                    pluginInfo = pluginInfo,
-                    onBack = onBack,
-                    onOpenFilterHistory = onOpenFilterHistory,
-                    onOpenBuiltinPluginSettings = onOpenBuiltinPluginSettings,
-                    onOpenSettingsAssistant = onOpenSettingsAssistant,
-                )
+                if (pluginInfo.plugin === SettingsAssistantPlugin && !pluginInfo.plugin.unavailable) {
+                    com.android.purebilibili.feature.settings.AiModelSettingsHostScreen(
+                        onBack = onBack,
+                        onOpenAssistantChat = onOpenSettingsAssistant,
+                    )
+                } else {
+                    PluginDetailScreen(
+                        pluginInfo = pluginInfo,
+                        onBack = onBack,
+                        onOpenFilterHistory = onOpenFilterHistory,
+                        onOpenBuiltinPluginSettings = onOpenBuiltinPluginSettings,
+                        onOpenSettingsAssistant = onOpenSettingsAssistant,
+                    )
+                }
             } else {
                 MissingPluginCenterItem(stringResource(R.string.plug_detail_title), stringResource(R.string.plug_detail_unavailable), onBack)
             }

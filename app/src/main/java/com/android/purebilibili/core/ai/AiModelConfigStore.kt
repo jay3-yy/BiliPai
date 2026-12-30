@@ -2,6 +2,7 @@ package com.android.purebilibili.core.ai
 
 import android.app.Application
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -29,10 +30,13 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.CookieJar
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -49,8 +53,19 @@ internal data class AiSharedModelConfig(
     val customSystemPrompt: String = "",
     val reasoningEffort: AiReasoningEffort = AiReasoningEffort.AUTO,
     val temperaturePreset: AiTemperaturePreset = AiTemperaturePreset.DEFAULT,
+    val activeProfileId: String = "",
+    val profileName: String = "",
+    val apiFormat: AiApiFormat = AiApiFormat.OPENAI_CHAT,
+    val fallbackEndpoints: List<String> = emptyList(),
+    val savedModels: List<String> = emptyList(),
+    val customHeaders: Map<String, String> = emptyMap(),
+    val timeoutSeconds: Int? = null,
+    val customTemperature: Double? = null,
+    val topP: Double? = null,
+    val maxOutputTokens: Int? = null,
+    val extraBodyJson: String = "",
 ) {
-    /** 公网 HTTPS 必须配置密钥；本地回环 HTTP（Ollama / llama.cpp 等）允许免密钥直接可用。 */
+    /** 公网 HTTPS 必须配置密钥；本地回环及局域网 HTTP（Ollama / LM Studio / Magpie 等）允许免密钥直接可用。 */
     val isReady: Boolean
         get() = hasApiKey || !requiresApiKeyForEndpoint(endpoint)
 }
@@ -101,6 +116,11 @@ private object AiSharedModelStorage {
     }
 }
 
+private val aiProfileStorageJson = Json {
+    ignoreUnknownKeys = true
+    encodeDefaults = true
+}
+
 internal class AiModelConfigStore(private val identity: AccountSessionIdentity) {
     private fun checkSession() {
         if (TokenManager.accountIdentity.value != identity) throw CancellationException()
@@ -116,6 +136,11 @@ internal class AiModelConfigStore(private val identity: AccountSessionIdentity) 
     private val customSystemPromptKey = stringPreferencesKey("custom_system_prompt_$scope")
     private val reasoningEffortKey = stringPreferencesKey("reasoning_effort_$scope")
     private val temperaturePresetKey = stringPreferencesKey("temperature_preset_$scope")
+    private val profilesJsonKey = stringPreferencesKey("profiles_json_$scope")
+    private val activeProfileIdKey = stringPreferencesKey("active_profile_id_$scope")
+
+    private fun profileApiKeyKey(profileId: String) =
+        stringPreferencesKey("profile_api_key_${profileId}_$scope")
 
     private fun slotEndpointKey(provider: AiModelProvider) =
         stringPreferencesKey("slot_${provider.name.lowercase()}_endpoint_$scope")
@@ -135,12 +160,32 @@ internal class AiModelConfigStore(private val identity: AccountSessionIdentity) 
     private fun sceneVersionKey(scene: AiSceneId) =
         longPreferencesKey("scene_auth_rev_${scene.storageKey}_$scope")
 
+    private fun sceneProfileKey(scene: AiSceneId) =
+        stringPreferencesKey("scene_profile_${scene.storageKey}_$scope")
+
     companion object {
         fun configFlow(context: Application): Flow<AiSharedModelConfig> = combine(
             TokenManager.accountIdentity,
             AiSharedModelStorage.get(context).data,
         ) { identity, prefs ->
             AiModelConfigStore(identity).readConfig(prefs)
+        }.distinctUntilChanged().flowOn(Dispatchers.IO)
+
+        fun configFlowForScene(
+            context: Application,
+            scene: AiSceneId,
+        ): Flow<AiSharedModelConfig> = combine(
+            TokenManager.accountIdentity,
+            AiSharedModelStorage.get(context).data,
+        ) { identity, prefs ->
+            AiModelConfigStore(identity).readConfigForScene(prefs, scene)
+        }.distinctUntilChanged().flowOn(Dispatchers.IO)
+
+        fun sceneBindingsFlow(context: Application): Flow<Map<AiSceneId, String>> = combine(
+            TokenManager.accountIdentity,
+            AiSharedModelStorage.get(context).data,
+        ) { identity, prefs ->
+            AiModelConfigStore(identity).readSceneBindings(prefs)
         }.distinctUntilChanged().flowOn(Dispatchers.IO)
 
         fun slotsFlow(
@@ -154,7 +199,33 @@ internal class AiModelConfigStore(private val identity: AccountSessionIdentity) 
             active to store.readProviderSlots(prefs, active)
         }.distinctUntilChanged().flowOn(Dispatchers.IO)
 
-        // 配置与授权必须来自同一份偏好快照，避免混用两个版本或两个账号。
+        fun profilesFlow(
+            context: Application,
+        ): Flow<Pair<AiSharedModelConfig, List<AiProviderProfileSnapshot>>> = combine(
+            TokenManager.accountIdentity,
+            AiSharedModelStorage.get(context).data,
+        ) { identity, prefs ->
+            val store = AiModelConfigStore(identity)
+            val active = store.readConfig(prefs)
+            active to store.readProfileSnapshots(prefs, active)
+        }.distinctUntilChanged().flowOn(Dispatchers.IO)
+
+        fun profilesWithBindingsFlow(
+            context: Application,
+            scene: AiSceneId? = null,
+        ): Flow<Triple<AiSharedModelConfig, List<AiProviderProfileSnapshot>, Map<AiSceneId, String>>> = combine(
+            TokenManager.accountIdentity,
+            AiSharedModelStorage.get(context).data,
+        ) { identity, prefs ->
+            val store = AiModelConfigStore(identity)
+            val active = store.readConfigForScene(prefs, scene)
+            val globalActive = store.readConfig(prefs)
+            val snapshots = store.readProfileSnapshots(prefs, if (scene != null) active else globalActive)
+            val bindings = store.readSceneBindings(prefs)
+            Triple(active, snapshots, bindings)
+        }.distinctUntilChanged().flowOn(Dispatchers.IO)
+
+        // 配置与授权必须来自同一份偏好快照，避免混用两个版本或两个账号；若场景独立绑定了档案则优先解析绑定档案。
         fun sceneAccessFlow(
             context: Application,
             scene: AiSceneId,
@@ -163,7 +234,7 @@ internal class AiModelConfigStore(private val identity: AccountSessionIdentity) 
             AiSharedModelStorage.get(context).data,
         ) { identity, prefs ->
             val store = AiModelConfigStore(identity)
-            val config = store.readConfig(prefs)
+            val config = store.readConfigForScene(prefs, scene)
             config to store.readSceneAuthorization(prefs, scene, config)
         }.distinctUntilChanged().flowOn(Dispatchers.IO)
 
@@ -201,13 +272,38 @@ internal class AiModelConfigStore(private val identity: AccountSessionIdentity) 
             }).build()
         }
 
-        private fun transport(target: String, ping: Boolean = false): OkHttpClient {
-            if (!isLocalAiHttpEndpoint(target)) return if (ping) pingClient else client
-            return if (ping) {
-                loopbackClient.newBuilder().callTimeout(25, TimeUnit.SECONDS).build()
-            } else {
-                loopbackClient
+        private val privateLanClient by lazy {
+            client.newBuilder()
+                .proxy(Proxy.NO_PROXY)
+                .dns(okhttp3.Dns.SYSTEM)
+                .build()
+        }
+
+        private fun transport(
+            target: String,
+            ping: Boolean = false,
+            timeoutSeconds: Int? = null,
+        ): OkHttpClient {
+            val base = when {
+                isLocalAiHttpEndpoint(target) -> {
+                    val parsedHost = target.trim().removeSuffix("#").toHttpUrlOrNull()?.host
+                        ?.removePrefix("[")?.removeSuffix("]").orEmpty()
+                    if (isLocalAiHost(parsedHost)) loopbackClient else privateLanClient
+                }
+                else -> if (ping) pingClient else client
             }
+            if (ping) {
+                return if (base === pingClient) base else base.newBuilder()
+                    .connectTimeout(10, TimeUnit.SECONDS)
+                    .readTimeout(20, TimeUnit.SECONDS)
+                    .callTimeout(25, TimeUnit.SECONDS)
+                    .build()
+            }
+            val customSec = timeoutSeconds?.coerceIn(15, 300) ?: return base
+            return base.newBuilder()
+                .readTimeout(customSec.toLong(), TimeUnit.SECONDS)
+                .callTimeout((customSec + 30).toLong(), TimeUnit.SECONDS)
+                .build()
         }
     }
 
@@ -217,44 +313,197 @@ internal class AiModelConfigStore(private val identity: AccountSessionIdentity) 
         return parsed ?: AiModelProvider.forEndpoint(endpoint)
     }
 
-    private fun Preferences.config(): AiSharedModelConfig {
-        val ep = this[endpointKey].orEmpty().ifBlank { AiModelProvider.DEEPSEEK.endpoint }
-        val mdl = this[modelKey].orEmpty().ifBlank { AiModelProvider.DEEPSEEK.defaultModel }
-        val provider = resolveActiveProvider(ep)
+    private fun Preferences.decryptKeyValue(raw: String?): String =
+        raw?.takeIf { it.startsWith("v1:") }?.let(SessionStorageCipher::decrypt).orEmpty()
+
+    private fun Preferences.key(): String = decryptKeyValue(this[apiKeyKey])
+
+    private fun Preferences.slotKey(provider: AiModelProvider): String =
+        decryptKeyValue(this[slotApiKeyKey(provider)])
+
+    private fun Preferences.profileEncryptedKey(profile: AiProviderProfile): String? {
+        val direct = this[profileApiKeyKey(profile.id)]
+        if (!direct.isNullOrBlank()) return direct
+        if (profile.id == legacySlotProfileId(profile.provider)) {
+            val slotEnc = this[slotApiKeyKey(profile.provider)]
+            if (!slotEnc.isNullOrBlank()) return slotEnc
+            val legacyEp = this[endpointKey].orEmpty()
+            if (legacyEp == profile.endpoint) return this[apiKeyKey]
+        }
+        return null
+    }
+
+    private fun Preferences.profileDecryptedKey(profile: AiProviderProfile): String =
+        decryptKeyValue(profileEncryptedKey(profile))
+
+    private fun Preferences.decodeStoredProfiles(): List<AiProviderProfile> {
+        val raw = this[profilesJsonKey].orEmpty().trim()
+        if (raw.isEmpty()) return emptyList()
+        return runCatching {
+            aiProfileStorageJson.decodeFromString(ListSerializer(AiProviderProfile.serializer()), raw)
+        }.getOrDefault(emptyList())
+    }
+
+    private fun Preferences.readAllProfiles(): List<AiProviderProfile> {
+        if (this[profilesJsonKey] != null) return decodeStoredProfiles()
+        // 首次升级迁移：从原有按枚举保存的槽位与单槽配置自动合成命名档案（零数据丢失）
+        val activeEp = this[endpointKey].orEmpty()
+        val activeMdl = this[modelKey].orEmpty()
+        val activeProv = resolveActiveProvider(activeEp.ifBlank { AiModelProvider.DEEPSEEK.endpoint })
+        val activeHasKey = key().isNotBlank()
+        val synthesized = mutableListOf<AiProviderProfile>()
+        for (provider in AiModelProvider.entries) {
+            val slotEp = this[slotEndpointKey(provider)].orEmpty()
+            val slotMdl = this[slotModelKey(provider)].orEmpty()
+            val slotHasKey = slotKey(provider).isNotBlank()
+            val isLegacyMirror = slotEp.isBlank() && activeProv == provider && (activeEp.isNotBlank() || activeHasKey)
+            val ep = when {
+                slotEp.isNotBlank() -> slotEp
+                isLegacyMirror -> activeEp.ifBlank { provider.endpoint }
+                else -> ""
+            }
+            val mdl = when {
+                slotMdl.isNotBlank() -> slotMdl
+                isLegacyMirror -> activeMdl.ifBlank { provider.defaultModel }
+                else -> ""
+            }
+            val hasKey = slotHasKey || (isLegacyMirror && activeHasKey)
+            val ready = ep.isNotBlank() && mdl.isNotBlank() && (hasKey || !requiresApiKeyForEndpoint(ep))
+            if (ready || slotEp.isNotBlank() || slotHasKey) {
+                synthesized += AiProviderProfile(
+                    id = legacySlotProfileId(provider),
+                    name = if (provider == AiModelProvider.CUSTOM) {
+                        inferAiProviderSlotVendor(provider, ep, mdl).displayName
+                    } else {
+                        provider.toVendor().displayName
+                    },
+                    provider = provider,
+                    apiFormat = inferAiApiFormatFromEndpoint(ep),
+                    endpoint = ep,
+                    model = mdl.ifBlank { provider.defaultModel },
+                    savedModels = listOfNotNull(mdl.takeIf { it.isNotBlank() }),
+                )
+            }
+        }
+        return synthesized
+    }
+
+    private fun Preferences.resolveActiveProfile(profiles: List<AiProviderProfile>): AiProviderProfile? {
+        val activeId = this[activeProfileIdKey].orEmpty()
+        if (activeId.isNotEmpty()) {
+            profiles.firstOrNull { it.id == activeId }?.let { return it }
+        }
+        val ep = this[endpointKey].orEmpty()
+        val prov = resolveActiveProvider(ep.ifBlank { AiModelProvider.DEEPSEEK.endpoint })
+        return profiles.firstOrNull { it.id == legacySlotProfileId(prov) }
+            ?: profiles.firstOrNull { it.endpoint == ep && ep.isNotBlank() }
+    }
+
+    private fun Preferences.configForProfile(
+        targetProfile: AiProviderProfile?,
+    ): AiSharedModelConfig {
+        val ep = targetProfile?.endpoint?.ifBlank { null }
+            ?: this[endpointKey].orEmpty().ifBlank { AiModelProvider.DEEPSEEK.endpoint }
+        val mdl = targetProfile?.model?.ifBlank { null }
+            ?: this[modelKey].orEmpty().ifBlank { AiModelProvider.DEEPSEEK.defaultModel }
+        val provider = targetProfile?.provider ?: resolveActiveProvider(ep)
         val effort = this[reasoningEffortKey]?.let { raw ->
             AiReasoningEffort.entries.firstOrNull { it.name == raw }
         } ?: AiReasoningEffort.AUTO
         val temp = this[temperaturePresetKey]?.let { raw ->
             AiTemperaturePreset.entries.firstOrNull { it.name == raw }
         } ?: AiTemperaturePreset.DEFAULT
+        val hasKey = if (targetProfile != null) {
+            profileDecryptedKey(targetProfile).isNotBlank()
+        } else {
+            key().isNotBlank()
+        }
         return AiSharedModelConfig(
             identity = identity,
             endpoint = ep,
             model = mdl,
-            hasApiKey = !this[apiKeyKey].isNullOrBlank(),
+            hasApiKey = hasKey,
             revision = this[revisionKey] ?: 0L,
             provider = provider,
             customSystemPrompt = this[customSystemPromptKey].orEmpty(),
             reasoningEffort = effort,
             temperaturePreset = temp,
+            activeProfileId = targetProfile?.id.orEmpty(),
+            profileName = targetProfile?.name.orEmpty(),
+            apiFormat = targetProfile?.apiFormat ?: inferAiApiFormatFromEndpoint(ep),
+            fallbackEndpoints = targetProfile?.fallbackEndpoints.orEmpty(),
+            savedModels = targetProfile?.savedModels.orEmpty(),
+            customHeaders = targetProfile?.customHeaders.orEmpty(),
+            timeoutSeconds = targetProfile?.timeoutSeconds,
+            customTemperature = targetProfile?.customTemperature,
+            topP = targetProfile?.topP,
+            maxOutputTokens = targetProfile?.maxOutputTokens,
+            extraBodyJson = targetProfile?.extraBodyJson.orEmpty(),
         )
     }
 
-    private fun readConfig(prefs: Preferences): AiSharedModelConfig =
-        prefs.config().copy(hasApiKey = prefs.key().isNotBlank())
+    private fun Preferences.config(): AiSharedModelConfig {
+        val profiles = readAllProfiles()
+        return configForProfile(resolveActiveProfile(profiles))
+    }
 
-    private fun Preferences.slotKey(provider: AiModelProvider): String =
-        this[slotApiKeyKey(provider)]?.takeIf { it.startsWith("v1:") }
-            ?.let(SessionStorageCipher::decrypt).orEmpty()
+    private fun readSceneBindings(prefs: Preferences): Map<AiSceneId, String> {
+        val validIds = prefs.readAllProfiles().mapTo(mutableSetOf()) { it.id }
+        return buildMap {
+            for (scene in AiSceneId.entries) {
+                val bound = prefs[sceneProfileKey(scene)].orEmpty().trim()
+                if (bound.isNotEmpty() && bound in validIds) {
+                    put(scene, bound)
+                }
+            }
+        }
+    }
+
+    private fun readConfigForScene(
+        prefs: Preferences,
+        scene: AiSceneId?,
+    ): AiSharedModelConfig {
+        if (scene == null) return prefs.config()
+        val profiles = prefs.readAllProfiles()
+        val boundId = prefs[sceneProfileKey(scene)].orEmpty().trim()
+        val boundProfile = boundId.takeIf { it.isNotEmpty() }?.let { id ->
+            profiles.firstOrNull { it.id == id }
+        }
+        return if (boundProfile != null) {
+            prefs.configForProfile(boundProfile)
+        } else {
+            prefs.configForProfile(prefs.resolveActiveProfile(profiles))
+        }
+    }
+
+    private fun readConfig(prefs: Preferences): AiSharedModelConfig = prefs.config()
+
+    private fun readProfileSnapshots(
+        prefs: Preferences,
+        active: AiSharedModelConfig = readConfig(prefs),
+    ): List<AiProviderProfileSnapshot> {
+        val profiles = prefs.readAllProfiles()
+        return profiles.map { profile ->
+            AiProviderProfileSnapshot(
+                profile = profile,
+                hasApiKey = prefs.profileDecryptedKey(profile).isNotBlank(),
+                isActive = active.activeProfileId == profile.id && profile.id.isNotBlank(),
+            )
+        }
+    }
 
     private fun readProviderSlots(
         prefs: Preferences,
         active: AiSharedModelConfig = readConfig(prefs),
     ): Map<AiModelProvider, AiProviderSlotSnapshot> = linkedMapOf<AiModelProvider, AiProviderSlotSnapshot>().apply {
+        val profiles = prefs.readAllProfiles()
         for (provider in AiModelProvider.entries) {
-            val savedEp = prefs[slotEndpointKey(provider)].orEmpty()
-            val savedModel = prefs[slotModelKey(provider)].orEmpty()
-            val savedSlotKey = prefs.slotKey(provider)
+            val matchingProfile = profiles.firstOrNull { it.id == active.activeProfileId && it.provider == provider }
+                ?: profiles.firstOrNull { it.provider == provider }
+            val savedEp = matchingProfile?.endpoint?.ifBlank { null } ?: prefs[slotEndpointKey(provider)].orEmpty()
+            val savedModel = matchingProfile?.model?.ifBlank { null } ?: prefs[slotModelKey(provider)].orEmpty()
+            val savedSlotKey = matchingProfile?.let { prefs.profileDecryptedKey(it) }?.ifBlank { null }
+                ?: prefs.slotKey(provider)
             val useLegacyMirror = savedEp.isBlank() && active.provider == provider &&
                 (prefs[endpointKey] != null || prefs[apiKeyKey] != null)
             val resolvedEndpoint = when {
@@ -311,8 +560,53 @@ internal class AiModelConfigStore(private val identity: AccountSessionIdentity) 
         )
     }
 
-    private fun Preferences.key(): String = this[apiKeyKey]?.takeIf { it.startsWith("v1:") }
-        ?.let(SessionStorageCipher::decrypt).orEmpty()
+    private fun MutablePreferences.writeProfilesList(profiles: List<AiProviderProfile>) {
+        this[slotSchemaVersionKey] = 3
+        this[profilesJsonKey] = aiProfileStorageJson.encodeToString(
+            ListSerializer(AiProviderProfile.serializer()),
+            profiles,
+        )
+    }
+
+    private fun MutablePreferences.mirrorActiveProfileToLegacyKeys(
+        previousActive: AiSharedModelConfig,
+        profile: AiProviderProfile,
+        effectiveEncryptedKey: String?,
+    ) {
+        this[activeProfileIdKey] = profile.id
+        this[activeProviderKey] = profile.provider.name
+        this[slotEndpointKey(profile.provider)] = profile.endpoint
+        this[slotModelKey(profile.provider)] = profile.model
+        if (effectiveEncryptedKey != null) {
+            this[slotApiKeyKey(profile.provider)] = effectiveEncryptedKey
+            this[apiKeyKey] = effectiveEncryptedKey
+        } else {
+            remove(slotApiKeyKey(profile.provider))
+            remove(apiKeyKey)
+        }
+        val previousKeyText = key()
+        val nextKeyText = decryptKeyValue(effectiveEncryptedKey)
+        if (previousKeyText != nextKeyText ||
+            previousActive.endpoint != profile.endpoint ||
+            previousActive.model != profile.model ||
+            previousActive.provider != profile.provider ||
+            previousActive.apiFormat != profile.apiFormat ||
+            previousActive.activeProfileId != profile.id
+        ) {
+            this[revisionKey] = previousActive.revision + 1L
+        }
+        if (previousActive.endpoint != profile.endpoint) {
+            for (scene in AiSceneId.entries) {
+                if (scene == AiSceneId.SETTINGS_ASSISTANT) continue
+                val prevRev = this[sceneVersionKey(scene)] ?: 0L
+                this[sceneGrantedKey(scene)] = false
+                remove(sceneEndpointKey(scene))
+                this[sceneVersionKey(scene)] = prevRev + 1L
+            }
+        }
+        this[endpointKey] = profile.endpoint
+        this[modelKey] = profile.model
+    }
 
     suspend fun save(
         context: Application,
@@ -331,9 +625,333 @@ internal class AiModelConfigStore(private val identity: AccountSessionIdentity) 
     }
 
     /**
-     * 按服务商分槽保存配置；当 [activate] 为 true 时同时设为当前激活配置并镜像到原有单槽键（`endpoint_$scope` 等），
-     * 保证版本回退可继续读取。当 [activate] 为 false 时仅加入该服务商配置槽位，不影响当前激活路由。
-     * 变更端点时绝不向新地址转发旧密钥；本地回环 HTTP 允许免填密钥。
+     * 开放式保存（新建或更新）任意命名服务商配置档案。
+     * - 支持多协议（OpenAI Chat / Responses / Anthropic / Gemini）、备用地址、自定义请求头与生成参数；
+     * - 变更端点时绝不把旧地址密钥转发给新地址；
+     * - 本地回环和私有局域网 HTTP 允许免密钥保存。
+     */
+    suspend fun saveProfile(
+        context: Application,
+        profile: AiProviderProfile,
+        apiKey: String,
+        activate: Boolean = true,
+    ): AiSharedModelConfig = withContext(Dispatchers.IO) {
+        val normalizedEndpoint = normalizeAiEndpointForFormat(profile.endpoint, profile.apiFormat)
+        val trimmedModel = profile.model.trim()
+        if (trimmedModel.isBlank()) throw AiConfigException(AiConfigErrorKind.EMPTY_MODEL)
+        validateExtraBodyJson(profile.extraBodyJson)
+        val normalizedFallbacks = profile.fallbackEndpoints
+            .mapNotNull { previewNormalizedAiEndpointForFormat(it, profile.apiFormat) }
+            .filter { it != normalizedEndpoint }
+            .distinct()
+        val normalizedSavedModels = buildList {
+            add(trimmedModel)
+            profile.savedModels.forEach { m ->
+                val clean = m.trim()
+                if (clean.isNotEmpty() && clean !in this) add(clean)
+            }
+        }
+        val trimmedKey = apiKey.trim()
+        val encrypted = if (trimmedKey.isBlank()) {
+            null
+        } else {
+            SessionStorageCipher.encrypt(trimmedKey)
+                ?: throw AiConfigException(AiConfigErrorKind.KEYSTORE_FAILED)
+        }
+        val needsKey = requiresApiKeyForEndpoint(normalizedEndpoint)
+        val now = System.currentTimeMillis()
+        val cleanProfile = profile.copy(
+            id = profile.id.ifBlank { newAiProfileId() },
+            name = profile.name.trim().ifBlank {
+                if (profile.provider != AiModelProvider.CUSTOM) {
+                    profile.provider.toVendor().displayName
+                } else {
+                    inferAiProviderSlotVendor(profile.provider, normalizedEndpoint, trimmedModel).displayName
+                }
+            },
+            endpoint = normalizedEndpoint,
+            fallbackEndpoints = normalizedFallbacks,
+            model = trimmedModel,
+            savedModels = normalizedSavedModels,
+            customTemperature = profile.customTemperature?.coerceIn(0.0, 2.0),
+            topP = profile.topP?.coerceIn(0.0, 1.0),
+            maxOutputTokens = profile.maxOutputTokens?.takeIf { it > 0 },
+            timeoutSeconds = profile.timeoutSeconds?.coerceIn(15, 300),
+            extraBodyJson = profile.extraBodyJson.trim(),
+            notes = profile.notes.trim().take(500),
+            updatedAtMs = now,
+        )
+
+        AiSharedModelStorage.get(context).edit { prefs ->
+            checkSession()
+            val previousActive = prefs.config()
+            val existingProfiles = prefs.readAllProfiles().toMutableList()
+            val existingIndex = existingProfiles.indexOfFirst { it.id == cleanProfile.id }
+            val existingProfile = existingProfiles.getOrNull(existingIndex)
+            val existingEncKey = existingProfile?.let { prefs.profileEncryptedKey(it) }
+            val existingDecKey = prefs.decryptKeyValue(existingEncKey)
+
+            val effectiveEncrypted: String? = when {
+                encrypted != null -> encrypted
+                existingProfile != null && existingProfile.endpoint == normalizedEndpoint && existingDecKey.isNotBlank() ->
+                    existingEncKey
+                !needsKey -> null
+                else -> throw AiConfigException(AiConfigErrorKind.EMPTY_KEY)
+            }
+
+            if (effectiveEncrypted != null) {
+                prefs[profileApiKeyKey(cleanProfile.id)] = effectiveEncrypted
+            } else {
+                prefs.remove(profileApiKeyKey(cleanProfile.id))
+            }
+
+            val finalProfile = if (existingProfile != null) {
+                cleanProfile.copy(createdAtMs = existingProfile.createdAtMs)
+            } else {
+                cleanProfile.copy(createdAtMs = now)
+            }
+            if (existingIndex >= 0) {
+                existingProfiles[existingIndex] = finalProfile
+            } else {
+                existingProfiles += finalProfile
+            }
+            prefs.writeProfilesList(existingProfiles)
+
+            val isAlreadyActive = previousActive.activeProfileId == finalProfile.id
+            if (activate || isAlreadyActive) {
+                prefs.mirrorActiveProfileToLegacyKeys(previousActive, finalProfile, effectiveEncrypted)
+            }
+        }.let(::readConfig)
+    }
+
+    /**
+     * 批量导入多个配置（例如 Magpie 多协议链接、CC Switch / OpenCode / JSON 批量导出）。
+     * 每条导入都创建独立档案（或在用户选择覆盖时复用既有 ID），不覆盖无关配置。
+     */
+    suspend fun importProfilesBatch(
+        context: Application,
+        candidates: List<AiImportedProfileCandidate>,
+        activateFirst: Boolean = true,
+    ): AiSharedModelConfig = withContext(Dispatchers.IO) {
+        val valid = candidates.filter { it.canDirectSave }
+        if (valid.isEmpty()) throw AiConfigException(AiConfigErrorKind.EMPTY_KEY)
+        val encryptedKeys = valid.map { item ->
+            val key = item.apiKey.trim()
+            if (key.isBlank()) {
+                null
+            } else {
+                SessionStorageCipher.encrypt(key)
+                    ?: throw AiConfigException(AiConfigErrorKind.KEYSTORE_FAILED)
+            }
+        }
+        val now = System.currentTimeMillis()
+        AiSharedModelStorage.get(context).edit { prefs ->
+            checkSession()
+            val previousActive = prefs.config()
+            val existingProfiles = prefs.readAllProfiles().toMutableList()
+            var firstSaved: Pair<AiProviderProfile, String?>? = null
+
+            valid.forEachIndexed { idx, item ->
+                val ep = normalizeAiEndpointForFormat(item.endpoint, item.apiFormat)
+                val fallbacks = item.fallbackEndpoints
+                    .mapNotNull { previewNormalizedAiEndpointForFormat(it, item.apiFormat) }
+                    .filter { it != ep }
+                    .distinct()
+                val model = item.model.trim()
+                val savedModels = (listOf(model) + item.savedModels).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+                val sanitizedExtraBody = item.extraBodyJson.trim().takeIf { raw ->
+                    raw.isNotEmpty() && runCatching { validateExtraBodyJson(raw) }.isSuccess
+                }.orEmpty()
+                val profile = AiProviderProfile(
+                    id = newAiProfileId(),
+                    name = item.name.trim().ifBlank { item.provider.toVendor().displayName },
+                    provider = item.provider,
+                    apiFormat = item.apiFormat,
+                    endpoint = ep,
+                    fallbackEndpoints = fallbacks,
+                    model = model,
+                    savedModels = savedModels,
+                    customHeaders = item.customHeaders,
+                    timeoutSeconds = item.timeoutSeconds?.coerceIn(15, 300),
+                    customTemperature = item.customTemperature?.coerceIn(0.0, 2.0),
+                    topP = item.topP?.coerceIn(0.0, 1.0),
+                    maxOutputTokens = item.maxOutputTokens?.takeIf { it > 0 },
+                    extraBodyJson = sanitizedExtraBody,
+                    notes = item.notes.trim().take(500),
+                    createdAtMs = now + idx,
+                    updatedAtMs = now + idx,
+                )
+                val enc = encryptedKeys[idx]
+                if (enc != null) {
+                    prefs[profileApiKeyKey(profile.id)] = enc
+                }
+                existingProfiles += profile
+                if (idx == 0) firstSaved = profile to enc
+            }
+            prefs.writeProfilesList(existingProfiles)
+            if (activateFirst && firstSaved != null) {
+                prefs.mirrorActiveProfileToLegacyKeys(previousActive, firstSaved!!.first, firstSaved!!.second)
+            }
+        }.let(::readConfig)
+    }
+
+    suspend fun switchActiveProfile(
+        context: Application,
+        profileId: String,
+    ): AiSharedModelConfig = withContext(Dispatchers.IO) {
+        AiSharedModelStorage.get(context).edit { prefs ->
+            checkSession()
+            val previousActive = prefs.config()
+            val profiles = prefs.readAllProfiles()
+            val target = profiles.firstOrNull { it.id == profileId }
+                ?: throw AiConfigException(AiConfigErrorKind.EMPTY_KEY)
+            val enc = prefs.profileEncryptedKey(target)
+            val dec = prefs.decryptKeyValue(enc)
+            if (target.endpoint.isBlank() || target.model.isBlank() ||
+                (dec.isBlank() && requiresApiKeyForEndpoint(target.endpoint))
+            ) {
+                throw AiConfigException(AiConfigErrorKind.EMPTY_KEY)
+            }
+            if (prefs[profilesJsonKey].isNullOrBlank()) {
+                prefs.writeProfilesList(profiles)
+            }
+            if (enc != null) {
+                prefs[profileApiKeyKey(target.id)] = enc
+            }
+            prefs.mirrorActiveProfileToLegacyKeys(previousActive, target, enc)
+        }.let(::readConfig)
+    }
+
+    suspend fun duplicateProfile(
+        context: Application,
+        profileId: String,
+    ): AiProviderProfile = withContext(Dispatchers.IO) {
+        lateinit var duplicated: AiProviderProfile
+        val now = System.currentTimeMillis()
+        AiSharedModelStorage.get(context).edit { prefs ->
+            checkSession()
+            val profiles = prefs.readAllProfiles().toMutableList()
+            val source = profiles.firstOrNull { it.id == profileId }
+                ?: throw AiConfigException(AiConfigErrorKind.EMPTY_KEY)
+            val enc = prefs.profileEncryptedKey(source)
+            duplicated = source.copy(
+                id = newAiProfileId(),
+                name = "${source.name.ifBlank { source.provider.toVendor().displayName }} 副本",
+                createdAtMs = now,
+                updatedAtMs = now,
+            )
+            if (enc != null) {
+                prefs[profileApiKeyKey(duplicated.id)] = enc
+            }
+            profiles += duplicated
+            prefs.writeProfilesList(profiles)
+        }
+        duplicated
+    }
+
+    suspend fun deleteProfile(
+        context: Application,
+        profileId: String,
+    ): AiSharedModelConfig = withContext(Dispatchers.IO) {
+        var affectedActive = false
+        val updated = AiSharedModelStorage.get(context).edit { prefs ->
+            checkSession()
+            val previousActive = prefs.config()
+            val profiles = prefs.readAllProfiles().toMutableList()
+            val target = profiles.firstOrNull { it.id == profileId } ?: return@edit
+            profiles.removeAll { it.id == profileId }
+            prefs.remove(profileApiKeyKey(profileId))
+            if (profileId == legacySlotProfileId(target.provider)) {
+                prefs.remove(slotApiKeyKey(target.provider))
+                prefs.remove(slotEndpointKey(target.provider))
+                prefs.remove(slotModelKey(target.provider))
+            }
+            for (scene in AiSceneId.entries) {
+                if (prefs[sceneProfileKey(scene)] == profileId) {
+                    prefs.remove(sceneProfileKey(scene))
+                    if (scene != AiSceneId.SETTINGS_ASSISTANT) {
+                        val prevRev = prefs[sceneVersionKey(scene)] ?: 0L
+                        prefs[sceneGrantedKey(scene)] = false
+                        prefs.remove(sceneEndpointKey(scene))
+                        prefs[sceneVersionKey(scene)] = prevRev + 1L
+                    }
+                }
+            }
+            prefs.writeProfilesList(profiles)
+            if (previousActive.activeProfileId == profileId) {
+                affectedActive = true
+                val fallback = profiles.firstOrNull { p ->
+                    p.endpoint.isNotBlank() && p.model.isNotBlank() &&
+                        (prefs.profileDecryptedKey(p).isNotBlank() || !requiresApiKeyForEndpoint(p.endpoint))
+                }
+                if (fallback != null) {
+                    val enc = prefs.profileEncryptedKey(fallback)
+                    prefs.mirrorActiveProfileToLegacyKeys(previousActive, fallback, enc)
+                } else {
+                    prefs.remove(activeProfileIdKey)
+                    prefs.remove(apiKeyKey)
+                    prefs[revisionKey] = previousActive.revision + 1L
+                    for (scene in AiSceneId.entries) {
+                        if (scene == AiSceneId.SETTINGS_ASSISTANT) continue
+                        val prevRev = prefs[sceneVersionKey(scene)] ?: 0L
+                        prefs[sceneGrantedKey(scene)] = false
+                        prefs.remove(sceneEndpointKey(scene))
+                        prefs[sceneVersionKey(scene)] = prevRev + 1L
+                    }
+                }
+            }
+        }.let(::readConfig)
+        if (affectedActive) {
+            AiSessionRuntime.onSharedKeyCleared()
+        }
+        updated
+    }
+
+    suspend fun clearProfileApiKey(
+        context: Application,
+        profileId: String,
+    ): AiSharedModelConfig = withContext(Dispatchers.IO) {
+        var affectedActive = false
+        val updated = AiSharedModelStorage.get(context).edit { prefs ->
+            checkSession()
+            val previousActive = prefs.config()
+            val profiles = prefs.readAllProfiles()
+            val target = profiles.firstOrNull { it.id == profileId }
+            prefs.remove(profileApiKeyKey(profileId))
+            if (target != null && profileId == legacySlotProfileId(target.provider)) {
+                prefs.remove(slotApiKeyKey(target.provider))
+            }
+            if (previousActive.activeProfileId == profileId) {
+                affectedActive = true
+                prefs.remove(apiKeyKey)
+                prefs[revisionKey] = previousActive.revision + 1L
+                for (scene in AiSceneId.entries) {
+                    if (scene == AiSceneId.SETTINGS_ASSISTANT) continue
+                    val prevRev = prefs[sceneVersionKey(scene)] ?: 0L
+                    prefs[sceneGrantedKey(scene)] = false
+                    prefs.remove(sceneEndpointKey(scene))
+                    prefs[sceneVersionKey(scene)] = prevRev + 1L
+                }
+            }
+        }.let(::readConfig)
+        if (affectedActive) {
+            AiSessionRuntime.onSharedKeyCleared()
+        }
+        updated
+    }
+
+    suspend fun readProfileApiKeyForExport(
+        context: Application,
+        profileId: String,
+    ): String = withContext(Dispatchers.IO) {
+        val prefs = AiSharedModelStorage.get(context).data.first()
+        checkSession()
+        val profile = prefs.readAllProfiles().firstOrNull { it.id == profileId } ?: return@withContext ""
+        prefs.profileDecryptedKey(profile)
+    }
+
+    /**
+     * 按旧版服务商槽位兼容保存（映射到对应 `legacy_<provider>` 档案，保持向后兼容）。
      */
     suspend fun saveForProvider(
         context: Application,
@@ -343,81 +961,28 @@ internal class AiModelConfigStore(private val identity: AccountSessionIdentity) 
         apiKey: String,
         activate: Boolean = true,
     ): AiSharedModelConfig {
+        val prefs = AiSharedModelStorage.get(context).data.first()
+        val existing = prefs.readAllProfiles().firstOrNull { it.id == legacySlotProfileId(provider) }
         val target = normalizeAiChatEndpoint(endpoint)
-        val trimmedModel = model.trim()
-        if (trimmedModel.isBlank()) throw AiConfigException(AiConfigErrorKind.EMPTY_MODEL)
-        val trimmedKey = apiKey.trim()
-        val encrypted = if (trimmedKey.isBlank()) {
-            null
-        } else {
-            SessionStorageCipher.encrypt(trimmedKey)
-                ?: throw AiConfigException(AiConfigErrorKind.KEYSTORE_FAILED)
-        }
-        val needsKey = requiresApiKeyForEndpoint(target)
-        return AiSharedModelStorage.get(context).edit { prefs ->
-            checkSession()
-            val previousActive = prefs.config()
-            val existingSlotEndpoint = prefs[slotEndpointKey(provider)].orEmpty().ifBlank {
-                if (previousActive.provider == provider) previousActive.endpoint else ""
-            }
-            val existingSlotEncrypted = prefs[slotApiKeyKey(provider)]
-                ?: if (previousActive.provider == provider) prefs[apiKeyKey] else null
-            val existingSlotDecrypted = existingSlotEncrypted?.takeIf { it.startsWith("v1:") }
-                ?.let(SessionStorageCipher::decrypt).orEmpty()
-
-            val effectiveEncrypted: String? = when {
-                encrypted != null -> encrypted
-                existingSlotEndpoint == target && existingSlotDecrypted.isNotBlank() -> existingSlotEncrypted
-                !needsKey -> null
-                else -> throw AiConfigException(AiConfigErrorKind.EMPTY_KEY)
-            }
-
-            // 写入独立槽位与版本字段（向后兼容旧版读取）
-            prefs[slotSchemaVersionKey] = 2
-            prefs[slotEndpointKey(provider)] = target
-            prefs[slotModelKey(provider)] = trimmedModel
-            if (effectiveEncrypted != null) {
-                prefs[slotApiKeyKey(provider)] = effectiveEncrypted
+        val draft = (existing ?: AiProviderProfile(
+            id = legacySlotProfileId(provider),
+            name = if (provider == AiModelProvider.CUSTOM) {
+                inferAiProviderSlotVendor(provider, target, model).displayName
             } else {
-                prefs.remove(slotApiKeyKey(provider))
-            }
-
-            if (activate || previousActive.provider == provider) {
-                prefs[activeProviderKey] = provider.name
-                // 同步镜像到既有激活键，保证所有消费方与回退版本完全兼容
-                val previousKeyText = prefs.key()
-                val nextKeyText = effectiveEncrypted?.takeIf { it.startsWith("v1:") }
-                    ?.let(SessionStorageCipher::decrypt).orEmpty()
-                if (effectiveEncrypted != null) {
-                    prefs[apiKeyKey] = effectiveEncrypted
-                } else {
-                    prefs.remove(apiKeyKey)
-                }
-                if (previousKeyText != nextKeyText ||
-                    previousActive.endpoint != target ||
-                    previousActive.model != trimmedModel ||
-                    previousActive.provider != provider
-                ) {
-                    prefs[revisionKey] = previousActive.revision + 1
-                }
-                // 端点变更后强制使伴读等扩展场景的旧端点授权失效，避免未确认即发送到新地址。
-                if (previousActive.endpoint != target) {
-                    for (scene in AiSceneId.entries) {
-                        if (scene == AiSceneId.SETTINGS_ASSISTANT) continue
-                        val prevRev = prefs[sceneVersionKey(scene)] ?: 0L
-                        prefs[sceneGrantedKey(scene)] = false
-                        prefs.remove(sceneEndpointKey(scene))
-                        prefs[sceneVersionKey(scene)] = prevRev + 1L
-                    }
-                }
-                prefs[endpointKey] = target
-                prefs[modelKey] = trimmedModel
-            }
-        }.let(::readConfig)
+                provider.toVendor().displayName
+            },
+            provider = provider,
+            apiFormat = AiApiFormat.OPENAI_CHAT,
+        )).copy(
+            provider = provider,
+            endpoint = target,
+            model = model.trim(),
+        )
+        return saveProfile(context, draft, apiKey, activate)
     }
 
     /**
-     * 同服务商下快速切换模型编号，不改动端点与密钥、不递增 revision，从而保留当前进行中的对话上下文。
+     * 同配置下快速切换模型编号，不改动端点与密钥、不递增 revision，从而保留当前进行中的对话上下文。
      */
     suspend fun switchActiveModel(
         context: Application,
@@ -430,11 +995,23 @@ internal class AiModelConfigStore(private val identity: AccountSessionIdentity) 
             val active = prefs.config()
             prefs[modelKey] = trimmedModel
             prefs[slotModelKey(active.provider)] = trimmedModel
+            val profiles = prefs.readAllProfiles().toMutableList()
+            val idx = profiles.indexOfFirst { it.id == active.activeProfileId }
+            if (idx >= 0) {
+                val curr = profiles[idx]
+                val nextSaved = (listOf(trimmedModel) + curr.savedModels).distinct()
+                profiles[idx] = curr.copy(
+                    model = trimmedModel,
+                    savedModels = nextSaved,
+                    updatedAtMs = System.currentTimeMillis(),
+                )
+                prefs.writeProfilesList(profiles)
+            }
         }.let(::readConfig)
     }
 
     /**
-     * 一键切换当前生效服务商（仅对已配置就绪的槽位生效，不修改其他槽位）。
+     * 一键切换当前生效服务商（兼容旧调用方，优先查找该服务商的就绪档案）。
      */
     suspend fun switchActiveProvider(
         context: Application,
@@ -442,6 +1019,13 @@ internal class AiModelConfigStore(private val identity: AccountSessionIdentity) 
     ): AiSharedModelConfig = withContext(Dispatchers.IO) {
         val prefs = AiSharedModelStorage.get(context).data.first()
         checkSession()
+        val matchingProfile = prefs.readAllProfiles().firstOrNull { p ->
+            p.provider == provider && p.endpoint.isNotBlank() && p.model.isNotBlank() &&
+                (prefs.profileDecryptedKey(p).isNotBlank() || !requiresApiKeyForEndpoint(p.endpoint))
+        }
+        if (matchingProfile != null) {
+            return@withContext switchActiveProfile(context, matchingProfile.id)
+        }
         val slot = readProviderSlots(prefs)[provider]
             ?: throw AiConfigException(AiConfigErrorKind.EMPTY_KEY)
         if (!slot.isReady || slot.endpoint.isBlank() || slot.model.isBlank()) {
@@ -457,15 +1041,138 @@ internal class AiModelConfigStore(private val identity: AccountSessionIdentity) 
         )
     }
 
+    /**
+     * 为指定场景绑定独立默认档案；传入 null 或空白表示恢复“跟随全局默认档案”。
+     * 当该场景最终解析的端点变化时，自动作废该场景旧的端点授权，避免静默发送到新地址。
+     */
+    suspend fun saveSceneProfileBinding(
+        context: Application,
+        scene: AiSceneId,
+        profileId: String?,
+    ): AiSharedModelConfig = withContext(Dispatchers.IO) {
+        val cleanId = profileId?.trim().orEmpty()
+        AiSharedModelStorage.get(context).edit { prefs ->
+            checkSession()
+            val previousResolved = readConfigForScene(prefs, scene)
+            val profiles = prefs.readAllProfiles()
+            if (cleanId.isEmpty()) {
+                prefs.remove(sceneProfileKey(scene))
+            } else {
+                val target = profiles.firstOrNull { it.id == cleanId }
+                    ?: throw AiConfigException(AiConfigErrorKind.EMPTY_KEY)
+                val dec = prefs.profileDecryptedKey(target)
+                if (target.endpoint.isBlank() || target.model.isBlank() ||
+                    (dec.isBlank() && requiresApiKeyForEndpoint(target.endpoint))
+                ) {
+                    throw AiConfigException(AiConfigErrorKind.EMPTY_KEY)
+                }
+                if (prefs[profilesJsonKey] == null) {
+                    prefs.writeProfilesList(profiles)
+                }
+                prefs[sceneProfileKey(scene)] = target.id
+            }
+            val nextResolved = readConfigForScene(prefs, scene)
+            if (previousResolved.endpoint != nextResolved.endpoint ||
+                previousResolved.activeProfileId != nextResolved.activeProfileId
+            ) {
+                prefs[revisionKey] = (prefs[revisionKey] ?: 0L) + 1L
+                if (scene != AiSceneId.SETTINGS_ASSISTANT && previousResolved.endpoint != nextResolved.endpoint) {
+                    val prevRev = prefs[sceneVersionKey(scene)] ?: 0L
+                    prefs[sceneGrantedKey(scene)] = false
+                    prefs.remove(sceneEndpointKey(scene))
+                    prefs[sceneVersionKey(scene)] = prevRev + 1L
+                }
+            }
+        }.let { readConfigForScene(it, scene) }
+    }
+
+    /**
+     * 在特定场景内快速切换档案：若该场景已设置独立绑定，则更新该场景绑定；否则切换全局默认档案。
+     */
+    suspend fun switchActiveProfileForScene(
+        context: Application,
+        scene: AiSceneId,
+        profileId: String,
+    ): AiSharedModelConfig = withContext(Dispatchers.IO) {
+        val prefs = AiSharedModelStorage.get(context).data.first()
+        checkSession()
+        val hasExplicitBinding = !prefs[sceneProfileKey(scene)].isNullOrBlank()
+        if (hasExplicitBinding) {
+            saveSceneProfileBinding(context, scene, profileId)
+        } else {
+            switchActiveProfile(context, profileId)
+        }
+    }
+
+    /**
+     * 在特定场景内快速切换模型编号，作用于该场景当前实际解析到的档案（独立绑定档案或全局默认档案）。
+     */
+    suspend fun switchActiveModelForScene(
+        context: Application,
+        scene: AiSceneId,
+        model: String,
+    ): AiSharedModelConfig = withContext(Dispatchers.IO) {
+        val trimmedModel = model.trim()
+        if (trimmedModel.isBlank()) throw AiConfigException(AiConfigErrorKind.EMPTY_MODEL)
+        AiSharedModelStorage.get(context).edit { prefs ->
+            checkSession()
+            val resolved = readConfigForScene(prefs, scene)
+            val profiles = prefs.readAllProfiles().toMutableList()
+            val idx = profiles.indexOfFirst { it.id == resolved.activeProfileId }
+            if (idx >= 0) {
+                val curr = profiles[idx]
+                val nextSaved = (listOf(trimmedModel) + curr.savedModels).distinct()
+                profiles[idx] = curr.copy(
+                    model = trimmedModel,
+                    savedModels = nextSaved,
+                    updatedAtMs = System.currentTimeMillis(),
+                )
+                prefs.writeProfilesList(profiles)
+            }
+            val globalActive = prefs.config()
+            if (resolved.activeProfileId.isBlank() || resolved.activeProfileId == globalActive.activeProfileId) {
+                prefs[modelKey] = trimmedModel
+                prefs[slotModelKey(resolved.provider)] = trimmedModel
+            }
+        }.let { readConfigForScene(it, scene) }
+    }
+
+    /**
+     * 手动调整档案在列表中的排序位置（delta = -1 上移，+1 下移）。
+     */
+    suspend fun moveProfileOrder(
+        context: Application,
+        profileId: String,
+        delta: Int,
+    ): List<AiProviderProfile> = withContext(Dispatchers.IO) {
+        if (delta == 0) return@withContext emptyList()
+        var result: List<AiProviderProfile> = emptyList()
+        AiSharedModelStorage.get(context).edit { prefs ->
+            checkSession()
+            val profiles = prefs.readAllProfiles().toMutableList()
+            val idx = profiles.indexOfFirst { it.id == profileId }
+            if (idx >= 0) {
+                val targetIdx = (idx + delta).coerceIn(0, profiles.lastIndex)
+                if (targetIdx != idx) {
+                    val item = profiles.removeAt(idx)
+                    profiles.add(targetIdx, item)
+                    prefs.writeProfilesList(profiles)
+                }
+            }
+            result = profiles
+        }
+        result
+    }
+
     suspend fun grantSceneAuthorization(
         context: Application,
         scene: AiSceneId,
         expectedConfig: AiSharedModelConfig,
     ): AiSceneAuthorization = withContext(Dispatchers.IO) {
-        val normalized = normalizeAiChatEndpoint(expectedConfig.endpoint)
+        val normalized = normalizeAiEndpointForFormat(expectedConfig.endpoint, expectedConfig.apiFormat)
         AiSharedModelStorage.get(context).edit { prefs ->
             checkSession()
-            val current = readConfig(prefs)
+            val current = readConfigForScene(prefs, scene)
             if (current != expectedConfig || !current.isReady || current.endpoint != normalized) {
                 throw AiConfigException(AiConfigErrorKind.EMPTY_KEY)
             }
@@ -473,7 +1180,7 @@ internal class AiModelConfigStore(private val identity: AccountSessionIdentity) 
             prefs[sceneGrantedKey(scene)] = true
             prefs[sceneEndpointKey(scene)] = normalized
             prefs[sceneVersionKey(scene)] = prevVersion + 1L
-        }.let { readSceneAuthorization(it, scene) }
+        }.let { readSceneAuthorization(it, scene, readConfigForScene(it, scene)) }
     }
 
     suspend fun revokeSceneAuthorization(
@@ -546,51 +1253,47 @@ internal class AiModelConfigStore(private val identity: AccountSessionIdentity) 
     suspend fun clearApiKey(
         context: Application,
         provider: AiModelProvider? = null,
-    ): AiSharedModelConfig =
-        withContext(Dispatchers.IO) {
-            var affectedActive = false
-            val updated = AiSharedModelStorage.get(context).edit { prefs ->
-                checkSession()
-                val previous = prefs.config()
-                val targetProvider = provider ?: previous.provider
-                prefs.remove(slotApiKeyKey(targetProvider))
-                if (provider == null || targetProvider == previous.provider) {
-                    affectedActive = true
-                    prefs.remove(apiKeyKey)
-                    prefs[revisionKey] = previous.revision + 1
-                    for (scene in AiSceneId.entries) {
-                        if (scene == AiSceneId.SETTINGS_ASSISTANT) continue
-                        val prevRev = prefs[sceneVersionKey(scene)] ?: 0L
-                        prefs[sceneGrantedKey(scene)] = false
-                        prefs.remove(sceneEndpointKey(scene))
-                        prefs[sceneVersionKey(scene)] = prevRev + 1L
-                    }
-                }
-            }.let(::readConfig)
-            if (affectedActive) {
-                AiSessionRuntime.onSharedKeyCleared()
-            }
-            updated
+    ): AiSharedModelConfig = withContext(Dispatchers.IO) {
+        val prefs = AiSharedModelStorage.get(context).data.first()
+        val active = readConfig(prefs)
+        val targetId = when {
+            provider == null && active.activeProfileId.isNotBlank() -> active.activeProfileId
+            provider != null -> prefs.readAllProfiles().firstOrNull { it.provider == provider }?.id
+                ?: legacySlotProfileId(provider)
+            else -> legacySlotProfileId(active.provider)
         }
+        clearProfileApiKey(context, targetId)
+    }
 
     private suspend fun resolveKeyForAction(
         context: Application,
         targetEndpoint: String,
         inlineKey: String,
         provider: AiModelProvider? = null,
+        profileId: String? = null,
     ): String {
         val inline = inlineKey.trim()
         if (inline.isNotEmpty()) return inline
         val prefs = AiSharedModelStorage.get(context).data.first()
-        val storedKey = if (provider != null) {
-            val slotEp = prefs[slotEndpointKey(provider)].orEmpty()
-            when {
-                slotEp == targetEndpoint -> prefs.slotKey(provider)
-                prefs.config().provider == provider && prefs.config().endpoint == targetEndpoint -> prefs.key()
-                else -> ""
+        val profiles = prefs.readAllProfiles()
+        val storedKey = when {
+            !profileId.isNullOrBlank() -> {
+                val prof = profiles.firstOrNull { it.id == profileId }
+                if (prof != null && prof.endpoint == targetEndpoint) prefs.profileDecryptedKey(prof) else ""
             }
-        } else {
-            if (prefs.config().endpoint == targetEndpoint) prefs.key() else ""
+            provider != null -> {
+                val prof = profiles.firstOrNull { it.provider == provider && it.endpoint == targetEndpoint }
+                val slotEp = prefs[slotEndpointKey(provider)].orEmpty()
+                when {
+                    prof != null -> prefs.profileDecryptedKey(prof)
+                    slotEp == targetEndpoint -> prefs.slotKey(provider)
+                    prefs.config().provider == provider && prefs.config().endpoint == targetEndpoint -> prefs.key()
+                    else -> ""
+                }
+            }
+            else -> {
+                if (prefs.config().endpoint == targetEndpoint) prefs.key() else ""
+            }
         }
         if (storedKey.isNotBlank()) return storedKey
         if (!requiresApiKeyForEndpoint(targetEndpoint)) return ""
@@ -602,20 +1305,17 @@ internal class AiModelConfigStore(private val identity: AccountSessionIdentity) 
         endpoint: String,
         apiKey: String,
         provider: AiModelProvider? = null,
+        apiFormat: AiApiFormat = AiApiFormat.OPENAI_CHAT,
+        customHeaders: Map<String, String> = emptyMap(),
+        profileId: String? = null,
     ): List<String> = withContext(Dispatchers.IO) {
-        val target = normalizeAiChatEndpoint(endpoint)
-        val modelsUrl = resolveAiModelsEndpoint(target)
-        val key = resolveKeyForAction(context, target, apiKey, provider)
+        val target = normalizeAiEndpointForFormat(endpoint, apiFormat)
+        val modelsUrl = resolveAiModelsEndpointForFormat(target, apiFormat)
+        val key = resolveKeyForAction(context, target, apiKey, provider, profileId)
         val requestBuilder = Request.Builder()
             .url(modelsUrl)
             .header("Accept", "application/json")
-        if (key.isNotBlank()) {
-            requestBuilder.header("Authorization", "Bearer $key")
-            if (modelsUrl.startsWith("https://api.anthropic.com/")) {
-                requestBuilder.header("x-api-key", key)
-                requestBuilder.header("anthropic-version", "2023-06-01")
-            }
-        }
+        applyAiAuthHeaders(requestBuilder, apiFormat, key, modelsUrl, customHeaders)
         val request = requestBuilder.get().build()
         checkSession()
         val metadataList = transport(target, ping = true).newCall(request).awaitModelsWithMetadata()
@@ -629,23 +1329,21 @@ internal class AiModelConfigStore(private val identity: AccountSessionIdentity) 
         model: String,
         apiKey: String,
         provider: AiModelProvider? = null,
+        apiFormat: AiApiFormat = AiApiFormat.OPENAI_CHAT,
+        customHeaders: Map<String, String> = emptyMap(),
+        profileId: String? = null,
     ): Unit = withContext(Dispatchers.IO) {
-        val target = normalizeAiChatEndpoint(endpoint)
+        val target = normalizeAiEndpointForFormat(endpoint, apiFormat)
         val trimmedModel = model.trim()
         if (trimmedModel.isBlank()) throw AiConfigException(AiConfigErrorKind.EMPTY_MODEL)
-        val key = resolveKeyForAction(context, target, apiKey, provider)
-        val body = buildAiPingRequestBody(trimmedModel)
+        val key = resolveKeyForAction(context, target, apiKey, provider, profileId)
+        val body = buildAiPingRequestBodyForFormat(trimmedModel, apiFormat)
+        val requestUrl = resolveAiRequestUrl(target, apiFormat, trimmedModel, stream = false)
         val requestBuilder = Request.Builder()
-            .url(target)
+            .url(requestUrl)
             .header("Accept", "application/json")
             .post(body.toString().toRequestBody(jsonMediaType))
-        if (key.isNotBlank()) {
-            requestBuilder.header("Authorization", "Bearer $key")
-            if (target.startsWith("https://api.anthropic.com/")) {
-                requestBuilder.header("x-api-key", key)
-                requestBuilder.header("anthropic-version", "2023-06-01")
-            }
-        }
+        applyAiAuthHeaders(requestBuilder, apiFormat, key, requestUrl, customHeaders)
         checkSession()
         transport(target, ping = true).newCall(requestBuilder.build()).awaitPing()
     }
@@ -656,48 +1354,79 @@ internal class AiModelConfigStore(private val identity: AccountSessionIdentity) 
         model: String,
         apiKey: String,
         provider: AiModelProvider? = null,
+        apiFormat: AiApiFormat = AiApiFormat.OPENAI_CHAT,
+        customHeaders: Map<String, String> = emptyMap(),
+        profileId: String? = null,
     ): Long {
         val startNs = System.nanoTime()
-        testConnection(context, endpoint, model, apiKey, provider)
+        testConnection(context, endpoint, model, apiKey, provider, apiFormat, customHeaders, profileId)
         return ((System.nanoTime() - startNs) / 1_000_000L).coerceAtLeast(1L)
     }
 
-    private suspend fun prepareChatCall(
+    private suspend fun resolveRequestCandidates(
         context: Application,
         config: AiSharedModelConfig,
-        requestBody: JsonObject,
         authorization: AiSceneAuthorization?,
+        scene: AiSceneId?,
         current: () -> Boolean,
-    ): Call {
+    ): Pair<List<String>, String> {
         val prefs = AiSharedModelStorage.get(context).data.first()
         checkSession()
-        check(readConfig(prefs) == config && current())
+        val effectiveScene = scene ?: authorization?.scene
+        val currentConfig = readConfigForScene(prefs, effectiveScene)
+        check(currentConfig == config && current())
         if (authorization != null) {
             check(authorization.isValidFor(config) &&
                 authorization == readSceneAuthorization(prefs, authorization.scene, config))
         }
-        val target = normalizeAiChatEndpoint(config.endpoint)
-        val key = prefs.key()
-        if (key.isBlank() && requiresApiKeyForEndpoint(target)) {
+        val primaryTarget = normalizeAiEndpointForFormat(config.endpoint, config.apiFormat)
+        val profiles = prefs.readAllProfiles()
+        val targetProfile = config.activeProfileId.takeIf { it.isNotBlank() }?.let { id ->
+            profiles.firstOrNull { it.id == id }
+        } ?: prefs.resolveActiveProfile(profiles)
+        val key = if (targetProfile != null) {
+            prefs.profileDecryptedKey(targetProfile).ifBlank {
+                if (prefs[endpointKey] == primaryTarget) prefs.key() else ""
+            }
+        } else {
+            prefs.key()
+        }
+        if (key.isBlank() && requiresApiKeyForEndpoint(primaryTarget)) {
             throw AiConfigException(AiConfigErrorKind.EMPTY_KEY)
         }
+        val endpoints = buildList {
+            add(primaryTarget)
+            config.fallbackEndpoints.forEach { fb ->
+                val norm = previewNormalizedAiEndpointForFormat(fb, config.apiFormat)
+                if (norm != null && norm !in this) add(norm)
+            }
+        }
+        return endpoints to key
+    }
+
+    private fun buildPreparedCall(
+        targetEndpoint: String,
+        key: String,
+        config: AiSharedModelConfig,
+        adaptedBody: JsonObject,
+        stream: Boolean,
+    ): Call {
+        val requestUrl = resolveAiRequestUrl(targetEndpoint, config.apiFormat, config.model, stream = stream)
         val requestBuilder = Request.Builder()
-            .url(target)
+            .url(requestUrl)
             .header("Accept", "text/event-stream, application/json")
             .header("Accept-Encoding", "identity")
             .header("Cache-Control", "no-cache")
-            .post(requestBody.toString().toRequestBody(jsonMediaType))
-        if (key.isNotBlank()) {
-            requestBuilder.header("Authorization", "Bearer $key")
-            if (target.startsWith("https://api.anthropic.com/")) {
-                requestBuilder.header("x-api-key", key)
-                requestBuilder.header("anthropic-version", "2023-06-01")
-            }
-        }
-        val call = transport(target).newCall(requestBuilder.build())
-        checkSession()
-        check(current())
-        return call
+            .post(adaptedBody.toString().toRequestBody(jsonMediaType))
+        applyAiAuthHeaders(requestBuilder, config.apiFormat, key, requestUrl, config.customHeaders)
+        return transport(targetEndpoint, ping = false, timeoutSeconds = config.timeoutSeconds)
+            .newCall(requestBuilder.build())
+    }
+
+    private fun isFailoverEligibleError(error: Exception): Boolean = when (error) {
+        is AiHttpError -> error.code == 429 || error.code in 500..599
+        is IOException -> error !is AiEmptyAnswerException
+        else -> false
     }
 
     suspend fun streamRawRequest(
@@ -705,19 +1434,56 @@ internal class AiModelConfigStore(private val identity: AccountSessionIdentity) 
         config: AiSharedModelConfig,
         requestBody: JsonObject,
         authorization: AiSceneAuthorization? = null,
+        scene: AiSceneId? = null,
         budget: AiTextBudget = AiTextBudget(),
         current: () -> Boolean,
         onReasoning: () -> Unit,
         onReasoningText: (String) -> Unit = {},
         onText: (String) -> Unit,
     ): AiTextResponse = withContext(Dispatchers.IO) {
-        val call = prepareChatCall(context, config, requestBody, authorization, current)
-        call.awaitTextResponse(
-            budget = budget,
-            onReasoning = onReasoning,
-            onReasoningText = onReasoningText,
-            onText = onText,
+        val (endpoints, key) = resolveRequestCandidates(context, config, authorization, scene, current)
+        val overriddenBody = applyAiProfileRequestOverrides(
+            requestBody = requestBody,
+            customTemperature = config.customTemperature,
+            topP = config.topP,
+            maxOutputTokens = config.maxOutputTokens,
         )
+        val adaptedBody = mergeAiExtraBodyIntoAdaptedRequest(
+            adaptedBody = adaptAiRequestBodyForFormat(overriddenBody, config.apiFormat),
+            extraBodyJson = config.extraBodyJson,
+        )
+        var lastError: Exception? = null
+        for ((index, target) in endpoints.withIndex()) {
+            checkSession()
+            check(current())
+            var emittedAny = false
+            val call = buildPreparedCall(target, key, config, adaptedBody, stream = true)
+            try {
+                return@withContext call.awaitTextResponse(
+                    format = config.apiFormat,
+                    budget = budget,
+                    onReasoning = {
+                        emittedAny = true
+                        onReasoning()
+                    },
+                    onReasoningText = {
+                        emittedAny = true
+                        onReasoningText(it)
+                    },
+                    onText = {
+                        emittedAny = true
+                        onText(it)
+                    },
+                )
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (error: Exception) {
+                lastError = error
+                val canFailover = !emittedAny && index < endpoints.lastIndex && isFailoverEligibleError(error)
+                if (!canFailover) throw error
+            }
+        }
+        throw lastError ?: IOException("No available AI endpoint")
     }
 
     suspend fun streamRawRequestWithTools(
@@ -725,19 +1491,56 @@ internal class AiModelConfigStore(private val identity: AccountSessionIdentity) 
         config: AiSharedModelConfig,
         requestBody: JsonObject,
         authorization: AiSceneAuthorization? = null,
+        scene: AiSceneId? = null,
         budget: AiTextBudget = AiTextBudget(),
         current: () -> Boolean,
         onReasoning: () -> Unit,
         onReasoningText: (String) -> Unit = {},
         onText: (String) -> Unit,
     ): AiToolStreamResponse = withContext(Dispatchers.IO) {
-        val call = prepareChatCall(context, config, requestBody, authorization, current)
-        call.awaitToolResponse(
-            budget = budget,
-            onReasoning = onReasoning,
-            onReasoningText = onReasoningText,
-            onText = onText,
+        val (endpoints, key) = resolveRequestCandidates(context, config, authorization, scene, current)
+        val overriddenBody = applyAiProfileRequestOverrides(
+            requestBody = requestBody,
+            customTemperature = config.customTemperature,
+            topP = config.topP,
+            maxOutputTokens = config.maxOutputTokens,
         )
+        val adaptedBody = mergeAiExtraBodyIntoAdaptedRequest(
+            adaptedBody = adaptAiRequestBodyForFormat(overriddenBody, config.apiFormat),
+            extraBodyJson = config.extraBodyJson,
+        )
+        var lastError: Exception? = null
+        for ((index, target) in endpoints.withIndex()) {
+            checkSession()
+            check(current())
+            var emittedAny = false
+            val call = buildPreparedCall(target, key, config, adaptedBody, stream = true)
+            try {
+                return@withContext call.awaitToolResponse(
+                    format = config.apiFormat,
+                    budget = budget,
+                    onReasoning = {
+                        emittedAny = true
+                        onReasoning()
+                    },
+                    onReasoningText = {
+                        emittedAny = true
+                        onReasoningText(it)
+                    },
+                    onText = {
+                        emittedAny = true
+                        onText(it)
+                    },
+                )
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (error: Exception) {
+                lastError = error
+                val canFailover = !emittedAny && index < endpoints.lastIndex && isFailoverEligibleError(error)
+                if (!canFailover) throw error
+            }
+        }
+        throw lastError ?: IOException("No available AI endpoint")
     }
 
     suspend fun streamChat(
@@ -756,7 +1559,7 @@ internal class AiModelConfigStore(private val identity: AccountSessionIdentity) 
             model = config.model,
             messages = messages,
             stream = true,
-            maxOutputTokens = budget.maxOutputTokens,
+            maxOutputTokens = config.maxOutputTokens ?: budget.maxOutputTokens,
             reasoningEffort = config.reasoningEffort,
             temperaturePreset = config.temperaturePreset,
             provider = config.provider,
@@ -827,6 +1630,7 @@ private suspend fun Call.awaitPing(): Unit =
     }
 
 private suspend fun Call.awaitTextResponse(
+    format: AiApiFormat,
     budget: AiTextBudget,
     onReasoning: () -> Unit,
     onReasoningText: (String) -> Unit = {},
@@ -843,9 +1647,10 @@ private suspend fun Call.awaitTextResponse(
                 val answer = try {
                     response.use {
                         if (!it.isSuccessful) throw AiHttpError(it.code)
-                        readAiTextResponse(
+                        readAiTextResponseForFormat(
                             source = it.body.source(),
                             isJson = it.body.contentType()?.subtype == "json",
+                            format = format,
                             budget = budget,
                             onReasoning = { if (continuation.isActive) onReasoning() },
                             onReasoningText = { partial -> if (continuation.isActive) onReasoningText(partial) },
@@ -862,6 +1667,7 @@ private suspend fun Call.awaitTextResponse(
     }
 
 private suspend fun Call.awaitToolResponse(
+    format: AiApiFormat,
     budget: AiTextBudget,
     onReasoning: () -> Unit,
     onReasoningText: (String) -> Unit = {},
@@ -878,9 +1684,10 @@ private suspend fun Call.awaitToolResponse(
                 val parsed = try {
                     response.use {
                         if (!it.isSuccessful) throw AiHttpError(it.code)
-                        readAiResponseWithTools(
+                        readAiResponseWithToolsForFormat(
                             source = it.body.source(),
                             isJson = it.body.contentType()?.subtype == "json",
+                            format = format,
                             budget = budget,
                             onReasoning = { if (continuation.isActive) onReasoning() },
                             onReasoningText = { partial -> if (continuation.isActive) onReasoningText(partial) },

@@ -15,9 +15,16 @@ import com.android.purebilibili.core.ai.AiToolValidationResult
 import com.android.purebilibili.core.ai.evaluateAiToolAuthorization
 import com.android.purebilibili.core.ai.sanitizeAiToolResultForModel
 import com.android.purebilibili.core.ai.validateAiToolCalls
+import java.util.UUID
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
@@ -31,6 +38,11 @@ internal const val SETTINGS_LIST_WRITABLE_TOOL_INTERNAL_ID = "settings.list_writ
 internal const val SETTINGS_LIST_WRITABLE_TOOL_ADAPTER_NAME = "settings_list_writable"
 internal const val SETTINGS_PROPOSE_CHANGE_TOOL_INTERNAL_ID = "settings.propose_change"
 internal const val SETTINGS_PROPOSE_CHANGE_TOOL_ADAPTER_NAME = "settings_propose_change"
+internal const val SETTINGS_PROPOSE_PROFILES_TOOL_INTERNAL_ID = "settings.propose_profiles"
+internal const val SETTINGS_PROPOSE_PROFILES_TOOL_ADAPTER_NAME = "settings_propose_profiles"
+internal const val MAX_ASSISTANT_PROPOSED_PLANS = 4
+private const val MAX_CHANGES_PER_PROPOSED_PROFILE = 16
+private val settingsToolLenientJson = Json { ignoreUnknownKeys = true; isLenient = true }
 internal const val SKILL_LOAD_TOOL_INTERNAL_ID = "skill.load"
 internal const val SKILL_LOAD_TOOL_ADAPTER_NAME = "skill_load"
 internal const val UI_RENDER_WIDGET_TOOL_INTERNAL_ID = "ui.render_widget"
@@ -87,7 +99,7 @@ internal object BiliPaiHostAiTools {
     val settingsInspectDescriptor = AiToolDescriptor(
         internalId = SETTINGS_INSPECT_TOOL_INTERNAL_ID,
         adapterName = SETTINGS_INSPECT_TOOL_ADAPTER_NAME,
-        description = "读取指定 setting_id 的实时当前值、合法可选值与联动规则；也可按 category 查看该分类下常用设置的当前配置快照。",
+        description = "读取指定 setting_id 的实时当前值、合法可选值与联动规则（传入 animation.card_transition_motion 或 appearance.effective_liquid_glass_enabled 时会自动展开全部细粒度可调参数）；也可按 category 查看该分类下常用设置的当前配置快照。",
         dataScope = AiToolDataScope.APP_LOCAL_STATE,
         allowedSurfaces = setOf(AiToolEntrySurface.IN_APP_SETTINGS_ASSISTANT),
         requiresUserConfirmation = false,
@@ -101,7 +113,7 @@ internal object BiliPaiHostAiTools {
             putJsonObject("properties") {
                 putJsonObject("setting_id") {
                     put("type", "string")
-                    put("description", "要查看精确当前值的设置 ID（如 appearance.theme_mode）")
+                    put("description", "要查看精确当前值的设置 ID（如 appearance.theme_mode、animation.card_transition_motion、animation.card_transition_motion.duration_ms）")
                 }
                 putJsonObject("category") {
                     put("type", "string")
@@ -136,14 +148,15 @@ internal object BiliPaiHostAiTools {
     val settingsProposeChangeDescriptor = AiToolDescriptor(
         internalId = SETTINGS_PROPOSE_CHANGE_TOOL_INTERNAL_ID,
         adapterName = SETTINGS_PROPOSE_CHANGE_TOOL_ADAPTER_NAME,
-        description = "提交一条待用户确认的 BiliPai 设置修改建议（不直接生效，由宿主展示修改前后差异并经用户确认后执行）。可并行多次调用以提出多项联动修改。",
+        description = "提交一条待用户确认的 BiliPai 设置修改建议（不直接生效，由宿主展示修改前后差异并经用户确认后立即生效并支持一键撤销）。支持布尔、枚举、整数/小数数值（含单位或百分比）以及自定义贝塞尔曲线；可并行多次调用以提出多项联调参数，传入不同 profile_name 还可归组到不同候选方案。",
         dataScope = AiToolDataScope.APP_LOCAL_STATE,
         allowedSurfaces = setOf(AiToolEntrySurface.IN_APP_SETTINGS_ASSISTANT),
         requiresUserConfirmation = false, // 生成预览方案本身只读无副作用；实际落盘由宿主独立确认票据保护
         argRules = listOf(
             AiToolArgRule(name = "setting_id", type = AiToolArgType.STRING, required = true, maxLength = 80),
-            AiToolArgRule(name = "value", type = AiToolArgType.STRING, required = true, maxLength = 40),
+            AiToolArgRule(name = "value", type = AiToolArgType.STRING, required = true, maxLength = 80),
             AiToolArgRule(name = "reason", type = AiToolArgType.STRING, required = false, maxLength = 120),
+            AiToolArgRule(name = "profile_name", type = AiToolArgType.STRING, required = false, maxLength = 36),
         ),
         parametersSchema = buildJsonObject {
             put("type", "object")
@@ -151,21 +164,54 @@ internal object BiliPaiHostAiTools {
             putJsonObject("properties") {
                 putJsonObject("setting_id") {
                     put("type", "string")
-                    put("description", "目标设置的规范 settingId（须来自 settings_query / settings_list_writable）")
+                    put("description", "目标设置的规范 settingId（须来自 settings_query / settings_inspect / settings_list_writable）")
                 }
                 putJsonObject("value") {
                     put("type", "string")
-                    put("description", "目标值（布尔项填 true 或 false；枚举项填标准枚举值如 DARK、AMOLED、MIUIX、MOBILE_ONLY、1.5）")
+                    put("description", "目标值：布尔填 true/false；枚举填标准值（如 DARK、SNAPPY、miuix）；数值填合法范围数字（如 300、0.85、420、60%）；贝塞尔填 x1,y1,x2,y2 或 cubic-bezier(...)，返回曲线填 follow 可恢复跟随主曲线")
                 }
                 putJsonObject("reason") {
                     put("type", "string")
                     put("description", "给用户看的简短修改理由")
+                }
+                putJsonObject("profile_name") {
+                    put("type", "string")
+                    put("description", "可选方案分组名称（仅生成单一方案时留空；若要拆分为多套候选方案，建议优先用 settings_propose_profiles）")
                 }
             }
             putJsonArray("required") {
                 add("setting_id")
                 add("value")
             }
+        },
+    )
+
+    val settingsProposeProfilesDescriptor = AiToolDescriptor(
+        internalId = SETTINGS_PROPOSE_PROFILES_TOOL_INTERNAL_ID,
+        adapterName = SETTINGS_PROPOSE_PROFILES_TOOL_ADAPTER_NAME,
+        description = "根据用户描述一次性生成 2 至 4 套完整、可直接切换与一键应用的 BiliPai 候选配置方案（绝不直接落盘，由宿主在同一卡片展示方案切换标签，用户任选一套即可直接打开确认弹窗实时生效并支持一键撤销与自由切换）。适合“给我几套风格方案选一选”“搭配几套一镜到底/外观/播放配置”等需求。",
+        dataScope = AiToolDataScope.APP_LOCAL_STATE,
+        allowedSurfaces = setOf(AiToolEntrySurface.IN_APP_SETTINGS_ASSISTANT),
+        requiresUserConfirmation = false, // 生成预览方案本身只读无副作用；实际落盘由宿主独立确认票据保护
+        argRules = listOf(
+            AiToolArgRule(name = "profiles_json", type = AiToolArgType.STRING, required = true, maxLength = 6_000),
+        ),
+        parametersSchema = buildJsonObject {
+            put("type", "object")
+            put("additionalProperties", false)
+            putJsonObject("properties") {
+                putJsonObject("profiles_json") {
+                    put(
+                        "type",
+                        "string",
+                    )
+                    put(
+                        "description",
+                        """严格 JSON 字符串，顶层为数组或 {"profiles":[...]}（最多 4 套方案，每套最多 16 项设置）。示例：[{"name":"丝滑果味","summary":"柔和顺滑的一镜到底与通透玻璃","recommended":true,"changes":[{"setting_id":"animation.card_transition_motion.duration_ms","value":"420","reason":"展开更舒缓"},{"setting_id":"animation.card_transition_motion.blur_rhythm","value":"GENTLE"}]}]""",
+                    )
+                }
+            }
+            putJsonArray("required") { add("profiles_json") }
         },
     )
 
@@ -359,6 +405,7 @@ internal object BiliPaiHostAiTools {
         settingsInspectDescriptor,
         settingsListWritableDescriptor,
         settingsProposeChangeDescriptor,
+        settingsProposeProfilesDescriptor,
         personalRequestContextDescriptor,
         personalProposeOrganizationDescriptor,
         skillLoadDescriptor,
@@ -382,6 +429,8 @@ internal data class SettingsToolExecutionOutcome(
     val executed: Boolean,
     val contentForModel: String,
     val proposedChange: AssistantSettingChangeItem? = null,
+    val proposedProfileName: String = "",
+    val proposedPlans: List<AssistantChangePlan> = emptyList(),
     val personalContextRequest: PendingPersonalContextAuthRequest? = null,
     val proposedOrganizationItem: PersonalOrganizationItem? = null,
     val liveWidget: IntelligentUiSpec? = null,
@@ -499,13 +548,13 @@ private suspend fun dispatchAllowedSettingsTool(
     SETTINGS_INSPECT_TOOL_INTERNAL_ID -> {
         val settingId = item.normalizedArgs["setting_id"]?.content
         val category = item.normalizedArgs["category"]?.content
-        val entries = handlers.inspectSettings(settingId, category).take(12)
+        val entries = handlers.inspectSettings(settingId, category).take(24)
         val payload = formatQueryItemsJson(query = settingId.orEmpty(), category = category, entries = entries)
         SettingsToolExecutionOutcome(
             callId = item.callId,
             adapterName = item.adapterName,
             executed = true,
-            contentForModel = sanitizeAiToolResultForModel(payload),
+            contentForModel = sanitizeAiToolResultForModel(payload, maxChars = 6_400),
             discoveredSettingIds = entries.map { it.settingId },
             activitySummary = if (!settingId.isNullOrBlank()) "读取设置状态「$settingId」" else "读取分类状态「${category ?: "常用"}」",
         )
@@ -513,11 +562,17 @@ private suspend fun dispatchAllowedSettingsTool(
     SETTINGS_LIST_WRITABLE_TOOL_INTERNAL_ID -> {
         val category = item.normalizedArgs["category"]?.content
         val entries = handlers.listWritableSettings(category)
+        val maxEntries = if (category.isNullOrBlank()) 40 else 60
+        val shown = entries.take(maxEntries)
         val payload = buildJsonObject {
             if (!category.isNullOrBlank()) put("category", category)
             put("totalWritable", entries.size)
+            if (entries.size > shown.size) {
+                put("truncated", true)
+                put("hint", "请传入 category（如 animation、appearance、playback、gesture、navigation、home、comments）获取该分类完整清单")
+            }
             putJsonArray("writableSettings") {
-                for (entry in entries.take(30)) {
+                for (entry in shown) {
                     addJsonObject {
                         put("settingId", entry.settingId)
                         put("title", entry.title.take(60))
@@ -534,7 +589,7 @@ private suspend fun dispatchAllowedSettingsTool(
             callId = item.callId,
             adapterName = item.adapterName,
             executed = true,
-            contentForModel = sanitizeAiToolResultForModel(payload),
+            contentForModel = sanitizeAiToolResultForModel(payload, maxChars = 8_000),
             activitySummary = "查看可修改设置清单（${entries.size} 项）",
         )
     }
@@ -542,6 +597,7 @@ private suspend fun dispatchAllowedSettingsTool(
         val settingId = item.normalizedArgs["setting_id"]?.content.orEmpty()
         val value = item.normalizedArgs["value"]?.content.orEmpty()
         val reason = item.normalizedArgs["reason"]?.content.orEmpty()
+        val profileName = item.normalizedArgs["profile_name"]?.content.orEmpty().trim().take(36)
         when (val outcome = handlers.proposeChange(settingId, value, reason)) {
             is NativeProposeChangeOutcome.Rejected -> SettingsToolExecutionOutcome(
                 callId = item.callId,
@@ -560,6 +616,7 @@ private suspend fun dispatchAllowedSettingsTool(
                 val payload = buildJsonObject {
                     put("proposed", true)
                     put("requiresUserConfirmation", true)
+                    if (profileName.isNotEmpty()) put("profileName", profileName)
                     put("settingId", change.settingId)
                     put("title", change.title)
                     put("currentValue", change.currentDisplayValue)
@@ -569,18 +626,21 @@ private suspend fun dispatchAllowedSettingsTool(
                     change.coupledHint?.let { put("coupledEffect", it) }
                     change.unavailableReason?.let { put("unavailableReason", it) }
                 }.toString()
+                val profilePrefix = if (profileName.isNotEmpty()) "[$profileName] " else ""
                 SettingsToolExecutionOutcome(
                     callId = item.callId,
                     adapterName = item.adapterName,
                     executed = true,
                     contentForModel = sanitizeAiToolResultForModel(payload),
                     proposedChange = change,
+                    proposedProfileName = profileName,
                     discoveredSettingIds = listOf(change.settingId),
-                    activitySummary = "生成修改建议：${change.title}（${change.currentDisplayValue} → ${change.targetDisplayValue}）",
+                    activitySummary = "生成修改建议：${profilePrefix}${change.title}（${change.currentDisplayValue} → ${change.targetDisplayValue}）",
                 )
             }
         }
     }
+    SETTINGS_PROPOSE_PROFILES_TOOL_INTERNAL_ID -> dispatchProposeProfilesTool(item, handlers)
     PERSONAL_REQUEST_CONTEXT_TOOL_INTERNAL_ID -> {
         val rawSource = item.normalizedArgs["source"]?.content.orEmpty()
         val parsedSource = parsePersonalContextSourceArg(rawSource)
@@ -770,6 +830,125 @@ private fun formatQueryItemsJson(
         }
     }
 }.toString()
+
+private suspend fun dispatchProposeProfilesTool(
+    item: AiToolValidationResult.Valid,
+    handlers: NativeSettingsToolHandlers,
+): SettingsToolExecutionOutcome {
+    val rawJson = item.normalizedArgs["profiles_json"]?.content.orEmpty().trim()
+    val parsedRoot = runCatching { settingsToolLenientJson.parseToJsonElement(rawJson) }.getOrNull()
+    val profileArray = when (parsedRoot) {
+        is JsonArray -> parsedRoot
+        is JsonObject -> parsedRoot["profiles"] as? JsonArray
+        else -> null
+    }
+    if (profileArray == null || profileArray.isEmpty()) {
+        return SettingsToolExecutionOutcome(
+            callId = item.callId,
+            adapterName = item.adapterName,
+            executed = false,
+            contentForModel = buildJsonObject {
+                put("proposed", false)
+                put("error", "INVALID_PROFILES_JSON")
+                put("detail", "profiles_json 须为非空数组或包含 profiles 数组的 JSON 对象")
+            }.toString(),
+        )
+    }
+
+    val validPlans = mutableListOf<AssistantChangePlan>()
+    val rejectedDetails = mutableListOf<String>()
+    val discoveredIds = linkedSetOf<String>()
+
+    for ((index, element) in profileArray.take(MAX_ASSISTANT_PROPOSED_PLANS).withIndex()) {
+        val obj = element as? JsonObject ?: continue
+        val rawName = (obj["name"] as? JsonPrimitive)?.contentOrNull
+            ?: (obj["title"] as? JsonPrimitive)?.contentOrNull
+            ?: ""
+        val name = rawName.trim().take(36).ifEmpty { "方案 ${index + 1}" }
+        val summary = ((obj["summary"] as? JsonPrimitive)?.contentOrNull
+            ?: (obj["description"] as? JsonPrimitive)?.contentOrNull
+            ?: "").trim().take(120)
+        val recommended = (obj["recommended"] as? JsonPrimitive)?.booleanOrNull == true
+        val changesArray = obj["changes"] as? JsonArray ?: continue
+
+        val changesBySettingId = linkedMapOf<String, AssistantSettingChangeItem>()
+        for (changeEl in changesArray.take(MAX_CHANGES_PER_PROPOSED_PROFILE)) {
+            val changeObj = changeEl as? JsonObject ?: continue
+            val settingId = ((changeObj["setting_id"] as? JsonPrimitive)?.contentOrNull
+                ?: (changeObj["settingId"] as? JsonPrimitive)?.contentOrNull
+                ?: "").trim()
+            val value = (changeObj["value"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+            val reason = (changeObj["reason"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+            if (settingId.isEmpty() || value.isEmpty()) continue
+            when (val outcome = handlers.proposeChange(settingId, value, reason)) {
+                is NativeProposeChangeOutcome.Proposed -> {
+                    changesBySettingId[outcome.item.settingId] = outcome.item
+                    discoveredIds += outcome.item.settingId
+                }
+                is NativeProposeChangeOutcome.Rejected -> {
+                    rejectedDetails += "[$name] $settingId=$value -> ${outcome.code}: ${outcome.message}"
+                }
+            }
+        }
+        if (changesBySettingId.isNotEmpty()) {
+            val items = changesBySettingId.values.toList()
+            validPlans += AssistantChangePlan(
+                planId = UUID.randomUUID().toString(),
+                items = items,
+                summary = summary.ifBlank { "包含 ${items.size} 项 BiliPai 设置调整" },
+                title = name,
+                recommended = recommended,
+            )
+        }
+    }
+
+    if (validPlans.isEmpty()) {
+        return SettingsToolExecutionOutcome(
+            callId = item.callId,
+            adapterName = item.adapterName,
+            executed = false,
+            contentForModel = sanitizeAiToolResultForModel(
+                buildJsonObject {
+                    put("proposed", false)
+                    put("error", "NO_VALID_PROFILES")
+                    put("detail", rejectedDetails.take(6).joinToString("；").ifBlank { "未解析出任何合法设置修改项" })
+                }.toString(),
+            ),
+        )
+    }
+
+    val payload = buildJsonObject {
+        put("proposed", true)
+        put("requiresUserConfirmation", true)
+        put("profileCount", validPlans.size)
+        putJsonArray("profiles") {
+            for (plan in validPlans) {
+                addJsonObject {
+                    put("name", plan.title)
+                    put("summary", plan.summary)
+                    put("recommended", plan.recommended)
+                    put("itemCount", plan.items.size)
+                    put("actionableCount", plan.actionableItems.size)
+                }
+            }
+        }
+        if (rejectedDetails.isNotEmpty()) {
+            putJsonArray("rejectedChanges") {
+                rejectedDetails.take(6).forEach { add(it) }
+            }
+        }
+    }.toString()
+
+    return SettingsToolExecutionOutcome(
+        callId = item.callId,
+        adapterName = item.adapterName,
+        executed = true,
+        contentForModel = sanitizeAiToolResultForModel(payload, maxChars = 4_800),
+        proposedPlans = validPlans,
+        discoveredSettingIds = discoveredIds.toList(),
+        activitySummary = "生成 ${validPlans.size} 套可选配置方案（${validPlans.joinToString(" / ") { it.title }}）",
+    )
+}
 
 /**
  * 兼容旧测试入口：在设置助手上下文内执行经过严格校验与宿主授权裁决的只读 `settings.query` 调用。

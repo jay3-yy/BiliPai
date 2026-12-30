@@ -320,6 +320,22 @@
                 <data android:scheme="bilipai" />
             </intent-filter>
 
+            <!-- 🤖 AI Provider Import Deep Links (CC Switch / Magpie 兼容) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="ccswitch" />
+                <data android:scheme="magpie" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="usemagpie.ai" android:pathPrefix="/import" />
+                <data android:scheme="http" android:host="usemagpie.ai" android:pathPrefix="/import" />
+            </intent-filter>
+
             <!-- 🔌 Plugin Install Links -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

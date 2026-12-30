@@ -2,6 +2,7 @@ package com.android.purebilibili.feature.settings
 
 import android.content.Context
 import android.os.Build
+import com.android.purebilibili.core.store.CardBezier
 import com.android.purebilibili.core.store.SettingsManager
 import com.android.purebilibili.core.store.SettingsShareRegistry
 import com.android.purebilibili.core.subtitle.SubtitleAutoPreference
@@ -11,6 +12,8 @@ import com.android.purebilibili.core.theme.AppUiStyle
 import com.android.purebilibili.core.ui.blur.BlurIntensity
 import com.android.purebilibili.feature.settings.share.SettingsShareSection
 import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.sync.Mutex
@@ -31,11 +34,73 @@ internal sealed interface NativeSettingValueKind {
     data class ChoiceKind(
         val options: List<NativeSettingOption>,
     ) : NativeSettingValueKind
+
+    data class IntRangeKind(
+        val min: Int,
+        val max: Int,
+        val step: Int = 1,
+        val unit: String = "",
+        val zeroLabel: String? = null,
+    ) : NativeSettingValueKind
+
+    data class FloatRangeKind(
+        val min: Float,
+        val max: Float,
+        val decimals: Int = 2,
+        val unit: String = "",
+        val acceptPercentAsUnitFraction: Boolean = false,
+    ) : NativeSettingValueKind
+
+    data class BezierKind(
+        val allowFollowDefault: Boolean = false,
+        val followDefaultLabel: String = "跟随主曲线",
+    ) : NativeSettingValueKind
+}
+
+internal fun formatCanonicalFloat(value: Double, decimals: Int): String {
+    val safeDecimals = decimals.coerceIn(0, 4)
+    val zeroFixed = if (abs(value) < 1e-6) 0.0 else value
+    return if (safeDecimals == 0) {
+        zeroFixed.roundToInt().toString()
+    } else {
+        String.format(Locale.ROOT, "%.${safeDecimals}f", zeroFixed)
+    }
+}
+
+internal fun formatCanonicalBezier(bezier: CardBezier): String = String.format(
+    Locale.ROOT,
+    "%.2f, %.2f, %.2f, %.2f",
+    bezier.x1.coerceIn(0f, 1f),
+    bezier.y1.coerceIn(0f, 1f),
+    bezier.x2.coerceIn(0f, 1f),
+    bezier.y2.coerceIn(0f, 1f),
+)
+
+private fun stripNumericUnitSuffix(raw: String, preferredUnit: String): String {
+    var s = raw.trim()
+    val trimmedUnit = preferredUnit.trim()
+    if (trimmedUnit.isNotEmpty() && s.endsWith(trimmedUnit, ignoreCase = true)) {
+        s = s.dropLast(trimmedUnit.length).trim()
+    }
+    val commonSuffixes = listOf("毫秒", "ms", "秒", "sec", "s", "倍", "x", "列", "%", "dp", "px")
+    for (suffix in commonSuffixes) {
+        if (s.endsWith(suffix, ignoreCase = true)) {
+            s = s.dropLast(suffix.length).trim()
+            break
+        }
+    }
+    return s
 }
 
 internal fun NativeSettingValueKind.normalizeValue(rawInput: String): Pair<String, String>? {
     val trimmed = rawInput.trim()
-    if (trimmed.isEmpty()) return null
+    if (trimmed.isEmpty()) {
+        return if (this is NativeSettingValueKind.BezierKind && allowFollowDefault) {
+            "" to followDefaultLabel
+        } else {
+            null
+        }
+    }
     val lower = trimmed.lowercase(Locale.ROOT)
     return when (this) {
         is NativeSettingValueKind.BooleanKind -> when (lower) {
@@ -53,6 +118,51 @@ internal fun NativeSettingValueKind.normalizeValue(rawInput: String): Pair<Strin
             }
             matched?.let { it.rawValue to it.label }
         }
+        is NativeSettingValueKind.IntRangeKind -> {
+            if (zeroLabel != null && min <= 0 && 0 <= max && (
+                    lower == zeroLabel.lowercase(Locale.ROOT) ||
+                        lower in setOf("auto", "default", "自动", "默认")
+                    )
+            ) {
+                return "0" to zeroLabel
+            }
+            val cleaned = stripNumericUnitSuffix(trimmed, unit)
+            val parsed = cleaned.toIntOrNull()
+                ?: cleaned.toDoubleOrNull()
+                    ?.takeIf { it.isFinite() && abs(it - it.roundToInt()) < 1e-4 }
+                    ?.roundToInt()
+                ?: return null
+            if (parsed !in min..max) return null
+            val snapped = if (step > 1) {
+                (min + ((parsed - min + step / 2) / step) * step).coerceIn(min, max)
+            } else {
+                parsed
+            }
+            val raw = snapped.toString()
+            raw to displayLabel(raw)
+        }
+        is NativeSettingValueKind.FloatRangeKind -> {
+            val parsed = if (acceptPercentAsUnitFraction && trimmed.endsWith("%")) {
+                val pct = trimmed.dropLast(1).trim().toDoubleOrNull() ?: return null
+                if (!pct.isFinite() || pct < -1e-4 || pct > 100.0 + 1e-4) return null
+                pct / 100.0
+            } else {
+                val cleaned = stripNumericUnitSuffix(trimmed, unit)
+                cleaned.toDoubleOrNull()?.takeIf { it.isFinite() } ?: return null
+            }
+            if (parsed < min.toDouble() - 1e-4 || parsed > max.toDouble() + 1e-4) return null
+            val clamped = parsed.coerceIn(min.toDouble(), max.toDouble())
+            val raw = formatCanonicalFloat(clamped, decimals)
+            raw to displayLabel(raw)
+        }
+        is NativeSettingValueKind.BezierKind -> {
+            if (allowFollowDefault && lower in setOf("follow", "default", "auto", "none", "reset", "跟随", "跟随主曲线", "默认")) {
+                return "" to followDefaultLabel
+            }
+            val parsed = CardBezier.parse(trimmed) ?: return null
+            val raw = formatCanonicalBezier(parsed)
+            raw to displayLabel(raw)
+        }
     }
 }
 
@@ -60,11 +170,53 @@ internal fun NativeSettingValueKind.displayLabel(rawValue: String): String = whe
     is NativeSettingValueKind.BooleanKind -> if (rawValue == "true") trueLabel else falseLabel
     is NativeSettingValueKind.ChoiceKind ->
         options.firstOrNull { it.rawValue.equals(rawValue, ignoreCase = true) }?.label ?: rawValue
+    is NativeSettingValueKind.IntRangeKind -> {
+        if (zeroLabel != null && rawValue == "0") zeroLabel
+        else "$rawValue$unit"
+    }
+    is NativeSettingValueKind.FloatRangeKind -> {
+        val num = rawValue.toDoubleOrNull()
+        if (num == null) {
+            rawValue
+        } else if (acceptPercentAsUnitFraction && unit.trim() == "%") {
+            "${(num * 100.0).roundToInt()}%"
+        } else {
+            "${formatCanonicalFloat(num, decimals)}$unit"
+        }
+    }
+    is NativeSettingValueKind.BezierKind -> {
+        if (rawValue.isBlank() && allowFollowDefault) {
+            followDefaultLabel
+        } else {
+            CardBezier.parse(rawValue)?.let { "cubic-bezier(${formatCanonicalBezier(it)})" } ?: rawValue
+        }
+    }
 }
 
 internal fun NativeSettingValueKind.optionsSummary(): List<String> = when (this) {
     is NativeSettingValueKind.BooleanKind -> listOf("true($trueLabel)", "false($falseLabel)")
     is NativeSettingValueKind.ChoiceKind -> options.map { "${it.rawValue}(${it.label})" }
+    is NativeSettingValueKind.IntRangeKind -> buildList {
+        val stepHint = if (step > 1) ", 步进 $step" else ""
+        if (zeroLabel != null && min == 0) {
+            add("0($zeroLabel)")
+            add("${min + 1}..$max$unit$stepHint")
+        } else {
+            add("$min..$max$unit$stepHint")
+        }
+    }
+    is NativeSettingValueKind.FloatRangeKind -> {
+        val rangeText = "${formatCanonicalFloat(min.toDouble(), decimals)}..${formatCanonicalFloat(max.toDouble(), decimals)}"
+        if (acceptPercentAsUnitFraction) {
+            listOf("$rangeText (或 0%..100%)")
+        } else {
+            listOf("$rangeText$unit")
+        }
+    }
+    is NativeSettingValueKind.BezierKind -> buildList {
+        add("x1,y1,x2,y2 (0..1，如 0.24, 0.60, 0.32, 1.00)")
+        if (allowFollowDefault) add("follow($followDefaultLabel)")
+    }
 }
 
 internal data class NativeSettingControl(
@@ -76,6 +228,7 @@ internal data class NativeSettingControl(
     val keywords: List<String> = emptyList(),
     val coupledSettingIds: List<String> = emptyList(),
     val minSdkInt: Int? = null,
+    val writeOrder: Int = 0,
     val describeEffect: (targetRaw: String) -> String,
     val coupledHint: (targetRaw: String, coupledBefore: Map<String, String>) -> String? = { _, _ -> null },
     val expectedCoupledPostValues: (targetRaw: String, coupledBefore: Map<String, String>) -> Map<String, String> = { _, _ -> emptyMap() },
@@ -221,7 +374,7 @@ private fun buildAppearanceControls(): List<NativeSettingControl> = listOf(
         title = "液态玻璃",
         category = SettingsRootCategory.ANIMATION_HAPTICS,
         valueKind = NativeSettingValueKind.BooleanKind(),
-        legacyIds = listOf("legacy.039"),
+        legacyIds = listOf("legacy.039", "appearance.liquid_glass_enabled"),
         keywords = listOf("液态玻璃", "玻璃效果", "光学材质", "Liquid Glass"),
         coupledSettingIds = listOf("animation.header_blur_enabled", "animation.bottom_bar_blur_enabled"),
         minSdkInt = Build.VERSION_CODES.TIRAMISU,
@@ -790,11 +943,11 @@ private fun buildGestureAnimationAndCommentControls(): List<NativeSettingControl
     ),
     NativeSettingControl(
         settingId = "animation.card_transition_enabled",
-        title = "卡片共享容器过渡动画",
+        title = "一镜到底动画",
         category = SettingsRootCategory.ANIMATION_HAPTICS,
         valueKind = NativeSettingValueKind.BooleanKind(),
-        keywords = listOf("卡片过渡", "共享元素", "容器动画", "转场动画"),
-        describeEffect = boolEffect("点击视频卡片时播放容器展开与返回过渡动画", "关闭卡片容器过渡动画，改用简洁页面切换"),
+        keywords = listOf("一镜到底", "卡片展开", "卡片过渡", "共享元素", "容器动画", "转场动画"),
+        describeEffect = boolEffect("点击视频卡片时播放一镜到底共享容器展开与返回过渡动画", "关闭一镜到底过渡动画，改用简洁页面切换"),
         readRaw = { ctx -> SettingsManager.getCardTransitionEnabled(ctx).first().toString() },
         writeRaw = { ctx, raw -> SettingsManager.setCardTransitionEnabled(ctx, raw == "true") },
     ),
@@ -957,7 +1110,8 @@ internal object NativeSettingsAssistantRegistry {
         buildAppearanceControls() +
             buildNavigationAndHomeControls() +
             buildPlaybackControls() +
-            buildGestureAnimationAndCommentControls()
+            buildGestureAnimationAndCommentControls() +
+            buildMotionAndAppParamControls()
     }
 
     internal val autoDiscoveredControls: List<NativeSettingControl> by lazy {
@@ -1071,6 +1225,7 @@ internal data class AssistantSettingChangeItem(
     val alreadyAtTarget: Boolean = false,
     val unavailableReason: String? = null,
     val reason: String = "",
+    val writeOrder: Int = 0,
 )
 
 /**
@@ -1081,6 +1236,8 @@ internal data class AssistantChangePlan(
     val items: List<AssistantSettingChangeItem>,
     val summary: String = "",
     val isUndo: Boolean = false,
+    val title: String = "",
+    val recommended: Boolean = false,
 ) {
     val actionableItems: List<AssistantSettingChangeItem>
         get() = items.filter { !it.alreadyAtTarget && it.unavailableReason == null }
@@ -1113,8 +1270,16 @@ internal suspend fun buildAssistantSettingChangeItem(
     val (targetRaw, targetLabel) = normalized
     val currentRaw = readRawById(control.settingId)
     val currentLabel = control.valueKind.displayLabel(currentRaw)
-    val unavailableReason = if (control.minSdkInt != null && targetRaw == "true" && sdkInt < control.minSdkInt) {
-        "需要 Android 13（API ${control.minSdkInt}）及以上系统"
+    val blockedBySdk = control.minSdkInt != null &&
+        sdkInt < control.minSdkInt &&
+        (control.valueKind !is NativeSettingValueKind.BooleanKind || targetRaw == "true")
+    val unavailableReason = if (blockedBySdk) {
+        val androidLabel = when (control.minSdkInt) {
+            Build.VERSION_CODES.R -> "Android 11"
+            Build.VERSION_CODES.TIRAMISU -> "Android 13"
+            else -> "API ${control.minSdkInt}"
+        }
+        "需要 $androidLabel（API ${control.minSdkInt}）及以上系统"
     } else {
         null
     }
@@ -1142,18 +1307,27 @@ internal suspend fun buildAssistantSettingChangeItem(
         alreadyAtTarget = currentRaw == targetRaw,
         unavailableReason = unavailableReason,
         reason = reason.trim().take(120),
+        writeOrder = control.writeOrder,
     )
 }
 
-internal fun AssistantChangePlan.toUndoPlan(newPlanId: String): AssistantChangePlan {
+internal fun AssistantChangePlan.toUndoPlan(
+    newPlanId: String,
+    finalRawBySetting: Map<String, String> = emptyMap(),
+): AssistantChangePlan {
     val reversedItems = actionableItems.asReversed().map { item ->
         val control = NativeSettingsAssistantRegistry.findControl(item.settingId)
+        val postRaw = finalRawBySetting[item.settingId] ?: item.targetRawValue
+        val postDisplay = control?.valueKind?.displayLabel(postRaw) ?: item.targetDisplayValue
+        val postCoupledExpected = item.expectedCoupledPostValues.mapValues { (k, v) ->
+            finalRawBySetting[k] ?: v
+        }
         AssistantSettingChangeItem(
             settingId = item.settingId,
             title = item.title,
             categoryTitle = item.categoryTitle,
-            currentRawValue = item.targetRawValue,
-            currentDisplayValue = item.targetDisplayValue,
+            currentRawValue = postRaw,
+            currentDisplayValue = postDisplay,
             targetRawValue = item.currentRawValue,
             targetDisplayValue = item.currentDisplayValue,
             effectDescription = control?.describeEffect?.invoke(item.currentRawValue)
@@ -1163,19 +1337,21 @@ internal fun AssistantChangePlan.toUndoPlan(newPlanId: String): AssistantChangeP
             } else {
                 null
             },
-            coupledExpectedValues = item.expectedCoupledPostValues,
+            coupledExpectedValues = postCoupledExpected,
             coupledRestoreValues = item.coupledRestoreValues,
             expectedCoupledPostValues = item.coupledRestoreValues,
             alreadyAtTarget = false,
             unavailableReason = null,
             reason = "撤销上次 AI 设置修改",
+            writeOrder = item.writeOrder,
         )
     }
     return AssistantChangePlan(
         planId = newPlanId,
         items = reversedItems,
-        summary = "撤销上次应用的多项设置修改",
+        summary = if (title.isNotBlank()) "撤销「$title」的设置修改" else "撤销上次应用的多项设置修改",
         isUndo = true,
+        title = if (title.isNotBlank()) "撤销：$title" else "",
     )
 }
 
@@ -1219,8 +1395,14 @@ internal suspend fun applyAssistantChangePlanWithAccessors(
     val actionable = plan.actionableItems
     if (actionable.isEmpty()) return@withLock AssistantBatchApplyResult.NothingToApply
 
+    val ordered = if (plan.isUndo) {
+        actionable.sortedByDescending { it.writeOrder }
+    } else {
+        actionable.sortedBy { it.writeOrder }
+    }
+
     // 阶段 1：写入前全量漂移检查（主值 + 联动值），任一不一致则中止且零写入
-    for (item in actionable) {
+    for (item in ordered) {
         if (!isCurrent()) return@withLock AssistantBatchApplyResult.Cancelled
         val latest = readRaw(item.settingId)
         if (latest != item.currentRawValue) {
@@ -1234,8 +1416,8 @@ internal suspend fun applyAssistantChangePlanWithAccessors(
         }
     }
 
-    // 阶段 2：按序执行写入；若为撤销且存在联动恢复项，一并恢复
-    for (item in actionable) {
+    // 阶段 2：按优先级顺序执行写入；若为撤销且存在联动恢复项，一并恢复
+    for (item in ordered) {
         if (!isCurrent()) return@withLock AssistantBatchApplyResult.Cancelled
         writeRaw(item.settingId, item.targetRawValue)
         if (plan.isUndo && item.coupledRestoreValues.isNotEmpty()) {
@@ -1246,10 +1428,10 @@ internal suspend fun applyAssistantChangePlanWithAccessors(
         }
     }
 
-    // 阶段 3：回读校验每个受影响设置（按同 key 最后一次期望为准，防止同批互相覆盖误判）
+    // 阶段 3：回读校验每个受影响设置（按实际写入序以最后一次期望为准，防止同批预设与子项覆盖误判）
     if (!isCurrent()) return@withLock AssistantBatchApplyResult.Cancelled
     val finalExpectedBySetting = linkedMapOf<String, Pair<String, String>>()
-    for (item in actionable) {
+    for (item in ordered) {
         finalExpectedBySetting[item.settingId] = item.targetRawValue to item.title
         for ((coupledId, postVal) in item.expectedCoupledPostValues) {
             finalExpectedBySetting[coupledId] = postVal to item.title
@@ -1270,7 +1452,10 @@ internal suspend fun applyAssistantChangePlanWithAccessors(
 
     AssistantBatchApplyResult.Applied(
         appliedPlan = plan,
-        undoPlan = plan.toUndoPlan(undoPlanId),
+        undoPlan = plan.toUndoPlan(
+            newPlanId = undoPlanId,
+            finalRawBySetting = finalExpectedBySetting.mapValues { it.value.first },
+        ),
         appliedCount = actionable.size,
     )
 }
@@ -1328,10 +1513,46 @@ internal fun searchNativeSettingsEntries(
         merged.putIfAbsent(result.settingId, result)
     }
 
+    fun controlToSearchResult(control: NativeSettingControl): SettingsSearchResult {
+        val target = when (control.category) {
+            SettingsRootCategory.APPEARANCE_THEME -> SettingsSearchTarget.APPEARANCE
+            SettingsRootCategory.HOME_RECOMMENDATION -> SettingsSearchTarget.HOME_FEED
+            SettingsRootCategory.NAVIGATION_INTERACTION -> SettingsSearchTarget.NAVIGATION
+            SettingsRootCategory.ANIMATION_HAPTICS -> SettingsSearchTarget.ANIMATION
+            else -> SettingsSearchTarget.PLAYBACK
+        }
+        return SettingsSearchResult(
+            target = target,
+            title = control.title,
+            subtitle = control.describeEffect(
+                when (val kind = control.valueKind) {
+                    is NativeSettingValueKind.BooleanKind -> "true"
+                    is NativeSettingValueKind.ChoiceKind -> kind.options.first().rawValue
+                    is NativeSettingValueKind.IntRangeKind -> kind.min.toString()
+                    is NativeSettingValueKind.FloatRangeKind -> formatCanonicalFloat(kind.min.toDouble(), kind.decimals)
+                    is NativeSettingValueKind.BezierKind -> "0.24, 0.60, 0.32, 1.00"
+                }
+            ),
+            section = control.category.title,
+            settingId = control.settingId,
+            path = "设置 / ${control.category.title}",
+            page = control.category,
+        )
+    }
+
     if (trimmed.isNotEmpty()) {
-        for (item in resolveSettingsSearchResults(trimmed, maxResults = bounded * 2, includeFoldableUnfoldSettings = includeFoldable)) {
-            accept(item)
+        // 优先命中可直接调整的原生控件（含一镜到底/液态玻璃等细粒度数值与曲线参数）
+        val nativeHits = NativeSettingsAssistantRegistry.searchControls(trimmed, limit = bounded)
+        for (control in nativeHits) {
+            if (categoryFilter != null && control.category != categoryFilter) continue
+            accept(controlToSearchResult(control))
             if (merged.size >= bounded) break
+        }
+        if (merged.size < bounded) {
+            for (item in resolveSettingsSearchResults(trimmed, maxResults = bounded * 2, includeFoldableUnfoldSettings = includeFoldable)) {
+                accept(item)
+                if (merged.size >= bounded) break
+            }
         }
         if (merged.size < bounded) {
             val tokens = trimmed.split(Regex("[\\s,，、；;和与并]+")).filter { it.length >= 2 }.take(4)
@@ -1350,41 +1571,11 @@ internal fun searchNativeSettingsEntries(
         catalog.firstOrNull { it.category == categoryFilter }?.items?.forEach { item ->
             accept(item)
         }
-    }
-
-    // 补充匹配到的原生可改写控件（如 appearance.theme_mode / appearance.dark_theme_style 等无独立 directory 条目的项）
-    if (merged.size < bounded) {
-        val nativeHits = if (trimmed.isNotEmpty()) {
-            NativeSettingsAssistantRegistry.searchControls(trimmed, limit = bounded)
-        } else {
-            NativeSettingsAssistantRegistry.listByCategory(categoryFilter)
-        }
-        for (control in nativeHits) {
-            if (categoryFilter != null && control.category != categoryFilter) continue
-            if (control.settingId !in merged) {
-                val target = when (control.category) {
-                    SettingsRootCategory.APPEARANCE_THEME -> SettingsSearchTarget.APPEARANCE
-                    SettingsRootCategory.HOME_RECOMMENDATION -> SettingsSearchTarget.HOME_FEED
-                    SettingsRootCategory.NAVIGATION_INTERACTION -> SettingsSearchTarget.NAVIGATION
-                    SettingsRootCategory.ANIMATION_HAPTICS -> SettingsSearchTarget.ANIMATION
-                    else -> SettingsSearchTarget.PLAYBACK
-                }
-                merged[control.settingId] = SettingsSearchResult(
-                    target = target,
-                    title = control.title,
-                    subtitle = control.describeEffect(
-                        when (control.valueKind) {
-                            is NativeSettingValueKind.BooleanKind -> "true"
-                            is NativeSettingValueKind.ChoiceKind -> control.valueKind.options.first().rawValue
-                        }
-                    ),
-                    section = control.category.title,
-                    settingId = control.settingId,
-                    path = "设置 / ${control.category.title}",
-                    page = control.category,
-                )
+        if (merged.size < bounded) {
+            for (control in NativeSettingsAssistantRegistry.listByCategory(categoryFilter)) {
+                accept(controlToSearchResult(control))
+                if (merged.size >= bounded) break
             }
-            if (merged.size >= bounded) break
         }
     }
     return merged.values.take(bounded)

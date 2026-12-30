@@ -117,6 +117,31 @@ internal val BUILTIN_AI_SKILLS: List<AiSkill> = listOf(
         isBuiltin = true,
     ),
     AiSkill(
+        id = "motion-glass-tuning",
+        name = "动效与材质精调",
+        description = "用户想调整一镜到底动画曲线/时长/弹簧/散焦节奏、页面转场、返回手势、液态玻璃光学参数或触感手感时使用",
+        triggers = listOf("一镜到底", "动画", "动效", "曲线", "贝塞尔", "弹簧", "阻尼", "刚度", "转场", "丝滑", "干脆", "利落", "回弹", "液态玻璃", "色散", "通透", "震动质感", "手感"),
+        instructions = """
+            目标：把用户的体感描述精准翻译为 BiliPai 的实时动效与光学材质参数方案。
+            步骤：
+            1. 先调用 `settings_inspect` 读取实时状态：
+               - 涉及一镜到底时，传入 `setting_id="animation.card_transition_motion"` 一次性读取全部 14 项细粒度参数；
+               - 涉及液态玻璃时，传入 `setting_id="appearance.effective_liquid_glass_enabled"` 读取全部光学参数；
+               - 涉及页面转场/触感/返回手势时，传入 `category="animation"` 或 `settings_list_writable(category="animation")`。
+            2. 根据用户描述决定生成单套还是多套方案（绝不编造 settingId）：
+               - 若用户想「生成几套方案选一选 / 对比几种风格 / 给我搭配 2-3 套完整配置」，直接调用一次 `settings_propose_profiles` 输出 2–4 套完整差异化方案（例如「极速利落」「丝滑果味」「弹簧灵动」），让用户在下方直接切换标签并一键确认应用。
+               - 若用户目标明确，直接并行调用 `settings_propose_change` 调整具体项：
+               - 想要「更干脆/快一点」：可选 `animation.card_transition_motion.preset` -> `SNAPPY`（或自定 `duration_ms` 260–300、`return_ratio` 0.78–0.82、`blur_rhythm` -> `TIGHT`）。
+               - 想要「更丝滑/舒缓/果味」：可选 `FLUID`/`ELEGANT`（或 `duration_ms` 400–480、`bezier` -> `0.18, 0.84, 0.24, 1.00`、`blur_rhythm` -> `GENTLE`）。
+               - 想要「带弹性/物理回弹」：开启 `animation.card_transition_motion.spring_enabled` -> `true`，配合 `spring_damping`（0.86–0.94 轻回弹，1.00 临界无过冲）与 `spring_stiffness`（380–520 更利落，240–340 更柔和）。
+               - 想要「全向拖拽返回」：开启 `animation.video_free_drag_return_enabled` -> `true`。
+               - 想要调整页面切换/返回风格：调整 `animation.page_transition_style`（miuix/aosp/ios/fade/no_transition）、`animation.scroll_feedback_preset`（STANDARD/GENTLE/LIVELY）、`animation.haptic_texture`（CRISP_TIGHT/SOFT_BALANCED）。
+               - 想要调整液态玻璃质感（Android 13+）：调整 `glass.advanced_preset`（READABLE/BALANCED/PRISM/CLASSIC_FROSTED）、`glass.progress`（0%–100%）及 `glass.progressive_blur_radius` / `glass.chromatic_aberration` / `glass.content_distortion` / `glass.content_readability`。
+            3. 在回答中用通俗语言说明每个参数改变后的直观手感，并提示用户在下方确认生效（下一次进出视频/切页立即生效，不满意可一键撤销）。
+        """.trimIndent(),
+        isBuiltin = true,
+    ),
+    AiSkill(
         id = "visual-deep-dive",
         name = "多模态与视频深度拆解",
         description = "用户发送了图片、截图或视频字幕，希望做精细识别、代码/公式提取或结构化知识笔记时使用",

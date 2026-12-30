@@ -78,6 +78,11 @@ internal object AiEndpointCapabilityCache {
         _revision.update { it + 1L }
     }
 
+    fun reset(endpoint: String, model: String) {
+        profiles.remove(endpoint.trim() to model.trim())
+        _revision.update { it + 1L }
+    }
+
     fun clearForTesting() {
         profiles.clear()
         _revision.value = 0L

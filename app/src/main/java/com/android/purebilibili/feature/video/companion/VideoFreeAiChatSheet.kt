@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import com.android.purebilibili.R
 import com.android.purebilibili.core.ai.AiImageAttachment
 import com.android.purebilibili.core.ai.AiReasoningEffort
+import com.android.purebilibili.core.ai.estimateApproximateAiTokens
 import com.android.purebilibili.core.ai.formatAiModelNativeInlineSummary
 import com.android.purebilibili.core.ai.inferAiProviderSlotVendor
 import com.android.purebilibili.core.ui.AppContentColors
@@ -81,6 +82,7 @@ import com.android.purebilibili.feature.settings.AiProviderLogoBadge
 import com.android.purebilibili.feature.settings.AssistantMarkdownContent
 import com.android.purebilibili.feature.settings.AssistantSessionRecord
 import com.android.purebilibili.feature.settings.IntelligentUiAction
+import com.android.purebilibili.feature.settings.formatEstimatedTokens
 import com.android.purebilibili.feature.settings.rememberAiModelNativeSpec
 import com.android.purebilibili.feature.settings.rememberSettingsVector
 import com.android.purebilibili.feature.settings.settingsAssistantIcon
@@ -147,6 +149,40 @@ internal fun VideoFreeAiChatSheet(
         }
     }
 
+    val activeSpec = if (state.config?.isReady == true) {
+        rememberAiModelNativeSpec(
+            modelId = state.config.model,
+            provider = state.config.provider,
+            endpoint = state.config.endpoint,
+        )
+    } else null
+    val estimatedContextTokens = remember(
+        visibleTurns,
+        state.draft,
+        state.attachVideoInfo,
+        state.attachSubtitles,
+        state.snapshot?.videoTitle,
+        state.snapshot?.cues?.size,
+    ) {
+        var total = 0
+        for (t in visibleTurns.takeLast(6)) {
+            if (t.status == VideoFreeChatTurnStatus.COMPLETE) {
+                total += estimateApproximateAiTokens(t.question) + estimateApproximateAiTokens(t.answer)
+            }
+        }
+        val d = state.draft.trim()
+        if (d.isNotEmpty()) total += estimateApproximateAiTokens(d)
+        val snap = state.snapshot
+        if (snap != null && state.attachVideoInfo) {
+            total += estimateApproximateAiTokens(snap.videoTitle) + estimateApproximateAiTokens(snap.videoDescription.take(600))
+        }
+        if (snap != null && state.attachSubtitles && snap.cues.isNotEmpty()) {
+            val subChars = snap.cues.sumOf { it.content.length + 10 }.coerceAtMost(10_000)
+            total += (subChars / 2).coerceAtLeast(1)
+        }
+        total
+    }
+
     AppModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -162,6 +198,8 @@ internal fun VideoFreeAiChatSheet(
         ) {
             VideoFreeChatHeader(
                 config = state.config,
+                nativeSpec = activeSpec,
+                estimatedContextTokens = estimatedContextTokens,
                 hasTurns = visibleTurns.isNotEmpty(),
                 hasHistory = state.sessions.isNotEmpty(),
                 historyExpanded = historyDrawerExpanded,
@@ -229,6 +267,7 @@ internal fun VideoFreeAiChatSheet(
                     items(reversedVisibleTurns, key = { it.id }, contentType = { "turn" }) { turn ->
                         VideoFreeChatTurnCard(
                             turn = turn,
+                            contextWindowTokens = activeSpec?.contextWindowTokens,
                             onSeekTimestampSec = onSeekTimestampSec,
                             onBlockedSeek = onBlockedSeek,
                             onAskFollowup = { prompt ->
@@ -465,6 +504,8 @@ private fun VideoFreeChatComposer(
 @Composable
 private fun VideoFreeChatHeader(
     config: com.android.purebilibili.core.ai.AiSharedModelConfig?,
+    nativeSpec: com.android.purebilibili.core.ai.AiModelNativeSpec?,
+    estimatedContextTokens: Int,
     hasTurns: Boolean,
     hasHistory: Boolean,
     historyExpanded: Boolean,
@@ -473,15 +514,17 @@ private fun VideoFreeChatHeader(
     onRefreshPosition: () -> Unit,
     onNewChat: () -> Unit,
 ) {
-    val nativeSpec = if (config?.isReady == true) {
-        rememberAiModelNativeSpec(
-            modelId = config.model,
-            provider = config.provider,
-            endpoint = config.endpoint,
-        )
-    } else null
-    val specSummary = remember(nativeSpec) {
-        nativeSpec?.let { formatAiModelNativeInlineSummary(it, includeOutput = false, maxFeatureCount = 3) }.orEmpty()
+    val contextSummary = remember(nativeSpec, estimatedContextTokens) {
+        val winLabel = nativeSpec?.contextWindowLabel
+        when {
+            estimatedContextTokens > 0 && winLabel != null ->
+                "约 ${formatEstimatedTokens(estimatedContextTokens)}/$winLabel 上下文"
+            estimatedContextTokens > 0 ->
+                "约 ${formatEstimatedTokens(estimatedContextTokens)} tokens"
+            nativeSpec != null ->
+                formatAiModelNativeInlineSummary(nativeSpec, includeOutput = false, maxFeatureCount = 2)
+            else -> ""
+        }
     }
     val vendor = remember(config?.provider, config?.endpoint, config?.model) {
         if (config?.isReady == true) inferAiProviderSlotVendor(config.provider, config.endpoint, config.model) else null
@@ -489,7 +532,7 @@ private fun VideoFreeChatHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 2.dp),
+            .padding(horizontal = 2.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -501,15 +544,22 @@ private fun VideoFreeChatHeader(
             if (vendor != null) {
                 AiProviderLogoBadge(vendor = vendor, size = 28.dp)
             }
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
                 AppText(
-                    text = "BiliPai AI",
+                    text = if (config?.isReady == true) {
+                        config.profileName.ifBlank { "BiliPai AI" }
+                    } else {
+                        "BiliPai AI"
+                    },
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 val sub = if (config?.isReady == true) {
-                    if (specSummary.isNotEmpty()) "${config.model} · $specSummary" else config.model
+                    if (contextSummary.isNotEmpty()) "${config.model} · $contextSummary" else config.model
                 } else {
                     "尚未配置 API Key"
                 }
@@ -517,7 +567,7 @@ private fun VideoFreeChatHeader(
                     text = sub,
                     style = MaterialTheme.typography.bodySmall,
                     color = AppContentColors.secondaryText(),
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -838,6 +888,7 @@ private fun VideoFreeChatContextCapsules(
 @Composable
 private fun VideoFreeChatTurnCard(
     turn: VideoFreeChatTurn,
+    contextWindowTokens: Int? = null,
     onSeekTimestampSec: (Long) -> Unit,
     onBlockedSeek: (String) -> Unit,
     onAskFollowup: (String) -> Unit,
@@ -956,7 +1007,10 @@ private fun VideoFreeChatTurnCard(
                 }
                 if (turn.status != VideoFreeChatTurnStatus.GENERATING) {
                     turn.usage?.takeIf { it.hasAnyData }?.let { usage ->
-                        AiChatUsageMetaRow(usage = usage)
+                        AiChatUsageMetaRow(
+                            usage = usage,
+                            contextWindowTokens = contextWindowTokens,
+                        )
                     }
                 }
                 if (turn.status != VideoFreeChatTurnStatus.GENERATING && turn.answer.isNotBlank()) {

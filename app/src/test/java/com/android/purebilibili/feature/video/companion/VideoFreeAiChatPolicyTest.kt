@@ -43,7 +43,7 @@ class VideoFreeAiChatPolicyTest {
         )
         val snapshot = sampleSnapshot(cues)
 
-        // 开启视频信息与字幕时均注入上下文与自定义提示词
+        // 开启视频信息与字幕时，静态视频信息与字幕进入可缓存 system 前缀，动态播放位置与问题留在 user 消息
         val withContext = buildVideoFreeChatMessages(
             question = "刚才讲了什么？",
             history = emptyList(),
@@ -53,10 +53,14 @@ class VideoFreeAiChatPolicyTest {
             attachedFrame = null,
             customSystemPrompt = "回答控制在 100 字以内。",
         )
-        assertTrue(withContext.first().content.contains("回答控制在 100 字以内。"))
+        val systemMsg = withContext.first().content
+        assertTrue(systemMsg.contains("回答控制在 100 字以内。"))
+        assertTrue(systemMsg.contains("深入理解 Kotlin 协程"))
+        assertTrue(systemMsg.contains("[02:00] 取消信号会自动向子协程传播"))
+        assertFalse(systemMsg.contains("当前播放位置"))
         val userMsg = withContext.last().content
-        assertTrue(userMsg.contains("深入理解 Kotlin 协程"))
-        assertTrue(userMsg.contains("[02:00] 取消信号会自动向子协程传播"))
+        assertTrue(userMsg.contains("当前播放位置：02:05"))
+        assertTrue(userMsg.contains("用户提问：刚才讲了什么？"))
 
         // 两个胶囊都关闭时，退化为纯自由提问，不附带视频或字幕
         val pureFree = buildVideoFreeChatMessages(
@@ -69,8 +73,44 @@ class VideoFreeAiChatPolicyTest {
             customSystemPrompt = "",
         )
         assertEquals("随便聊个冷知识", pureFree.last().content)
+        assertFalse(pureFree.first().content.contains("深入理解 Kotlin 协程"))
+        assertFalse(pureFree.first().content.contains("取消信号"))
         assertFalse(pureFree.last().content.contains("深入理解 Kotlin 协程"))
         assertFalse(pureFree.last().content.contains("取消信号"))
+    }
+
+    @Test
+    fun keepsVideoMetadataAndSubtitlesPrefixByteIdenticalAcrossTurns() {
+        val cues = listOf(
+            SubtitleCue(startMs = 10_000L, endMs = 15_000L, content = "今天我们聊结构化并发"),
+            SubtitleCue(startMs = 120_000L, endMs = 126_000L, content = "取消信号会自动向子协程传播"),
+        )
+        val snapTurn1 = sampleSnapshot(cues).copy(positionMs = 125_000L)
+        val snapTurn2 = sampleSnapshot(cues).copy(positionMs = 240_000L)
+        val turn1Messages = buildVideoFreeChatMessages(
+            question = "核心主题是什么？",
+            history = emptyList(),
+            snapshot = snapTurn1,
+            attachVideoInfo = true,
+            attachSubtitles = true,
+        )
+        val turn2Messages = buildVideoFreeChatMessages(
+            question = "刚才那句再展开讲讲",
+            history = listOf(
+                VideoFreeChatTurn(
+                    id = 1L,
+                    question = "核心主题是什么？",
+                    answer = "核心是结构化并发和取消传播。",
+                    status = VideoFreeChatTurnStatus.COMPLETE,
+                ),
+            ),
+            snapshot = snapTurn2,
+            attachVideoInfo = true,
+            attachSubtitles = true,
+        )
+        assertEquals(turn1Messages.first().content, turn2Messages.first().content)
+        assertTrue(turn2Messages.last().content.contains("当前播放位置：04:00"))
+        assertFalse(turn2Messages.last().content.contains("[02:00] 取消信号会自动向子协程传播"))
     }
 
     @Test

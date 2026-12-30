@@ -50,7 +50,8 @@ internal val additionalSettingsDirectory: List<PlaybackSettingItem>
         observeValue = null,
         aliases = listOf(
             "AI", "BiliPai AI", "AI助手", "AI 助手", "AI 设置助手", "问设置", "智能助手", "自由对话", "自定义提示词", "视频 AI",
-            "模型配置", "AI 配置", "API Key", "DeepSeek", "OpenAI", "Claude", "Gemini", "OpenRouter", "Kimi", "Grok", "GLM", "通义千问", "硅基流动",
+            "模型配置", "AI 配置", "导入模型", "API Key", "Magpie", "CC Switch", "中转站", "Ollama", "LM Studio",
+            "DeepSeek", "OpenAI", "Claude", "Anthropic", "Gemini", "OpenRouter", "Kimi", "Grok", "GLM", "通义千问", "硅基流动",
         ),
         target = SettingsSearchTarget.PLUGINS,
         openCategory = true,
@@ -344,6 +345,7 @@ internal val additionalSettingsDirectory: List<PlaybackSettingItem>
     PlaybackSettingItem("glass.progressive_blur_curve", localizedString(R.string.w16a_dir_blur_trans, "模糊过渡"), SettingsRootCategory.ANIMATION_HAPTICS, "animation_glass", { context -> com.android.purebilibili.core.store.SettingsManager.getLiquidGlassAdvancedSettings(context).map { "${(it.progressiveBlurCurve * 100f).roundToInt()}%" } }, target = SettingsSearchTarget.ANIMATION),
     PlaybackSettingItem("glass.content_readability", localizedString(R.string.w16a_dir_text_contrast, "文字对比度"), SettingsRootCategory.ANIMATION_HAPTICS, "animation_glass", { context -> com.android.purebilibili.core.store.SettingsManager.getLiquidGlassAdvancedSettings(context).map { "${(it.contentReadability * 100f).roundToInt()}%" } }, target = SettingsSearchTarget.ANIMATION),
     PlaybackSettingItem("glass.chromatic_aberration", localizedString(R.string.w16a_dir_edge_chromatic, "边缘彩光"), SettingsRootCategory.ANIMATION_HAPTICS, "animation_glass", { context -> com.android.purebilibili.core.store.SettingsManager.getLiquidGlassAdvancedSettings(context).map { "${(it.chromaticAberration * 100f).roundToInt()}%" } }, target = SettingsSearchTarget.ANIMATION),
+    PlaybackSettingItem("glass.full_edge_drag_dispersion", localizedString(R.string.w16a_dir_full_edge_drag_dispersion, "上下拖动色散"), SettingsRootCategory.ANIMATION_HAPTICS, "animation_glass", { context -> com.android.purebilibili.core.store.SettingsManager.getLiquidGlassAdvancedSettings(context).map { if (it.fullEdgeDragDispersion) localizedString(R.string.vp_ov_enable, "开启") else localizedString(R.string.w15_off, "关闭") } }, aliases = listOf("色散", "拖动色散", "边缘色散", "缝隙色散", "液态玻璃"), target = SettingsSearchTarget.ANIMATION),
     PlaybackSettingItem("glass.content_distortion", localizedString(R.string.w16a_dir_glass_deform, "玻璃形变"), SettingsRootCategory.ANIMATION_HAPTICS, "animation_glass", { context -> com.android.purebilibili.core.store.SettingsManager.getLiquidGlassAdvancedSettings(context).map { "${(it.contentDistortion * 100f).roundToInt()}%" } }, target = SettingsSearchTarget.ANIMATION),
     PlaybackSettingItem(
         "custom_push.mode", localizedString(R.string.w8s_push_channel_title, "接收通道"),
@@ -487,6 +489,19 @@ internal val additionalSettingsDirectory: List<PlaybackSettingItem>
     PlaybackSettingItem("home.dynamic_image_preview_text_visible", localizedString(R.string.w16a_dir_dyn_img_text, "看动态图片时显示文字"), SettingsRootCategory.HOME_RECOMMENDATION, "home_options", { context -> com.android.purebilibili.core.store.SettingsManager.getDynamicImagePreviewTextVisible(context).map { if (it) localizedString(R.string.vp_ov_enable, "开启") else localizedString(R.string.w15_off, "关闭") } }, target = SettingsSearchTarget.HOME_FEED, openCategory = true),
     PlaybackSettingItem("home.dynamic_comment_preview_visible", localizedString(R.string.w16a_dir_dyn_reply_hint, "显示动态评论提示"), SettingsRootCategory.HOME_RECOMMENDATION, "home_options", { context -> com.android.purebilibili.core.store.home.DynamicSettingsStore.observeCommentPreviewVisible(context).map { if (it) localizedString(R.string.vp_ov_enable, "开启") else localizedString(R.string.w15_off, "关闭") } }, target = SettingsSearchTarget.HOME_FEED, openCategory = true, aliases = listOf("动态评论摘要", "动态评论预览", "相关评论")),
     PlaybackSettingItem("home.dynamic_up_list_visible", localizedString(R.string.w16a_dir_dyn_up_strip, "显示动态UP主头像栏"), SettingsRootCategory.HOME_RECOMMENDATION, "home_options", { context -> com.android.purebilibili.core.store.home.DynamicSettingsStore.observeUpListVisible(context).map { if (it) localizedString(R.string.vp_ov_enable, "开启") else localizedString(R.string.w15_off, "关闭") } }, target = SettingsSearchTarget.HOME_FEED, openCategory = true),
+    PlaybackSettingItem(
+        settingId = "home.dynamic_up_list_show_self",
+        title = "在头像栏显示「我」",
+        page = SettingsRootCategory.HOME_RECOMMENDATION,
+        sectionKey = "home_options",
+        observeValue = { context ->
+            com.android.purebilibili.core.store.home.DynamicSettingsStore.observeUpListShowSelf(context)
+                .map { if (it) localizedString(R.string.vp_ov_enable, "开启") else localizedString(R.string.w15_off, "关闭") }
+        },
+        aliases = listOf("动态头像栏显示我", "隐藏我", "不显示我", "本人头像", "动态自己", "显示已隐藏"),
+        target = SettingsSearchTarget.HOME_FEED,
+        openCategory = true,
+    ),
     PlaybackSettingItem(
         settingId = "home.live_tab_unified_search",
         title = "直播区使用统一搜索",
