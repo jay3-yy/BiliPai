@@ -58,6 +58,7 @@ fun LiveContributionRankSheet(
     initialRankType: LiveContributionRankType = LiveContributionRankType.ONLINE,
     onDismiss: () -> Unit,
     onUserClick: (Long) -> Unit = {},
+    onOnlineTopViewersLoaded: ((List<LiveContributionRankItem>) -> Unit)? = null,
 ) {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val rankTypes = remember { LiveContributionRankType.entries.toList() }
@@ -104,7 +105,15 @@ fun LiveContributionRankSheet(
                 modifier = Modifier.weight(1f)
                     .verticalPriorityHorizontalPagerSwipe(pager),
             ) { page ->
-                LiveRankPage(roomInfo.roomId, anchorInfo.uid, rankTypes[page], pageStates.getValue(rankTypes[page]), listStates[page], onUserClick)
+                LiveRankPage(
+                    roomId = roomInfo.roomId,
+                    anchorId = anchorInfo.uid,
+                    type = rankTypes[page],
+                    state = pageStates.getValue(rankTypes[page]),
+                    listState = listStates[page],
+                    onUserClick = onUserClick,
+                    onOnlineTopViewersLoaded = onOnlineTopViewersLoaded,
+                )
             }
         }
     }
@@ -128,6 +137,7 @@ private fun LiveRankPage(
     state: LiveRankPageState,
     listState: androidx.compose.foundation.lazy.LazyListState,
     onUserClick: (Long) -> Unit,
+    onOnlineTopViewersLoaded: ((List<LiveContributionRankItem>) -> Unit)? = null,
 ) {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     fun load(reset: Boolean) {
@@ -140,6 +150,9 @@ private fun LiveRankPage(
             try {
                 LiveRepository.getLiveContributionRank(roomId, anchorId, type, request.page).onSuccess { next ->
                     if (!state.requests.succeed(request)) return@onSuccess
+                    if (type == LiveContributionRankType.ONLINE && request.page == 1 && next.isNotEmpty()) {
+                        onOnlineTopViewersLoaded?.invoke(next)
+                    }
                     val previous = if (reset) emptyList() else state.items
                     state.hasMore = next.isNotEmpty() && next.any { candidate -> previous.none { it.uid == candidate.uid } }
                     state.items = (previous + next).distinctBy { it.uid }
