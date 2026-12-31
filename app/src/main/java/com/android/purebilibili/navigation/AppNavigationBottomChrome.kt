@@ -372,8 +372,10 @@ internal fun AppNavigationBottomBarDock(
                                             title = audioNowPlayingItem.title,
                                             autoPlay = shouldAutoPlayOnExpand,
                                         )
-                                        val expandsToAudioMode = audioNowPlayingBarOpensAudioMode ||
-                                            com.android.purebilibili.core.store.isLocalAudioId(audioNowPlayingItem.bvid)
+                                        val expandsToAudioMode = shouldAudioNowPlayingBarExpandToAudioMode(
+                                            opensAudioMode = audioNowPlayingBarOpensAudioMode,
+                                            bvid = audioNowPlayingItem.bvid,
+                                        )
                                         if (expandsToAudioMode) {
                                             onNavigateToSystemCardWindowOrPush(
                                                 legacyRouteToBiliPaiNavKey(expandRoute),
@@ -404,7 +406,11 @@ internal fun AppNavigationBottomBarDock(
                                         playbackManager.pausePlayback()
                                         AudioNowPlayingSession.dismiss()
                                     },
-                                    expandDestinationLabel = if (audioNowPlayingBarOpensAudioMode) {
+                                    expandDestinationLabel = if (shouldAudioNowPlayingBarExpandToAudioMode(
+                                            opensAudioMode = audioNowPlayingBarOpensAudioMode,
+                                            bvid = audioNowPlayingItem.bvid,
+                                        )
+                                    ) {
                                         stringResource(R.string.w15_listen_video)
                                     } else {
                                         stringResource(R.string.w15_video_detail_page)
@@ -800,8 +806,10 @@ internal fun AppNavigationIndependentAudioNowPlayingHost(
                         title = audioNowPlayingItem.title,
                         autoPlay = shouldAutoPlayOnExpand,
                     )
-                    val expandsToAudioMode = audioNowPlayingBarOpensAudioMode ||
-                        com.android.purebilibili.core.store.isLocalAudioId(audioNowPlayingItem.bvid)
+                    val expandsToAudioMode = shouldAudioNowPlayingBarExpandToAudioMode(
+                        opensAudioMode = audioNowPlayingBarOpensAudioMode,
+                        bvid = audioNowPlayingItem.bvid,
+                    )
                     if (expandsToAudioMode) {
                         onNavigateToSystemCardWindowOrPush(
                             legacyRouteToBiliPaiNavKey(expandRoute),
@@ -837,8 +845,10 @@ internal fun AppNavigationIndependentAudioNowPlayingHost(
                 } else {
                     null
                 },
-                expandDestinationLabel = if (audioNowPlayingBarOpensAudioMode ||
-                    com.android.purebilibili.core.store.isLocalAudioId(audioNowPlayingItem.bvid)
+                expandDestinationLabel = if (shouldAudioNowPlayingBarExpandToAudioMode(
+                        opensAudioMode = audioNowPlayingBarOpensAudioMode,
+                        bvid = audioNowPlayingItem.bvid,
+                    )
                 ) {
                     stringResource(R.string.w15_listen_video)
                 } else {

@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -364,23 +365,26 @@ internal fun LiveQuickChipsRow(
     onOpenRedPocket: (() -> Unit)?,
     onOpenMoreRooms: () -> Unit,
     modifier: Modifier = Modifier,
+    onlineCountBadge: String = "",
+    metaContent: (@Composable RowScope.() -> Unit)? = null,
 ) {
-    if (!showRankShortcuts && !showMoreRooms && redPocketText.isNullOrBlank()) return
+    if (!showRankShortcuts && !showMoreRooms && redPocketText.isNullOrBlank() && metaContent == null) return
+    val onlineLabel = if (onlineCountBadge.isNotBlank()) {
+        "${LiveContributionRankType.ONLINE.title} $onlineCountBadge"
+    } else {
+        LiveContributionRankType.ONLINE.title
+    }
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 2.dp),
+            .padding(horizontal = 12.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         if (showRankShortcuts) {
             LiveCompactHeaderChip(
-                label = LiveContributionRankType.ONLINE.title,
+                label = onlineLabel,
                 onClick = { onOpenRank(LiveContributionRankType.ONLINE) },
-            )
-            LiveCompactHeaderChip(
-                label = LiveContributionRankType.DAILY.title,
-                onClick = { onOpenRank(LiveContributionRankType.DAILY) },
             )
         }
         if (!redPocketText.isNullOrBlank() && onOpenRedPocket != null) {
@@ -397,7 +401,19 @@ internal fun LiveQuickChipsRow(
                 },
             )
         }
-        Spacer(Modifier.weight(1f))
+        if (metaContent != null) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                metaContent()
+            }
+        } else {
+            Spacer(Modifier.weight(1f))
+        }
         if (showMoreRooms) {
             LiveCompactHeaderChip(
                 label = stringResource(R.string.w12_live_more_rooms),

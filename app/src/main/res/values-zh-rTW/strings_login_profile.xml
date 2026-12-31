@@ -273,4 +273,24 @@
     <string name="annual_report_changed">帳號已變更，請重新開啟年度報告。</string>
     <string name="annual_report_unsupported">請更新 Android 系統 WebView，或在嗶哩嗶哩中開啟報告。</string>
     <string name="annual_report_login">登入後查看你的嗶哩嗶哩年度報告</string>
+    <string name="profile_mod_quick_shortcuts">捷徑入口</string>
+    <string name="profile_mod_annual_report">年度報告</string>
+    <string name="profile_mod_personal_recap">活動統計</string>
+    <string name="profile_mod_favorite_shortcuts">我的收藏夾</string>
+    <string name="profile_layout_customize_title">自訂我的頁面</string>
+    <string name="profile_layout_customize_summary">調整模組顯示與順序，也可在「我的」頁長按模組快速隱藏</string>
+    <string name="profile_layout_hidden_count_fmt">已隱藏 %1$d 個模組 · 點選管理或恢復</string>
+    <string name="profile_layout_customize_hint">取消勾選可隱藏模組，長按並上下拖曳可調整組內顯示順序；在「我的」頁面長按模組也可快速隱藏。</string>
+    <string name="profile_layout_group_dashboard">頂部概覽模組</string>
+    <string name="profile_layout_group_quick_shortcuts">捷徑項目</string>
+    <string name="profile_layout_group_tabs">頁面分頁列</string>
+    <string name="profile_layout_group_home">主頁內容模組</string>
+    <string name="profile_layout_hide_module">隱藏此模組</string>
+    <string name="profile_layout_hide_confirm_hint">隱藏後可隨時透過「我的 → 右上角更多 → 自訂我的頁面」或設定恢復。</string>
+    <string name="profile_layout_hidden_toast">已隱藏該模組，可在「自訂我的頁面」中恢復</string>
+    <string name="profile_pull_expand_mode_title">個人頁下拉頭像展開</string>
+    <string name="profile_pull_expand_mode_desc">控制「我的」頁面下拉展開頭像大圖（一級）及繼續下拉進入全螢幕頭像（二級）；點選頭像仍可直接檢視</string>
+    <string name="profile_pull_expand_mode_off">關閉</string>
+    <string name="profile_pull_expand_mode_stage1">僅一級（下拉放大頭像）</string>
+    <string name="profile_pull_expand_mode_stage2">二級（放大後可進入全螢幕）</string>
 </resources>

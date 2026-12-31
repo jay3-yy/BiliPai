@@ -49,28 +49,34 @@ internal fun SharedContentFilterPreferences() {
             editing = true
         } },
     )
-    LegacyPreferenceEntry(
-        title = stringResource(R.string.w15_cf_legacy_ad_kw),
-        subtitle = stringResource(R.string.w15_cf_legacy_ad_desc),
-        value = rules?.adVideoKeywords?.count { it.isNotBlank() },
-        icon = rememberSettingsSemanticIcon(SettingsIconRole.BUILD_SOURCE),
-        enabled = rules != null,
-        onClick = {
-            text = rules!!.adVideoKeywords.joinToString("\n")
-            editor = "ad"
-        },
-    )
-    LegacyPreferenceEntry(
-        title = stringResource(R.string.w15_cf_legacy_dm_kw),
-        subtitle = stringResource(R.string.w15_cf_legacy_dm_desc),
-        value = rules?.legacyDanmakuKeywords?.count { it.isNotBlank() },
-        icon = rememberSettingsSemanticIcon(SettingsIconRole.PIP_DANMAKU),
-        enabled = rules != null,
-        onClick = {
-            text = rules!!.legacyDanmakuKeywords.joinToString("\n")
-            editor = "danmaku"
-        },
-    )
+    val legacyAdKeywords = rules?.adVideoKeywords?.filter { it.isNotBlank() }.orEmpty()
+    if (legacyAdKeywords.isNotEmpty()) {
+        LegacyPreferenceEntry(
+            title = stringResource(R.string.w15_cf_legacy_ad_kw),
+            subtitle = stringResource(R.string.w15_cf_legacy_ad_desc),
+            value = legacyAdKeywords.size,
+            icon = rememberSettingsSemanticIcon(SettingsIconRole.BUILD_SOURCE),
+            enabled = true,
+            onClick = {
+                text = legacyAdKeywords.joinToString("\n")
+                editor = "ad"
+            },
+        )
+    }
+    val legacyDanmakuKeywords = rules?.legacyDanmakuKeywords?.filter { it.isNotBlank() }.orEmpty()
+    if (legacyDanmakuKeywords.isNotEmpty()) {
+        LegacyPreferenceEntry(
+            title = stringResource(R.string.w15_cf_legacy_dm_kw),
+            subtitle = stringResource(R.string.w15_cf_legacy_dm_desc),
+            value = legacyDanmakuKeywords.size,
+            icon = rememberSettingsSemanticIcon(SettingsIconRole.PIP_DANMAKU),
+            enabled = true,
+            onClick = {
+                text = legacyDanmakuKeywords.joinToString("\n")
+                editor = "danmaku"
+            },
+        )
+    }
     LegacyPreferenceEntry(
         title = stringResource(R.string.w15_cf_legacy_video_regex),
         subtitle = stringResource(R.string.w15_cf_legacy_video_desc),

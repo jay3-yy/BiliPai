@@ -2898,6 +2898,63 @@ private fun AppearanceSettingsContent(
                         }
 
                         AppPreferenceDivider(modifier = Modifier.padding(start = 16.dp))
+                        SettingsItemAnchor("appearance.profile_layout_customize") {
+                            var showProfileLayoutDialog by remember { mutableStateOf(false) }
+                            val profileLayout by remember(context) {
+                                SettingsManager.getProfileLayoutCustomization(context)
+                            }.collectAsStateWithLifecycle(
+                                initialValue = com.android.purebilibili.feature.profile.ProfileLayoutCustomization()
+                            )
+                            com.android.purebilibili.core.ui.components.AppPreference(
+                                icon = rememberSettingsVector(R.drawable.ph_list_24, R.drawable.ms_reorder_24),
+                                iconTint = AppContentColors.secondaryText(),
+                                title = stringResource(R.string.profile_layout_customize_title),
+                                subtitle = if (profileLayout.hiddenCount > 0) {
+                                    stringResource(R.string.profile_layout_hidden_count_fmt, profileLayout.hiddenCount)
+                                } else {
+                                    stringResource(R.string.profile_layout_customize_summary)
+                                },
+                                onClick = { showProfileLayoutDialog = true },
+                            )
+                            if (showProfileLayoutDialog) {
+                                com.android.purebilibili.feature.profile.ProfileLayoutCustomizeDialog(
+                                    current = profileLayout,
+                                    onSave = { next ->
+                                        scope.launch {
+                                            SettingsManager.saveProfileLayoutCustomization(context, next)
+                                        }
+                                    },
+                                    onDismiss = { showProfileLayoutDialog = false },
+                                )
+                            }
+                        }
+
+                        AppPreferenceDivider(modifier = Modifier.padding(start = 16.dp))
+                        SettingsItemAnchor(com.android.purebilibili.feature.settings.ContentDisplaySetting.PROFILE_SPACE_PULL_EXPAND_FULL_IMAGE) {
+                            val pullExpandMode by remember(context) {
+                                com.android.purebilibili.core.store.ContentDisplayPreferences
+                                    .profileSpacePullExpandMode(context)
+                            }.collectAsStateWithLifecycle(
+                                initialValue = com.android.purebilibili.core.store.ProfileSpacePullExpandMode.FULL_PREVIEW,
+                            )
+                            SettingsSingleChoicePreference(
+                                title = stringResource(R.string.profile_pull_expand_mode_title),
+                                icon = rememberSettingsSemanticIcon(SettingsIconRole.PROFILE_SPACE_PULL_EXPAND_FULL_IMAGE),
+                                subtitle = stringResource(R.string.profile_pull_expand_mode_desc),
+                                selectedValue = pullExpandMode,
+                                options = com.android.purebilibili.core.store.ProfileSpacePullExpandMode.entries.map { mode ->
+                                    AppSegmentOption(mode, mode.label)
+                                },
+                                onSelectionChange = { selected ->
+                                    scope.launch {
+                                        com.android.purebilibili.core.store.ContentDisplayPreferences
+                                            .setProfileSpacePullExpandMode(context, selected)
+                                    }
+                                },
+                            )
+                        }
+
+                        AppPreferenceDivider(modifier = Modifier.padding(start = 16.dp))
                         SettingsItemAnchor("appearance.sleep_reminder") {
                             val effectiveMinutes = if (sleepReminderConfig.bedtimeMinutesOfDay >= 0) {
                                 sleepReminderConfig.bedtimeMinutesOfDay

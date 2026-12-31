@@ -218,8 +218,6 @@ private const val SHOW_BPX_WORKSHOP = true
 // 常用入口按功能固定排序，不随开关或安装时间变化。
 private val pluginCenterCommonOrder = listOf(
     BuiltinPluginIds.SPONSOR_BLOCK,
-    BuiltinPluginIds.AD_FILTER,
-    BuiltinPluginIds.DANMAKU_ENHANCE,
     BuiltinPluginIds.FEED_FILTER,
     BuiltinPluginIds.TODAY_WATCH,
 )

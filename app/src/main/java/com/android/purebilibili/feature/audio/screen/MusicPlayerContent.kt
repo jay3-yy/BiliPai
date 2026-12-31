@@ -452,6 +452,7 @@ internal fun MusicPlayerContent(
     onQueueItemSelected: (Int) -> Unit = {},
     onQueueMove: ((Int, Int) -> Unit)? = null,
     onQueueRemove: ((Int) -> Unit)? = null,
+    onQueueBlacklist: ((Int) -> Unit)? = null,
     onQueuePlayNext: ((Int) -> Unit)? = null,
     onQueueClear: (() -> Unit)? = null,
     onImportToQueue: ((List<com.android.purebilibili.feature.video.player.PlaylistItem>) -> Unit)? = null,
@@ -475,6 +476,7 @@ internal fun MusicPlayerContent(
     onVideoModeClick: (() -> Unit)? = null,
     onNearbyHandoffClick: (() -> Unit)? = null,
     onCollectionClick: (() -> Unit)? = null,
+    onBlacklistCurrentClick: (() -> Unit)? = null,
     onSleepTimerClick: (() -> Unit)? = null,
     sleepTimerValue: String? = null,
     audioQualityValue: String? = null,
@@ -2005,6 +2007,7 @@ internal fun MusicPlayerContent(
                     },
                     onQueueMove = onQueueMove,
                     onQueueRemove = onQueueRemove,
+                    onQueueBlacklist = onQueueBlacklist,
                     onQueuePlayNext = onQueuePlayNext,
                     onQueueClear = onQueueClear,
                     onImportClick = { showImportDialog = true },
@@ -2139,6 +2142,7 @@ internal fun MusicPlayerContent(
                             onFavoriteClick?.let {
                                 add(MusicMoreMenuEntry.FAVORITE, currentValue = stringResource(R.string.pm_aud_favorited).takeIf { isFavorited }, action = it)
                             }
+                            onBlacklistCurrentClick?.let { add(MusicMoreMenuEntry.BLACKLIST_CURRENT, action = it) }
                             onDownloadClick?.let { add(MusicMoreMenuEntry.DOWNLOAD, action = it) }
                             onShareClick?.let { add(MusicMoreMenuEntry.SHARE, action = it) }
                             onPipClick?.let { add(MusicMoreMenuEntry.PIP, action = it) }
@@ -2796,6 +2800,7 @@ private fun ImmersiveBottomQueueShelf(
     onQueueItemSelected: (Int) -> Unit,
     onQueueMove: ((Int, Int) -> Unit)?,
     onQueueRemove: ((Int) -> Unit)?,
+    onQueueBlacklist: ((Int) -> Unit)? = null,
     onQueuePlayNext: ((Int) -> Unit)?,
     onQueueClear: (() -> Unit)?,
     onImportClick: (() -> Unit)? = null,
@@ -3119,6 +3124,7 @@ private fun ImmersiveBottomQueueShelf(
                                         MusicQueueActionButton(
                                             item = queue[index], queue = queue, currentIndex = currentIndex,
                                             onMove = onQueueMove, onPlayNext = onQueuePlayNext, onRemove = onQueueRemove,
+                                            onBlacklist = onQueueBlacklist,
                                             glassEnabled = glassEnabled, showMoveActions = true,
                                         )
                                     }
@@ -3233,6 +3239,7 @@ private fun ImmersiveBottomQueueShelf(
                                 MusicQueueActionButton(
                                     item = item, queue = queue, currentIndex = currentIndex,
                                     onMove = onQueueMove, onPlayNext = onQueuePlayNext, onRemove = onQueueRemove,
+                                    onBlacklist = onQueueBlacklist,
                                     glassEnabled = glassEnabled,
                                 )
                             }
@@ -3331,6 +3338,7 @@ private fun MusicQueueActionButton(
     onMove: ((Int, Int) -> Unit)?,
     onPlayNext: ((Int) -> Unit)?,
     onRemove: ((Int) -> Unit)?,
+    onBlacklist: ((Int) -> Unit)? = null,
     glassEnabled: Boolean,
     showMoveActions: Boolean = false,
 ) {
@@ -3340,6 +3348,7 @@ private fun MusicQueueActionButton(
     val latestMove by rememberUpdatedState(onMove)
     val latestPlayNext by rememberUpdatedState(onPlayNext)
     val latestRemove by rememberUpdatedState(onRemove)
+    val latestBlacklist by rememberUpdatedState(onBlacklist)
     val haptic = com.android.purebilibili.core.ui.rememberAppHapticFeedback(
         com.android.purebilibili.core.ui.AppHapticScene.ADJUSTMENT,
     )
@@ -3364,6 +3373,15 @@ private fun MusicQueueActionButton(
                 val target = latestQueue.indexOfFirst { it.stableId == item.stableId }
                 if (target >= 0 && target != latestCurrentIndex) latestRemove?.invoke(target)
             })
+            val isLocalQueueItem = item.stableId.startsWith(
+                "video:${com.android.purebilibili.core.store.LOCAL_AUDIO_ID_PREFIX}"
+            )
+            if (onBlacklist != null && !item.isSubItem && !isLocalQueueItem) {
+                add(stringResource(R.string.listen_blacklist_add_action) to {
+                    val target = latestQueue.indexOfFirst { it.stableId == item.stableId }
+                    if (target >= 0 && target != latestCurrentIndex) latestBlacklist?.invoke(target)
+                })
+            }
         }
     }
     if (actions.isEmpty()) return

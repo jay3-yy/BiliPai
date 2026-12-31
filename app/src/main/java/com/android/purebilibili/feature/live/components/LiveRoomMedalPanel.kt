@@ -60,6 +60,25 @@ import com.android.purebilibili.R
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.core.ui.AppStatusPillBus
 
+internal val LIVE_MEDAL_LIGHT_REFRESH_DELAYS_MS = longArrayOf(1500L, 2500L)
+
+internal fun isLiveRoomMedalLit(status: LiveRoomMedalStatus?): Boolean {
+    val raw = status?.displayed?.rawInfo ?: return false
+    val isLight = (raw["is_light"] as? JsonPrimitive)?.intOrNull
+    val isLighted = (raw["is_lighted"] as? JsonPrimitive)?.intOrNull
+    return isLight == 1 || isLighted == 1
+}
+
+internal fun shouldStopLiveMedalLightPolling(
+    initialStatus: LiveRoomMedalStatus?,
+    updatedStatus: LiveRoomMedalStatus,
+): Boolean {
+    if (isLiveRoomMedalLit(updatedStatus)) return true
+    val initialBg = initialStatus?.displayed?.backgroundColor
+    val updatedBg = updatedStatus.displayed?.backgroundColor
+    return initialBg != null && updatedBg != null && updatedBg != initialBg
+}
+
 @Composable
 internal fun rememberLiveRoomMedalControl(
     userId: Long,
@@ -91,7 +110,11 @@ internal fun rememberLiveRoomMedalControl(
     LaunchedEffect(userId, anchorId, refreshTrigger) {
         if (refreshTrigger <= 0) return@LaunchedEffect
         val currentStatus = status
-        val alreadyLit = (currentStatus?.displayed?.rawInfo?.get("is_light") as? JsonPrimitive)?.intOrNull == 1
+        // 无本房间粉丝牌时，点赞/发弹幕不会点亮或创建勋章，无需轮询。
+        if (currentStatus != null && !currentStatus.hasRoomMedal && currentStatus.roomMedalId == null) {
+            return@LaunchedEffect
+        }
+        val alreadyLit = isLiveRoomMedalLit(currentStatus)
         // 本房间勋章已佩戴且已点亮时，点赞不会改变勋章显示状态，无需重复请求。
         if (currentStatus != null && alreadyLit &&
             currentStatus.roomMedalId != null &&
@@ -99,11 +122,16 @@ internal fun rememberLiveRoomMedalControl(
         ) {
             return@LaunchedEffect
         }
-        // 点赞满 50 次点亮勋章在服务端偶有短暂同步延迟，延后只读回读且不重复触发自动佩戴。
-        delay(400L)
-        LiveRepository.getLiveRoomMedal(userId, anchorId).onSuccess { updated ->
-            if (identity.value != account || account.mid != userId) return@onSuccess
+        // 点赞满 50 次或发弹幕点亮勋章在服务端通常有 1~4 秒异步同步延迟，阶梯式回读并在点亮或变色后立即停止。
+        val initialStatus = currentStatus
+        for (waitMs in LIVE_MEDAL_LIGHT_REFRESH_DELAYS_MS) {
+            delay(waitMs)
+            val updated = LiveRepository.getLiveRoomMedal(userId, anchorId).getOrNull() ?: continue
+            if (identity.value != account || account.mid != userId) return@LaunchedEffect
             status = updated
+            if (shouldStopLiveMedalLightPolling(initialStatus, updated)) {
+                return@LaunchedEffect
+            }
         }
     }
     LiveRoomMedalDialog(panelVisibleState, userId, anchorId, onUserClick, onStatus = { status = it })

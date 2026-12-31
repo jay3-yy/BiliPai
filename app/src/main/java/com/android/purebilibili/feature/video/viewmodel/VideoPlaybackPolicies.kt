@@ -299,9 +299,16 @@ internal fun buildAudioModeCollectionAndPagePlaylist(
     currentCid: Long,
     videoTitle: String,
     cover: String,
-    owner: String
+    owner: String,
+    excludedBvids: Set<String> = emptySet(),
 ): AudioModePlaylist? {
-    val playableEpisodes = episodes.filter { it.bvid.isNotBlank() }.inPublishOrder()
+    val trimmedCurrentBvid = currentBvid.trim()
+    val playableEpisodes = episodes
+        .filter { episode ->
+            val bvid = episode.bvid.trim()
+            bvid.isNotEmpty() && (bvid == trimmedCurrentBvid || bvid !in excludedBvids)
+        }
+        .inPublishOrder()
     if (playableEpisodes.isEmpty()) {
         return buildAudioModePagePlaylist(
             pages = pages,
@@ -368,6 +375,7 @@ internal fun appendRemainingSpaceItemsAfterAudioCollection(
     spacePlaylist: List<PlaylistItem>,
     currentBvid: String,
     includeRemainingSpaceUploads: Boolean,
+    excludedBvids: Set<String> = emptySet(),
 ): List<PlaylistItem> {
     if (!includeRemainingSpaceUploads || collectionItems.isEmpty() || spacePlaylist.isEmpty()) {
         return collectionItems
@@ -380,7 +388,8 @@ internal fun appendRemainingSpaceItemsAfterAudioCollection(
         spacePlaylist
     }
     val remaining = tailCandidates.filter { item ->
-        item.bvid.isNotBlank() && collectionBvids.add(item.bvid)
+        val bvid = item.bvid.trim()
+        bvid.isNotEmpty() && bvid !in excludedBvids && collectionBvids.add(item.bvid)
     }
     return if (remaining.isEmpty()) collectionItems else collectionItems + remaining
 }

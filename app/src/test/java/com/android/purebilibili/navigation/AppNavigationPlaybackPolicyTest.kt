@@ -253,4 +253,79 @@ class AppNavigationPlaybackPolicyTest {
         )
     }
 
+    @Test
+    fun audioNowPlayingBarExpand_returnsToAudioModeForListenModeAndLocalAudio() {
+        assertTrue(
+            shouldAudioNowPlayingBarExpandToAudioMode(
+                opensAudioMode = false,
+                bvid = "BV1xx411c7mD",
+                preferAudioModeReturn = true,
+            )
+        )
+        assertEquals(
+            ScreenRoutes.AudioMode.createRoute(bvid = "BV1xx411c7mD", cid = 100L),
+            resolveAudioNowPlayingBarExpandRoute(
+                opensAudioMode = false,
+                bvid = "BV1xx411c7mD",
+                cid = 100L,
+                coverUrl = "https://example.com/c.jpg",
+                title = "Song",
+                autoPlay = true,
+                preferAudioModeReturn = true,
+            )
+        )
+        assertFalse(
+            shouldAudioNowPlayingBarExpandToAudioMode(
+                opensAudioMode = false,
+                bvid = "BV1xx411c7mD",
+                preferAudioModeReturn = false,
+            )
+        )
+        assertTrue(
+            resolveAudioNowPlayingBarExpandRoute(
+                opensAudioMode = false,
+                bvid = "BV1xx411c7mD",
+                cid = 100L,
+                coverUrl = "https://example.com/c.jpg",
+                title = "Video",
+                autoPlay = true,
+                preferAudioModeReturn = false,
+            ).startsWith("${VideoRoute.base}/BV1xx411c7mD")
+        )
+        assertTrue(
+            shouldAudioNowPlayingBarExpandToAudioMode(
+                opensAudioMode = false,
+                bvid = "${com.android.purebilibili.core.store.LOCAL_AUDIO_ID_PREFIX}42",
+                preferAudioModeReturn = false,
+            )
+        )
+    }
+
+    @Test
+    fun audioNowPlayingSession_tracksPreferAudioModeReturnAcrossLifecycle() {
+        val session = com.android.purebilibili.feature.audio.player.AudioNowPlayingSession
+        session.dismiss()
+        assertFalse(session.active.value)
+        assertFalse(session.preferAudioModeReturn.value)
+
+        session.markListening(preferAudioMode = true)
+        assertTrue(session.active.value)
+        assertTrue(session.preferAudioModeReturn.value)
+
+        // Preserves existing mode when unspecified (e.g. background audio reconnect).
+        session.markListening()
+        assertTrue(session.preferAudioModeReturn.value)
+
+        // Dismiss clears both active and audio-mode return preference.
+        session.dismiss()
+        assertFalse(session.active.value)
+        assertFalse(session.preferAudioModeReturn.value)
+
+        // Video detail exit keeps preferAudioModeReturn = false.
+        session.markListening(preferAudioMode = false)
+        assertTrue(session.active.value)
+        assertFalse(session.preferAudioModeReturn.value)
+        session.dismiss()
+    }
+
 }

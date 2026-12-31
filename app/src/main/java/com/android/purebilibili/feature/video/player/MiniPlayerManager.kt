@@ -3488,7 +3488,9 @@ class MiniPlayerManager private constructor(private val context: Context) :
                 duration = duration.coerceAtLeast(0L) / 1000L,
             )
         )
-        AudioNowPlayingSession.markListening()
+        val keepAudioModeReturn = AudioNowPlayingSession.active.value &&
+            AudioNowPlayingSession.preferAudioModeReturn.value
+        AudioNowPlayingSession.markListening(preferAudioMode = keepAudioModeReturn)
         return true
     }
 

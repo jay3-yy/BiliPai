@@ -22,6 +22,7 @@ import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.outlined.AddCircleOutline
+import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.QueueMusic
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -70,6 +71,7 @@ internal fun TrackMixActionSheet(
     onAddToQueue: () -> Unit,
     onAddToPlaylist: () -> Unit,
     onRemoveFromPlaylist: (() -> Unit)? = null,
+    onAddToListenBlacklist: (() -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     AppModalBottomSheet(
@@ -132,6 +134,17 @@ internal fun TrackMixActionSheet(
                     isDestructive = true,
                     onClick = {
                         onRemoveFromPlaylist()
+                        onDismiss()
+                    },
+                )
+            }
+            if (onAddToListenBlacklist != null) {
+                MixActionRow(
+                    icon = Icons.Outlined.Block,
+                    label = stringResource(R.string.listen_blacklist_add_action),
+                    isDestructive = true,
+                    onClick = {
+                        onAddToListenBlacklist()
                         onDismiss()
                     },
                 )

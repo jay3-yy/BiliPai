@@ -97,18 +97,33 @@ internal fun FavoriteData.toListenVideoTrackOrNull(): ListenVideoTrack? {
     )
 }
 
-internal fun mapListenVideoArtists(resources: List<FavoriteData>): List<ListenVideoArtist> {
-    return resources
+internal fun filterBlacklistedListenTracks(
+    tracks: List<ListenVideoTrack>,
+    blockedBvids: Set<String>,
+): List<ListenVideoTrack> {
+    if (blockedBvids.isEmpty() || tracks.isEmpty()) return tracks
+    return tracks.filterNot { track ->
+        val bvid = track.bvid.trim()
+        bvid.isNotEmpty() && bvid in blockedBvids
+    }
+}
+
+internal fun mapListenVideoArtists(
+    resources: List<FavoriteData>,
+    blockedBvids: Set<String> = emptySet(),
+): List<ListenVideoArtist> {
+    val tracks = resources
         .mapNotNull(FavoriteData::toListenVideoTrackOrNull)
         .distinctBy(ListenVideoTrack::bvid)
+    return filterBlacklistedListenTracks(tracks, blockedBvids)
         .groupBy(ListenVideoTrack::artistId)
-        .map { (mid, tracks) ->
-            val first = tracks.first()
+        .map { (mid, artistTracks) ->
+            val first = artistTracks.first()
             ListenVideoArtist(
                 mid = mid,
                 name = first.artistName,
                 avatarUrl = first.artistAvatarUrl,
-                tracks = tracks
+                tracks = artistTracks
             )
         }
         .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })

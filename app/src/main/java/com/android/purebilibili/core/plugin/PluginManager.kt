@@ -39,7 +39,13 @@ object PluginManager {
     
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val registry = BuiltinPluginRegistry(
-        readEnabled = { PluginStore.isEnabled(appContext, it) },
+        readEnabled = { id ->
+            if (id == BuiltinPluginIds.FEED_FILTER) {
+                com.android.purebilibili.feature.plugin.BiliPaiFeedFilterPlugin.migrateLegacyAdFilterIfNeeded(appContext)
+                com.android.purebilibili.feature.plugin.BiliPaiFeedFilterPlugin.migrateLegacyDanmakuEnhanceIfNeeded(appContext)
+            }
+            PluginStore.isEnabled(appContext, id)
+        },
         writeEnabled = { id, enabled -> PluginStore.setEnabled(appContext, id, enabled) },
         onFailure = { id, error -> Logger.e(TAG, "Plugin state failed: $id", error) },
         onEnabledChanged = { plugin, enabled ->
@@ -168,7 +174,7 @@ object PluginManager {
                 feedPlugins.all { plugin ->
                 try {
                     plugin.shouldShowItem(item, feedKind).also { show ->
-                        if (!show && plugin.id != BuiltinPluginIds.FEED_FILTER && plugin.id != BuiltinPluginIds.AD_FILTER) {
+                        if (!show && plugin.id != BuiltinPluginIds.FEED_FILTER) {
                             recordFilteredVideo(item, ContentFilterReason.PLUGIN, plugin.name)
                         }
                     }

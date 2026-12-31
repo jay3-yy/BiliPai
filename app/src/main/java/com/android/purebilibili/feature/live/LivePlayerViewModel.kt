@@ -231,6 +231,7 @@ class LivePlayerViewModel : ViewModel() {
     private val _topRankViewers = MutableStateFlow<List<com.android.purebilibili.data.model.response.LiveContributionRankItem>>(emptyList())
     val topRankViewers = _topRankViewers.asStateFlow()
     private var topRankPreviewJob: Job? = null
+    private var topRankBackfillAttemptedRoomId: Long = 0L
     private val _switchingAudioOnly = MutableStateFlow(false)
     val switchingAudioOnly = _switchingAudioOnly.asStateFlow()
     private val _liveSourceProbes = MutableStateFlow<Map<String, LiveHostProbeResult>>(emptyMap())
@@ -699,27 +700,7 @@ class LivePlayerViewModel : ViewModel() {
                     } else current
                 }
                 if (realRoomId > 0L && currentUid > 0L) {
-                    val targetRoomId = realRoomId
-                    val targetUid = currentUid
-                    topRankPreviewJob?.cancel()
-                    topRankPreviewJob = viewModelScope.launch {
-                        try {
-                            LiveRepository.getLiveContributionRank(
-                                roomId = targetRoomId,
-                                ruid = targetUid,
-                                type = com.android.purebilibili.data.repository.LiveContributionRankType.ONLINE,
-                                page = 1,
-                            ).onSuccess { items ->
-                                if (currentRoomId == targetRoomId && currentUid == targetUid) {
-                                    _topRankViewers.value = items.take(3)
-                                }
-                            }
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                            // 顶栏头像为非关键增强信息，失败静默保留纯人数显示。
-                        }
-                    }
+                    refreshTopRankViewers(realRoomId, currentUid)
                 }
             }
         }
@@ -2067,6 +2048,59 @@ class LivePlayerViewModel : ViewModel() {
         }
     }
 
+    fun updateTopRankViewers(
+        roomId: Long,
+        anchorUid: Long,
+        items: List<com.android.purebilibili.data.model.response.LiveContributionRankItem>,
+    ) {
+        if (items.isEmpty() || roomId <= 0L || anchorUid <= 0L) return
+        val stateRoomId = (_uiState.value as? LivePlayerState.Success)?.roomInfo?.roomId
+        val roomMatches = currentRoomId == roomId || stateRoomId == roomId
+        if (roomMatches && currentUid == anchorUid) {
+            _topRankViewers.value = items.take(3)
+        }
+    }
+
+    private fun refreshTopRankViewers(
+        targetRoomId: Long,
+        targetUid: Long,
+        retryDelaysMs: LongArray = longArrayOf(0L, 1500L, 3000L),
+    ) {
+        if (targetRoomId <= 0L || targetUid <= 0L) return
+        topRankPreviewJob?.cancel()
+        topRankPreviewJob = viewModelScope.launch {
+            for (waitMs in retryDelaysMs) {
+                if (waitMs > 0L) delay(waitMs)
+                val result = try {
+                    LiveRepository.getLiveContributionRank(
+                        roomId = targetRoomId,
+                        ruid = targetUid,
+                        type = com.android.purebilibili.data.repository.LiveContributionRankType.ONLINE,
+                        page = 1,
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Result.failure(e)
+                }
+                val items = result.getOrNull()
+                if (!items.isNullOrEmpty()) {
+                    updateTopRankViewers(targetRoomId, targetUid, items)
+                    return@launch
+                }
+                if (result.isSuccess) {
+                    return@launch
+                }
+                result.exceptionOrNull()?.let { error ->
+                    com.android.purebilibili.core.util.Logger.w(
+                        "LivePlayerVM",
+                        "topRankViewers fetch failed (room=$targetRoomId): ${error.message}",
+                    )
+                }
+            }
+        }
+    }
+
     private fun clearChatHistory() {
         recentChatMessages.clear()
         seenSuperChatIds.clear()
@@ -2074,6 +2108,7 @@ class LivePlayerViewModel : ViewModel() {
         _liveRoomStats.value = LiveRoomDynamicStats()
         topRankPreviewJob?.cancel()
         topRankPreviewJob = null
+        topRankBackfillAttemptedRoomId = 0L
         _topRankViewers.value = emptyList()
         publishChatHistory()
     }
@@ -2096,6 +2131,20 @@ class LivePlayerViewModel : ViewModel() {
             it.copy(
                 onlineRankText = localizedString(R.string.w12_live_online_rank_fmt, "高能观众($cntText)", cntText),
                 onlineRankCountText = cntText,
+            )
+        }
+        if (count > 0L &&
+            _topRankViewers.value.isEmpty() &&
+            topRankPreviewJob?.isActive != true &&
+            currentRoomId > 0L &&
+            currentUid > 0L &&
+            topRankBackfillAttemptedRoomId != currentRoomId
+        ) {
+            topRankBackfillAttemptedRoomId = currentRoomId
+            refreshTopRankViewers(
+                targetRoomId = currentRoomId,
+                targetUid = currentUid,
+                retryDelaysMs = longArrayOf(0L, 2000L),
             )
         }
     }

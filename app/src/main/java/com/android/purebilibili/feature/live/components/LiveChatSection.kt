@@ -637,22 +637,8 @@ internal fun LiveChatInputBar(
                 quadraticBezierTo(size.width, 0f, size.width, radius)
             }
             val stroke = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx())
-            val indicator = if (showPageIndicator) {
-                androidx.compose.ui.graphics.Path().apply {
-                    if (selectedPage == 0) {
-                        moveTo(0f, radius)
-                        quadraticBezierTo(0f, 0f, radius, 0f)
-                        lineTo(size.width / 2, 0f)
-                    } else {
-                        moveTo(size.width / 2, 0f)
-                        lineTo(size.width - radius, 0f)
-                        quadraticBezierTo(size.width, 0f, size.width, radius)
-                    }
-                }
-            } else null
             onDrawBehind {
                 drawPath(outline, foreground.copy(alpha = 0.1f), style = stroke)
-                if (indicator != null) drawPath(indicator, foreground.copy(alpha = 0.38f), style = stroke)
             }
         })
         Row(

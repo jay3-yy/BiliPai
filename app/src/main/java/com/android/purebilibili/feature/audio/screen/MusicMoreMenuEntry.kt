@@ -99,6 +99,7 @@ internal enum class MusicMoreMenuEntry(
     LYRICS_SEARCH("lyrics_search", "搜索歌词", MusicMoreMenuGroup.TOOLS),
     SUBTITLE_SETTINGS("subtitle_settings", "字幕 / 歌词设置", MusicMoreMenuGroup.TOOLS),
     FAVORITE("favorite", "收藏", MusicMoreMenuGroup.TOOLS),
+    BLACKLIST_CURRENT("blacklist_current", "加入听视频黑名单", MusicMoreMenuGroup.TOOLS),
     DOWNLOAD("download", "缓存音频", MusicMoreMenuGroup.TOOLS),
     SHARE("share", "分享", MusicMoreMenuGroup.TOOLS),
     IMPORT_PLAYLIST("import_playlist", "导入歌单", MusicMoreMenuGroup.TOOLS),
@@ -132,6 +133,7 @@ internal fun MusicMoreMenuEntry.localizedTitle(): String = when (this) {
     MusicMoreMenuEntry.LYRICS_SEARCH -> stringResource(R.string.w9u_music_menu_lyrics_search)
     MusicMoreMenuEntry.SUBTITLE_SETTINGS -> stringResource(R.string.w9u_music_menu_subtitle_settings)
     MusicMoreMenuEntry.FAVORITE -> stringResource(R.string.w9u_music_menu_favorite)
+    MusicMoreMenuEntry.BLACKLIST_CURRENT -> stringResource(R.string.listen_blacklist_add_action)
     MusicMoreMenuEntry.DOWNLOAD -> stringResource(R.string.w9u_music_menu_download)
     MusicMoreMenuEntry.SHARE -> stringResource(R.string.w9u_music_menu_share)
     MusicMoreMenuEntry.IMPORT_PLAYLIST -> stringResource(R.string.w9u_music_menu_import_playlist)

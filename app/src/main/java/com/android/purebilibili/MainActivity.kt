@@ -1810,9 +1810,9 @@ class MainActivity : AppCompatActivity() {
                     val audioNowPlayingBarEnabled by SettingsManager
                         .getAudioNowPlayingBarEnabled(context)
                         .collectAsStateWithLifecycle(initialValue = true)
-                    val audioPlaylist by PlaylistManager.playlist.collectAsStateWithLifecycle()
-                    val audioPlaylistIndex by PlaylistManager.currentIndex.collectAsStateWithLifecycle()
-                    val audioNowPlayingItem = audioPlaylist.getOrNull(audioPlaylistIndex)
+                    val audioNowPlayingItem by PlaylistManager.currentItem.collectAsStateWithLifecycle(
+                        initialValue = PlaylistManager.currentItemSnapshot(),
+                    )
                     val showAudioNowPlaying = resolveAudioNowPlayingVisible(
                         sessionActive = audioNowPlayingActive,
                         isOnAudioModeScreen = isInAudioModeRoute,
@@ -2582,9 +2582,19 @@ class MainActivity : AppCompatActivity() {
         return super.dispatchGenericMotionEvent(ev)
     }
 
+    private val primaryMouseTouchScrollAdapter =
+        com.android.purebilibili.core.ui.adaptive.PrimaryMouseTouchScrollAdapter()
+
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
         com.android.purebilibili.core.input.gamepad.GamepadControlEngine.observeActivityTouchEvent(ev)
-        return super.dispatchTouchEvent(ev)
+        val focused = currentFocus
+        val allowMouseTouchScroll = !isInMultiWindowMode &&
+            focused !is android.widget.EditText &&
+            focused !is android.webkit.WebView
+        return primaryMouseTouchScrollAdapter.dispatch(
+            event = ev,
+            allowRewrite = allowMouseTouchScroll,
+        ) { super.dispatchTouchEvent(it) }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

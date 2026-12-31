@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -23,9 +25,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.android.purebilibili.R
+import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.AppAlertDialog
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.AppDialogAction
@@ -45,6 +50,8 @@ import com.android.purebilibili.feature.audio.library.toggleListenVideoSectionVi
 internal fun ListenVideoSectionsCustomizeDialog(
     prefs: ListenVideoSectionPreferences,
     showDefaultSectionPicker: Boolean,
+    blacklistCount: Int = 0,
+    onOpenBlacklist: (() -> Unit)? = null,
     onSave: (hiddenSections: Set<ListenVideoSection>, defaultSection: ListenVideoSection) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -137,6 +144,38 @@ internal fun ListenVideoSectionsCustomizeDialog(
                                 label = { AppText(section.displayTitle(context)) },
                             )
                         }
+                    }
+                }
+                if (onOpenBlacklist != null) {
+                    HorizontalDivider(color = AppSurfaceTokens.divider().copy(alpha = 0.4f))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable {
+                                onDismiss()
+                                onOpenBlacklist()
+                            }
+                            .padding(horizontal = 4.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        AppIcon(
+                            imageVector = Icons.Outlined.Block,
+                            contentDescription = null,
+                            tint = AppContentColors.secondaryText(),
+                        )
+                        AppText(
+                            text = stringResource(R.string.listen_blacklist_title),
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                            modifier = Modifier.weight(1f),
+                        )
+                        AppText(
+                            text = stringResource(R.string.listen_blacklist_count_fmt, blacklistCount),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = AppContentColors.secondaryText(),
+                        )
                     }
                 }
             }

@@ -3,6 +3,7 @@ package com.android.purebilibili.feature.audio.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.android.purebilibili.core.coroutines.AccountScopedRequests
+import com.android.purebilibili.core.store.ListenVideoBlacklistStore
 import com.android.purebilibili.core.store.TokenManager
 import com.android.purebilibili.data.model.response.FavFolder
 import com.android.purebilibili.data.model.response.FavoriteData
@@ -14,6 +15,7 @@ import com.android.purebilibili.feature.audio.library.ListenVideoLibraryLoader
 import com.android.purebilibili.feature.audio.library.ListenVideoPlaylist
 import com.android.purebilibili.feature.audio.library.ListenVideoSection
 import com.android.purebilibili.feature.audio.library.ListenVideoTrack
+import com.android.purebilibili.feature.audio.library.filterBlacklistedListenTracks
 import com.android.purebilibili.feature.audio.library.listenVideoIndexKey
 import com.android.purebilibili.feature.audio.library.mapListenVideoAlbums
 import com.android.purebilibili.feature.audio.library.mapListenVideoArtists
@@ -29,6 +31,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import com.android.purebilibili.R
@@ -48,6 +51,7 @@ internal data class ListenVideoUiState(
     val artists: List<ListenVideoArtist> = emptyList(),
     val selectedTitle: String = "",
     val selectedTracks: List<ListenVideoTrack> = emptyList(),
+    val selectedBlacklistedCount: Int = 0,
     val isDetailLoading: Boolean = false,
     val detailError: String? = null,
     val failedFolderIds: Set<Long> = emptySet(),
@@ -56,7 +60,8 @@ internal data class ListenVideoUiState(
 
 internal class ListenVideoViewModel(
     private val dataSource: ListenVideoLibraryDataSource = BilibiliListenVideoLibraryDataSource(),
-    private val currentMid: () -> Long = { TokenManager.midCache ?: 0L }
+    private val currentMid: () -> Long = { TokenManager.midCache ?: 0L },
+    private val blockedBvidsFlow: StateFlow<Set<String>> = ListenVideoBlacklistStore.blockedBvidsFlow,
 ) : ViewModel() {
     private var loader = ListenVideoLibraryLoader(dataSource)
     private val _uiState = MutableStateFlow(ListenVideoUiState())
@@ -80,6 +85,7 @@ internal class ListenVideoViewModel(
     private var indexedResources: List<FavoriteData> = emptyList()
     private val indexedFolderIds = linkedSetOf<Long>()
     private var indexCompleted = false
+    private var rawSelectedTracks: List<ListenVideoTrack> = emptyList()
     private var lastDetailTitle = ""
     private var lastDetailAlbumSeasonId: Long? = null
     private var lastDetailRequest: (suspend () -> Result<List<FavoriteData>>)? = null
@@ -111,6 +117,33 @@ internal class ListenVideoViewModel(
         accountRequests.observe {
             refresh(load = isPageActive)
         }
+        viewModelScope.launch {
+            blockedBvidsFlow.collect { blocked ->
+                applyBlacklistFilter(blocked)
+            }
+        }
+    }
+
+    private suspend fun applyBlacklistFilter(blocked: Set<String>) {
+        val rawTracksSnapshot = rawSelectedTracks
+        val resourcesSnapshot = indexedResources
+        val (visibleTracks, hiddenCount, updatedArtists) = withContext(Dispatchers.Default) {
+            val visible = filterBlacklistedListenTracks(rawTracksSnapshot, blocked)
+            val hidden = (rawTracksSnapshot.size - visible.size).coerceAtLeast(0)
+            val artists = if (resourcesSnapshot.isEmpty()) {
+                emptyList()
+            } else {
+                mapListenVideoArtists(resourcesSnapshot, blocked)
+            }
+            Triple(visible, hidden, artists)
+        }
+        _uiState.update { state ->
+            state.copy(
+                artists = updatedArtists,
+                selectedTracks = if (state.selectedTitle.isNotBlank()) visibleTracks else state.selectedTracks,
+                selectedBlacklistedCount = if (state.selectedTitle.isNotBlank()) hiddenCount else 0,
+            )
+        }
     }
 
     override fun onCleared() {
@@ -140,6 +173,7 @@ internal class ListenVideoViewModel(
         indexedResources = emptyList()
         indexedFolderIds.clear()
         indexCompleted = false
+        rawSelectedTracks = emptyList()
         lastDetailTitle = ""
         lastDetailAlbumSeasonId = null
         lastDetailRequest = null
@@ -375,10 +409,23 @@ internal class ListenVideoViewModel(
 
     fun openArtist(artist: ListenVideoArtist) {
         detailJob?.cancel()
+        val rawTracks = if (indexedResources.isNotEmpty()) {
+            indexedResources
+                .mapNotNull { it.toListenVideoTrackOrNull() }
+                .filter { it.artistId == artist.mid }
+                .distinctBy { it.bvid }
+                .ifEmpty { artist.tracks }
+        } else {
+            artist.tracks
+        }
+        rawSelectedTracks = rawTracks
+        val blocked = blockedBvidsFlow.value
+        val visibleTracks = filterBlacklistedListenTracks(rawTracks, blocked)
         _uiState.update {
             it.copy(
                 selectedTitle = artist.name,
-                selectedTracks = artist.tracks,
+                selectedTracks = visibleTracks,
+                selectedBlacklistedCount = (rawTracks.size - visibleTracks.size).coerceAtLeast(0),
                 isDetailLoading = false,
                 detailError = null
             )
@@ -387,10 +434,12 @@ internal class ListenVideoViewModel(
 
     fun closeDetail() {
         detailJob?.cancel()
+        rawSelectedTracks = emptyList()
         _uiState.update {
             it.copy(
                 selectedTitle = "",
                 selectedTracks = emptyList(),
+                selectedBlacklistedCount = 0,
                 isDetailLoading = false,
                 detailError = null
             )
@@ -450,11 +499,12 @@ internal class ListenVideoViewModel(
                     }
                 },
                 onResourcesIndexed = { resources ->
+                    val blocked = blockedBvidsFlow.value
                     val snapshot = withContext(Dispatchers.Default) {
                         val allResources = (previousResources + resources).distinctBy(FavoriteData::listenVideoIndexKey)
                         Triple(
                             allResources,
-                            mapListenVideoArtists(allResources),
+                            mapListenVideoArtists(allResources, blocked),
                             mapListenVideoAlbums(collectedFolders, allResources)
                         )
                     }
@@ -465,12 +515,13 @@ internal class ListenVideoViewModel(
                 },
             )
             if (!accountRequests.isCurrent(identity) || _uiState.value.generation != generation) return@launch
+            val blocked = blockedBvidsFlow.value
             val snapshot = withContext(Dispatchers.Default) {
                 val resources = (indexedResources + result.resources).distinctBy(FavoriteData::listenVideoIndexKey)
                 Triple(
                     resources,
                     mapListenVideoAlbums(collectedFolders, resources),
-                    mapListenVideoArtists(resources)
+                    mapListenVideoArtists(resources, blocked)
                 )
             }
             if (!accountRequests.isCurrent(identity) || _uiState.value.generation != generation) return@launch
@@ -516,12 +567,14 @@ internal class ListenVideoViewModel(
         lastDetailAlbumSeasonId = albumSeasonId
         lastDetailRequest = request
         detailJob?.cancel()
+        rawSelectedTracks = emptyList()
         val generation = _uiState.value.generation
         val identity = accountRequests.identity
         _uiState.update {
             it.copy(
                 selectedTitle = title,
                 selectedTracks = emptyList(),
+                selectedBlacklistedCount = 0,
                 isDetailLoading = true,
                 detailError = null
             )
@@ -538,6 +591,7 @@ internal class ListenVideoViewModel(
                     albumPreviewCovers[albumSeasonId] = resolvedCover
                 }
             }
+            val blocked = blockedBvidsFlow.value
             val detailSnapshot = withContext(Dispatchers.Default) {
                 val mergedResources = (indexedResources + resources).distinctBy(FavoriteData::listenVideoIndexKey)
                 val tracks = resources
@@ -548,15 +602,19 @@ internal class ListenVideoViewModel(
                     tracks,
                     Pair(
                         mapListenVideoAlbums(collectedFolders, mergedResources),
-                        mapListenVideoArtists(mergedResources)
+                        mapListenVideoArtists(mergedResources, blocked)
                     )
                 )
             }
             if (!accountRequests.isCurrent(identity) || _uiState.value.generation != generation) return@launch
             indexedResources = detailSnapshot.first
+            rawSelectedTracks = detailSnapshot.second
+            val latestBlocked = blockedBvidsFlow.value
+            val visibleTracks = filterBlacklistedListenTracks(detailSnapshot.second, latestBlocked)
             _uiState.update {
                 it.copy(
-                    selectedTracks = detailSnapshot.second,
+                    selectedTracks = visibleTracks,
+                    selectedBlacklistedCount = (detailSnapshot.second.size - visibleTracks.size).coerceAtLeast(0),
                     isDetailLoading = false,
                     detailError = result.exceptionOrNull()?.userMessage(localizedString(R.string.w13_aud_content_load_failed, "内容加载失败")),
                     albums = withPreviewCovers(detailSnapshot.third.first),

@@ -97,6 +97,9 @@ import androidx.compose.material.icons.outlined.MoreHoriz
 import com.android.purebilibili.core.store.LISTEN_SECTION_KEY_LOCAL
 import com.android.purebilibili.core.store.LISTEN_SECTION_KEY_PLAYLISTS
 import com.android.purebilibili.core.store.ListenSectionLastPlayed
+import com.android.purebilibili.core.store.ListenVideoBlacklistEntry
+import com.android.purebilibili.core.store.ListenVideoBlacklistStore
+import com.android.purebilibili.core.store.filterBlacklistedPlaylistItems
 import com.android.purebilibili.core.store.LocalAudioTrack
 import com.android.purebilibili.core.store.LocalPlaylist
 import com.android.purebilibili.core.store.LocalPlaylistItem
@@ -192,7 +195,13 @@ internal fun ListenVideoRoute(
     var showPlayHistory by rememberSaveable { mutableStateOf(false) }
     var showSleepTimerDialog by rememberSaveable { mutableStateOf(false) }
     var showSectionCustomizeDialog by rememberSaveable { mutableStateOf(false) }
+    var showBlacklistSheet by rememberSaveable { mutableStateOf(false) }
     var showLocalManageSheet by rememberSaveable { mutableStateOf(false) }
+    val blacklistEntries by ListenVideoBlacklistStore.entriesFlow.collectAsStateWithLifecycle()
+    val blockedBvids by ListenVideoBlacklistStore.blockedBvidsFlow.collectAsStateWithLifecycle()
+    LaunchedEffect(context) {
+        ListenVideoBlacklistStore.ensureLoaded(context)
+    }
     val hiddenSectionsRaw by remember(context) {
         SettingsManager.getListenVideoHiddenSectionsRaw(context)
     }.collectAsStateWithLifecycle(initialValue = null)
@@ -277,10 +286,13 @@ internal fun ListenVideoRoute(
         }
     }
     val enqueueBatchEnd: (List<PlaylistItem>) -> Unit = { items ->
+        val allowed = filterBlacklistedPlaylistItems(items, blockedBvids)
         var added = 0
-        items.forEach { if (PlaylistManager.enqueueToEnd(it)) added += 1 }
+        allowed.forEach { if (PlaylistManager.enqueueToEnd(it)) added += 1 }
         if (added > 0) {
             AppStatusPillBus.showOrToast(context, context.getString(R.string.local_audio_batch_added_queue_fmt, added))
+        } else if (allowed.isEmpty() && items.isNotEmpty()) {
+            AppStatusPillBus.showOrToast(context, context.getString(R.string.listen_blacklist_all_hidden))
         } else {
             AppStatusPillBus.showOrToast(context, context.getString(R.string.local_audio_already_in_queue))
         }
@@ -464,6 +476,7 @@ internal fun ListenVideoRoute(
             onOpenHistory = { showPlayHistory = true },
             onOpenSleepTimer = { showSleepTimerDialog = true },
             onOpenSectionCustomize = { showSectionCustomizeDialog = true },
+            onOpenBlacklist = { showBlacklistSheet = true },
             onSectionSelected = viewModel::selectSection,
             onPlaylistSelected = viewModel::openPlaylist,
             onPlaylistQuickPlay = { playlist ->
@@ -484,7 +497,15 @@ internal fun ListenVideoRoute(
             onMixedPlaylistSelected = { playlist -> selectedMixedPlaylistId = playlist.id },
             onMixedPlaylistQuickPlay = { playlist ->
                 if (playlist.items.isNotEmpty()) {
-                    val first = playlist.items.first()
+                    val playableItems = filterBlacklistedPlaylistItems(
+                        playlist.items.map { it.toPlaylistItem() },
+                        blockedBvids,
+                    )
+                    if (playableItems.isEmpty()) {
+                        AppStatusPillBus.showOrToast(context, context.getString(R.string.listen_blacklist_all_hidden))
+                        return@ListenVideoScreen
+                    }
+                    val first = playableItems.first()
                     recordPlaylistLastPlayed(
                         ListenSectionLastPlayed(
                             section = LISTEN_SECTION_KEY_PLAYLISTS,
@@ -492,13 +513,13 @@ internal fun ListenVideoRoute(
                             title = first.title.ifBlank { playlist.name },
                             subtitle = playlist.name,
                             coverUrl = first.cover,
-                            durationMs = first.durationSec * 1_000L,
+                            durationMs = first.duration * 1_000L,
                             mixedPlaylistId = playlist.id,
                             savedAtMs = System.currentTimeMillis(),
                         )
                     )
                     viewModel.pauseBackgroundLoading()
-                    onPlayPlaylistItems(playlist.items.map { it.toPlaylistItem() }, 0, false)
+                    onPlayPlaylistItems(playableItems, 0, false)
                 }
             },
             onCreateMixedPlaylist = {
@@ -628,6 +649,22 @@ internal fun ListenVideoRoute(
         enqueueSingleNext = enqueueSingleNext,
         enqueueSingleEnd = enqueueSingleEnd,
         enqueueBatchEnd = enqueueBatchEnd,
+        onAddToListenBlacklist = { item ->
+            prefsScope.launch {
+                val added = ListenVideoBlacklistStore.add(
+                    context = context,
+                    entry = ListenVideoBlacklistEntry(
+                        bvid = item.bvid,
+                        title = item.title,
+                        coverUrl = item.cover,
+                        owner = item.owner,
+                    ),
+                )
+                PlaylistManager.removeQueuedItemsByBvid(item.bvid)
+                val messageRes = if (added) R.string.listen_blacklist_added_toast else R.string.listen_blacklist_already_toast
+                AppStatusPillBus.showOrToast(context, context.getString(messageRes))
+            }
+        },
     )
 
     if (showPlayHistory) {
@@ -645,6 +682,8 @@ internal fun ListenVideoRoute(
         ListenVideoSectionsCustomizeDialog(
             prefs = sectionPrefs,
             showDefaultSectionPicker = true,
+            blacklistCount = blacklistEntries.size,
+            onOpenBlacklist = { showBlacklistSheet = true },
             onSave = { nextHidden, nextDefault ->
                 prefsScope.launch {
                     val visible = resolveVisibleListenVideoSections(nextHidden)
@@ -657,6 +696,31 @@ internal fun ListenVideoRoute(
                 }
             },
             onDismiss = { showSectionCustomizeDialog = false },
+        )
+    }
+
+    if (showBlacklistSheet) {
+        ListenVideoBlacklistSheet(
+            entries = blacklistEntries,
+            onRemove = { entry ->
+                prefsScope.launch {
+                    ListenVideoBlacklistStore.remove(context, entry.bvid)
+                    AppStatusPillBus.showOrToast(
+                        context,
+                        context.getString(R.string.listen_blacklist_restored_toast),
+                    )
+                }
+            },
+            onClearAll = {
+                prefsScope.launch {
+                    ListenVideoBlacklistStore.clear(context)
+                    AppStatusPillBus.showOrToast(
+                        context,
+                        context.getString(R.string.listen_blacklist_cleared_toast),
+                    )
+                }
+            },
+            onDismiss = { showBlacklistSheet = false },
         )
     }
 
@@ -740,6 +804,7 @@ internal fun ListenVideoScreen(
     onOpenHistory: () -> Unit,
     onOpenSleepTimer: () -> Unit = {},
     onOpenSectionCustomize: () -> Unit = {},
+    onOpenBlacklist: (() -> Unit)? = null,
     onSectionSelected: (ListenVideoSection) -> Unit,
     onPlaylistSelected: (ListenVideoPlaylist) -> Unit,
     onPlaylistQuickPlay: (ListenVideoPlaylist) -> Unit = onPlaylistSelected,
@@ -980,6 +1045,8 @@ internal fun ListenVideoScreen(
                 tracks = state.selectedTracks,
                 isLoading = state.isDetailLoading,
                 error = state.detailError,
+                blacklistedCount = state.selectedBlacklistedCount,
+                onOpenBlacklist = onOpenBlacklist,
                 onClose = onCloseDetail,
                 onRetry = onRetryDetail,
                 onTrackSelected = onTrackSelected,
@@ -1882,6 +1949,8 @@ private fun ListenVideoTrackSheet(
     tracks: List<ListenVideoTrack>,
     isLoading: Boolean,
     error: String?,
+    blacklistedCount: Int = 0,
+    onOpenBlacklist: (() -> Unit)? = null,
     onClose: () -> Unit,
     onRetry: () -> Unit,
     onTrackSelected: (List<ListenVideoTrack>, String) -> Unit,
@@ -1950,7 +2019,14 @@ private fun ListenVideoTrackSheet(
             )
 
             tracks.isEmpty() -> ListenVideoMessage(
-                title = stringResource(R.string.w13_aud_no_playable_in_list),
+                title = stringResource(
+                    if (blacklistedCount > 0) R.string.listen_blacklist_all_hidden
+                    else R.string.w13_aud_no_playable_in_list
+                ),
+                actionLabel = if (blacklistedCount > 0 && onOpenBlacklist != null) {
+                    stringResource(R.string.listen_blacklist_manage_action)
+                } else null,
+                onAction = { onOpenBlacklist?.invoke() },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(220.dp)
@@ -1961,6 +2037,31 @@ private fun ListenVideoTrackSheet(
                 modifier = Modifier.fillMaxWidth(),
                 contentPadding = PaddingValues(bottom = 20.dp)
             ) {
+                if (blacklistedCount > 0) {
+                    item(key = "blacklist_hidden_banner", contentType = { "blacklist_banner" }) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(enabled = onOpenBlacklist != null) { onOpenBlacklist?.invoke() }
+                                .padding(horizontal = 20.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            AppText(
+                                text = stringResource(R.string.listen_blacklist_hidden_banner_fmt, blacklistedCount),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = AppContentColors.secondaryText(),
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (onOpenBlacklist != null) {
+                                AppText(
+                                    text = stringResource(R.string.listen_blacklist_manage_action),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = AppContentColors.accent(),
+                                )
+                            }
+                        }
+                    }
+                }
                 items(tracks, key = ListenVideoTrack::bvid, contentType = { "track_row" }) { track ->
                     val sizedTrackCover = remember(track.coverUrl) {
                         FormatUtils.buildSizedImageUrl(track.coverUrl, width = 200, height = 200)
@@ -2055,6 +2156,7 @@ private fun ListenVideoLocalOverlays(
     enqueueSingleNext: (PlaylistItem) -> Unit,
     enqueueSingleEnd: (PlaylistItem) -> Unit,
     enqueueBatchEnd: (List<PlaylistItem>) -> Unit,
+    onAddToListenBlacklist: ((PlaylistItem) -> Unit)? = null,
 ) {
     if (showLocalManageSheet) {
         LocalAudioManageSheet(
@@ -2179,6 +2281,9 @@ private fun ListenVideoLocalOverlays(
             onRemoveFromPlaylist = sourceMixedPlaylistId?.let { pid ->
                 { localAudioViewModel.removeItemFromMixedPlaylist(pid, playlistItem.bvid) }
             },
+            onAddToListenBlacklist = if (!playlistItem.isLocalAudio && onAddToListenBlacklist != null) {
+                { onAddToListenBlacklist(playlistItem) }
+            } else null,
             onDismiss = { onSetActionTargetItem(null) },
         )
     }

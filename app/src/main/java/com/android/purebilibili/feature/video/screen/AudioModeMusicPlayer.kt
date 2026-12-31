@@ -112,7 +112,7 @@ private fun minimizeAudioModeToBottomBar(
             )
         )
     }
-    AudioNowPlayingSession.markListening()
+    AudioNowPlayingSession.markListening(preferAudioMode = true)
     miniPlayerManager.exitMiniMode(animate = false)
     if (!SettingsManager.getAudioNowPlayingBarEnabledSync(context)) {
         scope.launch { SettingsManager.setAudioNowPlayingBarEnabled(context, true) }
@@ -383,6 +383,10 @@ internal fun AudioModeMusicPlayer(
     val playlistIndex by PlaylistManager.currentIndex.collectAsStateWithLifecycle()
     val playMode by PlaylistManager.playMode.collectAsStateWithLifecycle()
     val shuffleEnabled by PlaylistManager.shuffleEnabled.collectAsStateWithLifecycle()
+    val blockedListenBvids by com.android.purebilibili.core.store.ListenVideoBlacklistStore.blockedBvidsFlow.collectAsStateWithLifecycle()
+    LaunchedEffect(context) {
+        com.android.purebilibili.core.store.ListenVideoBlacklistStore.ensureLoaded(context)
+    }
     val playback = rememberAudioPlaybackSnapshot(player)
     val lyricsViewModel = androidx.lifecycle.viewmodel.compose.viewModel<MusicViewModel>(
         key = "audio_mode_lyrics"
@@ -830,6 +834,30 @@ internal fun AudioModeMusicPlayer(
                 }
             }
         } else null,
+        onQueueBlacklist = if (playlist.isNotEmpty()) {
+            { displayIdx ->
+                val targetEntry = displayQueue.entries.getOrNull(displayIdx)
+                val targetItem = targetEntry?.playlistIndex?.let { playlist.getOrNull(it) }
+                if (targetEntry != null && targetItem != null && !targetEntry.isSubItem &&
+                    !targetItem.isLocalAudio && targetEntry.playlistIndex != playlistIndex
+                ) {
+                    historyScope.launch {
+                        val added = com.android.purebilibili.core.store.ListenVideoBlacklistStore.add(
+                            context = context,
+                            entry = com.android.purebilibili.core.store.ListenVideoBlacklistEntry(
+                                bvid = targetItem.bvid,
+                                title = targetItem.title,
+                                coverUrl = targetItem.cover,
+                                owner = targetItem.owner,
+                            ),
+                        )
+                        PlaylistManager.removeQueuedItemsByBvid(targetItem.bvid)
+                        val msgRes = if (added) R.string.listen_blacklist_added_toast else R.string.listen_blacklist_already_toast
+                        viewModel.toast(context.getString(msgRes))
+                    }
+                }
+            }
+        } else null,
         onQueuePlayNext = if (playlist.isNotEmpty()) {
             { displayIdx ->
                 val targetEntry = displayQueue.entries.getOrNull(displayIdx)
@@ -983,6 +1011,35 @@ internal fun AudioModeMusicPlayer(
             info.ugc_season != null -> ({ showCollectionSheet = true })
             else -> null
         },
+        onBlacklistCurrentClick = if (isLocalAudio || info.bvid.isBlank()) null else {
+            {
+                val currentBvid = info.bvid
+                val entry = com.android.purebilibili.core.store.ListenVideoBlacklistEntry(
+                    bvid = currentBvid,
+                    title = displayTitle,
+                    coverUrl = coverUrl,
+                    owner = info.owner.name,
+                )
+                historyScope.launch {
+                    val added = com.android.purebilibili.core.store.ListenVideoBlacklistStore.add(context, entry)
+                    val nextItem = PlaylistManager.removeAllItemsByBvidAndAdvance(currentBvid)
+                    if (nextItem != null && nextItem.bvid.trim() != currentBvid.trim()) {
+                        viewModel.loadVideo(
+                            bvid = nextItem.bvid,
+                            cid = nextItem.cid,
+                            autoPlay = resolveAudioModePageSwitchAutoPlay(),
+                        )
+                    } else {
+                        player?.pause()
+                    }
+                    viewModel.toast(
+                        context.getString(
+                            if (added) R.string.listen_blacklist_added_toast else R.string.listen_blacklist_already_toast
+                        )
+                    )
+                }
+            }
+        },
         onSleepTimerClick = { showSleepTimerDialog = true },
         sleepTimerValue = if (sleepAfterCurrent) stringResource(R.string.w10v_sleep_stop_after_track) else formatPlayerMenuTimerValue(sleepTimerMinutes),
         audioQualityValue = if (isLocalAudio) localBadgeLabel else audioQualityPresentation.currentLabel,
@@ -1080,8 +1137,25 @@ internal fun AudioModeMusicPlayer(
 
     info.ugc_season?.let { season ->
         if (showCollectionSheet) {
+            val filteredSeason = remember(season, blockedListenBvids, info.bvid) {
+                if (blockedListenBvids.isEmpty()) {
+                    season
+                } else {
+                    val currentTrimmed = info.bvid.trim()
+                    season.copy(
+                        sections = season.sections.map { section ->
+                            section.copy(
+                                episodes = section.episodes.filter { episode ->
+                                    val bvid = episode.bvid.trim()
+                                    bvid == currentTrimmed || bvid !in blockedListenBvids
+                                }
+                            )
+                        }.filter { it.episodes.isNotEmpty() }
+                    )
+                }
+            }
             CollectionSheet(
-                ugcSeason = season,
+                ugcSeason = filteredSeason,
                 currentVideoInfo = info,
                 currentBvid = info.bvid,
                 currentCid = info.cid,

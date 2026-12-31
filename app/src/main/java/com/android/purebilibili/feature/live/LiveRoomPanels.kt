@@ -18,6 +18,7 @@ internal class LiveRoomPanels(
     var showDanmakuSettingsDialog by mutableStateOf(false)
     var showPlayerInfoDialog by mutableStateOf(false)
     var showShutdownTimerDialog by mutableStateOf(false)
+    var showUnfollowConfirmDialog by mutableStateOf(false)
     var showContributionRankSheet by mutableStateOf(false)
     var contributionRankInitialType by mutableStateOf(com.android.purebilibili.data.repository.LiveContributionRankType.ONLINE)
     var showMoreRoomsSheet by mutableStateOf(false)
@@ -55,6 +56,7 @@ internal class LiveRoomPanels(
         controlMenuOpen || superChatWindow != null || chatMenuWindow != null ||
             showDanmakuSettingsDialog || showStreamSourceSheet || showVolumeDialog ||
             showPlaybackPreferences || showPlayerInfoDialog || showShutdownTimerDialog ||
+            showUnfollowConfirmDialog ||
             showContributionRankSheet || showMoreRoomsSheet || showSendDanmakuSheet || showEmoticonSheet ||
             showBlockDialog || medalVisible.value || reportTarget != null || fansPanelUrl != null || showShareMessageSheet
     }

@@ -1207,6 +1207,7 @@ object CardTransitionPresetCodec {
     }
 }
 
+@androidx.compose.runtime.Immutable
 data class HomeSettings(
     val displayMode: Int = 0,              // 展示模式 (0=网格, 1=故事卡片)
     val isBottomBarFloating: Boolean = false,
@@ -1218,6 +1219,9 @@ data class HomeSettings(
     val homeTopRightAction: HomeTopRightAction = HomeTopRightAction.SETTINGS,
     val homeAvatarDrawerEnabled: Boolean = false,
     val homeTopTabSwipeDrawerEnabled: Boolean = true,
+    val homeDrawerItemOrder: List<String> =
+        com.android.purebilibili.feature.home.components.DEFAULT_HOME_DRAWER_ITEM_ORDER_IDS,
+    val homeDrawerHiddenItems: Set<String> = emptySet(),
     val homeTopLayoutOrder: HomeTopLayoutOrder = HomeTopLayoutOrder.SEARCH_THEN_TABS,
     val isHeaderBlurEnabled: Boolean = false,
     val headerBlurMode: HomeHeaderBlurMode = HomeHeaderBlurMode.ALWAYS_OFF,

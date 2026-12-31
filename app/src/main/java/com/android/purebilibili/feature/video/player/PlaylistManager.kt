@@ -286,6 +286,12 @@ object PlaylistManager {
     
     private val _currentIndex = MutableStateFlow(-1)
     val currentIndex = _currentIndex.asStateFlow()
+
+    val currentItem = combine(_playlist, _currentIndex) { items, index ->
+        items.getOrNull(index)
+    }.distinctUntilChanged()
+
+    fun currentItemSnapshot(): PlaylistItem? = _playlist.value.getOrNull(_currentIndex.value)
     
     private val _playMode = MutableStateFlow(PlayMode.SEQUENTIAL)
     val playMode = _playMode.asStateFlow()
@@ -543,6 +549,53 @@ object PlaylistManager {
         userEdited = true
         restoreShuffleProgressForPlaylistUpdate(old, updated, _currentIndex.value, previousProgress)
         persistState()
+    }
+
+    /** 移除待播队列中所有匹配指定 BVID 的非当前项，返回实际移除条数。 */
+    fun removeQueuedItemsByBvid(bvid: String): Int {
+        val target = bvid.trim()
+        if (target.isEmpty()) return 0
+        val currentIdx = _currentIndex.value
+        val indicesToRemove = _playlist.value.indices
+            .filter { index -> index != currentIdx && _playlist.value[index].bvid.trim() == target }
+        if (indicesToRemove.isEmpty()) return 0
+        indicesToRemove.asReversed().forEach(::removeQueueItem)
+        return indicesToRemove.size
+    }
+
+    /**
+     * 移除队列中所有匹配 [bvid] 的条目（含当前曲目），并返回下一首待播曲目（队列清空时返回 null）。
+     */
+    fun removeAllItemsByBvidAndAdvance(bvid: String): PlaylistItem? {
+        val target = bvid.trim()
+        if (target.isEmpty()) return null
+        val oldList = _playlist.value
+        if (oldList.isEmpty()) return null
+        val oldIndex = _currentIndex.value.coerceIn(0, oldList.lastIndex)
+        val filtered = ArrayList<PlaylistItem>(oldList.size)
+        var nextIndex = -1
+        oldList.forEachIndexed { idx, item ->
+            if (item.bvid.trim() != target) {
+                if (nextIndex < 0 && idx > oldIndex) {
+                    nextIndex = filtered.size
+                }
+                filtered += item
+            }
+        }
+        if (filtered.size == oldList.size) return oldList.getOrNull(oldIndex)
+        beginPlaylistSession()
+        userEdited = true
+        nextOverrideIndex = null
+        _playlist.value = filtered
+        if (filtered.isEmpty()) {
+            _currentIndex.value = -1
+            persistState()
+            return null
+        }
+        val resolvedIndex = if (nextIndex in filtered.indices) nextIndex else 0
+        _currentIndex.value = resolvedIndex
+        persistState()
+        return filtered[resolvedIndex]
     }
 
     fun clearUpcomingQueue() {

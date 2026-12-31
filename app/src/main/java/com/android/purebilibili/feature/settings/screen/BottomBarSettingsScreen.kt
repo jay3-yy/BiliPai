@@ -805,6 +805,39 @@ private fun BottomBarSettingsContent(
                                     },
                                 )
                             }
+                            AppPreferenceDivider()
+                            SettingsItemAnchor("navigation.home_drawer_item_order") {
+                                var showDrawerOrderDialog by remember { mutableStateOf(false) }
+                                val drawerItemOrder by remember(context) {
+                                    SettingsManager.getHomeDrawerItemOrder(context)
+                                }.collectAsStateWithLifecycle(
+                                    initialValue = com.android.purebilibili.feature.home.components.DEFAULT_HOME_DRAWER_ITEM_ORDER_IDS
+                                )
+                                val drawerHiddenItems by remember(context) {
+                                    SettingsManager.getHomeDrawerHiddenItems(context)
+                                }.collectAsStateWithLifecycle(
+                                    initialValue = emptySet()
+                                )
+                                com.android.purebilibili.core.ui.components.AppPreference(
+                                    icon = rememberSettingsVector(R.drawable.ph_list_24, R.drawable.ms_reorder_24),
+                                    iconTint = AppContentColors.secondaryText(),
+                                    title = stringResource(R.string.drawer_reorder_dialog_title),
+                                    subtitle = stringResource(R.string.drawer_reorder_menu_summary),
+                                    onClick = { showDrawerOrderDialog = true },
+                                )
+                                if (showDrawerOrderDialog) {
+                                    com.android.purebilibili.feature.home.components.HomeDrawerOrderDialog(
+                                        currentOrderIds = drawerItemOrder,
+                                        currentHiddenIds = drawerHiddenItems,
+                                        onSave = { nextOrder, nextHidden ->
+                                            scope.launch {
+                                                SettingsManager.setHomeDrawerMenuConfig(context, nextOrder, nextHidden)
+                                            }
+                                        },
+                                        onDismiss = { showDrawerOrderDialog = false },
+                                    )
+                                }
+                            }
                             if (!hideTopTabs) {
                                 AppPreferenceDivider()
                                 SettingsSingleChoicePreference(

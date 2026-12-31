@@ -82,6 +82,14 @@ internal fun resolveAudioNowPlayingBarExpandAutoPlay(
     isPlayerActive: Boolean,
 ): Boolean = isPlayerActive && (isPlaying || playWhenReady)
 
+internal fun shouldAudioNowPlayingBarExpandToAudioMode(
+    opensAudioMode: Boolean,
+    bvid: String,
+    preferAudioModeReturn: Boolean = false,
+): Boolean = opensAudioMode ||
+    preferAudioModeReturn ||
+    com.android.purebilibili.core.store.isLocalAudioId(bvid)
+
 internal fun resolveAudioNowPlayingBarExpandRoute(
     opensAudioMode: Boolean,
     bvid: String,
@@ -89,7 +97,13 @@ internal fun resolveAudioNowPlayingBarExpandRoute(
     coverUrl: String,
     title: String,
     autoPlay: Boolean? = null,
-): String = if (opensAudioMode || com.android.purebilibili.core.store.isLocalAudioId(bvid)) {
+    preferAudioModeReturn: Boolean = false,
+): String = if (shouldAudioNowPlayingBarExpandToAudioMode(
+        opensAudioMode = opensAudioMode,
+        bvid = bvid,
+        preferAudioModeReturn = preferAudioModeReturn,
+    )
+) {
     ScreenRoutes.AudioMode.createRoute(bvid = bvid, cid = cid)
 } else {
     VideoRoute.createRoute(

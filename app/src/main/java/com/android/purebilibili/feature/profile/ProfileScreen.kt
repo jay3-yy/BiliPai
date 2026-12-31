@@ -21,6 +21,7 @@ import com.android.purebilibili.core.ui.components.VideoListLayoutToggle
 import com.android.purebilibili.core.ui.components.resolveVideoListColumns
 import com.android.purebilibili.core.ui.components.rememberVideoListLayoutControl
 import com.android.purebilibili.core.ui.components.videoListBoundsAnimation
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.runtime.key
@@ -567,6 +568,10 @@ private fun ProfileScreenContent(
     val isLoggedOut = state is ProfileUiState.LoggedOut
     val privacyModeEnabled by remember(context) { SettingsManager.getPrivacyModeEnabled(context) }
         .collectAsStateWithLifecycle(initialValue = remember(context) { SettingsManager.isPrivacyModeEnabledSync(context) })
+    val profileLayoutCustomization by remember(context) { SettingsManager.getProfileLayoutCustomization(context) }
+        .collectAsStateWithLifecycle(initialValue = ProfileLayoutCustomization())
+    var showLayoutCustomizeDialog by remember { mutableStateOf(false) }
+    var pendingLongPressModule by remember { mutableStateOf<ProfileLongPressTarget?>(null) }
     val profileActionScope = androidx.compose.runtime.rememberCoroutineScope()
     val togglePrivacyMode: () -> Unit = {
         // 固定本次切换目标，避免保存期间状态更新导致提示反转。
@@ -1054,6 +1059,7 @@ private fun ProfileScreenContent(
                                             onAccountClick = { showAccountSwitchDialog = true },
                                             onThemeClick = toggleThemeMode,
                                             onSettingsClick = onSettingsClick,
+                                            onCustomizeLayoutClick = { showLayoutCustomizeDialog = true },
                                             tint = topContentColor,
                                         )
                                     },
@@ -1155,6 +1161,17 @@ private fun ProfileScreenContent(
                             space = currentUiState.space,
                             editableAccount = currentUiState.editableAccount,
                             favoriteFolderShortcuts = favoriteFolderShortcuts,
+                            layoutCustomization = profileLayoutCustomization,
+                            onCustomizeLayoutClick = { showLayoutCustomizeDialog = true },
+                            onLongPressDashboardModule = { module ->
+                                pendingLongPressModule = ProfileLongPressTarget.Dashboard(module)
+                            },
+                            onLongPressQuickShortcut = { shortcut ->
+                                pendingLongPressModule = ProfileLongPressTarget.QuickShortcut(shortcut)
+                            },
+                            onLongPressHomeModule = { module ->
+                                pendingLongPressModule = ProfileLongPressTarget.Home(module)
+                            },
                             onTabSelected = viewModel::selectProfileSpaceTab,
                             onSignSave = viewModel::updateProfileSign,
                             onLogout = {
@@ -1219,6 +1236,42 @@ private fun ProfileScreenContent(
                 }
             }
         }
+    }
+
+    pendingLongPressModule?.let { target ->
+        ProfileModuleQuickActionDialog(
+            target = target,
+            onHide = {
+                profileActionScope.launch {
+                    when (target) {
+                        is ProfileLongPressTarget.Dashboard ->
+                            SettingsManager.hideProfileDashboardModule(context, target.module)
+                        is ProfileLongPressTarget.QuickShortcut ->
+                            SettingsManager.hideProfileQuickShortcut(context, target.shortcut)
+                        is ProfileLongPressTarget.Home ->
+                            SettingsManager.hideProfileHomeModule(context, target.module)
+                    }
+                    AppStatusPillBus.showOrToast(
+                        context,
+                        context.getString(R.string.profile_layout_hidden_toast),
+                    )
+                }
+            },
+            onOpenCustomize = { showLayoutCustomizeDialog = true },
+            onDismiss = { pendingLongPressModule = null },
+        )
+    }
+
+    if (showLayoutCustomizeDialog) {
+        ProfileLayoutCustomizeDialog(
+            current = profileLayoutCustomization,
+            onSave = { next ->
+                profileActionScope.launch {
+                    SettingsManager.saveProfileLayoutCustomization(context, next)
+                }
+            },
+            onDismiss = { showLayoutCustomizeDialog = false },
+        )
     }
 }
 
@@ -1467,6 +1520,11 @@ private fun ProfileSpaceContent(
     space: ProfileSpaceUiState,
     editableAccount: ProfileEditableAccountState,
     favoriteFolderShortcuts: List<ProfileFavoriteFolderShortcut>,
+    layoutCustomization: ProfileLayoutCustomization = ProfileLayoutCustomization(),
+    onCustomizeLayoutClick: (() -> Unit)? = null,
+    onLongPressDashboardModule: ((ProfileDashboardModule) -> Unit)? = null,
+    onLongPressQuickShortcut: ((ProfileQuickShortcut) -> Unit)? = null,
+    onLongPressHomeModule: ((ProfileHomeModule) -> Unit)? = null,
     onTabSelected: (ProfileSpaceMainTab) -> Unit,
     onSignSave: (String) -> Unit,
     onLogout: () -> Unit,
@@ -1812,13 +1870,20 @@ private fun ProfileSpaceContent(
             onSurfaceVariantColor = colorScheme.onSurfaceVariant
         )
     }
-    val profileTabs = remember { defaultProfileSpaceTabs() }
+    val profileTabs = remember(layoutCustomization.tabOrder, layoutCustomization.hiddenTabs) {
+        resolveVisibleProfileSpaceTabs(layoutCustomization)
+    }
+    LaunchedEffect(profileTabs, space.selectedTab) {
+        if (profileTabs.isNotEmpty() && profileTabs.none { it.tab == space.selectedTab }) {
+            onTabSelected(profileTabs.first().tab)
+        }
+    }
     val mobileListState = rememberLazyListState()
     val selectedPage = profileTabs.indexOfFirst { it.tab == space.selectedTab }.coerceAtLeast(0)
     val pagerState = rememberContentTabPager(
-        pageCount = profileTabs.size,
+        pageCount = profileTabs.size.coerceAtLeast(1),
         selectedPage = selectedPage,
-        onPageSelected = { onTabSelected(profileTabs[it].tab) },
+        onPageSelected = { index -> profileTabs.getOrNull(index)?.let { onTabSelected(it.tab) } },
         prepareNeighbors = {},
     )
     val density = LocalDensity.current
@@ -1846,14 +1911,23 @@ private fun ProfileSpaceContent(
     // Both MD3/Miuix and both glass states use this same geometry and gesture logic.
     val useFullWidthPhoto = !isTablet &&
         photoConfiguration.orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE
-    val photoExpansionEnabled = useFullWidthPhoto && user.face.isNotBlank()
+    val pullExpandContext = LocalContext.current
+    val pullExpandMode by remember(pullExpandContext) {
+        com.android.purebilibili.core.store.ContentDisplayPreferences
+            .profileSpacePullExpandMode(pullExpandContext)
+    }.collectAsStateWithLifecycle(
+        initialValue = com.android.purebilibili.core.store.ProfileSpacePullExpandMode.FULL_PREVIEW,
+    )
+    val photoExpansionEnabled = useFullWidthPhoto &&
+        user.face.isNotBlank() &&
+        pullExpandMode.enablesHeaderExpand
     val photoRangeProvider: () -> Float = {
         (photoState.viewportWidthPx - profileStatsTopProvider()).coerceAtLeast(0f)
     }
     val avatarEntranceScale = rememberProfileAvatarEntranceScale(
         entrance = avatarEntrance,
         pageActive = pageActive,
-        photoState = photoState.takeIf { useFullWidthPhoto },
+        photoState = photoState.takeIf { photoExpansionEnabled },
         photoUrl = user.face,
         photoRangeProvider = photoRangeProvider,
         listState = mobileListState,
@@ -1875,18 +1949,13 @@ private fun ProfileSpaceContent(
         },
         wallpaperBoundaryPx = profileStatsTopProvider.takeIf { globalWallpaperVisible },
     )
-    val pullExpandContext = LocalContext.current
-    val pullExpandFullImageEnabled by remember(pullExpandContext) {
-        com.android.purebilibili.core.store.ContentDisplayPreferences
-            .profileSpacePullExpandFullImage(pullExpandContext)
-    }.collectAsStateWithLifecycle(initialValue = true)
     val photoConnection = rememberProfileAvatarExpansionConnection(
         state = photoState,
         listState = mobileListState,
         enabled = photoExpansionEnabled,
         rangeProvider = photoRangeProvider,
         photoUrl = user.face,
-        onExpandToFullPreview = openAvatarPreview.takeIf { pullExpandFullImageEnabled },
+        onExpandToFullPreview = openAvatarPreview.takeIf { pullExpandMode.enablesFullPreview },
     )
     val photoScope = rememberCoroutineScope()
     val photoMotion = com.android.purebilibili.core.ui.LocalComponentMotionEnabled.current &&
@@ -1911,6 +1980,9 @@ private fun ProfileSpaceContent(
     val photoResetRequest = rememberUpdatedState(scrollToTopRequestId to space.selectedTab)
     LaunchedEffect(photoState) {
         snapshotFlow { photoResetRequest.value }.drop(1).collect { photoState.reset() }
+    }
+    LaunchedEffect(photoExpansionEnabled) {
+        if (!photoExpansionEnabled) photoState.reset()
     }
     val profileHeaderFling = rememberProfileHeaderFlingBehavior(mobileListState, profileCollapseRangeProvider)
     val isMobileScrolling by remember(mobileListState) {
@@ -2011,6 +2083,9 @@ private fun ProfileSpaceContent(
                         onFavoriteClick = onFavoriteClick,
                         onFavoriteFolderClick = onFavoriteFolderClick,
                         contentColor = contentChrome.onSurfaceColor,
+                        customization = layoutCustomization,
+                        onLongPressModule = onLongPressDashboardModule,
+                        onLongPressQuickShortcut = onLongPressQuickShortcut,
                     )
                     Spacer(modifier = Modifier.height(bottomDockClearance + 16.dp))
                 }
@@ -2021,6 +2096,8 @@ private fun ProfileSpaceContent(
                     space = space,
                     showServicesInHome = false,
                     favoriteFolderShortcuts = favoriteFolderShortcuts,
+                    layoutCustomization = layoutCustomization,
+                    onLongPressHomeModule = onLongPressHomeModule,
                     onTabSelected = onTabSelected,
                     onFavoriteClick = onFavoriteClick,
                     onFavoriteFolderClick = onFavoriteFolderClick,
@@ -2125,7 +2202,7 @@ private fun ProfileSpaceContent(
                         .fillMaxSize()
                         .contentTabPagerGestures(
                             pager = pagerState,
-                            enabled = true,
+                            enabled = profileTabs.size > 1,
                             contentTopPx = { mobileTabsRootBottomPxRef[0] - mobileFeedRootTopPx },
                         ),
                 ) {
@@ -2184,50 +2261,59 @@ private fun ProfileSpaceContent(
                                     onFavoriteClick = onFavoriteClick,
                                     onFavoriteFolderClick = onFavoriteFolderClick,
                                     contentColor = contentChrome.onSurfaceColor,
+                                    customization = layoutCustomization,
+                                    onLongPressModule = onLongPressDashboardModule,
+                                    onLongPressQuickShortcut = onLongPressQuickShortcut,
                                 )
-                                ProfileSpaceTabs(
-                                    selectedTab = space.selectedTab,
-                                    onTabSelected = onTabSelected,
-                                    modifier = Modifier.onGloballyPositioned {
-                                        mobileTabsRootBottomPxRef[0] = it.boundsInRoot().bottom
-                                    },
-                                    pagerState = pagerState,
-                                )
-                                AppHorizontalPager(
-                                    state = pagerState,
-                                    userScrollEnabled = false,
-                                    verticalAlignment = Alignment.Top,
-                                    key = { profileTabs[it].tab },
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) { page ->
-                                    val pageSpace = space.copy(selectedTab = profileTabs[page].tab)
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .heightIn(min = 240.dp),
-                                    ) {
-                                        ProfileSpaceTabBody(
-                                            user = user,
-                                            space = pageSpace,
-                                            showServicesInHome = true,
-                                            favoriteFolderShortcuts = favoriteFolderShortcuts,
-                                            onFavoriteClick = onFavoriteClick,
-                                            onFavoriteFolderClick = onFavoriteFolderClick,
-                                            onBangumiClick = onBangumiClick,
-                                            onBangumiMoreClick = onBangumiMoreClick,
-                                            onVideoClick = onVideoClick,
-                                            onContentRetry = onContentRetry,
-                                            onHistoryClick = onHistoryClick,
-                                            showHistoryService = showHistoryService,
-                                            onDownloadClick = onDownloadClick,
-                                            onWatchLaterClick = onWatchLaterClick,
-                                            onInboxClick = onInboxClick,
-                                            onAccountManageClick = onAccountManageClick,
-                                            onLogout = onLogout,
-                                            onDynamicDeleteClick = onDynamicDeleteClick,
-                                            contentChrome = contentChrome,
-                                            embeddedInPanel = true,
-                                        )
+                                if (profileTabs.isNotEmpty()) {
+                                    ProfileSpaceTabs(
+                                        selectedTab = space.selectedTab,
+                                        onTabSelected = onTabSelected,
+                                        tabs = profileTabs,
+                                        modifier = Modifier.onGloballyPositioned {
+                                            mobileTabsRootBottomPxRef[0] = it.boundsInRoot().bottom
+                                        },
+                                        pagerState = pagerState,
+                                    )
+                                    AppHorizontalPager(
+                                        state = pagerState,
+                                        userScrollEnabled = false,
+                                        verticalAlignment = Alignment.Top,
+                                        key = { index -> profileTabs.getOrNull(index)?.tab ?: index },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) { page ->
+                                        val pageTab = profileTabs.getOrNull(page)?.tab ?: return@AppHorizontalPager
+                                        val pageSpace = space.copy(selectedTab = pageTab)
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(min = 240.dp),
+                                        ) {
+                                            ProfileSpaceTabBody(
+                                                user = user,
+                                                space = pageSpace,
+                                                showServicesInHome = true,
+                                                favoriteFolderShortcuts = favoriteFolderShortcuts,
+                                                layoutCustomization = layoutCustomization,
+                                                onLongPressHomeModule = onLongPressHomeModule,
+                                                onFavoriteClick = onFavoriteClick,
+                                                onFavoriteFolderClick = onFavoriteFolderClick,
+                                                onBangumiClick = onBangumiClick,
+                                                onBangumiMoreClick = onBangumiMoreClick,
+                                                onVideoClick = onVideoClick,
+                                                onContentRetry = onContentRetry,
+                                                onHistoryClick = onHistoryClick,
+                                                showHistoryService = showHistoryService,
+                                                onDownloadClick = onDownloadClick,
+                                                onWatchLaterClick = onWatchLaterClick,
+                                                onInboxClick = onInboxClick,
+                                                onAccountManageClick = onAccountManageClick,
+                                                onLogout = onLogout,
+                                                onDynamicDeleteClick = onDynamicDeleteClick,
+                                                contentChrome = contentChrome,
+                                                embeddedInPanel = true,
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -2308,6 +2394,7 @@ private fun ProfileSpaceContent(
                 onAccountManageClick = onAccountManageClick,
                 onThemeClick = onThemeClick,
                 onSettingsClick = onSettingsClick,
+                onCustomizeLayoutClick = onCustomizeLayoutClick,
                 onWallpaperClick = { showWallpaperActionSheet = true },
                 onEditClick = { showEditDialog = true },
                 topBarBackdrop = progressiveTopChrome.backdrop,
@@ -2355,6 +2442,7 @@ private fun ProfilePinnedSpaceTopBar(
     onAccountManageClick: () -> Unit,
     onThemeClick: () -> Unit,
     onSettingsClick: () -> Unit,
+    onCustomizeLayoutClick: (() -> Unit)? = null,
     onWallpaperClick: () -> Unit,
     onEditClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -2458,6 +2546,14 @@ private fun ProfilePinnedSpaceTopBar(
                             AppWindowAction(label = stringResource(R.string.profile_menu_change_wallpaper), onClick = onWallpaperClick),
                         ),
                     ),
+                ) + listOfNotNull(
+                    onCustomizeLayoutClick?.let { action ->
+                        AppWindowAction(
+                            label = stringResource(R.string.profile_layout_customize_title),
+                            onClick = action,
+                        )
+                    }
+                ) + listOf(
                     AppWindowAction(label = stringResource(R.string.bottom_nav_settings), onClick = onSettingsClick),
                 ),
             ),
@@ -2481,6 +2577,8 @@ private fun ProfileSpaceFeedColumn(
     space: ProfileSpaceUiState,
     showServicesInHome: Boolean,
     favoriteFolderShortcuts: List<ProfileFavoriteFolderShortcut>,
+    layoutCustomization: ProfileLayoutCustomization = ProfileLayoutCustomization(),
+    onLongPressHomeModule: ((ProfileHomeModule) -> Unit)? = null,
     onTabSelected: (ProfileSpaceMainTab) -> Unit,
     onFavoriteClick: () -> Unit,
     onFavoriteFolderClick: (Long, Long, String) -> Unit,
@@ -2505,7 +2603,9 @@ private fun ProfileSpaceFeedColumn(
 ) {
     var feedRootTopPx by remember { mutableStateOf(0f) }
     val tabsRootBottomPxRef = remember { floatArrayOf(Float.POSITIVE_INFINITY) }
-    val tabs = remember { defaultProfileSpaceTabs() }
+    val tabs = remember(layoutCustomization.tabOrder, layoutCustomization.hiddenTabs) {
+        resolveVisibleProfileSpaceTabs(layoutCustomization)
+    }
     val density = LocalDensity.current
     val contentTopPx = with(density) { contentPadding.calculateTopPadding().toPx() }
     val isTabsPinned by remember(listState, contentTopPx) {
@@ -2520,7 +2620,7 @@ private fun ProfileSpaceFeedColumn(
             .fillMaxHeight()
             .contentTabPagerGestures(
                 pager = pagerState,
-                enabled = true,
+                enabled = tabs.size > 1,
                 contentTopPx = {
                     if (listState.firstVisibleItemIndex > 0) 0f else tabsRootBottomPxRef[0] - feedRootTopPx
                 },
@@ -2534,62 +2634,68 @@ private fun ProfileSpaceFeedColumn(
                 .onGloballyPositioned { feedRootTopPx = it.boundsInRoot().top },
             contentPadding = contentPadding,
         ) {
-            stickyHeader(key = "tabs", contentType = "profile_tabs") {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .onSizeChanged { onTabsHeightChanged(it.height) }
-                        .then(
-                            if (isTabsPinned) Modifier.background(pinnedTabsBackdrop)
-                            else Modifier
-                        )
-                        .padding(vertical = 4.dp),
-                ) {
-                    ProfileSpaceTabs(
-                        selectedTab = space.selectedTab,
-                        onTabSelected = onTabSelected,
-                        modifier = Modifier.onGloballyPositioned {
-                            tabsRootBottomPxRef[0] = it.boundsInRoot().bottom
-                        },
-                        pagerState = pagerState,
-                    )
-                }
-            }
-            item(key = "body", contentType = "profile_tab_body") {
-                AppHorizontalPager(
-                    state = pagerState,
-                    userScrollEnabled = false,
-                    verticalAlignment = Alignment.Top,
-                    key = { tabs[it].tab },
-                    modifier = Modifier.fillMaxWidth(),
-                ) { page ->
-                    val pageSpace = space.copy(selectedTab = tabs[page].tab)
+            if (tabs.isNotEmpty()) {
+                stickyHeader(key = "tabs", contentType = "profile_tabs") {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 240.dp),
+                            .onSizeChanged { onTabsHeightChanged(it.height) }
+                            .then(
+                                if (isTabsPinned) Modifier.background(pinnedTabsBackdrop)
+                                else Modifier
+                            )
+                            .padding(vertical = 4.dp),
                     ) {
-                        ProfileSpaceTabBody(
-                            user = user,
-                            space = pageSpace,
-                            showServicesInHome = showServicesInHome,
-                            favoriteFolderShortcuts = favoriteFolderShortcuts,
-                            onFavoriteClick = onFavoriteClick,
-                            onFavoriteFolderClick = onFavoriteFolderClick,
-                            onBangumiClick = onBangumiClick,
-                            onBangumiMoreClick = onBangumiMoreClick,
-                            onVideoClick = onVideoClick,
-                            onContentRetry = onContentRetry,
-                            onHistoryClick = onHistoryClick,
-                            showHistoryService = showHistoryService,
-                            onDownloadClick = onDownloadClick,
-                            onWatchLaterClick = onWatchLaterClick,
-                            onInboxClick = onInboxClick,
-                            onAccountManageClick = onAccountManageClick,
-                            onLogout = onLogout,
-                            onDynamicDeleteClick = onDynamicDeleteClick,
-                            contentChrome = contentChrome,
+                        ProfileSpaceTabs(
+                            selectedTab = space.selectedTab,
+                            onTabSelected = onTabSelected,
+                            tabs = tabs,
+                            modifier = Modifier.onGloballyPositioned {
+                                tabsRootBottomPxRef[0] = it.boundsInRoot().bottom
+                            },
+                            pagerState = pagerState,
                         )
+                    }
+                }
+                item(key = "body", contentType = "profile_tab_body") {
+                    AppHorizontalPager(
+                        state = pagerState,
+                        userScrollEnabled = false,
+                        verticalAlignment = Alignment.Top,
+                        key = { index -> tabs.getOrNull(index)?.tab ?: index },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { page ->
+                        val pageTab = tabs.getOrNull(page)?.tab ?: return@AppHorizontalPager
+                        val pageSpace = space.copy(selectedTab = pageTab)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 240.dp),
+                        ) {
+                            ProfileSpaceTabBody(
+                                user = user,
+                                space = pageSpace,
+                                showServicesInHome = showServicesInHome,
+                                favoriteFolderShortcuts = favoriteFolderShortcuts,
+                                layoutCustomization = layoutCustomization,
+                                onLongPressHomeModule = onLongPressHomeModule,
+                                onFavoriteClick = onFavoriteClick,
+                                onFavoriteFolderClick = onFavoriteFolderClick,
+                                onBangumiClick = onBangumiClick,
+                                onBangumiMoreClick = onBangumiMoreClick,
+                                onVideoClick = onVideoClick,
+                                onContentRetry = onContentRetry,
+                                onHistoryClick = onHistoryClick,
+                                showHistoryService = showHistoryService,
+                                onDownloadClick = onDownloadClick,
+                                onWatchLaterClick = onWatchLaterClick,
+                                onInboxClick = onInboxClick,
+                                onAccountManageClick = onAccountManageClick,
+                                onLogout = onLogout,
+                                onDynamicDeleteClick = onDynamicDeleteClick,
+                                contentChrome = contentChrome,
+                            )
+                        }
                     }
                 }
             }
@@ -2609,6 +2715,7 @@ private fun ProfileTopActions(
     onSettingsClick: () -> Unit,
     tint: Color,
     onWallpaperClick: (() -> Unit)? = null,
+    onCustomizeLayoutClick: (() -> Unit)? = null,
 ) {
     val accountAction = rememberProfileAccountPopupAction(onAccountClick)
     val openLedger = LocalProfileLedgerNavigation.current
@@ -2666,6 +2773,9 @@ private fun ProfileTopActions(
                     onWallpaperClick?.let { action ->
                         add(AppWindowAction(label = stringResource(R.string.profile_menu_change_wallpaper), onClick = action))
                     }
+                    onCustomizeLayoutClick?.let { action ->
+                        add(AppWindowAction(label = stringResource(R.string.profile_layout_customize_title), onClick = action))
+                    }
                     add(AppWindowAction(label = stringResource(R.string.bottom_nav_settings), onClick = onSettingsClick))
                 }
             ),
@@ -2673,8 +2783,16 @@ private fun ProfileTopActions(
                 AppIcon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.common_more), tint = tint)
         }
     }
-    if (!compact && (openLedger != null || openComments != null)) {
-        AppWindowActionMenu(groups = listOf(ledgerMenuActions(openLedger, openComments))) {
+    if (!compact && (openLedger != null || openComments != null || onCustomizeLayoutClick != null)) {
+        AppWindowActionMenu(
+            groups = listOf(
+                ledgerMenuActions(openLedger, openComments) + listOfNotNull(
+                    onCustomizeLayoutClick?.let { action ->
+                        AppWindowAction(label = stringResource(R.string.profile_layout_customize_title), onClick = action)
+                    }
+                )
+            )
+        ) {
             AppIcon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.profile_menu_comment_account_ledger), tint = tint)
         }
     }
@@ -2698,6 +2816,7 @@ private data class ProfileQuickAccess(
     val action: () -> Unit,
 )
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ProfileQuickAccessDashboard(
     favoriteFolderShortcuts: List<ProfileFavoriteFolderShortcut>,
@@ -2709,90 +2828,157 @@ private fun ProfileQuickAccessDashboard(
     onFavoriteClick: () -> Unit,
     onFavoriteFolderClick: (Long, Long, String) -> Unit,
     contentColor: Color,
+    customization: ProfileLayoutCustomization = ProfileLayoutCustomization(),
+    onLongPressModule: ((ProfileDashboardModule) -> Unit)? = null,
+    onLongPressQuickShortcut: ((ProfileQuickShortcut) -> Unit)? = null,
 ) = NavigationControlMotionGroup {
-    val shortcuts = listOf(
-        ProfileQuickAccess(stringResource(R.string.drawer_offline_cache), rememberAppDownloadIcon(), BiliPaiNavKey.DownloadList, onDownloadClick),
-        ProfileQuickAccess(stringResource(R.string.bottom_nav_history), rememberAppHistoryIcon(), BiliPaiNavKey.History, onHistoryClick),
-        ProfileQuickAccess(stringResource(R.string.bottom_nav_subscriptions), rememberAppBookmarkIcon(), BiliPaiNavKey.FavoriteSubscribed, onSubscriptionClick),
-        ProfileQuickAccess(stringResource(R.string.bottom_nav_watch_later_desc), rememberAppWatchLaterIcon(), BiliPaiNavKey.WatchLater, onWatchLaterClick),
-    )
+    val visibleModules = remember(customization) {
+        customization.dashboardOrder.filterNot { it in customization.hiddenDashboardModules }
+    }
+    val visibleShortcuts = remember(customization.quickShortcutOrder, customization.hiddenQuickShortcuts) {
+        resolveVisibleProfileQuickShortcuts(customization)
+    }
+    val hasVisibleContent = visibleModules.any { module ->
+        when (module) {
+            ProfileDashboardModule.QUICK_SHORTCUTS -> visibleShortcuts.isNotEmpty()
+            ProfileDashboardModule.ANNUAL_REPORT ->
+                com.android.purebilibili.feature.web.annualReportAvailable() &&
+                    LocalProfileAnnualReportNavigation.current != null
+            ProfileDashboardModule.PERSONAL_RECAP -> onPersonalRecapClick != null
+            ProfileDashboardModule.FAVORITE_SHORTCUTS -> favoriteFolderShortcuts.isNotEmpty()
+        }
+    }
+    if (!hasVisibleContent) return@NavigationControlMotionGroup
+
+    val offlineLabel = stringResource(R.string.drawer_offline_cache)
+    val offlineIcon = rememberAppDownloadIcon()
+    val historyLabel = stringResource(R.string.bottom_nav_history)
+    val historyIcon = rememberAppHistoryIcon()
+    val subscriptionLabel = stringResource(R.string.bottom_nav_subscriptions)
+    val subscriptionIcon = rememberAppBookmarkIcon()
+    val watchLaterLabel = stringResource(R.string.bottom_nav_watch_later_desc)
+    val watchLaterIcon = rememberAppWatchLaterIcon()
+    val shortcuts = visibleShortcuts.map { shortcut ->
+        shortcut to when (shortcut) {
+            ProfileQuickShortcut.OFFLINE_CACHE -> ProfileQuickAccess(offlineLabel, offlineIcon, BiliPaiNavKey.DownloadList, onDownloadClick)
+            ProfileQuickShortcut.HISTORY -> ProfileQuickAccess(historyLabel, historyIcon, BiliPaiNavKey.History, onHistoryClick)
+            ProfileQuickShortcut.SUBSCRIPTIONS -> ProfileQuickAccess(subscriptionLabel, subscriptionIcon, BiliPaiNavKey.FavoriteSubscribed, onSubscriptionClick)
+            ProfileQuickShortcut.WATCH_LATER -> ProfileQuickAccess(watchLaterLabel, watchLaterIcon, BiliPaiNavKey.WatchLater, onWatchLaterClick)
+        }
+    }
     Column(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            shortcuts.forEach { (label, icon, target, action) ->
-                val shape = AppShapes.container(ContainerLevel.Card)
-                val control = rememberSystemWindowNavigationControl(target, shape, action)
-                AppSurface(
-                    onClick = control.onClick,
-                    modifier = Modifier.weight(1f).heightIn(min = 74.dp).then(control.modifier),
-                    shape = shape,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f),
-                    border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.24f)),
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp, horizontal = 4.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+        visibleModules.forEach { module ->
+            when (module) {
+                ProfileDashboardModule.QUICK_SHORTCUTS -> if (shortcuts.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(CircleShape)
-                                .background(AppContentColors.accent().copy(alpha = 0.12f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            AppIcon(
-                                icon,
-                                contentDescription = null,
-                                tint = AppContentColors.accent(),
-                                modifier = Modifier.size(18.dp),
-                            )
+                        shortcuts.forEach { (shortcut, access) ->
+                            val (label, icon, target, action) = access
+                            val shape = AppShapes.container(ContainerLevel.Card)
+                            val control = rememberSystemWindowNavigationControl(target, shape, action)
+                            AppSurface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 74.dp)
+                                    .clip(shape)
+                                    .combinedClickable(
+                                        onClick = control.onClick,
+                                        onLongClick = onLongPressQuickShortcut?.let { cb ->
+                                            { cb(shortcut) }
+                                        } ?: onLongPressModule?.let { cb ->
+                                            { cb(ProfileDashboardModule.QUICK_SHORTCUTS) }
+                                        },
+                                    )
+                                    .then(control.modifier),
+                                shape = shape,
+                                color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f),
+                                border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.24f)),
+                            ) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp, horizontal = 4.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(32.dp)
+                                            .clip(CircleShape)
+                                            .background(AppContentColors.accent().copy(alpha = 0.12f)),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        AppIcon(
+                                            icon,
+                                            contentDescription = null,
+                                            tint = AppContentColors.accent(),
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                    AppText(
+                                        label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = contentColor,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
                         }
-                        AppText(
-                            label,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = contentColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                    }
+                }
+                ProfileDashboardModule.ANNUAL_REPORT -> ProfileAnnualReportCard(
+                    contentColor = contentColor,
+                    onLongClick = onLongPressModule?.let { cb ->
+                        { cb(ProfileDashboardModule.ANNUAL_REPORT) }
+                    },
+                )
+                ProfileDashboardModule.PERSONAL_RECAP -> if (onPersonalRecapClick != null) {
+                    ProfileReportCard(
+                        BiliPaiNavKey.PersonalRecap, Icons.Outlined.BarChart,
+                        stringResource(R.string.history_activity_stats),
+                        stringResource(R.string.profile_stats_recap_subtitle), contentColor,
+                        onLongClick = onLongPressModule?.let { cb ->
+                            { cb(ProfileDashboardModule.PERSONAL_RECAP) }
+                        },
+                        onClick = onPersonalRecapClick,
+                    )
+                }
+                ProfileDashboardModule.FAVORITE_SHORTCUTS -> if (favoriteFolderShortcuts.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .combinedClickable(
+                                    onClick = {},
+                                    onLongClick = onLongPressModule?.let { cb ->
+                                        { cb(ProfileDashboardModule.FAVORITE_SHORTCUTS) }
+                                    },
+                                ),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            AppText(
+                                stringResource(R.string.bottom_nav_favorite_desc),
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = contentColor,
+                            )
+                            AppTextButton(onClick = onFavoriteClick) { AppText(stringResource(R.string.search_zone_all)) }
+                        }
+                        ProfileFavoriteFolderShortcutGrid(
+                            shortcuts = favoriteFolderShortcuts,
+                            onFavoriteFolderClick = onFavoriteFolderClick,
+                            contentColor = contentColor,
+                            compactHorizontal = true,
+                            onMoreClick = onFavoriteClick,
                         )
                     }
                 }
             }
-        }
-        ProfileAnnualReportCard(contentColor)
-        if (onPersonalRecapClick != null) {
-            ProfileReportCard(
-                BiliPaiNavKey.PersonalRecap, Icons.Outlined.BarChart,
-                stringResource(R.string.history_activity_stats),
-                stringResource(R.string.profile_stats_recap_subtitle), contentColor, onPersonalRecapClick,
-            )
-        }
-        if (favoriteFolderShortcuts.isNotEmpty()) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                AppText(
-                    stringResource(R.string.bottom_nav_favorite_desc),
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = contentColor,
-                )
-                AppTextButton(onClick = onFavoriteClick) { AppText(stringResource(R.string.search_zone_all)) }
-            }
-            ProfileFavoriteFolderShortcutGrid(
-                shortcuts = favoriteFolderShortcuts,
-                onFavoriteFolderClick = onFavoriteFolderClick,
-                contentColor = contentColor,
-                compactHorizontal = true,
-                onMoreClick = onFavoriteClick,
-            )
         }
     }
 }
@@ -2801,7 +2987,11 @@ private val LocalProfileAnnualReportNavigation =
     androidx.compose.runtime.staticCompositionLocalOf<((BiliPaiNavKey.Web) -> Unit)?> { null }
 
 @Composable
-private fun ProfileAnnualReportCard(contentColor: Color, guest: Boolean = false) {
+private fun ProfileAnnualReportCard(
+    contentColor: Color,
+    guest: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
+) {
     if (!com.android.purebilibili.feature.web.annualReportAvailable()) return
     LocalProfileAnnualReportNavigation.current?.let { openReport ->
         val title = stringResource(R.string.annual_report_title)
@@ -2810,11 +3000,13 @@ private fun ProfileAnnualReportCard(contentColor: Color, guest: Boolean = false)
         )
         ProfileReportCard(
             if (guest) BiliPaiNavKey.Login else report, com.android.purebilibili.core.ui.rememberAppTvIcon(),
-            title, stringResource(if (guest) R.string.annual_report_login else R.string.annual_report_subtitle), contentColor,
+            title, stringResource(if (guest) R.string.annual_report_login else R.string.annual_report_subtitle),
+            contentColor, onLongClick = onLongClick,
         ) { openReport(report) }
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ProfileReportCard(
     target: BiliPaiNavKey,
@@ -2822,6 +3014,7 @@ private fun ProfileReportCard(
     title: String,
     subtitle: String,
     contentColor: Color,
+    onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val recapShape = AppShapes.container(ContainerLevel.Card)
@@ -2831,8 +3024,14 @@ private fun ProfileReportCard(
         onClick,
     )
     AppSurface(
-        onClick = recapControl.onClick,
-        modifier = Modifier.fillMaxWidth().then(recapControl.modifier),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(recapShape)
+            .combinedClickable(
+                onClick = recapControl.onClick,
+                onLongClick = onLongClick,
+            )
+            .then(recapControl.modifier),
         shape = recapShape,
         color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f),
         border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.24f)),
@@ -3430,8 +3629,9 @@ private fun ProfileSpaceTabs(
     onTabSelected: (ProfileSpaceMainTab) -> Unit,
     modifier: Modifier = Modifier,
     pagerState: PagerState,
+    tabs: List<ProfileSpaceTabItem> = defaultProfileSpaceTabs(),
 ) {
-    val tabs = remember { defaultProfileSpaceTabs() }
+    if (tabs.isEmpty()) return
     val chromeSpec = remember { resolveProfileSpaceTabChromeSpec() }
     val selectedIndex = tabs.indexOfFirst { it.tab == selectedTab }.coerceAtLeast(0)
     AppThemeAdaptiveTabRow(
@@ -3459,6 +3659,8 @@ private fun ProfileSpaceTabBody(
     space: ProfileSpaceUiState,
     showServicesInHome: Boolean,
     favoriteFolderShortcuts: List<ProfileFavoriteFolderShortcut>,
+    layoutCustomization: ProfileLayoutCustomization = ProfileLayoutCustomization(),
+    onLongPressHomeModule: ((ProfileHomeModule) -> Unit)? = null,
     onFavoriteClick: () -> Unit,
     onFavoriteFolderClick: (Long, Long, String) -> Unit,
     onBangumiClick: (Long, Long) -> Unit,
@@ -3522,6 +3724,8 @@ private fun ProfileSpaceTabBody(
                     space = space,
                     showServices = showServicesInHome,
                     favoriteFolderShortcuts = favoriteFolderShortcuts,
+                    layoutCustomization = layoutCustomization,
+                    onLongPressHomeModule = onLongPressHomeModule,
                     onFavoriteClick = onFavoriteClick,
                     onFavoriteFolderClick = onFavoriteFolderClick,
                     onBangumiClick = onBangumiClick,
@@ -3565,6 +3769,8 @@ private fun ProfileSpaceHome(
     space: ProfileSpaceUiState,
     showServices: Boolean,
     favoriteFolderShortcuts: List<ProfileFavoriteFolderShortcut>,
+    layoutCustomization: ProfileLayoutCustomization = ProfileLayoutCustomization(),
+    onLongPressHomeModule: ((ProfileHomeModule) -> Unit)? = null,
     onFavoriteClick: () -> Unit,
     onFavoriteFolderClick: (Long, Long, String) -> Unit,
     onBangumiClick: (Long, Long) -> Unit,
@@ -3588,14 +3794,15 @@ private fun ProfileSpaceHome(
         ),
         verticalArrangement = Arrangement.spacedBy(layoutTokens.sectionSpacingDp.dp)
     ) {
-        resolveProfileSpaceHomeSections(
+        val availableSections = resolveProfileSpaceHomeSections(
             favoriteFolders = space.favoriteFolders,
             bangumiItems = space.bangumiItems,
             coinVideos = space.coinVideos,
             likeVideos = space.likeVideos,
             contributionVideos = space.contributionVideos,
             includeDashboardOwnedSections = false,
-        ).forEach { section ->
+        )
+        applyProfileHomeSectionCustomization(availableSections, layoutCustomization).forEach { section ->
             when (section) {
                 ProfileSpaceHomeSection.FAVORITES -> ProfileFavoriteFolderStrip(
                     ownerMid = user.mid,
@@ -3610,28 +3817,40 @@ private fun ProfileSpaceHome(
                     count = space.bangumiCount,
                     onMoreClick = onBangumiMoreClick,
                     onBangumiClick = onBangumiClick,
-                    contentChrome = contentChrome
+                    contentChrome = contentChrome,
+                    onLongClick = onLongPressHomeModule?.let { cb ->
+                        { cb(ProfileHomeModule.BANGUMI) }
+                    },
                 )
                 ProfileSpaceHomeSection.COIN_VIDEOS -> ProfileAggregateVideoStrip(
                     title = stringResource(R.string.profile_recent_coined_videos),
                     count = space.coinVideoCount,
                     videos = space.coinVideos,
                     onVideoClick = onVideoClick,
-                    contentChrome = contentChrome
+                    contentChrome = contentChrome,
+                    onLongClick = onLongPressHomeModule?.let { cb ->
+                        { cb(ProfileHomeModule.COIN_VIDEOS) }
+                    },
                 )
                 ProfileSpaceHomeSection.LIKE_VIDEOS -> ProfileAggregateVideoStrip(
                     title = stringResource(R.string.profile_recent_liked_videos),
                     count = space.likeVideoCount,
                     videos = space.likeVideos,
                     onVideoClick = onVideoClick,
-                    contentChrome = contentChrome
+                    contentChrome = contentChrome,
+                    onLongClick = onLongPressHomeModule?.let { cb ->
+                        { cb(ProfileHomeModule.LIKE_VIDEOS) }
+                    },
                 )
                 ProfileSpaceHomeSection.CONTRIBUTIONS -> ProfileVideoStrip(
                     title = stringResource(R.string.profile_contribution_preview),
                     count = space.contributionVideoCount,
                     videos = space.contributionVideos,
                     onVideoClick = onVideoClick,
-                    contentChrome = contentChrome
+                    contentChrome = contentChrome,
+                    onLongClick = onLongPressHomeModule?.let { cb ->
+                        { cb(ProfileHomeModule.CONTRIBUTIONS) }
+                    },
                 )
                 ProfileSpaceHomeSection.SERVICES -> if (showServices) {
                     ProfileSpaceServices(
@@ -3646,7 +3865,10 @@ private fun ProfileSpaceHome(
                         onAccountManageClick = onAccountManageClick,
                         onLogout = onLogout,
                         contentChrome = contentChrome,
-                        embeddedInPanel = embeddedInPanel
+                        embeddedInPanel = embeddedInPanel,
+                        onHeaderLongClick = onLongPressHomeModule?.let { cb ->
+                            { cb(ProfileHomeModule.SERVICES) }
+                        },
                     )
                 }
             }
@@ -3654,6 +3876,7 @@ private fun ProfileSpaceHome(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ProfileSpaceServices(
     favoriteFolderShortcuts: List<ProfileFavoriteFolderShortcut>,
@@ -3667,7 +3890,8 @@ private fun ProfileSpaceServices(
     onAccountManageClick: () -> Unit,
     onLogout: () -> Unit,
     contentChrome: ProfileContentChrome,
-    embeddedInPanel: Boolean = false
+    embeddedInPanel: Boolean = false,
+    onHeaderLongClick: (() -> Unit)? = null,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         AppText(
@@ -3675,7 +3899,13 @@ private fun ProfileSpaceServices(
             style = MaterialTheme.typography.titleMedium,
             color = contentChrome.onSurfaceColor,
             fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 16.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .combinedClickable(
+                    onClick = {},
+                    onLongClick = onHeaderLongClick,
+                )
+                .padding(horizontal = 16.dp)
         )
         ServicesSection(
             onHistoryClick = onHistoryClick,
@@ -3734,7 +3964,8 @@ private fun ProfileBangumiStrip(
     count: Int,
     onMoreClick: () -> Unit,
     onBangumiClick: (Long, Long) -> Unit,
-    contentChrome: ProfileContentChrome
+    contentChrome: ProfileContentChrome,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val moreControl = rememberSystemWindowNavigationControl(
         target = BiliPaiNavKey.Bangumi(initialType = 1),
@@ -3747,6 +3978,7 @@ private fun ProfileBangumiStrip(
         onMoreClick = moreControl.onClick,
         textColor = contentChrome.onSurfaceColor,
         moreModifier = moreControl.modifier,
+        onHeaderLongClick = onLongClick,
     ) {
         items.take(8).forEach { item ->
             key(item.seasonId, item.firstEp) {
@@ -3780,13 +4012,15 @@ private fun ProfileAggregateVideoStrip(
     count: Int,
     videos: List<SpaceAggregateArchiveItem>,
     onVideoClick: (String) -> Unit,
-    contentChrome: ProfileContentChrome
+    contentChrome: ProfileContentChrome,
+    onLongClick: (() -> Unit)? = null,
 ) {
     ProfileSpaceSection(
         title = title,
         count = count,
         onMoreClick = {},
-        textColor = contentChrome.onSurfaceColor
+        textColor = contentChrome.onSurfaceColor,
+        onHeaderLongClick = onLongClick,
     ) {
         videos.take(8).forEach { video ->
             ProfileSpacePosterCard(
@@ -3808,13 +4042,15 @@ private fun ProfileVideoStrip(
     count: Int,
     videos: List<SpaceVideoItem>,
     onVideoClick: (String) -> Unit,
-    contentChrome: ProfileContentChrome
+    contentChrome: ProfileContentChrome,
+    onLongClick: (() -> Unit)? = null,
 ) {
     ProfileSpaceSection(
         title = title,
         count = count,
         onMoreClick = {},
-        textColor = contentChrome.onSurfaceColor
+        textColor = contentChrome.onSurfaceColor,
+        onHeaderLongClick = onLongClick,
     ) {
         videos.take(8).forEach { video ->
             ProfileSpacePosterCard(
@@ -3828,6 +4064,7 @@ private fun ProfileVideoStrip(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ProfileSpaceSection(
     title: String,
@@ -3835,6 +4072,7 @@ private fun ProfileSpaceSection(
     onMoreClick: () -> Unit,
     textColor: Color = AppContentColors.primaryText(),
     moreModifier: Modifier = Modifier,
+    onHeaderLongClick: (() -> Unit)? = null,
     content: @Composable RowScope.() -> Unit
 ) {
     val lfmtContext = androidx.compose.ui.platform.LocalContext.current
@@ -3842,6 +4080,10 @@ private fun ProfileSpaceSection(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .combinedClickable(
+                    onClick = {},
+                    onLongClick = onHeaderLongClick,
+                )
                 .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {

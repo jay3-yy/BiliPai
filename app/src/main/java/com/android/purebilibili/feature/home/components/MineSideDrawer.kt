@@ -34,15 +34,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.android.purebilibili.core.ui.rememberAppBookmarkIcon
 import com.android.purebilibili.core.ui.rememberAppChevronForwardIcon
-import com.android.purebilibili.core.ui.rememberAppDownloadIcon
-import com.android.purebilibili.core.ui.rememberAppHistoryIcon
-import com.android.purebilibili.core.ui.rememberAppLikeIcon
-import com.android.purebilibili.core.ui.rememberAppInboxIcon
 import com.android.purebilibili.core.ui.rememberAppLogoutIcon
-import com.android.purebilibili.core.ui.rememberAppTvIcon
-import com.android.purebilibili.core.ui.rememberAppWatchLaterIcon
 import com.android.purebilibili.core.ui.AppDrawerContainerTreatment
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.components.AppPreference
@@ -56,7 +49,10 @@ import com.android.purebilibili.core.ui.rememberAppDrawerVisualPolicy
 import com.android.purebilibili.feature.home.UserState
 import dev.chrisbanes.haze.HazeState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material.icons.outlined.SwapVert
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
 import java.io.File
 import top.yukonga.miuix.kmp.blur.Backdrop as MiuixBackdrop
@@ -78,9 +74,13 @@ fun MineSideDrawer(
     onDownloadClick: () -> Unit,
     onWatchLaterClick: () -> Unit,
     onInboxClick: () -> Unit,
+    onListenVideoClick: () -> Unit = {},
     onSettingsClick: () -> Unit,
     onProfileClick: (Dp) -> Unit,
     onAccountSwitchClick: (() -> Unit)? = null,
+    drawerItemOrder: List<String> = DEFAULT_HOME_DRAWER_ITEM_ORDER_IDS,
+    drawerHiddenItems: Set<String> = emptySet(),
+    onSaveDrawerMenuConfig: ((List<String>, Set<String>) -> Unit)? = null,
     hazeState: HazeState? = null, // 毛玻璃效果状态
     isBlurEnabled: Boolean = true, // [新增] 模糊开关状态
     bottomOverlayHeight: Dp = AppSpacingTokens.None,
@@ -92,6 +92,7 @@ fun MineSideDrawer(
     skinBackgroundTint: Color? = null,
 ) {
     val scope = rememberCoroutineScope()
+    var showOrderDialog by remember { mutableStateOf(false) }
     val windowWidthDp = com.android.purebilibili.core.util.LocalWindowSizeClass.current.widthDp.value.toInt()
     val layoutPolicy = remember(windowWidthDp) {
         resolveMineSideDrawerLayoutPolicy(
@@ -141,16 +142,15 @@ fun MineSideDrawer(
         budget = drawerMotionBudget
     )
     val colorScheme = MaterialTheme.colorScheme
-    val downloadIcon = rememberAppDownloadIcon()
-    val historyIcon = rememberAppHistoryIcon()
-    val likeIcon = rememberAppLikeIcon()
-    val tvIcon = rememberAppTvIcon()
-    val bookmarkIcon = rememberAppBookmarkIcon()
-    val watchLaterIcon = rememberAppWatchLaterIcon()
-    val inboxIcon = rememberAppInboxIcon()
     val logoutIcon = rememberAppLogoutIcon()
     val chevronForwardIcon = rememberAppChevronForwardIcon()
-    val accountSwitchIcon = Icons.Outlined.SwapHoriz
+    val orderedMenuItems = remember(drawerItemOrder, drawerHiddenItems, onAccountSwitchClick != null) {
+        resolveVisibleHomeDrawerItems(
+            orderIds = drawerItemOrder,
+            hiddenIds = drawerHiddenItems,
+            includeAccountSwitch = onAccountSwitchClick != null,
+        )
+    }
     val hasSkinBackground = !skinBackgroundImagePath.isNullOrBlank()
 
     // 动态文字颜色
@@ -362,104 +362,74 @@ fun MineSideDrawer(
             )
 
             // 账号切换与常用功能共用一组平铺列表，不叠加独立卡片外壳。
-            ProvideAppEntryIconColors {
-                Column(
+            if (orderedMenuItems.isNotEmpty()) {
+                ProvideAppEntryIconColors {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = layoutPolicy.sectionHorizontalPaddingDp.dp),
+                    ) {
+                        orderedMenuItems.forEachIndexed { index, item ->
+                            if (index > 0) {
+                                AppHorizontalDivider(
+                                    modifier = Modifier.padding(start = AppSpacingTokens.TripleExtraLarge),
+                                    thickness = dividerThickness,
+                                    color = dividerColor,
+                                )
+                            }
+                            val itemClick: () -> Unit = when (item) {
+                                HomeDrawerMenuItem.ACCOUNT_SWITCH -> {
+                                    { onAccountSwitchClick?.let(::closeAndRun) }
+                                }
+                                HomeDrawerMenuItem.OFFLINE_CACHE -> { { closeAndRun(onDownloadClick) } }
+                                HomeDrawerMenuItem.HISTORY -> { { closeAndRun(onHistoryClick) } }
+                                HomeDrawerMenuItem.BANGUMI -> { { closeAndRun(onBangumiClick) } }
+                                HomeDrawerMenuItem.FAVORITE -> { { closeAndRun(onFavoriteClick) } }
+                                HomeDrawerMenuItem.LIKED_VIDEOS -> { { closeAndRun(onLikedVideosClick) } }
+                                HomeDrawerMenuItem.WATCH_LATER -> { { closeAndRun(onWatchLaterClick) } }
+                                HomeDrawerMenuItem.INBOX -> { { closeAndRun(onInboxClick) } }
+                                HomeDrawerMenuItem.LISTEN_VIDEO -> { { closeAndRun(onListenVideoClick) } }
+                            }
+                            AppPreference(
+                                icon = rememberHomeDrawerMenuIcon(item),
+                                title = item.displayTitle(),
+                                onClick = itemClick,
+                                iconTint = AppContentColors.secondaryText(),
+                                textColor = activeContentColor,
+                                valueColor = secondaryContentColor,
+                                chevronTint = chevronColor,
+                            )
+                        }
+                    }
+                }
+
+                AppHorizontalDivider(
+                    modifier = Modifier.padding(
+                        horizontal = layoutPolicy.dividerHorizontalPaddingDp.dp,
+                        vertical = layoutPolicy.dividerVerticalPaddingDp.dp
+                    ),
+                    thickness = dividerThickness,
+                    color = dividerColor
+                )
+            }
+
+            if (onSaveDrawerMenuConfig != null) {
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = layoutPolicy.sectionHorizontalPaddingDp.dp),
                 ) {
-                    if (onAccountSwitchClick != null) {
-                        AppPreference(
-                            icon = accountSwitchIcon,
-                            title = stringResource(R.string.home_switch_account),
-                            onClick = { closeAndRun(onAccountSwitchClick) },
-                            iconTint = AppContentColors.secondaryText(),
-                            textColor = activeContentColor,
-                            valueColor = secondaryContentColor,
-                            chevronTint = chevronColor
-                        )
-                        AppHorizontalDivider(modifier = Modifier.padding(start = AppSpacingTokens.TripleExtraLarge), thickness = dividerThickness, color = dividerColor)
-                    }
                     AppPreference(
-                        icon = downloadIcon,
-                        title = stringResource(R.string.drawer_offline_cache),
-                        onClick = { closeAndRun(onDownloadClick) },
+                        icon = Icons.Outlined.SwapVert,
+                        title = stringResource(R.string.drawer_reorder_menu),
+                        onClick = { showOrderDialog = true },
                         iconTint = AppContentColors.secondaryText(),
                         textColor = activeContentColor,
                         valueColor = secondaryContentColor,
-                        chevronTint = chevronColor
-                    )
-                    AppHorizontalDivider(modifier = Modifier.padding(start = AppSpacingTokens.TripleExtraLarge), thickness = dividerThickness, color = dividerColor)
-                    AppPreference(
-                        icon = historyIcon,
-                        title = stringResource(R.string.bottom_nav_history_desc),
-                        onClick = { closeAndRun(onHistoryClick) },
-                        iconTint = AppContentColors.secondaryText(),
-                        textColor = activeContentColor,
-                        valueColor = secondaryContentColor,
-                        chevronTint = chevronColor
-                    )
-                    AppHorizontalDivider(modifier = Modifier.padding(start = AppSpacingTokens.TripleExtraLarge), thickness = dividerThickness, color = dividerColor)
-                    AppPreference(
-                        icon = tvIcon,
-                        title = stringResource(R.string.drawer_bangumi_films),
-                        onClick = { closeAndRun(onBangumiClick) },
-                        iconTint = AppContentColors.secondaryText(),
-                        textColor = activeContentColor,
-                        valueColor = secondaryContentColor,
-                        chevronTint = chevronColor
-                    )
-                    AppHorizontalDivider(modifier = Modifier.padding(start = AppSpacingTokens.TripleExtraLarge), thickness = dividerThickness, color = dividerColor)
-                    AppPreference(
-                        icon = bookmarkIcon,
-                        title = stringResource(R.string.drawer_my_favorites),
-                        onClick = { closeAndRun(onFavoriteClick) },
-                        iconTint = AppContentColors.secondaryText(),
-                        textColor = activeContentColor,
-                        valueColor = secondaryContentColor,
-                        chevronTint = chevronColor
-                    )
-                    AppHorizontalDivider(modifier = Modifier.padding(start = AppSpacingTokens.TripleExtraLarge), thickness = dividerThickness, color = dividerColor)
-                    AppPreference(
-                        icon = likeIcon,
-                        title = stringResource(R.string.drawer_my_likes),
-                        onClick = { closeAndRun(onLikedVideosClick) },
-                        iconTint = AppContentColors.secondaryText(),
-                        textColor = activeContentColor,
-                        valueColor = secondaryContentColor,
-                        chevronTint = chevronColor
-                    )
-                    AppHorizontalDivider(modifier = Modifier.padding(start = AppSpacingTokens.TripleExtraLarge), thickness = dividerThickness, color = dividerColor)
-                    AppPreference(
-                        icon = watchLaterIcon,
-                        title = stringResource(R.string.bottom_nav_watch_later_desc),
-                        onClick = { closeAndRun(onWatchLaterClick) },
-                        iconTint = AppContentColors.secondaryText(),
-                        textColor = activeContentColor,
-                        valueColor = secondaryContentColor,
-                        chevronTint = chevronColor
-                    )
-                    AppHorizontalDivider(modifier = Modifier.padding(start = AppSpacingTokens.TripleExtraLarge), thickness = dividerThickness, color = dividerColor)
-                    AppPreference(
-                        icon = inboxIcon,
-                        title = stringResource(R.string.drawer_message_center),
-                        onClick = { closeAndRun(onInboxClick) },
-                        iconTint = AppContentColors.secondaryText(),
-                        textColor = activeContentColor,
-                        valueColor = secondaryContentColor,
-                        chevronTint = chevronColor
+                        chevronTint = chevronColor,
                     )
                 }
             }
-
-            AppHorizontalDivider(
-                modifier = Modifier.padding(
-                    horizontal = layoutPolicy.dividerHorizontalPaddingDp.dp,
-                    vertical = layoutPolicy.dividerVerticalPaddingDp.dp
-                ),
-                thickness = dividerThickness,
-                color = dividerColor
-            )
 
             if (user.isLogin) {
                 Box(
@@ -482,5 +452,14 @@ fun MineSideDrawer(
             Spacer(modifier = Modifier.height(footerSpacerHeight))
         }
         }
+    }
+
+    if (showOrderDialog && onSaveDrawerMenuConfig != null) {
+        HomeDrawerOrderDialog(
+            currentOrderIds = drawerItemOrder,
+            currentHiddenIds = drawerHiddenItems,
+            onSave = onSaveDrawerMenuConfig,
+            onDismiss = { showOrderDialog = false },
+        )
     }
 }

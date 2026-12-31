@@ -13,7 +13,8 @@ import com.android.purebilibili.danmaku.engine.DanmakuItem
 import com.android.purebilibili.danmaku.parser.AdvancedDanmakuData
 import com.android.purebilibili.danmaku.parser.bas.BasDanmaku
 import com.android.purebilibili.danmaku.parser.bas.BasScriptParser
-import com.android.purebilibili.feature.plugin.DanmakuEnhancePlugin
+import com.android.purebilibili.feature.plugin.BiliPaiFeedFilterConfig
+import com.android.purebilibili.feature.plugin.BiliPaiFeedFilterPlugin
 import com.android.purebilibili.plugin.sdk.DanmakuItem as PluginDanmakuItem
 import com.android.purebilibili.plugin.sdk.DanmakuPluginApi
 import com.android.purebilibili.plugin.sdk.DanmakuStyle
@@ -55,6 +56,8 @@ class DanmakuPluginPipelineTest {
         mockkObject(PluginManager)
         every { PluginManager.getEnabledDanmakuPlugins() } answers { nativePlugins }
         every { PluginManager.danmakuPluginUpdateToken } returns MutableStateFlow(0L)
+        every { PluginManager.isEnabled(any()) } returns true
+        every { PluginManager.notifyDanmakuPluginsUpdated() } returns Unit
         @Suppress("UNCHECKED_CAST")
         val state = JsonPluginManager::class.java.getDeclaredField("_plugins").run {
             isAccessible = true
@@ -94,22 +97,24 @@ class DanmakuPluginPipelineTest {
     }
 
     @Test
-    fun realNativeKeywordFilterStopsItemsBeforeLaterPluginsCanRewriteThem() {
+    fun realNativeUserFilterStopsItemsBeforeLaterPluginsCanRewriteThem() {
         nativePlugins = listOf(
-            DanmakuEnhancePlugin(),
+            feedFilterPlugin(
+                enableDanmakuFilter = true,
+                danmakuBlockedUserIds = "blocked_user",
+            ),
             plugin(filter = { it.copy(content = "安全内容") })
         )
-        val result = pipeline(listOf(standard("包含剧透")), listOf(advanced("前方高能")))
+        val blockedStandard = standard("普通内容").apply { userHash = "blocked_user_hash" }
+        val result = pipeline(listOf(blockedStandard), emptyList())
         assertTrue(result.first.isEmpty())
-        assertTrue(result.second.isEmpty())
-        assertTrue(filterBas(listOf(bas("包含剧透"))).isEmpty())
         assertEquals("安全内容", pipeline(listOf(standard("普通弹幕"))).first.single().text)
     }
 
     @Test
     fun realNativeHighlightAndCleanerPreserveArgbAndNeverPolluteCachedSources() {
         installCleaner()
-        nativePlugins = listOf(DanmakuEnhancePlugin())
+        nativePlugins = listOf(feedFilterPlugin(enableDanmakuHighlight = true))
         val source = standard("【翻译】")
         val advanced = advanced("【翻译】")
         val script = bas("【翻译】")
@@ -137,7 +142,7 @@ class DanmakuPluginPipelineTest {
 
     @Test
     fun jsonTransparentColorOverridesNativeButUnspecifiedOrInvalidColorDoesNot() {
-        nativePlugins = listOf(DanmakuEnhancePlugin())
+        nativePlugins = listOf(feedFilterPlugin(enableDanmakuHighlight = true))
         fun render(color: String?): DanmakuItem {
             installRules(listOf(highlight(color)))
             return pipeline(listOf(standard("【翻译】"))).first.single()
@@ -158,7 +163,7 @@ class DanmakuPluginPipelineTest {
             filter = { error("native filter failure") },
             style = { error("native style failure") }
         )
-        nativePlugins = listOf(failing, DanmakuEnhancePlugin())
+        nativePlugins = listOf(failing, feedFilterPlugin(enableDanmakuHighlight = true))
         installCleaner()
         assertTrue(pipeline(listOf(standard("哈哈哈哈哈"))).first.isEmpty())
         assertEquals(0xFFFFD700.toInt(), pipeline(listOf(standard("【翻译】"))).first.single().textColor)
@@ -208,6 +213,20 @@ class DanmakuPluginPipelineTest {
         field = "content", op = "startsWith", value = JsonPrimitive("【"), action = "highlight",
         style = HighlightStyle(color = color)
     )
+
+    private fun feedFilterPlugin(
+        enableDanmakuFilter: Boolean = true,
+        danmakuBlockedUserIds: String = "",
+        enableDanmakuHighlight: Boolean = false,
+    ): BiliPaiFeedFilterPlugin = BiliPaiFeedFilterPlugin().apply {
+        applyExternalConfig(
+            BiliPaiFeedFilterConfig(
+                enableDanmakuFilter = enableDanmakuFilter,
+                danmakuBlockedUserIds = danmakuBlockedUserIds,
+                enableDanmakuHighlight = enableDanmakuHighlight,
+            )
+        )
+    }
 
     private fun plugin(
         filter: (PluginDanmakuItem) -> PluginDanmakuItem? = { it },

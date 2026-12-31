@@ -3947,6 +3947,7 @@ fun AppNavigation(
                         onWatchLaterClick = { pushNavigation3Target(BiliPaiNavKey.WatchLater) },
                         onDownloadClick = { pushNavigation3Target(BiliPaiNavKey.DownloadList) },
                         onInboxClick = { pushNavigation3Target(BiliPaiNavKey.Inbox) },
+                        onListenVideoClick = { pushNavigation3Target(BiliPaiNavKey.ListenVideo) },
                         onStoryClick = { pushNavigation3Key(BiliPaiNavKey.Story()) },
                         onSpaceClick = { mid ->
                             pushNavigation3Target(BiliPaiNavKey.Space(mid))
@@ -4004,8 +4005,17 @@ fun AppNavigation(
                             )
                         },
                         onPlayTracks = { tracks, clickedBvid ->
+                            val blocked = com.android.purebilibili.core.store.ListenVideoBlacklistStore.currentBlockedBvids()
+                            val playableTracks = if (blocked.isEmpty()) {
+                                tracks
+                            } else {
+                                tracks.filter { track ->
+                                    val bvid = track.bvid.trim()
+                                    bvid == clickedBvid.trim() || bvid !in blocked
+                                }
+                            }
                             val selection = resolveListenVideoPlaybackSelection(
-                                tracks = tracks,
+                                tracks = playableTracks,
                                 clickedBvid = clickedBvid
                             )
                             if (selection.items.isNotEmpty() && selection.startIndex >= 0) {
@@ -7427,14 +7437,19 @@ private fun rememberAppNavigationAudioAndDockState(
 ): AppNavigationAudioAndDockState {
     val audioNowPlayingBarEnabled by remember(context) { SettingsManager.getAudioNowPlayingBarEnabled(context) }
         .collectAsStateWithLifecycle(initialValue = true)
-    val audioNowPlayingBarOpensAudioMode by remember(context) { SettingsManager.getAudioNowPlayingBarOpensAudioMode(context) }
-        .collectAsStateWithLifecycle(initialValue = false)
+    val audioNowPlayingBarOpensAudioModePreference by remember(context) {
+        SettingsManager.getAudioNowPlayingBarOpensAudioMode(context)
+    }.collectAsStateWithLifecycle(initialValue = false)
+    val audioNowPlayingPreferAudioMode by AudioNowPlayingSession.preferAudioModeReturn
+        .collectAsStateWithLifecycle()
+    val audioNowPlayingBarOpensAudioMode =
+        audioNowPlayingBarOpensAudioModePreference || audioNowPlayingPreferAudioMode
     val audioNowPlayingBarDeleteButton = remember(context) { SettingsManager.getAudioNowPlayingBarDeleteButton(context) }
         .collectAsStateWithLifecycle(initialValue = true)
     val audioNowPlayingActive by AudioNowPlayingSession.active.collectAsStateWithLifecycle()
-    val audioPlaylist by PlaylistManager.playlist.collectAsStateWithLifecycle()
-    val audioPlaylistIndex by PlaylistManager.currentIndex.collectAsStateWithLifecycle()
-    val audioNowPlayingItem = audioPlaylist.getOrNull(audioPlaylistIndex)
+    val audioNowPlayingItem = PlaylistManager.currentItem.collectAsStateWithLifecycle(
+        initialValue = PlaylistManager.currentItemSnapshot(),
+    ).value
     val audioNowPlayingCover = audioNowPlayingItem?.let { rememberAudioNowPlayingCover(it.bvid, it.cover) }
     val nowPlayingVideoHandoff = remember(miniPlayerMotion) {
         derivedStateOf { miniPlayerMotion?.handoff?.takeIf { it.nowPlayingLanding?.committed == true } }

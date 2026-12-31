@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.collect
 import top.yukonga.miuix.kmp.basic.PullToRefresh as MiuixPullToRefresh
+import top.yukonga.miuix.kmp.basic.RefreshState
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState as rememberMiuixPullToRefreshState
 
 /**
@@ -153,6 +154,15 @@ fun AdaptivePullToRefreshBox(
                         }
                         reboundGuard.confirmSpringStarted()
                     }
+                    val miuixWheelReleaseModifier = rememberPullToRefreshMouseWheelReleaseModifier(
+                        enabled = enabled,
+                        isRefreshing = isRefreshing,
+                        isPulled = {
+                            miuixState.dragOffset > 0.5f &&
+                                (miuixState.refreshState == RefreshState.Pulling ||
+                                    miuixState.refreshState == RefreshState.ThresholdReached)
+                        },
+                    )
                     CompositionLocalProvider(LocalHapticFeedback provides refreshHaptic) {
                         MiuixPullToRefresh(
                             isRefreshing = isRefreshing,
@@ -167,7 +177,14 @@ fun AdaptivePullToRefreshBox(
                             refreshTexts = localizedMiuixPullToRefreshTexts(),
                             content = {
                                 CompositionLocalProvider(LocalHapticFeedback provides contentHaptic) {
-                                    stableContent(contentAlignment, content)
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .then(miuixWheelReleaseModifier),
+                                        contentAlignment = contentAlignment,
+                                    ) {
+                                        stableContent(contentAlignment, content)
+                                    }
                                 }
                             },
                         )

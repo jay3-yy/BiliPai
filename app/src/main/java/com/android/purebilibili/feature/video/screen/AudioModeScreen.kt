@@ -508,7 +508,7 @@ fun AudioModeScreen(
         // "暂不许 prepare"，切歌请求会挂起在准备阶段，表现为一直加载、切换不完成。
         viewModel.setPlaybackPreparationAllowed(true)
         viewModel.setPlaybackStartAllowed(true)
-        AudioNowPlayingSession.markListening()
+        AudioNowPlayingSession.markListening(preferAudioMode = true)
         onDispose {
             miniPlayerManager.setAudioModeHostActive(false)
             viewModel.setAudioMode(false)

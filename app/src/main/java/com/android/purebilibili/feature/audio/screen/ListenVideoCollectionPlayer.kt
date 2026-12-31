@@ -35,8 +35,12 @@ internal fun ListenVideoCollectionPlayer(
     viewModel: ListenVideoCollectionViewModel = viewModel(),
     player: @Composable (bvid: String, cid: Long) -> Unit,
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val state by viewModel.state.collectAsStateWithLifecycle()
-    LaunchedEffect(mediaId, seasonId) { viewModel.open(mediaId, seasonId) }
+    LaunchedEffect(mediaId, seasonId) {
+        com.android.purebilibili.core.store.ListenVideoBlacklistStore.ensureLoaded(context)
+        viewModel.open(mediaId, seasonId)
+    }
     val fallbackBackground = com.android.purebilibili.feature.audio.lyrics.halcyon.PlayerPalette.Default.middle
     Box(modifier = modifier.fillMaxSize()) {
         state.firstTrack?.let { track -> player(track.bvid, track.cid) }

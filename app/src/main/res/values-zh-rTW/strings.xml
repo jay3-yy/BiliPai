@@ -1633,6 +1633,12 @@
     <string name="drawer_my_favorites">我的收藏</string>
     <string name="drawer_my_likes">我的按讚</string>
     <string name="drawer_message_center">消息中心</string>
+    <string name="drawer_reorder_menu">自訂側欄選單</string>
+    <string name="drawer_reorder_menu_summary">自訂左側抽屜捷徑項目的顯示與順序</string>
+    <string name="drawer_reorder_dialog_title">自訂側欄選單</string>
+    <string name="drawer_reorder_reset">恢復預設</string>
+    <string name="drawer_reorder_hint">取消勾選可隱藏選單項目，長按並上下拖曳可調整顯示順序</string>
+    <string name="reorder_drag_handle_cd">長按拖曳排序</string>
     <string name="drawer_logout">登出</string>
     <string name="preview_unavailable_toast">暫時無法預覽，可點選立即播放</string>
     <string name="preview_load_failed_toast">預覽載入失敗，點選封面可重試</string>
