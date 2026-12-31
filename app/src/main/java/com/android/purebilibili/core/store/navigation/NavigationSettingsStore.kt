@@ -158,6 +158,8 @@ object NavigationSettingsStore {
         booleanPreferencesKey("full_screen_swipe_back_enabled")
     private val keyVideoFreeDragReturnEnabled =
         booleanPreferencesKey("video_free_drag_return_enabled")
+    internal val keyPagerSwipeSensitivity =
+        stringPreferencesKey("pager_swipe_sensitivity")
     private val keyBottomBarOrder = stringPreferencesKey("bottom_bar_order")
     private val keyBottomBarVisibleTabs = stringPreferencesKey("bottom_bar_visible_tabs")
     private val keyListenVideoMigrationComplete = booleanPreferencesKey("listen_video_bottom_tab_migration_complete")
@@ -336,6 +338,25 @@ object NavigationSettingsStore {
     suspend fun setVideoFreeDragReturnEnabled(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
             preferences[keyVideoFreeDragReturnEnabled] = enabled
+        }
+    }
+
+    /** 左右滑动切换标签灵敏度（默认标准；支持灵敏、标准、稳重、关闭）。 */
+    fun getPagerSwipeSensitivity(context: Context): Flow<com.android.purebilibili.core.ui.common.PagerSwipeSensitivity> =
+        context.settingsDataStore.data
+            .map { preferences ->
+                com.android.purebilibili.core.ui.common.PagerSwipeSensitivity.fromStorageValue(
+                    preferences[keyPagerSwipeSensitivity],
+                )
+            }
+            .distinctUntilChanged()
+
+    suspend fun setPagerSwipeSensitivity(
+        context: Context,
+        sensitivity: com.android.purebilibili.core.ui.common.PagerSwipeSensitivity,
+    ) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[keyPagerSwipeSensitivity] = sensitivity.storageValue
         }
     }
 }

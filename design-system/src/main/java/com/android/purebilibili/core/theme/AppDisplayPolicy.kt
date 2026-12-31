@@ -259,9 +259,25 @@ private fun TextStyle.withFontWeight(fontWeight: FontWeight?): TextStyle {
     return if (fontWeight == null) this else copy(fontWeight = fontWeight)
 }
 
+private const val MIN_CJK_BODY_LINE_HEIGHT_RATIO = 1.25f
+
 private fun TextStyle.withLineHeightMultiplier(multiplier: Float): TextStyle {
     if (multiplier == 1f || !lineHeight.isSpecified) return this
-    return copy(lineHeight = lineHeight * multiplier)
+    val scaled = lineHeight * multiplier
+    val clamped = when {
+        fontSize.isSp && scaled.isSp -> {
+            val minSp = fontSize.value * MIN_CJK_BODY_LINE_HEIGHT_RATIO
+            if (scaled.value < minSp) minSp.sp else scaled
+        }
+        scaled.isEm && scaled.value < MIN_CJK_BODY_LINE_HEIGHT_RATIO -> {
+            androidx.compose.ui.unit.TextUnit(
+                MIN_CJK_BODY_LINE_HEIGHT_RATIO,
+                androidx.compose.ui.unit.TextUnitType.Em,
+            )
+        }
+        else -> scaled
+    }
+    return copy(lineHeight = clamped)
 }
 
 /** 调整正文/阅读槽位的行距倍率；仅作用于正文与长文槽位，避免拉高单行标签和徽章。 */
@@ -378,6 +394,17 @@ fun TextStyles.withFontWeight(fontWeight: FontWeight?): TextStyles {
         title4 = title4.withFontWeight(fontWeight)
     )
 }
+
+/**
+ * 为原生 Miuix 正文角色补齐显式行高基准（上游 defaultTextStyles 的 main/body1/body2 默认 Unspecified），
+ * 使全局行高偏好（AppLineHeightPreset）在 Miuix 原生组件上真实生效。
+ */
+fun TextStyles.withMiuixBodyLineHeightBaseline(): TextStyles = copy(
+    main = if (main.lineHeight.isSpecified) main else main.copy(lineHeight = 24.sp),
+    paragraph = if (paragraph.lineHeight.isSpecified) paragraph else paragraph.copy(lineHeight = 24.sp),
+    body1 = if (body1.lineHeight.isSpecified) body1 else body1.copy(lineHeight = 22.sp),
+    body2 = if (body2.lineHeight.isSpecified) body2 else body2.copy(lineHeight = 20.sp),
+)
 
 fun TextStyles.withLineHeightMultiplier(multiplier: Float): TextStyles {
     if (multiplier == 1f) return this

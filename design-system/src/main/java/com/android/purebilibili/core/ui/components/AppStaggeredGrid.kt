@@ -23,6 +23,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -84,7 +85,9 @@ fun AppLazyVerticalStaggeredGrid(
                 snapshotFlow {
                     val layout = state.layoutInfo
                     layout.viewportSize.takeIf { layout.visibleItemsInfo.isNotEmpty() }
-                }.collect { viewport ->
+                }
+                    .distinctUntilChanged()
+                    .collect { viewport ->
                     if (viewport == null) {
                         estimate.value = null
                     } else {

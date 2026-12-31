@@ -91,6 +91,42 @@ class AppDialogComponentsPolicyTest {
     }
 
     @Test
+    fun `dialog actions stack vertically when either label exceeds half slot width`() {
+        assertFalse(
+            shouldStackDialogActionsVertically(
+                availableWidthPx = 300,
+                spacingPx = 12,
+                dismissIdealWidthPx = 120,
+                confirmIdealWidthPx = 140,
+            ),
+        )
+        assertTrue(
+            shouldStackDialogActionsVertically(
+                availableWidthPx = 300,
+                spacingPx = 12,
+                dismissIdealWidthPx = 120,
+                confirmIdealWidthPx = 150,
+            ),
+        )
+        assertTrue(
+            shouldStackDialogActionsVertically(
+                availableWidthPx = 300,
+                spacingPx = 12,
+                dismissIdealWidthPx = 160,
+                confirmIdealWidthPx = 100,
+            ),
+        )
+        assertFalse(
+            shouldStackDialogActionsVertically(
+                availableWidthPx = 0,
+                spacingPx = 12,
+                dismissIdealWidthPx = 160,
+                confirmIdealWidthPx = 160,
+            ),
+        )
+    }
+
+    @Test
     fun `popup facades select native hosts and preserve the injected hinge surface`() {
         val popupSurface = java.io.File(
             "src/main/java/com/android/purebilibili/core/ui/AppPopupSurface.kt"
@@ -111,7 +147,7 @@ class AppDialogComponentsPolicyTest {
         assertTrue(popupSurface.contains("LocalAppPopupSurfaceRenderer"))
         assertTrue(popupSurface.contains("renderer.Render("))
         assertTrue(sheet.contains("WindowBottomSheet("))
-        assertTrue(sheet.contains("type = AppPopupSurfaceType.DIALOG"))
+        assertTrue(sheet.contains("AppPopupSurfaceType.DIALOG"))
         assertTrue(selection.contains("type = AppPopupSurfaceType.DIALOG"))
         assertTrue(selection.contains("AppSingleChoicePresentation.CENTERED_DIALOG"))
         assertTrue(primitives.contains("DropdownMenu("))

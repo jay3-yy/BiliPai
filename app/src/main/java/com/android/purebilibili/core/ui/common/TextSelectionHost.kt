@@ -336,6 +336,8 @@ fun AppNativeSelectionContainer(modifier: Modifier = Modifier, content: @Composa
 fun AppSelectionContainer(
     modifier: Modifier = Modifier,
     state: SelectionState = rememberSelectionState(),
+    sheetText: String? = null,
+    sheetTitle: String? = null,
     additionalActions: (String) -> List<AppSelectedTextAction> = { emptyList() },
     content: @Composable () -> Unit,
 ) {
@@ -375,13 +377,15 @@ fun AppSelectionContainer(
     val selectedText = selection.selectedTexts.joinToString("\n") { it.text }
     if (toolbarState.visible && selectedText.isNotEmpty()) {
         val selectedLabel = stringResource(R.string.w8s_selection_selected_label)
+        val resolvedSheetText = sheetText?.takeIf { it.isNotBlank() } ?: selectedText
+        val resolvedSheetTitle = sheetTitle?.takeIf { it.isNotBlank() } ?: selectedLabel
         AppFloatingSelectionToolbar(
             rect = toolbarState.rect,
             selectedText = selectedText,
             onCopy = toolbarState.onCopy,
             onSelectAll = toolbarState.onSelectAll,
             onOpenSheet = controller?.let { host ->
-                { host.show(selectedText, selectedLabel) }
+                { host.show(resolvedSheetText, resolvedSheetTitle) }
             },
             onDismiss = customToolbar::hide,
             additionalActions = additionalActions(selectedText),

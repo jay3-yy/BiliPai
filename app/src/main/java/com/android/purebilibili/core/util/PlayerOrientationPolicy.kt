@@ -3,6 +3,7 @@ package com.android.purebilibili.core.util
 import android.app.Activity
 import android.content.pm.ActivityInfo
 import android.os.Build
+import android.view.WindowManager
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
@@ -165,6 +166,15 @@ internal fun resolveEffectivePlayerRequestedOrientation(
     }
 }
 
+internal fun resolvePlayerRotationAnimationMode(
+    sdkInt: Int = Build.VERSION.SDK_INT,
+    preferJumpcut: Boolean = false,
+): Int? = when {
+    preferJumpcut -> WindowManager.LayoutParams.ROTATION_ANIMATION_JUMPCUT
+    sdkInt >= Build.VERSION_CODES.R -> WindowManager.LayoutParams.ROTATION_ANIMATION_SEAMLESS
+    else -> null
+}
+
 /**
  * Android 16+ ignores orientation restrictions for target-36+ apps on large screens,
  * and target 37 removes the manifest opt-out. Older Android releases still honor
@@ -173,6 +183,7 @@ internal fun resolveEffectivePlayerRequestedOrientation(
 internal fun Activity.applyPlayerRequestedOrientation(
     requestedOrientation: Int,
     displayContext: AppDisplayContext? = null,
+    preferJumpcutRotationAnimation: Boolean = false,
 ): Boolean {
     val policy = (displayContext ?: resolveAppDisplayContext()).toPlayerWindowOrientationPolicy()
     val effectiveOrientation = resolveEffectivePlayerRequestedOrientation(
@@ -192,8 +203,31 @@ internal fun Activity.applyPlayerRequestedOrientation(
         )
     }
     if (this.requestedOrientation == effectiveOrientation) return false
+    resolvePlayerRotationAnimationMode(preferJumpcut = preferJumpcutRotationAnimation)?.let { rotationAnim ->
+        runCatching {
+            val currentWindow = window ?: return@runCatching
+            val attrs = currentWindow.attributes
+            if (attrs.rotationAnimation != rotationAnim) {
+                attrs.rotationAnimation = rotationAnim
+                currentWindow.attributes = attrs
+            }
+        }
+    }
     this.requestedOrientation = effectiveOrientation
     return true
+}
+
+/** 在 JUMPCUT 落地交接进入稳态后，将窗口旋转动画恢复回 SEAMLESS，避免影响后续物理旋屏。 */
+internal fun Activity.restoreSeamlessRotationAnimationIfSupported() {
+    val seamless = resolvePlayerRotationAnimationMode(preferJumpcut = false) ?: return
+    runCatching {
+        val currentWindow = window ?: return@runCatching
+        val attrs = currentWindow.attributes
+        if (attrs.rotationAnimation != seamless) {
+            attrs.rotationAnimation = seamless
+            currentWindow.attributes = attrs
+        }
+    }
 }
 
 /** 全屏播放器 tabletop 分区：上屏容纳画面与弹幕，下屏从铰链下缘起容纳控制条。 */

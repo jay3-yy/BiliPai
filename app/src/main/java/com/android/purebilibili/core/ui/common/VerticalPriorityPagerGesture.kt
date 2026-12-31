@@ -20,6 +20,7 @@ import com.android.purebilibili.core.ui.components.ScrollBoundaryFeedback
 import com.android.purebilibili.core.ui.components.appMiuixPagerGesture
 import com.android.purebilibili.core.ui.components.rememberScrollBoundaryFeedback
 import androidx.compose.foundation.pager.PagerState
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -63,6 +64,66 @@ internal const val HOME_PAGER_HORIZONTAL_LOCK_SLOP_MULTIPLIER = 1.5f
 internal const val PAGER_RELEASE_POSITION_THRESHOLD = 0.2f
 internal const val PAGER_RELEASE_MAX_POSITION_THRESHOLD_DP = 96f
 internal const val PAGER_RELEASE_MIN_FLING_VELOCITY_DP = 300f
+
+enum class PagerSwipeSensitivity(val storageValue: String) {
+    HIGH("high"),
+    STANDARD("standard"),
+    LOW("low"),
+    DISABLED("disabled");
+
+    companion object {
+        fun fromStorageValue(raw: String?): PagerSwipeSensitivity =
+            entries.firstOrNull { it.storageValue == raw } ?: STANDARD
+    }
+}
+
+internal data class PagerSwipeGestureSpec(
+    val swipeEnabled: Boolean,
+    val horizontalDominanceRatio: Float,
+    val horizontalLockSlopMultiplier: Float,
+    val positionalThresholdFraction: Float,
+    val maxPositionThresholdDp: Float,
+    val minFlingVelocityDp: Float,
+)
+
+internal fun resolvePagerSwipeGestureSpec(
+    sensitivity: PagerSwipeSensitivity,
+): PagerSwipeGestureSpec = when (sensitivity) {
+    PagerSwipeSensitivity.HIGH -> PagerSwipeGestureSpec(
+        swipeEnabled = true,
+        horizontalDominanceRatio = PAGER_HORIZONTAL_DOMINANCE_RATIO,
+        horizontalLockSlopMultiplier = 1f,
+        positionalThresholdFraction = PAGER_RELEASE_POSITION_THRESHOLD,
+        maxPositionThresholdDp = PAGER_RELEASE_MAX_POSITION_THRESHOLD_DP,
+        minFlingVelocityDp = PAGER_RELEASE_MIN_FLING_VELOCITY_DP,
+    )
+    PagerSwipeSensitivity.STANDARD -> PagerSwipeGestureSpec(
+        swipeEnabled = true,
+        horizontalDominanceRatio = 1.6f,
+        horizontalLockSlopMultiplier = 1.2f,
+        positionalThresholdFraction = 0.35f,
+        maxPositionThresholdDp = 160f,
+        minFlingVelocityDp = 600f,
+    )
+    PagerSwipeSensitivity.LOW -> PagerSwipeGestureSpec(
+        swipeEnabled = true,
+        horizontalDominanceRatio = 2.0f,
+        horizontalLockSlopMultiplier = 1.6f,
+        positionalThresholdFraction = 0.5f,
+        maxPositionThresholdDp = 240f,
+        minFlingVelocityDp = 1000f,
+    )
+    PagerSwipeSensitivity.DISABLED -> PagerSwipeGestureSpec(
+        swipeEnabled = false,
+        horizontalDominanceRatio = 2.0f,
+        horizontalLockSlopMultiplier = 1.6f,
+        positionalThresholdFraction = 1f,
+        maxPositionThresholdDp = Float.POSITIVE_INFINITY,
+        minFlingVelocityDp = Float.POSITIVE_INFINITY,
+    )
+}
+
+internal val LocalPagerSwipeSensitivity = compositionLocalOf { PagerSwipeSensitivity.STANDARD }
 private val PiliPlusPagerSettleSpringSpec = spring<Float>(
     dampingRatio = Spring.DampingRatioNoBouncy,
     stiffness = 438.65f,
@@ -176,42 +237,9 @@ internal fun Modifier.verticalPriorityHorizontalPagerSwipe(
     onEdgeBackwardSwipe: (() -> Boolean)? = null,
 ): Modifier = composed {
     if (!enabled || (state.pageCount < 2 && onEdgeBackwardSwipe == null)) return@composed this
-    // Non-list surfaces can retain Miuix's cross-axis takeover behavior.
-    if (!forceVerticalPriority && LocalAppUiStyle.current == AppUiStyle.MIUIX) {
-        if (shouldYield()) return@composed this
-        return@composed appMiuixPagerGesture(
-            state = state,
-            flingBehavior = PagerDefaults.flingBehavior(state, snapAnimationSpec = PagerNavigationSpringSpec),
-            reverseLayout = reverseLayout,
-        )
-    }
-
-    val boundaryFeedback = rememberScrollBoundaryFeedback(state)
-    val liquidGlassEnabled = LocalAppThemeConfig.current.liquidGlassEnabled
-    val latestShouldYield = rememberUpdatedState(shouldYield)
-    val latestOnEdgeBackwardSwipe = rememberUpdatedState(onEdgeBackwardSwipe)
-    val latestDragInteractionSource = rememberUpdatedState(dragInteractionSource)
-    val latestSettleAnimationSpec = rememberUpdatedState(
-        settleAnimationSpec ?: if (!liquidGlassEnabled) PiliPlusPagerSettleSpringSpec else null
-    )
+    val swipeSensitivity = LocalPagerSwipeSensitivity.current
+    val gestureSpec = remember(swipeSensitivity) { resolvePagerSwipeGestureSpec(swipeSensitivity) }
     val pageActionScope = rememberCoroutineScope()
-    val layoutDirection = LocalLayoutDirection.current
-    val density = LocalDensity.current
-    val minimumFlingVelocityPx = with(density) {
-        PAGER_RELEASE_MIN_FLING_VELOCITY_DP.dp.toPx()
-    }
-    val edgeBackwardTriggerDistancePx = with(density) { 16.dp.toPx() }
-    val maximumPositionThresholdPx = with(density) {
-        PAGER_RELEASE_MAX_POSITION_THRESHOLD_DP.dp.toPx()
-    }
-    val reverseDirection = remember(layoutDirection, reverseLayout) {
-        ScrollableDefaults.reverseDirection(
-            layoutDirection = layoutDirection,
-            orientation = Orientation.Horizontal,
-            reverseScrolling = reverseLayout,
-        )
-    }
-
     val pageActions = if (exposePageActions) {
         Modifier.semantics {
             // The built-in pager input is disabled, so expose page navigation here.
@@ -236,14 +264,52 @@ internal fun Modifier.verticalPriorityHorizontalPagerSwipe(
             }
         }
     } else Modifier
+    if (!gestureSpec.swipeEnabled) return@composed then(pageActions)
+    // Non-list surfaces can retain Miuix's cross-axis takeover behavior.
+    if (!forceVerticalPriority && LocalAppUiStyle.current == AppUiStyle.MIUIX) {
+        if (shouldYield()) return@composed then(pageActions)
+        return@composed then(pageActions).appMiuixPagerGesture(
+            state = state,
+            flingBehavior = PagerDefaults.flingBehavior(state, snapAnimationSpec = PagerNavigationSpringSpec),
+            reverseLayout = reverseLayout,
+        )
+    }
+
+    val boundaryFeedback = rememberScrollBoundaryFeedback(state)
+    val liquidGlassEnabled = LocalAppThemeConfig.current.liquidGlassEnabled
+    val latestShouldYield = rememberUpdatedState(shouldYield)
+    val latestOnEdgeBackwardSwipe = rememberUpdatedState(onEdgeBackwardSwipe)
+    val latestDragInteractionSource = rememberUpdatedState(dragInteractionSource)
+    val latestSettleAnimationSpec = rememberUpdatedState(
+        settleAnimationSpec ?: if (!liquidGlassEnabled) PiliPlusPagerSettleSpringSpec else null
+    )
+    val layoutDirection = LocalLayoutDirection.current
+    val density = LocalDensity.current
+    val effectiveHorizontalLockSlopMultiplier =
+        horizontalLockSlopMultiplier * gestureSpec.horizontalLockSlopMultiplier
+    val minimumFlingVelocityPx = with(density) {
+        gestureSpec.minFlingVelocityDp.dp.toPx()
+    }
+    val edgeBackwardTriggerDistancePx = with(density) { 16.dp.toPx() }
+    val maximumPositionThresholdPx = with(density) {
+        gestureSpec.maxPositionThresholdDp.dp.toPx()
+    }
+    val reverseDirection = remember(layoutDirection, reverseLayout) {
+        ScrollableDefaults.reverseDirection(
+            layoutDirection = layoutDirection,
+            orientation = Orientation.Horizontal,
+            reverseScrolling = reverseLayout,
+        )
+    }
 
     then(pageActions).pointerInput(
         state,
         boundaryFeedback,
         reverseDirection,
+        gestureSpec,
         minimumFlingVelocityPx,
         maximumPositionThresholdPx,
-        horizontalLockSlopMultiplier,
+        effectiveHorizontalLockSlopMultiplier,
         yieldAtPageBoundary,
     ) {
         val dragCoroutineScope = CoroutineScope(currentCoroutineContext())
@@ -289,7 +355,8 @@ internal fun Modifier.verticalPriorityHorizontalPagerSwipe(
                     totalX = totalDrag.x,
                     totalY = totalDrag.y,
                     touchSlop = viewConfiguration.touchSlop,
-                    horizontalLockSlopMultiplier = horizontalLockSlopMultiplier,
+                    horizontalDominanceRatio = gestureSpec.horizontalDominanceRatio,
+                    horizontalLockSlopMultiplier = effectiveHorizontalLockSlopMultiplier,
                 )
                 if (direction == PagerGestureDirection.HORIZONTAL) {
                     horizontalLockChange = change
@@ -337,6 +404,7 @@ internal fun Modifier.verticalPriorityHorizontalPagerSwipe(
                         pageSizePx = state.layoutInfo.pageSize.toFloat(),
                         scrollDeltaPx = dragRelease.scrollDeltaPx,
                         scrollVelocityPxPerSecond = dragRelease.velocityPxPerSecond,
+                        positionalThresholdFraction = gestureSpec.positionalThresholdFraction,
                         maximumPositionThresholdPx = maximumPositionThresholdPx,
                         minimumFlingVelocityPxPerSecond = minimumFlingVelocityPx,
                     )

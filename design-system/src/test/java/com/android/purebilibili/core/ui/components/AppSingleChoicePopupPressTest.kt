@@ -56,4 +56,11 @@ class AppSingleChoicePopupPressTest {
         assertEquals(0, receiver.moves)
         assertEquals(0, receiver.releases)
     }
+
+    @Test
+    fun holdTimeoutFollowsSystemLongPressDuration() {
+        assertEquals(400L, resolveChoicePopupHoldTimeoutMillis(400L))
+        assertEquals(1000L, resolveChoicePopupHoldTimeoutMillis(1000L))
+        assertEquals(1L, resolveChoicePopupHoldTimeoutMillis(0L))
+    }
 }

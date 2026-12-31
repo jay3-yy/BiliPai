@@ -23,7 +23,7 @@ data class FeedConditionalValidators(
 
 /**
  * 筛选本轮需要发起网络请求的订阅源：
- * - 手动刷新：请求所有启用源；
+ * - 手动刷新：请求所有启用源；若本轮手动刷新曾因离页中断并带有开始时间戳，则跳过已在本轮内拉取成功的源；
  * - 自动进入/切回：跳过近期失败处于退避冷却期的死链，仅请求从未拉过、超过冷却期，或本地缓存缺失且超过短冷却期的源。
  */
 internal fun selectSourcesDueForRefresh(
@@ -32,12 +32,19 @@ internal fun selectSourcesDueForRefresh(
     cachedItems: List<ParsedFeedItem>,
     nowMs: Long,
     manualRefresh: Boolean,
+    manualRefreshStartedAtMs: Long = 0L,
     autoRefreshIntervalMs: Long = AUTO_FEED_REFRESH_INTERVAL_MS,
     emptySourceRetryIntervalMs: Long = EMPTY_SOURCE_RETRY_INTERVAL_MS,
     failedSourceRetryIntervalMs: Long = FAILED_SOURCE_RETRY_INTERVAL_MS,
 ): List<FeedSource> {
     if (sources.isEmpty()) return emptyList()
-    if (manualRefresh) return sources
+    if (manualRefresh) {
+        if (manualRefreshStartedAtMs <= 0L) return sources
+        return sources.filter { source ->
+            val lastFetchedAt = validators[source.url]?.lastFetchedAtMs ?: 0L
+            lastFetchedAt < manualRefreshStartedAtMs
+        }
+    }
     val cachedSourceIds = cachedItems.mapTo(HashSet()) { it.sourceId }
     return sources.filter { source ->
         val validator = validators[source.url]

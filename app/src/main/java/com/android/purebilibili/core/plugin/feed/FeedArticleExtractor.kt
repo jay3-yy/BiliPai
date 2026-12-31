@@ -16,15 +16,23 @@ private val readMoreText = Regex(
     """(查看全文|阅读全文|阅读更多|继续阅读|Read more|Continue reading).*""",
     RegexOption.IGNORE_CASE,
 )
+private val htmlTagRegex = Regex("<[^>]+>")
+private val trailingEllipsisRegex = Regex("\\s*[.。…]{2,}\\s*$")
+private val multiWhitespaceRegex = Regex("\\s+")
+private val feedBodyRemoteCueRegex = Regex(
+    """(查看全文|阅读全文|阅读更多|继续阅读|read more|continue reading|全文链接)""",
+    RegexOption.IGNORE_CASE,
+)
 
 fun cleanFeedSummary(text: String): String {
+    if (text.isBlank()) return ""
     return text
-        .replace(Regex("<[^>]+>"), " ")
+        .replace(htmlTagRegex, " ")
         .replace("\uFFFD", "")
         .replace("\uFFFC", "")
         .replace(readMoreText, "")
-        .replace(Regex("\\s*[.。…]{2,}\\s*$"), "")
-        .replace(Regex("\\s+"), " ")
+        .replace(trailingEllipsisRegex, "")
+        .replace(multiWhitespaceRegex, " ")
         .trim()
 }
 
@@ -32,8 +40,7 @@ fun feedBodyNeedsRemoteFetch(item: ParsedFeedItem): Boolean {
     if (!isHttpFeedUrl(item.link)) return false
     val htmlText = feedPlainText(item.htmlContent)
     val summary = cleanFeedSummary(item.summary)
-    val cue = Regex("""(查看全文|阅读全文|阅读更多|继续阅读|read more|continue reading|全文链接)""", RegexOption.IGNORE_CASE)
-    if (cue.containsMatchIn(item.htmlContent) || cue.containsMatchIn(item.summary)) return true
+    if (feedBodyRemoteCueRegex.containsMatchIn(item.htmlContent) || feedBodyRemoteCueRegex.containsMatchIn(item.summary)) return true
     if (item.htmlContent.isBlank()) return true
     if (htmlText.length >= 180 && htmlText.length > summary.length + 80) return false
     return htmlText.trimEnd().endsWith("…") || htmlText.trimEnd().endsWith("...") ||

@@ -40,6 +40,7 @@ internal fun AppTimedSlideSheet(
     contentColor: Color,
     scrimColor: Color,
     dismissOnBackPress: Boolean,
+    sheetGesturesEnabled: Boolean = true,
     dragHandle: (@Composable () -> Unit)?,
     windowInsets: WindowInsets,
     sheetSurfaceModifier: Modifier,
@@ -75,7 +76,7 @@ internal fun AppTimedSlideSheet(
         )
         if (!opening) latestFinished()
     }
-    val canDrag: () -> Boolean = { visible && !closing && progress.value >= 0.999f }
+    val canDrag: () -> Boolean = { sheetGesturesEnabled && visible && !closing && progress.value >= 0.999f }
     val consumeDrag: (Float) -> Float = { delta ->
         if (canDrag()) {
             settleJob?.cancel()
@@ -133,6 +134,7 @@ internal fun AppTimedSlideSheet(
             usePlatformDefaultWidth = false,
             decorFitsSystemWindows = false,
             dismissOnBackPress = dismissOnBackPress && !predictiveBackEnabled,
+            dismissOnClickOutside = sheetGesturesEnabled,
         ),
     ) {
         val back = remember { AppDialogBackState() }
@@ -155,6 +157,7 @@ internal fun AppTimedSlideSheet(
                         }
                         .background(scrimColor)
                         .clickable(
+                            enabled = sheetGesturesEnabled,
                             interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                             indication = null,
                             onClick = requestDismiss,
@@ -164,6 +167,7 @@ internal fun AppTimedSlideSheet(
                     modifier = modifier
                         .align(Alignment.BottomCenter)
                         .windowInsetsPadding(windowInsets)
+                        .imePadding()
                         .fillMaxWidth()
                         .onSizeChanged { height[0] = it.height.coerceAtLeast(1) }
                         .graphicsLayer {

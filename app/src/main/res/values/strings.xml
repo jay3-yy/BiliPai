@@ -2124,4 +2124,10 @@
     <string name="settings_ai_catalog_entry_summary">按分类浏览功能与用途，离线直达对应设置</string>
     <string name="settings_ai_catalog_filter_hint">筛选设置名称或用途</string>
     <string name="settings_ai_catalog_all">全部</string>
+    <string name="animation_title_pager_swipe_sensitivity">左右滑动切页</string>
+    <string name="animation_pager_swipe_sensitivity_summary">控制首页分类、视频简介与评论等标签页的左右滑切换灵敏度，或关闭滑动切页</string>
+    <string name="animation_pager_swipe_high">灵敏</string>
+    <string name="animation_pager_swipe_standard">标准</string>
+    <string name="animation_pager_swipe_low">稳重（防误触）</string>
+    <string name="animation_pager_swipe_disabled">关闭（仅点按标签切换）</string>
 </resources>

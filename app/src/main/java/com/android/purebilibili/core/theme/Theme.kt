@@ -938,7 +938,12 @@ fun PureBiliBiliTheme(
     val miuixTextStyles = remember(uiStyle, fontSizePreset, appFontFamily, appFontWeightPreset, appLineHeightPreset) {
         // 液态玻璃仅改光学材质表面；Miuix 与 MD3 在玻璃开启和关闭下均保留各自原生字阶。
         val nativeStyles = if (uiStyle == AppUiStyle.MIUIX) {
-            top.yukonga.miuix.kmp.theme.defaultTextStyles()
+            val base = top.yukonga.miuix.kmp.theme.defaultTextStyles()
+            if (appLineHeightPreset != AppLineHeightPreset.STANDARD) {
+                base.withMiuixBodyLineHeightBaseline()
+            } else {
+                base
+            }
         } else {
             resolveMaterialTypography(uiStyle).toMiuixTextStyles()
         }

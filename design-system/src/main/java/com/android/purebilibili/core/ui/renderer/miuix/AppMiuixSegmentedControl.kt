@@ -108,6 +108,7 @@ internal fun <T> AppMiuixSegmentedControl(
     itemWidth: Dp? = null,
     labelFontSize: TextUnit = TextUnit.Unspecified,
     containerHorizontalPadding: Dp = 0.dp,
+    dragSelectionEnabled: Boolean = false,
     onSelectionChange: (T) -> Unit,
 ) {
     // Compact choices use the same native geometry and transition as other Miuix tabs.
@@ -125,6 +126,7 @@ internal fun <T> AppMiuixSegmentedControl(
         labelFontSize = labelFontSize,
         containerHorizontalPadding = containerHorizontalPadding,
         indicatorPositionProvider = indicatorPositionProvider,
+        dragSelectionEnabled = dragSelectionEnabled,
         onSelectionChange = onSelectionChange,
     )
 }
@@ -151,6 +153,7 @@ internal fun <T> AppMiuixTabRow(
     containerHorizontalPadding: Dp = 0.dp,
     stretchToFill: Boolean = false,
     centerSelectedTab: Boolean = false,
+    dragSelectionEnabled: Boolean = false,
     onSelectionChange: (T) -> Unit,
 ) {
     // Native Miuix controls keep measured, padding-aware slots under either material.
@@ -179,6 +182,7 @@ internal fun <T> AppMiuixTabRow(
             contentSizedItems = contentSizedNonGlassItems,
             contentSizedMaxItemWidth = contentSizedNonGlassMaxItemWidth,
             stretchToFill = stretchToFill,
+            dragSelectionEnabled = dragSelectionEnabled,
             onSelectionChange = onSelectionChange,
         )
         return
@@ -263,6 +267,7 @@ private fun <T> AppMiuixNonGlassTabs(
     indicatorPositionProvider: (() -> Float)? = null,
     stretchToFill: Boolean = false,
     centerSelectedTab: Boolean = false,
+    dragSelectionEnabled: Boolean = false,
     onSelectionChange: (T) -> Unit,
 ) {
     val labels = options.map { it.label }
@@ -340,6 +345,7 @@ private fun <T> AppMiuixNonGlassTabs(
             drawTrack = drawTrack,
             centerContent = centerContent,
             stretchToFill = stretchToFill,
+            dragSelectionEnabled = dragSelectionEnabled,
             onSelectionChange = onSelectionChange,
         )
         return
@@ -564,6 +570,7 @@ private fun <T> AppMiuixSizedTabs(
     centerContent: Boolean,
     stretchToFill: Boolean = false,
     centerSelectedTab: Boolean = false,
+    dragSelectionEnabled: Boolean = false,
     onSelectionChange: (T) -> Unit,
 ) {
     val tabColors = resolveAppMiuixSegmentedColors(colors)
@@ -656,7 +663,7 @@ private fun <T> AppMiuixSizedTabs(
         val latestOnSelectionChange by rememberUpdatedState(onSelectionChange)
         val tabLeftsPx = remember(lefts, density) { with(density) { lefts.map { it.toPx() } } }
         val tabWidthsPx = remember(widths, density) { with(density) { widths.map { it.toPx() } } }
-        val dragSelectModifier = if (nativeStyle && enabled && !canScrollHorizontally && options.size > 1) {
+        val dragSelectModifier = if (dragSelectionEnabled && nativeStyle && enabled && !canScrollHorizontally && options.size > 1) {
             Modifier.pointerInput(tabLeftsPx, tabWidthsPx, layoutDirection) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -678,11 +685,11 @@ private fun <T> AppMiuixSizedTabs(
                             totalDy += delta.y
                             val absX = abs(totalDx)
                             val absY = abs(totalDy)
-                            if (absY > slop && absY > absX) {
-                                // 纵向滑动让出给外层列表/下拉手势。
+                            if (absY > slop && absY >= absX) {
+                                // 纵向及斜向滑动让出给外层列表/下拉手势。
                                 break
                             }
-                            if (absX > slop && absX >= absY) {
+                            if (shouldEngageMiuixNonGlassTabDrag(totalDx, totalDy, slop)) {
                                 dragging = true
                             }
                         }
@@ -815,6 +822,17 @@ internal fun shouldEnableMiuixNonGlassTabHorizontalScroll(
     contentWidthDp: Float,
     maxWidthDp: Float,
 ): Boolean = needsScroll && contentWidthDp > maxWidthDp + 0.5f
+
+internal fun shouldEngageMiuixNonGlassTabDrag(
+    totalDx: Float,
+    totalDy: Float,
+    touchSlop: Float,
+): Boolean {
+    val slop = touchSlop.coerceAtLeast(0f)
+    val absX = abs(totalDx)
+    val absY = abs(totalDy)
+    return absX > slop && absX > absY * 1.5f
+}
 
 internal fun resolveMiuixNonGlassDraggedTabIndex(
     pointerX: Float,

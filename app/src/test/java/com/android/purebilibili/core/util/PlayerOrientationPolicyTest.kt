@@ -2,7 +2,9 @@ package com.android.purebilibili.core.util
 
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
+import android.os.Build
 import android.view.Surface
+import android.view.WindowManager
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -399,6 +401,27 @@ class PlayerOrientationPolicyTest {
         assertFalse(
             activityOverload.contains("return resolvePlayerWindowOrientationPolicy("),
             "Activity overload must not recurse into itself",
+        )
+    }
+
+    @Test
+    fun `seamless rotation animation is requested on android 11 and jumpcut overrides when requested`() {
+        assertEquals(
+            WindowManager.LayoutParams.ROTATION_ANIMATION_SEAMLESS,
+            resolvePlayerRotationAnimationMode(Build.VERSION_CODES.R),
+        )
+        assertEquals(
+            WindowManager.LayoutParams.ROTATION_ANIMATION_SEAMLESS,
+            resolvePlayerRotationAnimationMode(Build.VERSION_CODES.UPSIDE_DOWN_CAKE),
+        )
+        assertEquals(null, resolvePlayerRotationAnimationMode(Build.VERSION_CODES.Q))
+        assertEquals(
+            WindowManager.LayoutParams.ROTATION_ANIMATION_JUMPCUT,
+            resolvePlayerRotationAnimationMode(Build.VERSION_CODES.UPSIDE_DOWN_CAKE, preferJumpcut = true),
+        )
+        assertEquals(
+            WindowManager.LayoutParams.ROTATION_ANIMATION_JUMPCUT,
+            resolvePlayerRotationAnimationMode(Build.VERSION_CODES.Q, preferJumpcut = true),
         )
     }
 }

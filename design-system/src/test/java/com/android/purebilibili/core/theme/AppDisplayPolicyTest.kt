@@ -153,6 +153,31 @@ class AppDisplayPolicyTest {
     }
 
     @Test
+    fun `miuix body line height baseline makes line height presets effective with safe compact floor`() {
+        val withBaseline = defaultTextStyles().withMiuixBodyLineHeightBaseline()
+        val relaxed = withBaseline.withLineHeightMultiplier(AppLineHeightPreset.RELAXED.multiplier)
+        val compact = withBaseline.withLineHeightMultiplier(AppLineHeightPreset.COMPACT.multiplier)
+
+        assertTrue(relaxed.main.lineHeight.value > withBaseline.main.lineHeight.value)
+        assertTrue(relaxed.body1.lineHeight.value > withBaseline.body1.lineHeight.value)
+        assertTrue(relaxed.body2.lineHeight.value > withBaseline.body2.lineHeight.value)
+        assertTrue(compact.main.lineHeight.value / compact.main.fontSize.value >= 1.25f - 0.001f)
+        assertTrue(compact.body1.lineHeight.value / compact.body1.fontSize.value >= 1.25f - 0.001f)
+        assertTrue(compact.paragraph.lineHeight.value >= 1.25f - 0.001f)
+    }
+
+    @Test
+    fun `miuix bridged typography preserves distinct title body and button hierarchy`() {
+        assertEquals(FontWeight.Medium, BiliMiuixTypography.titleLarge.fontWeight)
+        assertEquals(FontWeight.Medium, BiliMiuixTypography.titleMedium.fontWeight)
+        assertEquals(FontWeight.Medium, BiliMiuixTypography.titleSmall.fontWeight)
+        assertEquals(FontWeight.Medium, BiliMiuixTypography.labelLarge.fontWeight)
+        assertEquals(FontWeight.Medium, BiliMiuixTypography.labelMedium.fontWeight)
+        assertEquals(FontWeight.Medium, BiliMiuixTypography.labelSmall.fontWeight)
+        assertTrue(BiliMiuixTypography.labelLarge.fontSize.value < BiliMiuixTypography.bodyLarge.fontSize.value)
+    }
+
+    @Test
     fun `miuix native titles stay compact with md3 baseline`() {
         val textStyles = Md3Typography.toMiuixTextStyles()
 

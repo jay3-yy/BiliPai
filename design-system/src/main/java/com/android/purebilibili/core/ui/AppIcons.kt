@@ -153,67 +153,6 @@ object AppIcons {
             ).apply {
                 // Background Circle
                 path(
-                    fill = SolidColor(Color(0xFF2FA6D9)), // Official Telegram Blue
-                    fillAlpha = 1f,
-                    stroke = null,
-                    strokeAlpha = 1f,
-                    strokeLineWidth = 1.0f,
-                    strokeLineCap = StrokeCap.Butt,
-                    strokeLineJoin = StrokeJoin.Miter,
-                    strokeLineMiter = 1.0f,
-                    pathFillType = PathFillType.NonZero
-                ) {
-                    moveTo(12.0f, 12.0f)
-                    moveTo(12.0f, 0.0f)
-                    curveTo(5.373f, 0.0f, 0.0f, 5.373f, 0.0f, 12.0f)
-                    curveTo(0.0f, 18.627f, 5.373f, 24.0f, 12.0f, 24.0f)
-                    curveTo(18.627f, 24.0f, 24.0f, 18.627f, 24.0f, 12.0f)
-                    curveTo(24.0f, 5.373f, 18.627f, 0.0f, 12.0f, 0.0f)
-                    close()
-                }
-                // Paper Plane
-                path(
-                    fill = SolidColor(Color.White),
-                    fillAlpha = 1f,
-                    stroke = null,
-                    strokeAlpha = 1f,
-                    strokeLineWidth = 1.0f,
-                    strokeLineCap = StrokeCap.Butt,
-                    strokeLineJoin = StrokeJoin.Miter,
-                    strokeLineMiter = 1.0f,
-                    pathFillType = PathFillType.NonZero
-                ) {
-                    moveTo(5.346f, 11.536f)
-                    lineTo(17.965f, 6.703f)
-                    curveTo(18.572f, 6.471f, 18.827f, 7.214f, 18.36f, 7.625f)
-                    lineTo(8.514f, 16.294f)
-                    lineTo(8.406f, 16.388f)
-                    lineTo(8.396f, 16.398f)
-                    lineTo(8.386f, 16.408f)
-                    lineTo(11.054f, 18.157f)
-                    curveTo(11.33f, 18.337f, 11.666f, 18.134f, 11.666f, 17.804f)
-                    lineTo(11.666f, 16.634f) // Simplified strut logic
-                    lineTo(11.00f, 16.20f) // Approximate fix for the intricate fold
-                    // Actually let's use a simpler known path for the plane inside the circle
-                    // Using the one from previous step but adjusted for the 24x24 viewport
-                    
-                    // Resetting path commands for standard Telegram plane
-                    // Coordinates need to be scaled if previous one was essentially 24x24?
-                    // Previous one: moveTo(20.665f, 3.717f) ...
-                    // That looks correct for 24x24.
-                }
-            }.build()
-            
-            // Re-building with the proven path from before, but white
-             _telegram = ImageVector.Builder(
-                name = "Telegram",
-                defaultWidth = 24.0.dp,
-                defaultHeight = 24.0.dp,
-                viewportWidth = 24.0f,
-                viewportHeight = 24.0f
-            ).apply {
-                 // Background Circle
-                path(
                     fill = SolidColor(Color(0xFF29B6F6)), // Light Blue
                     fillAlpha = 1f,
                     stroke = null,
@@ -224,14 +163,13 @@ object AppIcons {
                     strokeLineMiter = 1.0f,
                     pathFillType = PathFillType.NonZero
                 ) {
-                     moveTo(12.0f, 0.0f)
-                     curveTo(5.373f, 0.0f, 0.0f, 5.373f, 0.0f, 12.0f)
-                     curveTo(0.0f, 18.627f, 5.373f, 24.0f, 12.0f, 24.0f)
-                     curveTo(18.627f, 24.0f, 24.0f, 18.627f, 24.0f, 12.0f)
-                     curveTo(24.0f, 5.373f, 18.627f, 0.0f, 12.0f, 0.0f)
-                     close()
+                    moveTo(12.0f, 0.0f)
+                    curveTo(5.373f, 0.0f, 0.0f, 5.373f, 0.0f, 12.0f)
+                    curveTo(0.0f, 18.627f, 5.373f, 24.0f, 12.0f, 24.0f)
+                    curveTo(18.627f, 24.0f, 24.0f, 18.627f, 24.0f, 12.0f)
+                    curveTo(24.0f, 5.373f, 18.627f, 0.0f, 12.0f, 0.0f)
+                    close()
                 }
-                
                 path(
                     fill = SolidColor(Color.White),
                     fillAlpha = 1f,
@@ -259,7 +197,6 @@ object AppIcons {
                     close()
                 }
             }.build()
-
             return _telegram!!
         }
     private var _telegram: ImageVector? = null

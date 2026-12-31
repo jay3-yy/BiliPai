@@ -357,6 +357,7 @@ fun <T> AppNativeSegmentedControl(
     itemWidth: Dp? = null,
     labelFontSize: TextUnit = TextUnit.Unspecified,
     containerHorizontalPadding: Dp = 0.dp,
+    dragSelectionEnabled: Boolean = false,
     onSelectionChange: (T) -> Unit,
 ) {
     if (options.isEmpty()) return
@@ -410,6 +411,7 @@ fun <T> AppNativeSegmentedControl(
             itemWidth = itemWidth,
             labelFontSize = labelFontSize,
             containerHorizontalPadding = containerHorizontalPadding,
+            dragSelectionEnabled = dragSelectionEnabled,
             onSelectionChange = onSelectionChange,
         )
     }
@@ -448,6 +450,7 @@ fun <T> AppNativeTabRow(
     // a track (for example a liquid-glass rail) can still opt in explicitly.
     drawMiuixNonGlassTrack: Boolean = false,
     centerSelectedTab: Boolean = false,
+    dragSelectionEnabled: Boolean = false,
     onSelectionChange: (T) -> Unit,
 ) {
     if (options.isEmpty()) return
@@ -591,6 +594,7 @@ fun <T> AppNativeTabRow(
             drawNonGlassTrack = drawMiuixNonGlassTrack,
             stretchToFill = forceEqualWidth,
             centerSelectedTab = centerSelectedTab,
+            dragSelectionEnabled = dragSelectionEnabled,
             onSelectionChange = onSelectionChange,
         )
     }

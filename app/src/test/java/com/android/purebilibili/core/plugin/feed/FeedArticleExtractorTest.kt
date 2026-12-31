@@ -120,6 +120,15 @@ class FeedArticleExtractorTest {
     }
 
     @Test
+    fun `cleanFeedSummary strips html tags read more suffixes and redundant whitespace`() {
+        assertEquals("", cleanFeedSummary("   \n\t "))
+        assertEquals(
+            "正文摘要 内容",
+            cleanFeedSummary("<p>正文摘要</p>  <div>内容...</div> 阅读全文 -> https://example.com"),
+        )
+    }
+
+    @Test
     fun `unreasonably large pages are rejected before extraction`() {
         assertNull(extractArticleBody("x".repeat(2 * 1024 * 1024 + 1)))
         assertNull(extractArticleBody("<body>" + "<span>x</span>".repeat(20_001) + "</body>"))

@@ -2019,4 +2019,10 @@
     <string name="settings_ai_catalog_entry_summary">依分類瀏覽功能與用途，離線直達對應設定</string>
     <string name="settings_ai_catalog_filter_hint">篩選設定名稱或用途</string>
     <string name="settings_ai_catalog_all">全部</string>
+    <string name="animation_title_pager_swipe_sensitivity">左右滑動切頁</string>
+    <string name="animation_pager_swipe_sensitivity_summary">控制首頁分類、影片簡介與評論等分頁的左右滑切換靈敏度，或關閉滑動切頁</string>
+    <string name="animation_pager_swipe_high">靈敏</string>
+    <string name="animation_pager_swipe_standard">標準</string>
+    <string name="animation_pager_swipe_low">穩重（防誤觸）</string>
+    <string name="animation_pager_swipe_disabled">關閉（僅點按分頁切換）</string>
 </resources>

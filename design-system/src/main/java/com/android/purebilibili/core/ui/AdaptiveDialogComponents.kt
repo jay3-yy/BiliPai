@@ -30,7 +30,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.rememberUpdatedState
@@ -184,17 +186,26 @@ internal fun AdaptiveAlertDialog(
                                         }
                                     }
                                 }
+                                val horizontalPadding = contentLayout.horizontalPaddingDp.dp
                                 val regions = LocalHingeSafeOverlayRegions.current.dialog
                                 val outsideDismiss = if (properties.dismissOnClickOutside && !exit.isClosing) onDismissRequest else null
                                 if (regions != null) {
                                     HingeSafeOverlayHost(
                                         regionProvider = regions,
-                                        modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding(),
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .windowInsetsPadding(WindowInsets.safeDrawing)
+                                            .imePadding()
+                                            .padding(horizontal = horizontalPadding),
                                         onDismissRequest = outsideDismiss,
                                     ) { surface() }
                                 } else {
                                     Box(
-                                        Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding()
+                                        Modifier
+                                            .fillMaxSize()
+                                            .windowInsetsPadding(WindowInsets.safeDrawing)
+                                            .imePadding()
+                                            .padding(horizontal = horizontalPadding)
                                             .pointerInput(outsideDismiss) { detectTapGestures { outsideDismiss?.invoke() } },
                                         contentAlignment = Alignment.Center,
                                     ) { surface() }
@@ -238,7 +249,10 @@ internal fun AdaptiveAlertDialog(
                 AppPopupStatusPillHost()
                 HingeSafeOverlayHost(
                     regionProvider = hingeSafeRegions,
-                    modifier = Modifier.fillMaxSize().imePadding(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .imePadding()
+                        .padding(horizontal = contentLayout.horizontalPaddingDp.dp),
                     onDismissRequest = if (properties.dismissOnClickOutside) onDismissRequest else null,
                 ) {
                     BoxWithConstraints {
@@ -342,7 +356,10 @@ internal fun AdaptiveAlertDialog(
             AppAlertDialogRenderer.MATERIAL_ALERT -> {
                 AlertDialog(
                     onDismissRequest = onDismissRequest,
-                    modifier = nativeBackModifier,
+                    modifier = nativeBackModifier.widthIn(
+                        min = contentLayout.minWidthDp.dp,
+                        max = contentLayout.maxWidthDp.dp,
+                    ),
                     icon = icon,
                     title = title,
                     text = text,
@@ -433,25 +450,22 @@ private fun MiuixAlertDialogBody(
         if (confirmButton != null || dismissButton != null) {
             if (LocalAppUiStyle.current == AppUiStyle.MIUIX) {
                 androidx.compose.runtime.CompositionLocalProvider(LocalNativeMiuixDialogActionRow provides true) {
-                    Row(
+                    AppAdaptiveDialogActionRow(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        dismissButton?.let { action ->
-                            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                                ProvideAppActionContentColor(dismissContentColor, action)
-                            }
-                        }
-                        confirmButton?.let { action ->
-                            androidx.compose.runtime.CompositionLocalProvider(LocalNativeMiuixConfirmAction provides true) {
-                                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        spacing = 12.dp,
+                        dismissButton = dismissButton?.let { action ->
+                            { ProvideAppActionContentColor(dismissContentColor, action) }
+                        },
+                        confirmButton = confirmButton?.let { action ->
+                            {
+                                androidx.compose.runtime.CompositionLocalProvider(LocalNativeMiuixConfirmAction provides true) {
                                     ProvideAppActionContentColor(confirmContentColor, action)
                                 }
                             }
-                        }
-                    }
+                        },
+                    )
                 }
             } else {
                 Row(
@@ -511,16 +525,134 @@ private fun NativeMiuixAlertDialogBody(
         }
         if (confirmButton != null || dismissButton != null) {
             androidx.compose.runtime.CompositionLocalProvider(LocalNativeMiuixDialogActionRow provides true) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    dismissButton?.let { action ->
-                        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { action() }
-                    }
-                    confirmButton?.let { action ->
-                        androidx.compose.runtime.CompositionLocalProvider(LocalNativeMiuixConfirmAction provides true) {
-                            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { action() }
+                AppAdaptiveDialogActionRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    spacing = 12.dp,
+                    dismissButton = dismissButton,
+                    confirmButton = confirmButton?.let { action ->
+                        {
+                            androidx.compose.runtime.CompositionLocalProvider(LocalNativeMiuixConfirmAction provides true) {
+                                action()
+                            }
                         }
-                    }
-                }
+                    },
+                )
+            }
+        }
+    }
+}
+
+internal fun shouldStackDialogActionsVertically(
+    availableWidthPx: Int,
+    spacingPx: Int,
+    dismissIdealWidthPx: Int,
+    confirmIdealWidthPx: Int,
+): Boolean {
+    if (availableWidthPx <= 0) return false
+    val slotWidthPx = ((availableWidthPx - spacingPx) / 2).coerceAtLeast(0)
+    return dismissIdealWidthPx > slotWidthPx || confirmIdealWidthPx > slotWidthPx
+}
+
+/**
+ * 弹窗双按钮自适应排版：常规宽度下等宽并排（取消左 / 确认右）；
+ * 长文案或大字号下超出单槽宽度时自动转为纵向满宽堆叠（确认上 / 取消下），避免按钮文字挤压截断。
+ */
+@Composable
+internal fun AppAdaptiveDialogActionRow(
+    modifier: Modifier = Modifier,
+    spacing: Dp = 12.dp,
+    dismissButton: (@Composable () -> Unit)?,
+    confirmButton: (@Composable () -> Unit)?,
+) {
+    if (dismissButton == null && confirmButton == null) return
+    Layout(
+        modifier = modifier,
+        content = {
+            if (dismissButton != null) {
+                Box(contentAlignment = Alignment.Center) { dismissButton() }
+            }
+            if (confirmButton != null) {
+                Box(contentAlignment = Alignment.Center) { confirmButton() }
+            }
+        },
+    ) { measurables, constraints ->
+        val spacingPx = spacing.roundToPx()
+        if (measurables.size == 1) {
+            val childConstraints = if (constraints.hasBoundedWidth) {
+                constraints.copy(minWidth = constraints.maxWidth, minHeight = 0)
+            } else {
+                constraints.copy(minHeight = 0)
+            }
+            val placeable = measurables[0].measure(childConstraints)
+            return@Layout layout(placeable.width, placeable.height) {
+                placeable.placeRelative(0, 0)
+            }
+        }
+        val dismissMeasurable = measurables[0]
+        val confirmMeasurable = measurables[1]
+        val stackVertically = if (constraints.hasBoundedWidth) {
+            val dismissIdeal = try {
+                dismissMeasurable.maxIntrinsicWidth(Constraints.Infinity)
+            } catch (_: IllegalStateException) {
+                0
+            }
+            val confirmIdeal = try {
+                confirmMeasurable.maxIntrinsicWidth(Constraints.Infinity)
+            } catch (_: IllegalStateException) {
+                0
+            }
+            shouldStackDialogActionsVertically(
+                availableWidthPx = constraints.maxWidth,
+                spacingPx = spacingPx,
+                dismissIdealWidthPx = dismissIdeal,
+                confirmIdealWidthPx = confirmIdeal,
+            )
+        } else {
+            false
+        }
+        if (stackVertically) {
+            val fullWidthConstraints = constraints.copy(
+                minWidth = constraints.maxWidth,
+                maxWidth = constraints.maxWidth,
+                minHeight = 0,
+            )
+            val confirmPlaceable = confirmMeasurable.measure(fullWidthConstraints)
+            val dismissPlaceable = dismissMeasurable.measure(fullWidthConstraints)
+            val totalHeight = confirmPlaceable.height + spacingPx + dismissPlaceable.height
+            layout(constraints.maxWidth, totalHeight) {
+                confirmPlaceable.placeRelative(0, 0)
+                dismissPlaceable.placeRelative(0, confirmPlaceable.height + spacingPx)
+            }
+        } else {
+            val slotWidth = if (constraints.hasBoundedWidth) {
+                ((constraints.maxWidth - spacingPx) / 2).coerceAtLeast(0)
+            } else {
+                0
+            }
+            val slotConstraints = if (constraints.hasBoundedWidth) {
+                Constraints(
+                    minWidth = slotWidth,
+                    maxWidth = slotWidth,
+                    minHeight = 0,
+                    maxHeight = constraints.maxHeight,
+                )
+            } else {
+                constraints.copy(minHeight = 0)
+            }
+            val dismissPlaceable = dismissMeasurable.measure(slotConstraints)
+            val confirmPlaceable = confirmMeasurable.measure(slotConstraints)
+            val rowHeight = maxOf(dismissPlaceable.height, confirmPlaceable.height)
+            val totalWidth = if (constraints.hasBoundedWidth) {
+                constraints.maxWidth
+            } else {
+                dismissPlaceable.width + spacingPx + confirmPlaceable.width
+            }
+            layout(totalWidth, rowHeight) {
+                dismissPlaceable.placeRelative(0, (rowHeight - dismissPlaceable.height) / 2)
+                confirmPlaceable.placeRelative(
+                    dismissPlaceable.width + spacingPx,
+                    (rowHeight - confirmPlaceable.height) / 2,
+                )
             }
         }
     }

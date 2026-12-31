@@ -9069,6 +9069,16 @@ object SettingsManager {
     suspend fun setVideoFreeDragReturnEnabled(context: Context, enabled: Boolean) {
         NavigationSettingsStore.setVideoFreeDragReturnEnabled(context, enabled)
     }
+
+    fun getPagerSwipeSensitivity(context: Context): Flow<com.android.purebilibili.core.ui.common.PagerSwipeSensitivity> =
+        NavigationSettingsStore.getPagerSwipeSensitivity(context)
+
+    suspend fun setPagerSwipeSensitivity(
+        context: Context,
+        sensitivity: com.android.purebilibili.core.ui.common.PagerSwipeSensitivity,
+    ) {
+        NavigationSettingsStore.setPagerSwipeSensitivity(context, sensitivity)
+    }
     
     // ========== [问题12] 视频操作按钮可见性 ==========
     

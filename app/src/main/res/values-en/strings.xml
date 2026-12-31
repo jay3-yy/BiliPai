@@ -2057,4 +2057,10 @@
     <string name="settings_ai_catalog_entry_summary">Browse features and purposes by category, offline</string>
     <string name="settings_ai_catalog_filter_hint">Filter setting name or description</string>
     <string name="settings_ai_catalog_all">All</string>
+    <string name="animation_title_pager_swipe_sensitivity">Horizontal tab swipe</string>
+    <string name="animation_pager_swipe_sensitivity_summary">Adjust swipe-to-switch sensitivity for home categories, video details/comments, and other tabs, or disable swipe switching</string>
+    <string name="animation_pager_swipe_high">Sensitive</string>
+    <string name="animation_pager_swipe_standard">Standard</string>
+    <string name="animation_pager_swipe_low">Steady (anti-mistouch)</string>
+    <string name="animation_pager_swipe_disabled">Off (tap tabs only)</string>
 </resources>

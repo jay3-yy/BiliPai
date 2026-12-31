@@ -206,16 +206,6 @@ fun <T> AppSingleChoicePreference(
                 onSelect = selectWithFeedback,
             )
         }
-        val pressModifier = rememberChoicePopupPressModifier(
-            enabled = enabled && presentation == AppSingleChoicePresentation.WINDOW_POPUP,
-            toWindow = { local ->
-                val currentTopLeft = controlCoords[0]?.takeIf { it.isAttached }
-                    ?.boundsInWindow(clipBounds = false)?.topLeft
-                    ?: androidx.compose.ui.geometry.Offset.Zero
-                currentTopLeft + local
-            },
-            onOpen = { presentChoice(it) },
-        )
         Box(
             modifier = modifier
                 .alpha(if (enabled) 1f else 0.6f)
@@ -232,7 +222,6 @@ fun <T> AppSingleChoicePreference(
                         modifier = Modifier
                             .widthIn(max = 160.dp)
                             .heightIn(min = 32.dp)
-                            .then(pressModifier)
                             .onPlaced {
                                 controlCoords[0] = it
                                 if (!sourceVisible) {

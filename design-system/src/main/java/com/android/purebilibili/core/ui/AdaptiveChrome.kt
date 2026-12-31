@@ -619,6 +619,9 @@ private fun NativeAdaptiveTopAppBar(
             AdaptiveTopAppBarStyle.CENTERED -> {
                 MiuixSmallTopAppBar(
                     title = displayTitle,
+                    titleColor = if (smallTitleColor == Color.Unspecified) {
+                        top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.onSurface
+                    } else smallTitleColor,
                     subtitle = subtitle.orEmpty(),
                     modifier = modifier,
                     color = topAppBarColors.containerColor,
@@ -633,7 +636,8 @@ private fun NativeAdaptiveTopAppBar(
         return
     }
 
-    val topBarWindowInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout.only(WindowInsetsSides.Top))
+    val topBarWindowInsets = WindowInsets.statusBars
+        .union(WindowInsets.displayCutout.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
     when (style) {
         AdaptiveTopAppBarStyle.SMALL -> {
             TopAppBar(

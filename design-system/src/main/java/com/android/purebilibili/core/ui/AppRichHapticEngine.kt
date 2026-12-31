@@ -19,6 +19,9 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.conflate
@@ -352,10 +355,22 @@ fun resolveRichHapticSteps(
         AppRichHapticPattern.SEEK_TICK -> singleFineTick(tickScale = 0.38f, lowTickScale = 0.48f)
         AppRichHapticPattern.NAVIGATION_TAP -> singleTickFirst(tickScale = 0.56f, clickScale = 0.44f)
         AppRichHapticPattern.MENU_TICK -> singleTickFirst(tickScale = 0.50f, clickScale = 0.40f)
-        AppRichHapticPattern.TOGGLE_OFF -> singleTickFirst(tickScale = 0.44f, clickScale = 0.36f)
+        AppRichHapticPattern.TOGGLE_OFF -> when {
+            VibrationEffect.Composition.PRIMITIVE_TICK in supportedPrimitives ->
+                listOf(RichHapticStep(VibrationEffect.Composition.PRIMITIVE_TICK, scale = scaled(0.44f)))
+            VibrationEffect.Composition.PRIMITIVE_CLICK in supportedPrimitives ->
+                listOf(RichHapticStep(VibrationEffect.Composition.PRIMITIVE_CLICK, scale = scaled(0.36f)))
+            VibrationEffect.Composition.PRIMITIVE_QUICK_FALL in supportedPrimitives ->
+                listOf(RichHapticStep(VibrationEffect.Composition.PRIMITIVE_QUICK_FALL, scale = scaled(0.46f)))
+            else -> emptyList()
+        }
         AppRichHapticPattern.CONTROL_TAP -> singleClickFirst(clickScale = 0.52f, tickScale = 0.60f)
         AppRichHapticPattern.TOGGLE_ON -> singleClickFirst(clickScale = 0.68f, tickScale = 0.72f)
-        AppRichHapticPattern.BOUNDARY_SNAP -> singleClickFirst(clickScale = 0.64f, tickScale = 0.70f)
+        AppRichHapticPattern.BOUNDARY_SNAP -> when {
+            VibrationEffect.Composition.PRIMITIVE_THUD in supportedPrimitives ->
+                listOf(RichHapticStep(VibrationEffect.Composition.PRIMITIVE_THUD, scale = scaled(0.68f)))
+            else -> singleClickFirst(clickScale = 0.64f, tickScale = 0.70f)
+        }
         AppRichHapticPattern.ACTION_CONFIRM -> singleClickFirst(clickScale = 0.78f, tickScale = 0.82f)
         AppRichHapticPattern.SEEK_SNAP -> singleClickFirst(clickScale = 0.82f, tickScale = 0.84f)
         AppRichHapticPattern.LONG_PRESS_SNAP -> singleClickFirst(clickScale = 0.86f, tickScale = 0.88f)
@@ -369,7 +384,11 @@ fun resolveRichHapticSteps(
                 listOf(RichHapticStep(VibrationEffect.Composition.PRIMITIVE_CLICK, scale = scaled(0.50f)))
             else -> emptyList()
         }
-        AppRichHapticPattern.TRIPLE_CHARGE_HIGH -> singleClickFirst(clickScale = 0.76f, tickScale = 0.82f)
+        AppRichHapticPattern.TRIPLE_CHARGE_HIGH -> when {
+            VibrationEffect.Composition.PRIMITIVE_QUICK_RISE in supportedPrimitives ->
+                listOf(RichHapticStep(VibrationEffect.Composition.PRIMITIVE_QUICK_RISE, scale = scaled(0.78f)))
+            else -> singleClickFirst(clickScale = 0.76f, tickScale = 0.82f)
+        }
         AppRichHapticPattern.ERROR_REJECT -> {
             val primitive = when {
                 VibrationEffect.Composition.PRIMITIVE_CLICK in supportedPrimitives ->
@@ -392,7 +411,14 @@ fun resolveRichHapticSteps(
             )
             else -> singleClickFirst(clickScale = 0.78f, tickScale = 0.75f)
         }
-        AppRichHapticPattern.SPEED_LOCK -> risingSnapPair(firstScale = 0.64f, secondScale = 0.86f, delayMs = 28)
+        AppRichHapticPattern.SPEED_LOCK -> when {
+            VibrationEffect.Composition.PRIMITIVE_QUICK_RISE in supportedPrimitives &&
+                VibrationEffect.Composition.PRIMITIVE_CLICK in supportedPrimitives -> listOf(
+                RichHapticStep(VibrationEffect.Composition.PRIMITIVE_QUICK_RISE, scale = scaled(0.62f)),
+                RichHapticStep(VibrationEffect.Composition.PRIMITIVE_CLICK, scale = scaled(0.88f), delayMs = 28),
+            )
+            else -> risingSnapPair(firstScale = 0.64f, secondScale = 0.86f, delayMs = 28)
+        }
     }
 }
 
@@ -509,9 +535,70 @@ internal fun resolveRichHapticFallbackConstant(
     }
 }
 
+/** 本机马达当前生效的硬件触感分级。 */
+enum class AppHapticHardwareTier {
+    ENVELOPE_API36,
+    COMPOSITION_PRIMITIVES,
+    PREDEFINED_HAL,
+    VIEW_FALLBACK,
+    UNAVAILABLE,
+    PROBING,
+}
+
+/** 只读马达能力诊断快照，供触感设置页展示当前设备实际命中的硬件路径。 */
+data class AppHapticHardwareDiagnostics(
+    val tier: AppHapticHardwareTier,
+    val hasVibrator: Boolean,
+    val hasAmplitudeControl: Boolean,
+    val supportedPrimitiveNames: List<String>,
+    val supportedPredefinedNames: List<String>,
+    val envelopeMaxSize: Int? = null,
+    val envelopeMinSegmentMs: Long? = null,
+)
+
+fun resolveHapticHardwareDiagnostics(
+    hasVibrator: Boolean,
+    hasAmplitudeControl: Boolean,
+    supportedPrimitives: Set<Int>,
+    supportedPredefinedEffects: Set<Int>,
+    envelopeCapabilities: RichHapticEnvelopeCapabilities?,
+): AppHapticHardwareDiagnostics {
+    val primitiveNames = buildList {
+        if (VibrationEffect.Composition.PRIMITIVE_CLICK in supportedPrimitives) add("CLICK")
+        if (VibrationEffect.Composition.PRIMITIVE_TICK in supportedPrimitives) add("TICK")
+        if (VibrationEffect.Composition.PRIMITIVE_LOW_TICK in supportedPrimitives) add("LOW_TICK")
+        if (VibrationEffect.Composition.PRIMITIVE_THUD in supportedPrimitives) add("THUD")
+        if (VibrationEffect.Composition.PRIMITIVE_QUICK_RISE in supportedPrimitives) add("QUICK_RISE")
+        if (VibrationEffect.Composition.PRIMITIVE_QUICK_FALL in supportedPrimitives) add("QUICK_FALL")
+    }
+    val predefinedNames = buildList {
+        if (VibrationEffect.EFFECT_TICK in supportedPredefinedEffects) add("TICK")
+        if (VibrationEffect.EFFECT_CLICK in supportedPredefinedEffects) add("CLICK")
+        if (VibrationEffect.EFFECT_HEAVY_CLICK in supportedPredefinedEffects) add("HEAVY_CLICK")
+        if (VibrationEffect.EFFECT_DOUBLE_CLICK in supportedPredefinedEffects) add("DOUBLE_CLICK")
+    }
+    val tier = when {
+        !hasVibrator -> AppHapticHardwareTier.UNAVAILABLE
+        envelopeCapabilities?.isValid == true -> AppHapticHardwareTier.ENVELOPE_API36
+        primitiveNames.isNotEmpty() -> AppHapticHardwareTier.COMPOSITION_PRIMITIVES
+        predefinedNames.isNotEmpty() -> AppHapticHardwareTier.PREDEFINED_HAL
+        else -> AppHapticHardwareTier.VIEW_FALLBACK
+    }
+    return AppHapticHardwareDiagnostics(
+        tier = tier,
+        hasVibrator = hasVibrator,
+        hasAmplitudeControl = hasAmplitudeControl,
+        supportedPrimitiveNames = primitiveNames,
+        supportedPredefinedNames = predefinedNames,
+        envelopeMaxSize = envelopeCapabilities?.takeIf { it.isValid }?.maxSize,
+        envelopeMinSegmentMs = envelopeCapabilities?.takeIf { it.isValid }?.minControlPointDurationMillis,
+    )
+}
+
 internal object RichHapticEngine {
     private data class Capabilities(
         val vibrator: Vibrator?,
+        val hasAmplitudeControl: Boolean,
         val supportedPrimitives: Set<Int>,
         val supportedPredefinedEffects: Set<Int>,
         val envelopeCapabilities: RichHapticEnvelopeCapabilities?,
@@ -519,6 +606,15 @@ internal object RichHapticEngine {
 
     @Volatile
     private var cachedCapabilities: Capabilities? = null
+    private val diagnosticsFlow = MutableStateFlow(
+        AppHapticHardwareDiagnostics(
+            tier = AppHapticHardwareTier.PROBING,
+            hasVibrator = true,
+            hasAmplitudeControl = false,
+            supportedPrimitiveNames = emptyList(),
+            supportedPredefinedNames = emptyList(),
+        ),
+    )
     @Volatile
     private var legacyTouchFeedbackEnabled: Boolean? = null
     private val legacyTouchAttributes by lazy {
@@ -529,9 +625,16 @@ internal object RichHapticEngine {
     }
 
     suspend fun observeSystemTouchFeedback(context: Context) = withContext(Dispatchers.IO) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return@withContext
-        cachedCapabilities = resolveCapabilities(context)
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+        val resolved = resolveCapabilities(context)
+        cachedCapabilities = resolved
+        diagnosticsFlow.value = resolveHapticHardwareDiagnostics(
+            hasVibrator = resolved.vibrator != null,
+            hasAmplitudeControl = resolved.hasAmplitudeControl,
+            supportedPrimitives = resolved.supportedPrimitives,
+            supportedPredefinedEffects = resolved.supportedPredefinedEffects,
+            envelopeCapabilities = resolved.envelopeCapabilities,
+        )
+        if (Build.VERSION.SDK_INT in Build.VERSION_CODES.R until Build.VERSION_CODES.TIRAMISU) {
             observeLegacyTouchFeedback(context)
         }
     }
@@ -562,6 +665,9 @@ internal object RichHapticEngine {
             appContext.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
         }
         val activeVibrator = vibrator?.takeIf { it.hasVibrator() }
+        val hasAmplitudeControl = activeVibrator?.let {
+            runCatching { it.hasAmplitudeControl() }.getOrDefault(false)
+        } ?: false
         val supportedPrimitives = if (activeVibrator != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             buildSet {
                 val candidates = buildList {
@@ -569,6 +675,9 @@ internal object RichHapticEngine {
                     add(VibrationEffect.Composition.PRIMITIVE_TICK)
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                         add(VibrationEffect.Composition.PRIMITIVE_LOW_TICK)
+                        add(VibrationEffect.Composition.PRIMITIVE_THUD)
+                        add(VibrationEffect.Composition.PRIMITIVE_QUICK_RISE)
+                        add(VibrationEffect.Composition.PRIMITIVE_QUICK_FALL)
                     }
                 }
                 val supportFlags = activeVibrator.arePrimitivesSupported(*candidates.toIntArray())
@@ -617,11 +726,16 @@ internal object RichHapticEngine {
         }
         return Capabilities(
             vibrator = activeVibrator,
+            hasAmplitudeControl = hasAmplitudeControl,
             supportedPrimitives = supportedPrimitives,
             supportedPredefinedEffects = supportedPredefinedEffects,
             envelopeCapabilities = envelopeCapabilities,
         )
     }
+
+    fun currentDiagnostics(): AppHapticHardwareDiagnostics = diagnosticsFlow.value
+
+    fun observeDiagnostics(): StateFlow<AppHapticHardwareDiagnostics> = diagnosticsFlow.asStateFlow()
 
     private fun vibrateWithTouchAttributes(
         vibrator: Vibrator,
@@ -695,6 +809,14 @@ internal object RichHapticEngine {
 suspend fun observeSystemTouchFeedback(context: Context) {
     RichHapticEngine.observeSystemTouchFeedback(context)
 }
+
+/** 读取当前设备的马达能力诊断快照（不会触发主线程 Binder 查询）。 */
+fun currentHapticHardwareDiagnostics(): AppHapticHardwareDiagnostics =
+    RichHapticEngine.currentDiagnostics()
+
+/** 订阅设备马达能力诊断流，冷启动异步探测完成后自动刷新，无轮询开销。 */
+fun observeHapticHardwareDiagnostics(): StateFlow<AppHapticHardwareDiagnostics> =
+    RichHapticEngine.observeDiagnostics()
 
 /** 供跨模块在既有开关与节流约束下直接派发紧致触感。 */
 fun performRichHapticFeedback(

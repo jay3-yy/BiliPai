@@ -25,6 +25,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.android.purebilibili.core.theme.AppUiStyle
 import com.android.purebilibili.core.theme.LocalAppUiStyle
+import com.android.purebilibili.core.ui.AppAdaptiveDialogActionRow
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.AppDialogActionTone
 import com.android.purebilibili.core.ui.ProvideAppButtonSlotPalette
@@ -110,24 +111,20 @@ internal fun AppGlassAlertDialogBody(
         }
         if (dismissButton != null || confirmButton != null) {
             CompositionLocalProvider(LocalGlassDialogActionRow provides true) {
-                Row(
+                AppAdaptiveDialogActionRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(AppGlassTokens.DialogActionSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    dismissButton?.let { dismiss ->
-                        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                            ProvideAppActionContentColor(dismissContentColor, dismiss)
-                        }
-                    }
-                    confirmButton?.let { confirm ->
-                        CompositionLocalProvider(LocalGlassDialogConfirmAction provides true) {
-                            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    spacing = AppGlassTokens.DialogActionSpacing,
+                    dismissButton = dismissButton?.let { dismiss ->
+                        { ProvideAppActionContentColor(dismissContentColor, dismiss) }
+                    },
+                    confirmButton = confirmButton?.let { confirm ->
+                        {
+                            CompositionLocalProvider(LocalGlassDialogConfirmAction provides true) {
                                 ProvideAppActionContentColor(confirmContentColor, confirm)
                             }
                         }
-                    }
-                }
+                    },
+                )
             }
         }
     }

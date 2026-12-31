@@ -320,4 +320,92 @@ class AppRichHapticEngineTest {
         )
         assertNull(resolveRichHapticEnvelopeSpec(AppRichHapticPattern.TRIPLE_COMPLETE, capabilities = unsupportedHardware))
     }
+
+    @Test
+    fun android12ExtendedPrimitivesEnhanceBoundaryChargeAndSpeedLock() {
+        val extendedPrimitives = allPrimitives + setOf(
+            VibrationEffect.Composition.PRIMITIVE_THUD,
+            VibrationEffect.Composition.PRIMITIVE_QUICK_RISE,
+            VibrationEffect.Composition.PRIMITIVE_QUICK_FALL,
+        )
+
+        val boundary = resolveRichHapticSteps(AppRichHapticPattern.BOUNDARY_SNAP, extendedPrimitives).single()
+        assertEquals(VibrationEffect.Composition.PRIMITIVE_THUD, boundary.primitiveId)
+
+        val chargeHigh = resolveRichHapticSteps(AppRichHapticPattern.TRIPLE_CHARGE_HIGH, extendedPrimitives).single()
+        assertEquals(VibrationEffect.Composition.PRIMITIVE_QUICK_RISE, chargeHigh.primitiveId)
+
+        val speedLock = resolveRichHapticSteps(AppRichHapticPattern.SPEED_LOCK, extendedPrimitives)
+        assertEquals(2, speedLock.size)
+        assertEquals(VibrationEffect.Composition.PRIMITIVE_QUICK_RISE, speedLock[0].primitiveId)
+        assertEquals(VibrationEffect.Composition.PRIMITIVE_CLICK, speedLock[1].primitiveId)
+        assertTrue(speedLock[1].delayMs >= 20)
+
+        val quickFallOnly = resolveRichHapticSteps(
+            AppRichHapticPattern.TOGGLE_OFF,
+            setOf(VibrationEffect.Composition.PRIMITIVE_QUICK_FALL),
+        ).single()
+        assertEquals(VibrationEffect.Composition.PRIMITIVE_QUICK_FALL, quickFallOnly.primitiveId)
+    }
+
+    @Test
+    fun hardwareDiagnosticsClassifiesAllFourTiersAndUnavailableDevices() {
+        val unavailable = resolveHapticHardwareDiagnostics(
+            hasVibrator = false,
+            hasAmplitudeControl = false,
+            supportedPrimitives = emptySet(),
+            supportedPredefinedEffects = emptySet(),
+            envelopeCapabilities = null,
+        )
+        assertEquals(AppHapticHardwareTier.UNAVAILABLE, unavailable.tier)
+
+        val viewFallback = resolveHapticHardwareDiagnostics(
+            hasVibrator = true,
+            hasAmplitudeControl = false,
+            supportedPrimitives = emptySet(),
+            supportedPredefinedEffects = emptySet(),
+            envelopeCapabilities = null,
+        )
+        assertEquals(AppHapticHardwareTier.VIEW_FALLBACK, viewFallback.tier)
+
+        val predefinedOnly = resolveHapticHardwareDiagnostics(
+            hasVibrator = true,
+            hasAmplitudeControl = true,
+            supportedPrimitives = emptySet(),
+            supportedPredefinedEffects = setOf(VibrationEffect.EFFECT_CLICK, VibrationEffect.EFFECT_TICK),
+            envelopeCapabilities = null,
+        )
+        assertEquals(AppHapticHardwareTier.PREDEFINED_HAL, predefinedOnly.tier)
+        assertEquals(listOf("TICK", "CLICK"), predefinedOnly.supportedPredefinedNames)
+
+        val primitivesTier = resolveHapticHardwareDiagnostics(
+            hasVibrator = true,
+            hasAmplitudeControl = true,
+            supportedPrimitives = setOf(
+                VibrationEffect.Composition.PRIMITIVE_CLICK,
+                VibrationEffect.Composition.PRIMITIVE_THUD,
+                VibrationEffect.Composition.PRIMITIVE_QUICK_RISE,
+            ),
+            supportedPredefinedEffects = emptySet(),
+            envelopeCapabilities = null,
+        )
+        assertEquals(AppHapticHardwareTier.COMPOSITION_PRIMITIVES, primitivesTier.tier)
+        assertEquals(listOf("CLICK", "THUD", "QUICK_RISE"), primitivesTier.supportedPrimitiveNames)
+
+        val envelopeTier = resolveHapticHardwareDiagnostics(
+            hasVibrator = true,
+            hasAmplitudeControl = true,
+            supportedPrimitives = allPrimitives,
+            supportedPredefinedEffects = allPredefinedEffects,
+            envelopeCapabilities = RichHapticEnvelopeCapabilities(
+                maxSize = 16,
+                minControlPointDurationMillis = 20L,
+                maxControlPointDurationMillis = 1_000L,
+                maxDurationMillis = 16_000L,
+            ),
+        )
+        assertEquals(AppHapticHardwareTier.ENVELOPE_API36, envelopeTier.tier)
+        assertEquals(16, envelopeTier.envelopeMaxSize)
+        assertEquals(20L, envelopeTier.envelopeMinSegmentMs)
+    }
 }

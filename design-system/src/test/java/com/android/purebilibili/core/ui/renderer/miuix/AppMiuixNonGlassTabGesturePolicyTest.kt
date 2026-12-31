@@ -55,4 +55,13 @@ class AppMiuixNonGlassTabGesturePolicyTest {
         assertEquals(1, resolveMiuixNonGlassDraggedTabIndex(300f, lefts, widths))
         assertEquals(1, resolveMiuixNonGlassDraggedTabIndex(500f, lefts, widths))
     }
+
+    @Test
+    fun `diagonal and vertical drags do not engage tab drag selection`() {
+        assertFalse(shouldEngageMiuixNonGlassTabDrag(totalDx = 12f, totalDy = 10f, touchSlop = 8f))
+        assertFalse(shouldEngageMiuixNonGlassTabDrag(totalDx = 14f, totalDy = 14f, touchSlop = 8f))
+        assertFalse(shouldEngageMiuixNonGlassTabDrag(totalDx = 6f, totalDy = 0f, touchSlop = 8f))
+        assertTrue(shouldEngageMiuixNonGlassTabDrag(totalDx = 20f, totalDy = 4f, touchSlop = 8f))
+        assertTrue(shouldEngageMiuixNonGlassTabDrag(totalDx = -20f, totalDy = 4f, touchSlop = 8f))
+    }
 }

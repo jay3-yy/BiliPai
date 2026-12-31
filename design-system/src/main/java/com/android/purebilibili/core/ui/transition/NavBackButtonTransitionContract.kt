@@ -222,11 +222,10 @@ fun AppBackCapsuleLabelChip(
         Box(
             contentAlignment = Alignment.Center,
             modifier = modifier
-                .height(19.dp)
-                .defaultMinSize(minWidth = 19.dp)
+                .defaultMinSize(minWidth = 19.dp, minHeight = 19.dp)
                 .clip(CircleShape)
                 .background(contentColor)
-                .padding(horizontal = horizontalPad),
+                .padding(horizontal = horizontalPad, vertical = 1.dp),
         ) {
             Text(
                 text = label.text,

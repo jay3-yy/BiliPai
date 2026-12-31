@@ -1181,6 +1181,9 @@ class MainActivity : AppCompatActivity() {
             val scrollFeedbackPreset by remember(context) {
                 com.android.purebilibili.core.store.ContentDisplayPreferences.spring(context)
             }.collectAsStateWithLifecycle(initialValue = com.android.purebilibili.core.store.ScrollFeedbackPreset.STANDARD)
+            val pagerSwipeSensitivity by remember(context) {
+                SettingsManager.getPagerSwipeSensitivity(context)
+            }.collectAsStateWithLifecycle(initialValue = com.android.purebilibili.core.ui.common.PagerSwipeSensitivity.STANDARD)
             SideEffect { com.android.purebilibili.core.store.ContentDisplayPreferences.publishImageSnapshot(contentImages) }
             val appThemeSettings by remember(context) { SettingsManager.getAppThemeSettings(context) }
                 .collectAsStateWithLifecycle(
@@ -1400,6 +1403,7 @@ class MainActivity : AppCompatActivity() {
                         com.android.purebilibili.core.ui.components.LocalContentImageDarkTheme provides useDarkTheme,
                         com.android.purebilibili.core.ui.components.LocalContentImageSettings provides contentImages,
                         com.android.purebilibili.core.ui.components.LocalScrollFeedbackPreset provides scrollFeedbackPreset,
+                        com.android.purebilibili.core.ui.common.LocalPagerSwipeSensitivity provides pagerSwipeSensitivity,
                         LocalDensity provides effectiveDensity,
                         LocalSponsorFeedBadgeGate provides rememberSponsorFeedBadgeGate(),
                         LocalVideoStatTextMeasurer provides androidx.compose.ui.text.rememberTextMeasurer(),

@@ -1,6 +1,5 @@
 package com.android.purebilibili.core.ui.components
 
-import android.view.ViewConfiguration as AndroidViewConfiguration
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.Composable
@@ -50,6 +49,9 @@ class AppSingleChoicePopupPress {
     }
 }
 
+internal fun resolveChoicePopupHoldTimeoutMillis(longPressTimeoutMillis: Long): Long =
+    longPressTimeoutMillis.coerceAtLeast(1L)
+
 @Composable
 internal fun rememberChoicePopupPressModifier(
     enabled: Boolean,
@@ -63,7 +65,7 @@ internal fun rememberChoicePopupPressModifier(
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
             var extraPointer = false
-            val stillHeld = withTimeoutOrNull(AndroidViewConfiguration.getTapTimeout().toLong()) {
+            val stillHeld = withTimeoutOrNull(resolveChoicePopupHoldTimeoutMillis(viewConfiguration.longPressTimeoutMillis)) {
                 var waiting = true
                 while (waiting) {
                     val event = awaitPointerEvent(PointerEventPass.Final)
