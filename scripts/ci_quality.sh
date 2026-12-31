@@ -12,10 +12,11 @@ fi
 # Each workflow job owns one group; task-local filters keep module boundaries explicit.
 case "$MODE" in
   performance)
+    # Test the DEX gate on PRs; Build checks the actual R8 output before publishing.
+    python3 -B -m unittest discover -s scripts -p test_dex_method_size.py
     GRADLE_TASKS=(
       :ci-lint:test
         --tests 'com.android.purebilibili.lint.PerformanceDetectorTest'
-        --tests 'com.android.purebilibili.lint.OversizedComposableDetectorTest'
         --tests 'com.android.purebilibili.lint.ModelStabilityDetectorTest'
       :app:lintDebug -Pbili.ciChecks=performance
       :app:testDebugUnitTest
