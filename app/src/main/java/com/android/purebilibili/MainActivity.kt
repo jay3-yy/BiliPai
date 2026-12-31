@@ -2582,9 +2582,12 @@ class MainActivity : AppCompatActivity() {
         return super.dispatchGenericMotionEvent(ev)
     }
 
+    private val primaryMouseTouchScrollAdapter =
+        com.android.purebilibili.core.ui.adaptive.PrimaryMouseTouchScrollAdapter()
+
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
         com.android.purebilibili.core.input.gamepad.GamepadControlEngine.observeActivityTouchEvent(ev)
-        return super.dispatchTouchEvent(ev)
+        return primaryMouseTouchScrollAdapter.dispatch(ev) { super.dispatchTouchEvent(it) }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

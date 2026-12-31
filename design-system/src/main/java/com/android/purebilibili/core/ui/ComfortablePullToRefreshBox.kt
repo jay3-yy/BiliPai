@@ -28,14 +28,21 @@ fun ComfortablePullToRefreshBox(
     },
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val wheelReleaseModifier = rememberPullToRefreshMouseWheelReleaseModifier(
+        enabled = enabled,
+        isRefreshing = isRefreshing,
+        isPulled = { state.distanceFraction > 0.001f && !state.isAnimating },
+    )
     Box(
-        modifier.pullToRefresh(
-            state = state,
-            isRefreshing = isRefreshing,
-            onRefresh = onRefresh,
-            enabled = enabled,
-            threshold = resolvePullRefreshThresholdDp().dp
-        ),
+        modifier
+            .pullToRefresh(
+                state = state,
+                isRefreshing = isRefreshing,
+                onRefresh = onRefresh,
+                enabled = enabled,
+                threshold = resolvePullRefreshThresholdDp().dp
+            )
+            .then(wheelReleaseModifier),
         contentAlignment = contentAlignment,
     ) {
         content()
