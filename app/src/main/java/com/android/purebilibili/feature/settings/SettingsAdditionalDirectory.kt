@@ -80,6 +80,24 @@ internal val additionalSettingsDirectory: List<PlaybackSettingItem>
     PlaybackSettingItem(ContentDisplaySetting.PREVIEW_QUALITY, ContentDisplaySetting.title(ContentDisplaySetting.PREVIEW_QUALITY), SettingsRootCategory.APPEARANCE_THEME, "content_image_display", { context -> com.android.purebilibili.core.store.ContentDisplayPreferences.images(context).map { ContentDisplaySetting.qualityLabel(it.previewQuality, true) } }, aliases = listOf("查看大图质量", "图片清晰度"), target = SettingsSearchTarget.APPEARANCE),
     PlaybackSettingItem(ContentDisplaySetting.DARK_DIM, ContentDisplaySetting.title(ContentDisplaySetting.DARK_DIM), SettingsRootCategory.APPEARANCE_THEME, "content_image_display", { context -> com.android.purebilibili.core.store.ContentDisplayPreferences.images(context).map { ContentDisplaySetting.dimLabel(it.darkDimPercent) } }, aliases = listOf("图片变暗", "深色图片", "夜间图片", "图片亮度"), target = SettingsSearchTarget.APPEARANCE),
     PlaybackSettingItem(ContentDisplaySetting.SCROLL_FEEDBACK, ContentDisplaySetting.title(ContentDisplaySetting.SCROLL_FEEDBACK), SettingsRootCategory.ANIMATION_HAPTICS, "animation_page", { context -> com.android.purebilibili.core.store.ContentDisplayPreferences.spring(context).map { it.label } }, aliases = listOf("回弹", "弹簧", "滑动手感", "稳重", "灵动"), target = SettingsSearchTarget.ANIMATION),
+    PlaybackSettingItem(
+        "animation.pager_swipe_sensitivity",
+        localizedString(R.string.animation_title_pager_swipe_sensitivity, "左右滑动切页"),
+        SettingsRootCategory.ANIMATION_HAPTICS,
+        "animation_page",
+        { context ->
+            com.android.purebilibili.core.store.SettingsManager.getPagerSwipeSensitivity(context).map {
+                when (it) {
+                    com.android.purebilibili.core.ui.common.PagerSwipeSensitivity.HIGH -> localizedString(R.string.animation_pager_swipe_high, "灵敏")
+                    com.android.purebilibili.core.ui.common.PagerSwipeSensitivity.STANDARD -> localizedString(R.string.animation_pager_swipe_standard, "标准")
+                    com.android.purebilibili.core.ui.common.PagerSwipeSensitivity.LOW -> localizedString(R.string.animation_pager_swipe_low, "稳重（防误触）")
+                    com.android.purebilibili.core.ui.common.PagerSwipeSensitivity.DISABLED -> localizedString(R.string.animation_pager_swipe_disabled, "关闭（仅点按标签切换）")
+                }
+            }
+        },
+        aliases = listOf("左右滑动", "滑动切页", "标签切换", "翻页灵敏度", "简介评论", "关闭滑动切页"),
+        target = SettingsSearchTarget.ANIMATION,
+    ),
     PlaybackSettingItem(ContentDisplaySetting.KEEP_RECOMMEND, ContentDisplaySetting.title(ContentDisplaySetting.KEEP_RECOMMEND), SettingsRootCategory.HOME_RECOMMENDATION, "home_list", { context -> com.android.purebilibili.core.store.ContentDisplayPreferences.keepRecommend(context).map { if (it) localizedString(R.string.vp_ov_enable, "开启") else localizedString(R.string.w15_off, "关闭") } }, aliases = listOf("推荐保留", "推荐增量刷新", "刷新保留内容"), target = SettingsSearchTarget.HOME_FEED),
     PlaybackSettingItem(
         ContentDisplaySetting.HOME_BACKGROUND_AUTO_REFRESH,

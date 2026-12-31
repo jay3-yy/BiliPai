@@ -118,8 +118,8 @@ internal fun RecommendationBlockEditor(
             )
         },
         confirmButton = {
-            AppTextButton(enabled = valid && !saving, onClick = {
-                if (saving) return@AppTextButton
+            com.android.purebilibili.core.ui.AppDialogAction(enabled = valid && !saving, onClick = {
+                if (saving) return@AppDialogAction
                 saving = true
                 scope.launch {
                     try {
@@ -148,7 +148,7 @@ internal fun RecommendationBlockEditor(
             }
         },
         dismissButton = {
-            AppTextButton(enabled = !saving, onClick = dismiss) { AppText(stringResource(R.string.common_cancel)) }
+            com.android.purebilibili.core.ui.AppDialogAction(enabled = !saving, onClick = dismiss) { AppText(stringResource(R.string.common_cancel)) }
         },
     )
 }
@@ -271,10 +271,10 @@ internal fun RecommendationZoneBlockDialog(
             }
         },
         confirmButton = {
-            AppTextButton(
+            com.android.purebilibili.core.ui.AppDialogAction(
                 enabled = !loading && newSelections.isNotEmpty() && !saving,
                 onClick = {
-                    if (saving) return@AppTextButton
+                    if (saving) return@AppDialogAction
                     saving = true
                     scope.launch {
                         try {
@@ -309,7 +309,7 @@ internal fun RecommendationZoneBlockDialog(
             }
         },
         dismissButton = {
-            AppTextButton(enabled = !saving, onClick = dismiss) {
+            com.android.purebilibili.core.ui.AppDialogAction(enabled = !saving, onClick = dismiss) {
                 AppText(stringResource(R.string.common_cancel))
             }
         },
@@ -432,10 +432,10 @@ internal fun RecommendationTagBlockDialog(
             }
         },
         confirmButton = {
-            AppTextButton(
+            com.android.purebilibili.core.ui.AppDialogAction(
                 enabled = !loading && newSelections.isNotEmpty() && !saving,
                 onClick = {
-                    if (saving) return@AppTextButton
+                    if (saving) return@AppDialogAction
                     saving = true
                     scope.launch {
                         try {
@@ -470,7 +470,7 @@ internal fun RecommendationTagBlockDialog(
             }
         },
         dismissButton = {
-            AppTextButton(enabled = !saving, onClick = dismiss) {
+            com.android.purebilibili.core.ui.AppDialogAction(enabled = !saving, onClick = dismiss) {
                 AppText(stringResource(R.string.common_cancel))
             }
         },

@@ -38,6 +38,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import com.android.purebilibili.core.ui.components.withTabularNumbers
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -558,7 +559,9 @@ internal fun PgcDirectSuggestionRow(
             AppText(
                 text = stringResource(R.string.search_suggest_rating, score),
                 color = MaterialTheme.colorScheme.primary,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontWeight = FontWeight.SemiBold,
+                ).withTabularNumbers(),
             )
         }
     }

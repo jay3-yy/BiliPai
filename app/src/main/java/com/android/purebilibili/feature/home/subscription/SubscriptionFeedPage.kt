@@ -374,6 +374,21 @@ fun SubscriptionFeedPage(
     var failedSourceErrors by remember { mutableStateOf<List<FeedSourceError>>(emptyList()) }
     var refreshProgress by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var lastFetchReloadToken by remember { mutableIntStateOf(0) }
+    var manualRefreshStartedAtMs by remember { mutableStateOf(0L) }
+    var retryJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+
+    val triggerManualRefresh: () -> Unit = {
+        if (!loading) {
+            retryJob?.cancel()
+            retryJob = null
+            // 同步置 loading=true，确保 M3/Miuix 下拉刷新在 onRefresh 返回前即可感知刷新态，避免指示器先回弹再闪烁。
+            loading = true
+            refreshErrors = emptyList()
+            failedSourceErrors = emptyList()
+            manualRefreshStartedAtMs = System.currentTimeMillis()
+            reloadToken += 1
+        }
+    }
 
     LaunchedEffect(scrollToTopRequestId) {
         if (pageActive && scrollToTopRequestId > 0) listState.animateScrollToTop()
@@ -393,21 +408,31 @@ fun SubscriptionFeedPage(
         cached: List<ParsedFeedItem>,
         fresh: List<ParsedFeedItem>,
         enabledIds: Set<String>,
+        preferFreshOrder: Boolean = false,
     ): List<ParsedFeedItem> {
         val previous = items
         val (sorted, stabilized) = withContext(Dispatchers.Default) {
             val merged = mergeCachedFeedItems(cached, fresh, enabledIds)
-            merged to stabilizeFeedOrder(previous, merged, preserveVisibleOrder = true)
+            merged to if (preferFreshOrder) merged else stabilizeFeedOrder(previous, merged, preserveVisibleOrder = true)
         }
-        // The reader can cross the top while the background merge is running.
-        val preserveOrder = listState.isScrollInProgress ||
-            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0
+        // 手动刷新直接按最新时间置顶；后台自动刷新在阅读中途保留当前可视顺序防止跳位。
+        val preserveOrder = !preferFreshOrder && (
+            listState.isScrollInProgress ||
+                listState.firstVisibleItemIndex > 0 ||
+                listState.firstVisibleItemScrollOffset > 0
+            )
         items = if (preserveOrder) stabilized else sorted
         return sorted
     }
 
     LaunchedEffect(reloadToken, subscriptionRevision, pageActive) {
-        if (!pageActive) return@LaunchedEffect
+        if (!pageActive) {
+            loading = false
+            refreshProgress = null
+            return@LaunchedEffect
+        }
+        retryJob?.cancel()
+        retryJob = null
         var incrementalMergeJob: kotlinx.coroutines.Job? = null
         var cachedItemsForRun: List<ParsedFeedItem> = emptyList()
         var enabledIdsForRun: Set<String> = emptySet()
@@ -444,9 +469,11 @@ fun SubscriptionFeedPage(
                 cachedItems = cache.items,
                 nowMs = System.currentTimeMillis(),
                 manualRefresh = manualRefresh,
+                manualRefreshStartedAtMs = if (manualRefresh) manualRefreshStartedAtMs else 0L,
             )
             if (dueSources.isEmpty()) {
                 lastFetchReloadToken = reloadToken
+                manualRefreshStartedAtMs = 0L
                 return@LaunchedEffect
             }
             loading = true
@@ -462,24 +489,37 @@ fun SubscriptionFeedPage(
                 if (!update.itemsChanged) return@loadFeedSources
                 incrementalMergeJob?.cancel()
                 incrementalMergeJob = launch {
-                    mergeAndPublishFeedItems(cache.items, update.items, enabledIds)
+                    mergeAndPublishFeedItems(
+                        cached = cache.items,
+                        fresh = update.items,
+                        enabledIds = enabledIds,
+                        preferFreshOrder = manualRefresh,
+                    )
                 }
             }
             latestSnapshot = snapshot
             incrementalMergeJob?.cancel()
             refreshProgress = snapshot.completedSources to snapshot.totalSources
-            val merged = mergeAndPublishFeedItems(cache.items, snapshot.items, enabledIds)
+            val merged = mergeAndPublishFeedItems(
+                cached = cache.items,
+                fresh = snapshot.items,
+                enabledIds = enabledIds,
+                preferFreshOrder = manualRefresh,
+            )
             refreshErrors = snapshot.errors
             failedSourceErrors = snapshot.sourceErrors
             snapshot.errors.forEach { Logger.w("SubscriptionFeed", it) }
-            runCatching { FeedReadingStore.saveItems(context, merged) }
-                .onFailure { Logger.w("SubscriptionFeed", "本地缓存保存失败: ${it.message}") }
+            if (snapshot.items.isNotEmpty() || merged != cache.items) {
+                runCatching { FeedReadingStore.saveItems(context, merged) }
+                    .onFailure { Logger.w("SubscriptionFeed", "本地缓存保存失败: ${it.message}") }
+            }
             if (snapshot.validators.isNotEmpty()) {
                 runCatching { FeedConditionalStore.update(context, snapshot.validators) }
                     .onFailure { Logger.w("SubscriptionFeed", "刷新状态保存失败: ${it.message}") }
             }
             // 离页取消的请求不算完成，重新可见时仍可继续本轮剩余源的刷新。
             lastFetchReloadToken = reloadToken
+            manualRefreshStartedAtMs = 0L
         } catch (failure: CancellationException) {
             incrementalMergeJob?.cancel()
             val partial = latestSnapshot
@@ -503,6 +543,7 @@ fun SubscriptionFeedPage(
         } finally {
             incrementalMergeJob?.cancel()
             loading = false
+            refreshProgress = null
         }
     }
 
@@ -521,20 +562,43 @@ fun SubscriptionFeedPage(
         val failedIds = failedSourceErrors.mapTo(HashSet()) { it.sourceId }
         val targets = sources.filter { it.id in failedIds }
         if (targets.isNotEmpty() && !loading) {
-            scope.launch {
-                loading = true
+            loading = true
+            refreshErrors = emptyList()
+            failedSourceErrors = emptyList()
+            refreshProgress = 0 to targets.size
+            retryJob?.cancel()
+            retryJob = scope.launch {
+                var retryIncrementalJob: kotlinx.coroutines.Job? = null
                 try {
-                    refreshProgress = 0 to targets.size
                     val enabledIds = sources.map { it.id }.toSet()
+                    val cacheItems = FeedReadingStore.load(context).items
                     val savedValidators = FeedConditionalStore.load(context)
-                    val effectiveValidators = resolveEffectiveFeedValidators(targets, savedValidators, items)
+                    val effectiveValidators = resolveEffectiveFeedValidators(targets, savedValidators, cacheItems)
                     val snapshot = loadFeedSources(targets, effectiveValidators) { update ->
                         refreshProgress = update.completedSources to update.totalSources
+                        if (!update.itemsChanged) return@loadFeedSources
+                        retryIncrementalJob?.cancel()
+                        retryIncrementalJob = launch {
+                            mergeAndPublishFeedItems(
+                                cached = cacheItems,
+                                fresh = update.items,
+                                enabledIds = enabledIds,
+                                preferFreshOrder = true,
+                            )
+                        }
                     }
-                    val merged = mergeAndPublishFeedItems(items, snapshot.items, enabledIds)
+                    retryIncrementalJob?.cancel()
+                    val merged = mergeAndPublishFeedItems(
+                        cached = cacheItems,
+                        fresh = snapshot.items,
+                        enabledIds = enabledIds,
+                        preferFreshOrder = true,
+                    )
                     refreshErrors = snapshot.errors
                     failedSourceErrors = snapshot.sourceErrors
-                    runCatching { FeedReadingStore.saveItems(context, merged) }
+                    if (snapshot.items.isNotEmpty() || merged != cacheItems) {
+                        runCatching { FeedReadingStore.saveItems(context, merged) }
+                    }
                     if (snapshot.validators.isNotEmpty()) {
                         runCatching { FeedConditionalStore.update(context, snapshot.validators) }
                     }
@@ -543,7 +607,9 @@ fun SubscriptionFeedPage(
                 } catch (failure: Exception) {
                     Logger.w("SubscriptionFeed", "单源重试失败: ${failure.message}")
                 } finally {
+                    retryIncrementalJob?.cancel()
                     loading = false
+                    refreshProgress = null
                 }
             }
         }
@@ -702,7 +768,7 @@ fun SubscriptionFeedPage(
     LaunchedEffect(externalRefreshRequestId) {
         if (externalRefreshRequestId != lastExternalRefreshId) {
             lastExternalRefreshId = externalRefreshRequestId
-            reloadToken += 1
+            triggerManualRefresh()
         }
     }
     var lastExternalQuickAddId by remember { mutableIntStateOf(externalQuickAddRequestId) }
@@ -761,7 +827,7 @@ fun SubscriptionFeedPage(
     }
     AdaptivePullToRefreshBox(
         isRefreshing = loading,
-        onRefresh = { reloadToken += 1 },
+        onRefresh = triggerManualRefresh,
         state = pullRefreshState,
         indicatorTopInset = contentPadding.calculateTopPadding(),
         modifier = modifier.fillMaxSize(),
@@ -804,7 +870,7 @@ fun SubscriptionFeedPage(
             readKeys = readKeys,
             selectedSourceId = selectedSourceId,
             onSelectSource = { selectedSourceId = it },
-            onRefresh = { reloadToken += 1 },
+            onRefresh = triggerManualRefresh,
             onMarkAllRead = markVisibleRead,
             onOpenQuickAdd = { quickAddVisible = true },
             onOpenCategoryManager = { createFirst, assignCategory ->
@@ -864,7 +930,7 @@ fun SubscriptionFeedPage(
             onDismiss = { quickAddVisible = false },
             onAdded = {
                 quickAddVisible = false
-                reloadToken += 1
+                triggerManualRefresh()
             },
         )
     }
@@ -1535,10 +1601,18 @@ private fun SubscriptionSourcePickerChip(
     onExpandedChange: (Boolean) -> Unit,
     onSelectSource: (String?) -> Unit,
 ) {
-    AppGlassMenuAnchor(onOpen = { onExpandedChange(true) }) {
+    var menuMounted by remember { mutableStateOf(expanded) }
+    if (expanded && !menuMounted) menuMounted = true
+    AppGlassMenuAnchor(onOpen = {
+        menuMounted = true
+        onExpandedChange(true)
+    }) {
         AppFilterChip(
             selected = selectedSourceId != null,
-            onClick = { onExpandedChange(true) },
+            onClick = {
+                menuMounted = true
+                onExpandedChange(true)
+            },
             label = {
                 AppText(
                     text = selectedSourceTitle ?: stringResource(R.string.w8h_sub_all_feeds),
@@ -1555,34 +1629,36 @@ private fun SubscriptionSourcePickerChip(
                 )
             },
         )
-        AppDropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { onExpandedChange(false) },
-        ) {
-            AppDropdownMenuItem(
-                text = { AppText(stringResource(R.string.w8h_sub_all_feeds)) },
-                selected = selectedSourceId == null,
-                onClick = {
-                    onExpandedChange(false)
-                    onSelectSource(null)
-                },
-            )
-            displayedSources.forEach { source ->
-                val sourceUnread = unreadBySource[source.id] ?: 0
+        if (menuMounted) {
+            AppDropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { onExpandedChange(false) },
+            ) {
                 AppDropdownMenuItem(
-                    text = {
-                        AppText(
-                            text = if (sourceUnread > 0) "${source.title}（$sourceUnread）" else source.title,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    selected = selectedSourceId == source.id,
+                    text = { AppText(stringResource(R.string.w8h_sub_all_feeds)) },
+                    selected = selectedSourceId == null,
                     onClick = {
                         onExpandedChange(false)
-                        onSelectSource(if (selectedSourceId == source.id) null else source.id)
+                        onSelectSource(null)
                     },
                 )
+                displayedSources.forEach { source ->
+                    val sourceUnread = unreadBySource[source.id] ?: 0
+                    AppDropdownMenuItem(
+                        text = {
+                            AppText(
+                                text = if (sourceUnread > 0) "${source.title}（$sourceUnread）" else source.title,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        selected = selectedSourceId == source.id,
+                        onClick = {
+                            onExpandedChange(false)
+                            onSelectSource(if (selectedSourceId == source.id) null else source.id)
+                        },
+                    )
+                }
             }
         }
     }
@@ -1614,10 +1690,17 @@ private fun SubscriptionFeedCard(
     val dynamicTintEnabled = com.android.purebilibili.feature.home.components.cards.LocalHomeCardDynamicTintEnabled.current
     val frostedGlassEnabled = com.android.purebilibili.feature.home.components.cards.LocalHomeCardFrostedGlassEnabled.current
     val baseColor = AppSurfaceTokens.cardContainer()
-    val scrollTick = com.android.purebilibili.feature.home.components.cards.LocalHomeScrollTickProvider.current
-    val screenHeightDp = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
-    val viewportHeightPx = with(LocalDensity.current) { screenHeightDp.dp.toPx() }
-    val cardCoordinates = remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
+    val needsDynamicTint = dynamicTintEnabled && !frost.useRealtimeFrosted
+    val scrollTick = if (needsDynamicTint) {
+        com.android.purebilibili.feature.home.components.cards.LocalHomeScrollTickProvider.current
+    } else null
+    val screenHeightDp = if (needsDynamicTint) {
+        androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
+    } else 0
+    val viewportHeightPx = if (needsDynamicTint) {
+        with(LocalDensity.current) { screenHeightDp.dp.toPx() }
+    } else 0f
+    val cardCoordinates = remember { object { var value: androidx.compose.ui.layout.LayoutCoordinates? = null } }
     val haptics = LocalHapticFeedback.current
     val context = LocalContext.current
     val articleKey = feedItemKey(item)
@@ -1627,6 +1710,7 @@ private fun SubscriptionFeedCard(
         cornerRadius = 12.dp,
     )
     var menuExpanded by remember { mutableStateOf(false) }
+    var menuMounted by remember { mutableStateOf(false) }
     val summaryPreview = remember(item.sourceId, item.id, item.summary, item.title) {
         val cleaned = cleanFeedSummary(item.summary)
         cleaned.takeIf { it.isNotBlank() && it != item.title.trim() }
@@ -1643,9 +1727,15 @@ private fun SubscriptionFeedCard(
                 .then(cardTransition.modifier)
                 .clip(AppShapes.container(ContainerLevel.Card))
                 .then(frost.backdropModifier())
-                .onPlaced { cardCoordinates.value = it }
+                .then(
+                    if (needsDynamicTint) {
+                        Modifier.onPlaced { cardCoordinates.value = it }
+                    } else {
+                        Modifier
+                    }
+                )
                 .drawBehind {
-                    val color = if (dynamicTintEnabled && !frost.useRealtimeFrosted) {
+                    val color = if (needsDynamicTint) {
                         scrollTick?.invoke()
                         val coordinates = cardCoordinates.value
                         val yFraction = if (coordinates != null && coordinates.isAttached && viewportHeightPx > 0f) {
@@ -1673,6 +1763,7 @@ private fun SubscriptionFeedCard(
                     },
                     onLongClick = {
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        menuMounted = true
                         menuExpanded = true
                     },
                 ),
@@ -1751,86 +1842,88 @@ private fun SubscriptionFeedCard(
                 }
             }
         }
-        AppDropdownMenu(
-            expanded = menuExpanded,
-            onDismissRequest = { menuExpanded = false },
-        ) {
-            AppDropdownMenuItem(
-                text = { AppText(stringResource(if (isReadLater) R.string.w8h_sub_remove_rl else R.string.w8h_sub_add_rl)) },
-                leadingIcon = {
-                    AppIcon(
-                        if (isReadLater) Icons.Filled.WatchLater else Icons.Outlined.WatchLater,
-                        contentDescription = null,
-                    )
-                },
-                onClick = {
-                    menuExpanded = false
-                    onToggleReadLater()
-                },
-            )
-            AppDropdownMenuItem(
-                text = { AppText(stringResource(if (isFavorite) R.string.w8h_unfavorite else R.string.w8h_sub_fav_article)) },
-                leadingIcon = {
-                    AppIcon(
-                        if (isFavorite) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
-                        contentDescription = null,
-                    )
-                },
-                onClick = {
-                    menuExpanded = false
-                    onToggleFavorite()
-                },
-            )
-            AppDropdownMenuItem(
-                text = { AppText(stringResource(if (isRead) R.string.w8h_sub_mark_unread else R.string.w8h_sub_mark_read)) },
-                onClick = {
-                    menuExpanded = false
-                    onToggleRead()
-                },
-            )
-            AppDropdownMenuItem(
-                text = { AppText(stringResource(R.string.w8h_sub_only_source, item.sourceTitle)) },
-                onClick = {
-                    menuExpanded = false
-                    onFilterSource()
-                },
-            )
-            if (canEditSourceCategory) {
+        if (menuMounted || menuExpanded) {
+            AppDropdownMenu(
+                expanded = menuExpanded,
+                onDismissRequest = { menuExpanded = false },
+            ) {
                 AppDropdownMenuItem(
-                    text = {
-                        AppText(
-                            if (sourceGroup.isBlank()) {
-                                stringResource(R.string.w8h_sub_cat_set_source_action)
-                            } else {
-                                stringResource(R.string.w8h_sub_cat_change_source_action_fmt, sourceGroup)
-                            }
+                    text = { AppText(stringResource(if (isReadLater) R.string.w8h_sub_remove_rl else R.string.w8h_sub_add_rl)) },
+                    leadingIcon = {
+                        AppIcon(
+                            if (isReadLater) Icons.Filled.WatchLater else Icons.Outlined.WatchLater,
+                            contentDescription = null,
                         )
                     },
-                    leadingIcon = { AppIcon(Icons.Outlined.Folder, contentDescription = null) },
                     onClick = {
                         menuExpanded = false
-                        onEditSourceCategory()
+                        onToggleReadLater()
                     },
                 )
-            }
-            if (isHttpFeedUrl(item.link)) {
                 AppDropdownMenuItem(
-                    text = { AppText(stringResource(R.string.w8h_sub_open_source)) },
-                    leadingIcon = { AppIcon(Icons.Outlined.OpenInBrowser, contentDescription = null) },
+                    text = { AppText(stringResource(if (isFavorite) R.string.w8h_unfavorite else R.string.w8h_sub_fav_article)) },
+                    leadingIcon = {
+                        AppIcon(
+                            if (isFavorite) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                            contentDescription = null,
+                        )
+                    },
                     onClick = {
                         menuExpanded = false
-                        onOpenUrl(item.link)
+                        onToggleFavorite()
+                    },
+                )
+                AppDropdownMenuItem(
+                    text = { AppText(stringResource(if (isRead) R.string.w8h_sub_mark_unread else R.string.w8h_sub_mark_read)) },
+                    onClick = {
+                        menuExpanded = false
+                        onToggleRead()
+                    },
+                )
+                AppDropdownMenuItem(
+                    text = { AppText(stringResource(R.string.w8h_sub_only_source, item.sourceTitle)) },
+                    onClick = {
+                        menuExpanded = false
+                        onFilterSource()
+                    },
+                )
+                if (canEditSourceCategory) {
+                    AppDropdownMenuItem(
+                        text = {
+                            AppText(
+                                if (sourceGroup.isBlank()) {
+                                    stringResource(R.string.w8h_sub_cat_set_source_action)
+                                } else {
+                                    stringResource(R.string.w8h_sub_cat_change_source_action_fmt, sourceGroup)
+                                }
+                            )
+                        },
+                        leadingIcon = { AppIcon(Icons.Outlined.Folder, contentDescription = null) },
+                        onClick = {
+                            menuExpanded = false
+                            onEditSourceCategory()
+                        },
+                    )
+                }
+                if (isHttpFeedUrl(item.link)) {
+                    AppDropdownMenuItem(
+                        text = { AppText(stringResource(R.string.w8h_sub_open_source)) },
+                        leadingIcon = { AppIcon(Icons.Outlined.OpenInBrowser, contentDescription = null) },
+                        onClick = {
+                            menuExpanded = false
+                            onOpenUrl(item.link)
+                        },
+                    )
+                }
+                AppDropdownMenuItem(
+                    text = { AppText(stringResource(R.string.w8h_sub_share_article)) },
+                    leadingIcon = { AppIcon(Icons.Default.Share, contentDescription = null) },
+                    onClick = {
+                        menuExpanded = false
+                        shareFeedArticle(context, item)
                     },
                 )
             }
-            AppDropdownMenuItem(
-                text = { AppText(stringResource(R.string.w8h_sub_share_article)) },
-                leadingIcon = { AppIcon(Icons.Default.Share, contentDescription = null) },
-                onClick = {
-                    menuExpanded = false
-                    shareFeedArticle(context, item)
-                },
-            )
         }
     }
 }
@@ -2076,15 +2169,30 @@ private fun FeedThumbnailImage(
     url: String,
 ) {
     var failed by remember(url) { mutableStateOf(false) }
-    if (failed) return
+    val thumbModifier = Modifier
+        .size(width = 88.dp, height = 72.dp)
+        .clip(MaterialTheme.shapes.small)
+    if (failed) {
+        // 保持固定占位尺寸，避免单列卡片右侧突然消失导致文字重排和列表跳动。
+        Box(
+            modifier = thumbModifier.background(AppSurfaceTokens.surfaceContainerHigh()),
+            contentAlignment = Alignment.Center,
+        ) {
+            AppIcon(
+                imageVector = Icons.Outlined.Wallpaper,
+                contentDescription = null,
+                tint = AppContentColors.secondaryText().copy(alpha = 0.45f),
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        return
+    }
     PageAwareAsyncImage(
         dimInDarkTheme = true,
         imageLoader = com.android.purebilibili.core.plugin.feed.PublicContentImageLoader.get(LocalContext.current),
         model = url,
         contentDescription = null,
-        modifier = Modifier
-            .size(width = 88.dp, height = 72.dp)
-            .clip(MaterialTheme.shapes.small),
+        modifier = thumbModifier,
         contentScale = ContentScale.Crop,
         onError = { failed = true },
     )
@@ -2096,16 +2204,31 @@ private fun FeedCoverImage(
     aspectRatio: Float,
 ) {
     var failed by remember(url) { mutableStateOf(false) }
-    if (failed) return
+    val coverModifier = Modifier
+        .fillMaxWidth()
+        .aspectRatio(aspectRatio.coerceIn(1.25f, 1.65f))
+        .heightIn(max = 168.dp)
+    if (failed) {
+        // 瀑布流卡片封面加载失败时保留原高度占位，避免滚动中高度骤变为 0 触发列重排顿挫。
+        Box(
+            modifier = coverModifier.background(AppSurfaceTokens.surfaceContainerHigh()),
+            contentAlignment = Alignment.Center,
+        ) {
+            AppIcon(
+                imageVector = Icons.Outlined.Wallpaper,
+                contentDescription = null,
+                tint = AppContentColors.secondaryText().copy(alpha = 0.45f),
+                modifier = Modifier.size(24.dp),
+            )
+        }
+        return
+    }
     PageAwareAsyncImage(
         dimInDarkTheme = true,
         imageLoader = com.android.purebilibili.core.plugin.feed.PublicContentImageLoader.get(LocalContext.current),
         model = url,
         contentDescription = null,
-        modifier = Modifier
-            .fillMaxWidth()
-            .aspectRatio(aspectRatio.coerceIn(1.25f, 1.65f))
-            .heightIn(max = 168.dp),
+        modifier = coverModifier,
         contentScale = ContentScale.Crop,
         onError = { failed = true },
     )

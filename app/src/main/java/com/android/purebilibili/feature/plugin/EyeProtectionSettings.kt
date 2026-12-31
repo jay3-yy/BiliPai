@@ -534,7 +534,7 @@ private fun TimePickerDropdown(
                 initialMinute = 0,
                 is24Hour = true,
             )
-            androidx.compose.material3.AlertDialog(
+            com.android.purebilibili.core.ui.AppAlertDialog(
                 onDismissRequest = { expanded = false },
                 title = { AppText(label) },
                 text = {
@@ -544,13 +544,13 @@ private fun TimePickerDropdown(
                     }
                 },
                 confirmButton = {
-                    com.android.purebilibili.core.ui.components.AppTextButton(
+                    com.android.purebilibili.core.ui.AppDialogAction(
                         enabled = timeState.minute == 0,
                         onClick = { onHourSelected(timeState.hour); expanded = false },
                     ) { AppText(stringResource(R.string.w15_confirm)) }
                 },
                 dismissButton = {
-                    com.android.purebilibili.core.ui.components.AppTextButton(onClick = { expanded = false }) { AppText(stringResource(R.string.w15_cancel)) }
+                    com.android.purebilibili.core.ui.AppDialogAction(onClick = { expanded = false }) { AppText(stringResource(R.string.w15_cancel)) }
                 },
             )
         }

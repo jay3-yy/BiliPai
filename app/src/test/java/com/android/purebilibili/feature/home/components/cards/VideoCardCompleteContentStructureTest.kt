@@ -53,11 +53,10 @@ class VideoCardCompleteContentStructureTest {
     fun `grid card metadata stays complete while titles may truncate`() {
         val source = loadSource("feature/home/components/cards/VideoCard.kt")
         assertTrue(source.contains("metaMaxLines = Int.MAX_VALUE"))
-        assertFalse(
-            source.substringAfter("if (scrollLitePolicy.showSecondaryStatsRow)")
-                .substringBefore("VideoCardDurationPublishRow(")
-                .contains("overflow = TextOverflow.Ellipsis")
-        )
+        val secondaryStatsBlock = source
+            .substringAfter("if (showSecondaryStatsRow)")
+            .substringBefore("VideoCardDurationPublishRow(")
+        assertFalse(secondaryStatsBlock.contains("overflow = TextOverflow.Ellipsis"))
     }
 
     private fun loadSource(relativePath: String): String {

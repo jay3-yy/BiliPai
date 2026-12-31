@@ -2008,7 +2008,9 @@ private fun ProfileSpaceContent(
             },
     ) {
         if (isTablet) {
-            val bottomDockClearance = LocalBottomBarContentPadding.current
+            val bottomDockClearance = (
+                LocalBottomBarContentPadding.current - paddingValues.calculateBottomPadding()
+            ).coerceAtLeast(0.dp)
             val tabletMotionEnabled = com.android.purebilibili.core.ui.LocalComponentMotionEnabled.current &&
                 !com.android.purebilibili.core.ui.motion.rememberSystemReduceMotion()
             val tabletEntrance = remember(user.mid) {
@@ -2213,7 +2215,12 @@ private fun ProfileSpaceContent(
                         modifier = Modifier
                             .fillMaxSize()
                             .onGloballyPositioned { mobileFeedRootTopPx = it.boundsInRoot().top },
-                        contentPadding = PaddingValues(bottom = paddingValues.calculateBottomPadding() + 120.dp),
+                        contentPadding = PaddingValues(
+                            bottom = maxOf(
+                                paddingValues.calculateBottomPadding() + 24.dp,
+                                LocalBottomBarContentPadding.current + 24.dp,
+                            ),
+                        ),
                     ) {
                         item(key = "hero", contentType = "profile_hero") {
                             Box(
@@ -7460,12 +7467,12 @@ internal fun AccountSwitchDialog(
             }
         },
         confirmButton = {
-            AppTextButton(onClick = onAddAccount) {
+            com.android.purebilibili.core.ui.AppDialogAction(onClick = onAddAccount) {
                 AppText(stringResource(R.string.profile_add_account))
             }
         },
         dismissButton = {
-            AppTextButton(onClick = onDismiss) {
+            com.android.purebilibili.core.ui.AppDialogAction(onClick = onDismiss) {
                 AppText(stringResource(R.string.common_close))
             }
         }

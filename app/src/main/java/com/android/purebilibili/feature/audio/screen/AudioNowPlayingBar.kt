@@ -224,7 +224,13 @@ internal fun AudioNowPlayingBar(
     compactClickActionLabel: String = stringResource(R.string.w13_aud_compact_click_label),
     compactDiameterPx: (() -> Int)? = null,
 ) {
-    com.android.purebilibili.core.ui.components.ProvideAppElasticFeedback {
+    val hostThemeConfig = com.android.purebilibili.core.ui.LocalAppThemeConfig.current
+    androidx.compose.runtime.CompositionLocalProvider(
+        com.android.purebilibili.core.ui.LocalAppThemeConfig provides hostThemeConfig.copy(
+            liquidGlassEnabled = glassEnabled,
+        ),
+    ) {
+        com.android.purebilibili.core.ui.components.ProvideAppElasticFeedback {
         val configuration = LocalConfiguration.current
         val density = LocalDensity.current
         val screenWidthPx = remember(configuration.screenWidthDp, density) {
@@ -807,6 +813,7 @@ internal fun AudioNowPlayingBar(
                 }
             }
         }
+    }
     }
 }
 

@@ -94,6 +94,7 @@ private fun localizedAnimationSettingTitle(settingId: String): String {
             "animation.app_navigation_settings.miuix_transition_blur_enabled" -> R.string.animation_title_back_blur
             "animation.full_screen_swipe_back_enabled" -> R.string.animation_title_fullscreen_swipe_back
             "animation.video_free_drag_return_enabled" -> R.string.animation_title_video_free_drag_return
+            "animation.pager_swipe_sensitivity" -> R.string.animation_title_pager_swipe_sensitivity
             "animation.skeleton_breathing_enabled" -> R.string.animation_title_skeleton
             "animation.header_blur_enabled" -> R.string.animation_title_header_blur
             "animation.progressive_top_blur_enabled" -> R.string.animation_title_progressive_blur
@@ -319,6 +320,8 @@ private fun AnimationSettingsContent(
         .collectAsStateWithLifecycle(initialValue = false)
     val videoFreeDragReturnEnabled by remember(context) { SettingsManager.getVideoFreeDragReturnEnabled(context) }
         .collectAsStateWithLifecycle(initialValue = false)
+    val pagerSwipeSensitivity by remember(context) { SettingsManager.getPagerSwipeSensitivity(context) }
+        .collectAsStateWithLifecycle(initialValue = com.android.purebilibili.core.ui.common.PagerSwipeSensitivity.STANDARD)
     val effectiveEntranceSpec = rememberEffectiveEntranceMotionSpec()
     // 开关开着、但有效参数被降级为不动画 → 系统减弱动效在生效。
     val entranceDowngradedBySystem = uiEntranceAnimationEnabled && !effectiveEntranceSpec.animate
@@ -1021,6 +1024,40 @@ private fun AnimationSettingsContent(
                     AppPreferenceGroup {
                         com.android.purebilibili.feature.settings.ScrollFeedbackPreference()
                         AppPreferenceDivider()
+                        SettingsItemAnchor("animation.pager_swipe_sensitivity") {
+                            val pagerSwipeOptions = listOf(
+                                AppChoiceOption(
+                                    com.android.purebilibili.core.ui.common.PagerSwipeSensitivity.HIGH,
+                                    stringResource(R.string.animation_pager_swipe_high),
+                                ),
+                                AppChoiceOption(
+                                    com.android.purebilibili.core.ui.common.PagerSwipeSensitivity.STANDARD,
+                                    stringResource(R.string.animation_pager_swipe_standard),
+                                ),
+                                AppChoiceOption(
+                                    com.android.purebilibili.core.ui.common.PagerSwipeSensitivity.LOW,
+                                    stringResource(R.string.animation_pager_swipe_low),
+                                ),
+                                AppChoiceOption(
+                                    com.android.purebilibili.core.ui.common.PagerSwipeSensitivity.DISABLED,
+                                    stringResource(R.string.animation_pager_swipe_disabled),
+                                ),
+                            )
+                            AppSingleChoicePreference(
+                                icon = rememberSettingsSemanticIcon(SettingsIconRole.PAGER_SWIPE_SENSITIVITY),
+                                title = localizedAnimationSettingTitle("animation.pager_swipe_sensitivity"),
+                                subtitle = stringResource(R.string.animation_pager_swipe_sensitivity_summary),
+                                options = pagerSwipeOptions,
+                                selectedValue = pagerSwipeSensitivity,
+                                onValueChange = { sensitivity ->
+                                    scope.launch {
+                                        SettingsManager.setPagerSwipeSensitivity(context, sensitivity)
+                                    }
+                                },
+                                iconTint = AppContentColors.secondaryText(),
+                            )
+                        }
+                        AppPreferenceDivider()
                         SettingsItemAnchor("animation.ui_entrance_animation_enabled") {
                             AppSwitchPreference(
                                 icon = rememberSettingsSemanticIcon(SettingsIconRole.UI_ENTRANCE_ANIMATION),
@@ -1332,6 +1369,11 @@ private fun AnimationSettingsContent(
                     AppPreferenceDivider()
                     HapticScenePreference(enabled = true)
                 }
+            }
+            item(key = "animation_touch_diagnostics", contentType = "settings_diagnostics_card") {
+                com.android.purebilibili.feature.settings.HapticHardwareDiagnosticsCard(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
             }
         }
             //  提示

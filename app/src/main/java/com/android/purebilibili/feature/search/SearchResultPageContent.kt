@@ -1695,7 +1695,7 @@ private fun ExternalVideoSearch(reason: SearchEmptyStateReason, type: SearchType
         try {
             context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)))
         } catch (e: android.content.ActivityNotFoundException) {
-            android.widget.Toast.makeText(context, "未找到可用浏览器", android.widget.Toast.LENGTH_SHORT).show()
+            com.android.purebilibili.core.ui.AppStatusPillBus.showOrToast(context, "未找到可用浏览器")
         }
     }) { AppText("用必应搜索 B 站视频（将发送搜索词）") }
 }

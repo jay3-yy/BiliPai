@@ -183,6 +183,13 @@ fun TopicDetailScreen(
                 showSkeleton = showInitialSkeleton,
                 contentAvailable = state.details != null || state.items.isNotEmpty(),
             )
+            val topicSortTransitionModifier =
+                com.android.purebilibili.core.ui.components.rememberListSortBlurTransitionModifier(
+                    sortKey = state.selectedSortBy,
+                    scopeKey = topicId,
+                    direction = 1,
+                    loading = state.isSwitchingSort,
+                )
             LazyColumn(
                 state = listState,
                 contentPadding = PaddingValues(
@@ -198,6 +205,7 @@ fun TopicDetailScreen(
                 modifier = Modifier
                     .responsiveContentWidth(maxWidth = 960.dp)
                     .fillMaxSize()
+                    .then(topicSortTransitionModifier)
             ) {
                 when {
                     showInitialSkeleton -> {

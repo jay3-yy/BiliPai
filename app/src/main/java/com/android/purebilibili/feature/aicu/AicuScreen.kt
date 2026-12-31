@@ -208,7 +208,14 @@ internal fun AicuScreen(
             )
         },
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding).imePadding(), contentAlignment = Alignment.TopCenter) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .consumeWindowInsets(padding)
+                .imePadding(),
+            contentAlignment = Alignment.TopCenter,
+        ) {
             Column(
                 Modifier
                     .widthIn(max = com.android.purebilibili.core.util.resolveSingleColumnFeedMaxWidth())
@@ -217,8 +224,14 @@ internal fun AicuScreen(
                 if (state.consent == AicuConsentState.CHECKING) {
                     Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { AdaptiveLoadingIndicator() }
                 } else if (state.consent == AicuConsentState.ERROR) {
-                    AppText(state.consentError.orEmpty(), modifier = Modifier.padding(16.dp))
-                    AppTextButton(onClick = onRetryConsent, modifier = Modifier.heightIn(min = 48.dp)) { AppText(stringResource(R.string.w15_retry_load)) }
+                    com.android.purebilibili.core.ui.components.AppErrorState(
+                        title = state.consentError.orEmpty().ifBlank { stringResource(R.string.w15_retry_load) },
+                        modifier = Modifier.fillMaxSize(),
+                        primaryAction = com.android.purebilibili.core.ui.components.AppContentStateAction(
+                            label = stringResource(R.string.w15_retry_load),
+                            onClick = onRetryConsent,
+                        ),
+                    )
                 } else if (state.consent == AicuConsentState.ACCEPTED) {
                     AicuCategoryTabs(state.category, liquidEnabled, onCategoryChange)
                     val listState = rememberLazyListState()

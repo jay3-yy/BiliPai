@@ -512,13 +512,14 @@ internal fun MixedPlaylistDetailSheet(
             text = { AppText(stringResource(R.string.local_audio_delete_playlist_confirm_fmt, playlist.name)) },
             confirmButton = {
                 AppDialogAction(
+                    tone = com.android.purebilibili.core.ui.AppDialogActionTone.DESTRUCTIVE,
                     onClick = {
                         showDeleteConfirm = false
                         onDeletePlaylist()
                         onDismiss()
                     },
                 ) {
-                    AppText(stringResource(R.string.local_audio_delete_playlist), color = AppContentColors.error())
+                    AppText(stringResource(R.string.local_audio_delete_playlist))
                 }
             },
             dismissButton = {

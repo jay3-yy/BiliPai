@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -191,33 +193,44 @@ private fun HorizontalVideoCardInfo(
     trailingContent: (@Composable BoxScope.() -> Unit)?,
 ) {
     val spacing = HORIZONTAL_VIDEO_CARD_INFO_SPACING_DP.dp
-    Box(
+    Column(
         modifier = modifier.padding(top = infoPadding, bottom = infoPadding, end = infoPadding),
-        propagateMinConstraints = true,
+        verticalArrangement = Arrangement.SpaceBetween,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(spacing),
-                content = infoContent,
-            )
-            if (supportingContent != null) {
+            verticalArrangement = Arrangement.spacedBy(spacing),
+            content = infoContent,
+        )
+        if (supportingContent != null || trailingContent != null) {
+            if (trailingContent == null) {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(top = spacing),
                     verticalArrangement = Arrangement.spacedBy(spacing),
-                    content = supportingContent,
+                    content = supportingContent!!,
                 )
+            } else {
+                // 操作区与底部辅助信息并排占位，标题保持整行完整宽度，避免更多按钮遮挡作者或统计信息。
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = spacing),
+                    horizontalArrangement = Arrangement.spacedBy(spacing),
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    if (supportingContent != null) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(spacing),
+                            content = supportingContent,
+                        )
+                    } else {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+                    Box(
+                        contentAlignment = Alignment.BottomEnd,
+                        content = trailingContent,
+                    )
+                }
             }
-        }
-        // 菜单独立叠放，不把按钮宽度从作者行和统计行中整列扣除。
-        if (trailingContent != null) {
-            Box(
-                modifier = Modifier.align(Alignment.BottomEnd),
-                contentAlignment = Alignment.BottomEnd,
-                content = trailingContent,
-            )
         }
     }
 }

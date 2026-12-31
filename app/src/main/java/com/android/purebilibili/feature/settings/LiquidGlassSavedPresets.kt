@@ -175,7 +175,9 @@ internal fun LiquidGlassSavedPresets(modifier: Modifier = Modifier) {
             title = { AppText(localizedString(R.string.w16b_lg_pres_del_title, "删除预设？")) },
             text = { AppText(stringResource(R.string.w16b_lg_pres_del_msg_fmt, profile.name)) },
             confirmButton = {
-                AppDialogAction(onClick = {
+                AppDialogAction(
+                    tone = com.android.purebilibili.core.ui.AppDialogActionTone.DESTRUCTIVE,
+                    onClick = {
                     runOperation {
                         service.deleteLiquidGlassProfile(profile)
                         profiles = service.listLiquidGlassProfiles()

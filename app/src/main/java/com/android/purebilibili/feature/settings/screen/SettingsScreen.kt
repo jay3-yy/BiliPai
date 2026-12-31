@@ -805,9 +805,13 @@ fun SettingsScreen(
         // Layout Switching
         // 底栏从导航内容层采样，顶栏由设置脚手架提供自己的来源。
         Box(modifier = Modifier.fillMaxSize()) {
+            val settingsWindowWidthDp = com.android.purebilibili.core.util.LocalWindowSizeClass.current.widthDp.value.toInt()
+            val hasVerticalSeparatingHinge =
+                com.android.purebilibili.feature.settings.screen.rememberSettingsHasVerticalSeparatingHinge()
             if (shouldRenderSettingsSinglePaneContent(
-                    widthDp = configuration.screenWidthDp,
-                    forceSinglePaneContent = forceSinglePaneContent
+                    widthDp = settingsWindowWidthDp,
+                    forceSinglePaneContent = forceSinglePaneContent,
+                    hasVerticalSeparatingHinge = hasVerticalSeparatingHinge,
                 )
             ) {
                 MobileSettingsNavLayout(

@@ -493,6 +493,7 @@ fun BottomBarLiquidSegmentedControl(
                 MiuixNonGlassTabItemWidthMode.EQUAL_TO_LONGEST_LABEL
             } else MiuixNonGlassTabItemWidthMode.CONTENT,
             drawMiuixNonGlassTrack = drawMiuixNonGlassTrack,
+            dragSelectionEnabled = dragSelectionEnabled,
         )
         return@AppExactTouchTargets
     }
@@ -548,6 +549,7 @@ fun BottomBarLiquidSegmentedControl(
                     itemWidth = nativeItemWidth,
                     labelFontSize = effectiveLabelFontSize,
                     containerHorizontalPadding = horizontalPadding,
+                    dragSelectionEnabled = dragSelectionEnabled,
                     indicatorPositionProvider = indicatorPositionProvider,
                 )
             } else {
@@ -564,6 +566,7 @@ fun BottomBarLiquidSegmentedControl(
                     height = shellHeight,
                     labelFontSize = effectiveLabelFontSize,
                     containerHorizontalPadding = horizontalPadding,
+                    dragSelectionEnabled = dragSelectionEnabled,
                     compactMiuixWhenTwoOptions = compactMiuixWhenTwoOptions,
                     allowLabelOverflow = allowNativeLabelOverflow,
                     indicatorPresentation = nativeIndicatorPresentation,

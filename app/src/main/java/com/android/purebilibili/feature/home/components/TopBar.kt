@@ -3074,7 +3074,7 @@ private fun LightweightTopTabItem(
     val uiStyle = LocalAppUiStyle.current
     val isDarkTheme = resolveBottomBarDarkTheme(AppSurfaceTokens.background())
     val isMiuixNonGlass = com.android.purebilibili.core.ui.isMiuixNonGlassEnabled()
-    val miuixContainerColor = if (isMiuixNonGlass) top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.surfaceContainer else Color.Transparent
+    val miuixContainerColor = if (isMiuixNonGlass) AppSurfaceTokens.surfaceContainer() else Color.Transparent
     val readSelectionFraction = selectionFractionProvider ?: { selectionFraction }
     val selected by remember(index, selectedIndex, selectionFractionProvider, selectionFraction) {
         derivedStateOf {
@@ -3094,7 +3094,7 @@ private fun LightweightTopTabItem(
     )
     val selectedColor = when {
         skinPlainStyle -> skinPlainContentColor ?: colorScheme.onSurface
-        isMiuixNonGlass -> top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.onBackground
+        isMiuixNonGlass -> AppSurfaceTokens.onSurface()
         uiStyle == AppUiStyle.MIUIX -> colorScheme.onSurface
         presentation == AppTopTabPresentation.MOVING_CAPSULE ->
             resolveIosTopTabSelectedContentColor(colorScheme, uiStyle)

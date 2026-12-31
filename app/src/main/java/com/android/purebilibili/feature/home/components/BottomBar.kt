@@ -4073,7 +4073,7 @@ internal fun rememberFloatingBottomBarSelectionColors(
     val nativeSelectionColors = AppInteractionColors.rememberMaterialNavigationSelection()
     val baseSelectedColor = when {
         useNativeMiuixNavigation -> nativeNavigationColors?.selectedContent
-            ?: top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.onSurfaceContainer
+            ?: AppSurfaceTokens.onSurface()
         themedMd3Selection -> nativeSelectionColors.contentColor
         else -> AppContentColors.selectionAccent(glassEnabled)
     }
@@ -6479,12 +6479,19 @@ private fun BottomBarReminderBadge(
     val isDot = badgeText == "•"
     Box(
         modifier = modifier
-            .size(if (isDot) 7.dp else 18.dp)
+            .then(
+                if (isDot) {
+                    Modifier.size(7.dp)
+                } else {
+                    Modifier.defaultMinSize(minWidth = 18.dp, minHeight = 18.dp)
+                },
+            )
             .background(iOSRed, CircleShape)
-            .border(1.dp, AppSurfaceTokens.cardContainer(), CircleShape),
+            .border(1.dp, AppSurfaceTokens.cardContainer(), CircleShape)
+            .then(if (isDot) Modifier else Modifier.padding(horizontal = 4.dp, vertical = 1.dp)),
         contentAlignment = Alignment.Center,
     ) {
-        // 红点模式直接画实心圆；数字模式限制为 99+，保持等宽等高的正圆。
+        // 红点模式画实心圆；数字模式保持最小 18dp 胶囊并在大字号下随内容延展避免裁切。
         if (!isDot) {
             AppText(
                 text = badgeText,
@@ -6492,9 +6499,10 @@ private fun BottomBarReminderBadge(
                 color = OpticalContrastPalette.Highlight,
                 style = appTabularNumberTextStyle(),
                 fontSize = 9.sp,
-                lineHeight = 10.sp,
+                lineHeight = 11.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
+                softWrap = false,
             )
         }
     }

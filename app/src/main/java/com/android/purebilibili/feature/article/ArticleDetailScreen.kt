@@ -13,7 +13,7 @@ import androidx.compose.foundation.clickable
 import com.android.purebilibili.core.ui.components.appHorizontalScroll as horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.selection.SelectionContainer
+import com.android.purebilibili.core.ui.common.AppSelectionContainer as SelectionContainer
 import com.android.purebilibili.core.ui.components.AppLazyColumn as LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -104,6 +104,9 @@ import com.android.purebilibili.navigation3.rememberSystemWindowNavigationContro
 import com.android.purebilibili.core.ui.components.appDesktopFocusableItemVisuals
 import com.android.purebilibili.feature.video.ui.components.detectReplyLinkGestures
 import com.android.purebilibili.feature.video.ui.components.replyLinkAt
+import com.android.purebilibili.feature.video.ui.components.replyRichTextSemantics
+import com.android.purebilibili.feature.video.ui.components.stripLinkAnnotations
+import com.android.purebilibili.feature.video.ui.components.withSourceText
 import com.android.purebilibili.feature.web.PublicWebLinkText
 
 private const val ARTICLE_BANNER_CORNER_RADIUS_DP = 20f
@@ -1060,28 +1063,36 @@ private fun ArticleSelectableText(
 ) {
     var textLayoutResult by remember(text) { mutableStateOf<TextLayoutResult?>(null) }
     val opensLinks = onLinkClick != null && text.getLinkAnnotations(0, text.length).isNotEmpty()
+    val renderText = remember(text, opensLinks) {
+        if (opensLinks) text.stripLinkAnnotations() else text
+    }
     val linkModifier = if (opensLinks) {
-        Modifier.pointerInput(text) {
-            detectReplyLinkGestures(
-                linkAt = { position -> textLayoutResult?.replyLinkAt(position) },
-                onLinkClick = { link -> link.linkInteractionListener?.onClick(link) },
-                onLongPress = {},
+        Modifier
+            .replyRichTextSemantics(
+                source = text,
+                layoutResultProvider = { textLayoutResult?.withSourceText(text) },
             )
-        }
+            .pointerInput(text) {
+                detectReplyLinkGestures(
+                    linkAt = { position -> textLayoutResult?.replyLinkAt(position, text) },
+                    onLinkClick = { link -> link.linkInteractionListener?.onClick(link) },
+                    onLongPress = null,
+                )
+            }
     } else {
         Modifier
     }
     SelectionContainer {
         PublicWebLinkText(text) { previewModifier, onPreviewTextLayout ->
             AppText(
-                text = text,
+                text = renderText,
                 style = style,
                 color = color,
                 fontWeight = fontWeight,
                 modifier = modifier.then(linkModifier).then(previewModifier),
                 onTextLayout = { layout ->
                     textLayoutResult = layout
-                    onPreviewTextLayout(layout)
+                    onPreviewTextLayout(layout.withSourceText(text))
                 },
             )
         }

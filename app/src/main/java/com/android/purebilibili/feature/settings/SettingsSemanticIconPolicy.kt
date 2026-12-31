@@ -50,6 +50,7 @@ internal enum class SettingsIconRole(
     PREVIEW_IMAGE_ROTATE(R.drawable.ic_settings_rotation_sensitivity_24),
     PROFILE_SPACE_PULL_EXPAND_FULL_IMAGE(R.drawable.ms_open_in_full_24, R.drawable.ph_arrows_out_24),
     SCROLL_FEEDBACK(R.drawable.ic_settings_scroll_feedback_24),
+    PAGER_SWIPE_SENSITIVITY(R.drawable.ms_swipe_24, R.drawable.ph_arrows_left_right_24),
     PLAYER_CONTROLS_TIMEOUT(R.drawable.ic_settings_player_controls_timeout_24),
     REFRESH_LOCATOR_BUTTON(R.drawable.ph_crosshair_simple_24),
     REFRESH_LOCATOR_DURATION(R.drawable.ic_settings_refresh_locator_duration_24),

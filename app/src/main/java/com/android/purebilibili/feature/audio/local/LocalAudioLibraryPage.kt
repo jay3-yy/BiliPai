@@ -18,10 +18,12 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Album
@@ -78,12 +80,14 @@ import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.feature.audio.screen.ListenSectionLastPlayedCard
 import com.android.purebilibili.feature.audio.screen.ListenVideoLayout
 import com.android.purebilibili.feature.audio.screen.MusicPlayerIcons
+import com.android.purebilibili.feature.audio.screen.resolveListenVideoBottomPaddingDp
 
 @Composable
 internal fun LocalAudioLibraryPage(
     state: LocalAudioUiState,
     filterQuery: String,
     layout: ListenVideoLayout,
+    isCompactHeight: Boolean = false,
     lastPlayed: ListenSectionLastPlayed? = null,
     onResumeLastPlayed: (ListenSectionLastPlayed) -> Unit = {},
     onClearFilter: () -> Unit,
@@ -111,6 +115,7 @@ internal fun LocalAudioLibraryPage(
     if (showOnboarding) {
         LocalAudioOnboardingCard(
             permissionDenied = state.permissionDenied,
+            isCompactHeight = isCompactHeight,
             onRequestScanDevice = onRequestScanDevice,
             onPickFolder = onPickFolder,
             onOpenAppSettings = onOpenAppSettings,
@@ -172,6 +177,7 @@ internal fun LocalAudioLibraryPage(
                 LocalAudioTrackList(
                     tracks = filteredTracks,
                     unknownArtist = unknownArtist,
+                    isCompactHeight = isCompactHeight,
                     onTrackClick = { index -> onPlayTracks(filteredTracks, index, false) },
                     onTrackActions = onTrackActions,
                     modifier = Modifier.weight(1f),
@@ -182,6 +188,7 @@ internal fun LocalAudioLibraryPage(
                 LocalAudioGroupCollection(
                     items = folders,
                     layout = layout,
+                    isCompactHeight = isCompactHeight,
                     keySelector = LocalAudioFolderGroup::key,
                     titleSelector = LocalAudioFolderGroup::name,
                     subtitleSelector = { group ->
@@ -200,6 +207,7 @@ internal fun LocalAudioLibraryPage(
                 LocalAudioGroupCollection(
                     items = albums,
                     layout = layout,
+                    isCompactHeight = isCompactHeight,
                     keySelector = LocalAudioAlbumGroup::key,
                     titleSelector = LocalAudioAlbumGroup::title,
                     subtitleSelector = { group ->
@@ -220,6 +228,7 @@ internal fun LocalAudioLibraryPage(
                 LocalAudioGroupCollection(
                     items = artists,
                     layout = layout,
+                    isCompactHeight = isCompactHeight,
                     keySelector = LocalAudioArtistGroup::key,
                     titleSelector = LocalAudioArtistGroup::name,
                     subtitleSelector = { group ->
@@ -240,46 +249,60 @@ internal fun LocalAudioLibraryPage(
 @Composable
 private fun LocalAudioOnboardingCard(
     permissionDenied: Boolean,
+    isCompactHeight: Boolean,
     onRequestScanDevice: () -> Unit,
     onPickFolder: () -> Unit,
     onOpenAppSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val bottomClearance = maxOf(120.dp, LocalBottomBarContentPadding.current)
+    val bottomClearance = resolveListenVideoBottomPaddingDp(
+        bottomDockClearanceDp = LocalBottomBarContentPadding.current.value,
+        isCompactHeight = isCompactHeight,
+    ).dp
     Box(
         modifier = modifier
             .fillMaxSize()
-            .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = bottomClearance),
+            .verticalScroll(rememberScrollState())
+            .padding(
+                start = 20.dp,
+                end = 20.dp,
+                top = if (isCompactHeight) 8.dp else 16.dp,
+                bottom = bottomClearance,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         AppSurface(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .widthIn(max = 520.dp)
+                .fillMaxWidth(),
             shape = AppShapes.borderedContainer(ContainerLevel.Card),
             color = AppSurfaceTokens.surface().copy(alpha = 0.72f),
             border = BorderStroke(1.dp, AppContentColors.primaryText().copy(alpha = 0.12f)),
         ) {
             Column(
-                modifier = Modifier.padding(24.dp),
+                modifier = Modifier.padding(if (isCompactHeight) 16.dp else 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 8.dp else 12.dp),
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(56.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    AppIcon(
-                        imageVector = Icons.Filled.LibraryMusic,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(28.dp),
-                    )
+                if (!isCompactHeight) {
+                    Box(
+                        modifier = Modifier
+                            .size(56.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        AppIcon(
+                            imageVector = Icons.Filled.LibraryMusic,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(28.dp),
+                        )
+                    }
                 }
                 AppText(
                     text = stringResource(R.string.local_audio_onboarding_title),
-                    style = MaterialTheme.typography.titleLarge,
+                    style = if (isCompactHeight) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                 )
                 AppText(
@@ -294,28 +317,66 @@ private fun LocalAudioOnboardingCard(
                         color = AppContentColors.error(),
                     )
                 }
-                Spacer(Modifier.height(4.dp))
-                AppButton(
-                    onClick = onRequestScanDevice,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp),
-                ) {
-                    AppText(stringResource(R.string.local_audio_scan_device_btn))
-                }
-                AppOutlinedButton(
-                    onClick = onPickFolder,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp),
-                ) {
-                    AppIcon(
-                        imageVector = Icons.Outlined.FolderOpen,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    AppText(stringResource(R.string.local_audio_pick_folder_btn))
+                if (isCompactHeight) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        AppButton(
+                            onClick = onRequestScanDevice,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp),
+                        ) {
+                            AppText(
+                                text = stringResource(R.string.local_audio_scan_device_btn),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        AppOutlinedButton(
+                            onClick = onPickFolder,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp),
+                        ) {
+                            AppIcon(
+                                imageVector = Icons.Outlined.FolderOpen,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            AppText(
+                                text = stringResource(R.string.local_audio_pick_folder_btn),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                } else {
+                    Spacer(Modifier.height(4.dp))
+                    AppButton(
+                        onClick = onRequestScanDevice,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp),
+                    ) {
+                        AppText(stringResource(R.string.local_audio_scan_device_btn))
+                    }
+                    AppOutlinedButton(
+                        onClick = onPickFolder,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp),
+                    ) {
+                        AppIcon(
+                            imageVector = Icons.Outlined.FolderOpen,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        AppText(stringResource(R.string.local_audio_pick_folder_btn))
+                    }
                 }
                 AppText(
                     text = stringResource(R.string.local_audio_pick_folder_hint),
@@ -512,11 +573,15 @@ private fun LocalAudioSubTabStrip(
 private fun LocalAudioTrackList(
     tracks: List<LocalAudioTrack>,
     unknownArtist: String,
+    isCompactHeight: Boolean,
     onTrackClick: (Int) -> Unit,
     onTrackActions: (LocalAudioTrack) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val bottomClearance = maxOf(120.dp, LocalBottomBarContentPadding.current)
+    val bottomClearance = resolveListenVideoBottomPaddingDp(
+        bottomDockClearanceDp = LocalBottomBarContentPadding.current.value,
+        isCompactHeight = isCompactHeight,
+    ).dp
     AppLazyColumn(
         state = rememberStatusBarLazyListState(),
         modifier = modifier.fillMaxWidth(),
@@ -583,6 +648,7 @@ private fun LocalAudioTrackList(
 private fun <T> LocalAudioGroupCollection(
     items: List<T>,
     layout: ListenVideoLayout,
+    isCompactHeight: Boolean,
     keySelector: (T) -> String,
     titleSelector: (T) -> String,
     subtitleSelector: @Composable (T) -> String,
@@ -593,7 +659,10 @@ private fun <T> LocalAudioGroupCollection(
     onQuickPlay: (T) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val bottomClearance = maxOf(120.dp, LocalBottomBarContentPadding.current)
+    val bottomClearance = resolveListenVideoBottomPaddingDp(
+        bottomDockClearanceDp = LocalBottomBarContentPadding.current.value,
+        isCompactHeight = isCompactHeight,
+    ).dp
     val contentPadding = PaddingValues(start = 20.dp, top = 8.dp, end = 20.dp, bottom = bottomClearance)
     if (layout == ListenVideoLayout.WIDE_GRID) {
         AppLazyVerticalGrid(
@@ -984,13 +1053,14 @@ internal fun LocalAudioManageSheet(
             text = { AppText(stringResource(R.string.local_audio_clear_confirm_msg)) },
             confirmButton = {
                 AppDialogAction(
+                    tone = com.android.purebilibili.core.ui.AppDialogActionTone.DESTRUCTIVE,
                     onClick = {
                         showClearConfirm = false
                         onClearAll()
                         onDismiss()
                     },
                 ) {
-                    AppText(stringResource(R.string.local_audio_clear_all), color = AppContentColors.error())
+                    AppText(stringResource(R.string.local_audio_clear_all))
                 }
             },
             dismissButton = {

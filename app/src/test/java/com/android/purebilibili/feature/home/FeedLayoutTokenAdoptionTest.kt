@@ -56,9 +56,9 @@ class FeedLayoutTokenAdoptionTest {
             "src/main/java/com/android/purebilibili/feature/home/HomeScreen.kt" to
                 "resolveHomeFeedMaxContentWidth()",
             "src/main/java/com/android/purebilibili/feature/list/CommonListScreen.kt" to
-                "resolveVideoListColumns(",
+                "resolvePersonalListDefaultColumns(",
             "src/main/java/com/android/purebilibili/feature/watchlater/WatchLaterScreen.kt" to
-                "resolveVideoListColumns(",
+                "resolvePersonalListDefaultColumns(",
             "src/main/java/com/android/purebilibili/feature/following/FollowingListScreen.kt" to
                 "resolveFollowingBatchGroupDialogMaxHeight()",
         )

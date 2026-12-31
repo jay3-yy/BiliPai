@@ -669,7 +669,9 @@ private fun SubscriptionFeedSettings(modifier: Modifier = Modifier) {
             title = { AppText(stringResource(R.string.w15_sub_del_selected_title)) },
             text = { AppText(stringResource(R.string.w15_sub_del_selected_desc_fmt, selectedIds.size)) },
             confirmButton = {
-                AppDialogAction(onClick = {
+                AppDialogAction(
+                    tone = com.android.purebilibili.core.ui.AppDialogActionTone.DESTRUCTIVE,
+                    onClick = {
                     // 固定本次删除目标，避免下面清空选择后协程读取到空集合。
                     val idsToRemove = selectedIds.toSet()
                     val removedUrls = feeds.filter { it.id in idsToRemove }.map { it.url }.toSet()

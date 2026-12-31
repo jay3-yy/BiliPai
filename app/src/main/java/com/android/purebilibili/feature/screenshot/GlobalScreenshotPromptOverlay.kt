@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -256,7 +257,7 @@ fun GlobalScreenshotPromptOverlay(
                                 onClick = onShare,
                                 enabled = !busy,
                                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                                modifier = Modifier.height(34.dp),
+                                modifier = Modifier.heightIn(min = 36.dp),
                             ) {
                                 AppText(
                                     text = stringResource(if (busy) R.string.w15_generating_dots else R.string.w15_share),
@@ -269,7 +270,7 @@ fun GlobalScreenshotPromptOverlay(
                                 onClick = onSave,
                                 enabled = !busy,
                                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                                modifier = Modifier.height(34.dp),
+                                modifier = Modifier.heightIn(min = 36.dp),
                             ) {
                                 AppText(
                                     text = stringResource(R.string.w15_save),

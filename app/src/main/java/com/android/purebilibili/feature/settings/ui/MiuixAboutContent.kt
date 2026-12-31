@@ -103,7 +103,7 @@ internal fun miuixAboutBackground(
     scrollProgress: () -> Float = { 0f },
     motionAllowed: Boolean = true,
 ): Modifier {
-    val background = MiuixTheme.colorScheme.background
+    val background = com.android.purebilibili.core.ui.AppSurfaceTokens.background()
     val dark = background.luminance() < 0.5f
     val palette = when (settings.mode) {
         AboutBackgroundMode.DEFAULT -> return miuixAmbientGradientBackground(
@@ -230,7 +230,7 @@ internal fun MiuixAboutWordmark(
     modifier: Modifier = Modifier,
 ) {
     val nameColor = lerp(
-        MiuixTheme.colorScheme.onBackground,
+        com.android.purebilibili.core.ui.AppSurfaceTokens.onSurface(),
         MaterialTheme.colorScheme.primary,
         0.82f,
     )
@@ -296,14 +296,14 @@ internal fun MiuixAboutOverview(
                         text = "$versionName (${BuildConfig.VERSION_CODE})",
                         tapToCopyEnabled = false,
                         style = MaterialTheme.typography.bodyLarge,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        color = com.android.purebilibili.core.ui.AppContentColors.secondaryText(),
                     )
                     versionHint?.let {
                         AppText(
                             text = it,
                             tapToCopyEnabled = false,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            color = com.android.purebilibili.core.ui.AppContentColors.secondaryText(),
                         )
                     }
                 }

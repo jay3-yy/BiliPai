@@ -43,6 +43,7 @@ import com.android.purebilibili.core.ui.components.AppPreference
 import com.android.purebilibili.core.ui.components.AppPreferenceDivider
 import com.android.purebilibili.core.ui.components.AppPreferenceGroup
 import com.android.purebilibili.core.ui.components.AppPreferenceSectionTitle
+import com.android.purebilibili.core.ui.components.AppTextButton
 import com.android.purebilibili.core.ui.components.AppSwitchPreference
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextField
@@ -437,7 +438,7 @@ fun WebDavBackupScreen(
                                             } else {
                                                 rememberSettingsVector(R.drawable.ph_eye_24, R.drawable.ms_visibility_24)
                                             },
-                                            contentDescription = null,
+                                            contentDescription = if (passwordVisible) "隐藏密码" else "显示密码",
                                         )
                                     }
                                 },
@@ -567,13 +568,25 @@ fun WebDavBackupScreen(
             onDismissRequest = { selectedRemoteEntry = null },
             title = { AppText(stringResource(R.string.w16a_wd_manage_snap), fontWeight = FontWeight.Bold) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     AppText(entry.fileName, fontWeight = FontWeight.Medium)
                     AppText(
                         "${formatBackupTimestamp(entry.lastModifiedEpochMs)} · ${formatBackupSize(entry.sizeBytes)}",
                         color = AppContentColors.secondaryText(),
                     )
                     AppText(stringResource(R.string.w16a_wd_snap_rest_msg_fmt, scopeSummary))
+                    AppTextButton(
+                        onClick = {
+                            selectedRemoteEntry = null
+                            pendingDeleteRemoteEntry = entry
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        AppText(
+                            text = stringResource(R.string.w11_delete),
+                            color = AppContentColors.error(),
+                        )
+                    }
                 }
             },
             confirmButton = {
@@ -587,26 +600,8 @@ fun WebDavBackupScreen(
                 }
             },
             dismissButton = {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    AppDialogAction(
-                        onClick = {
-                            selectedRemoteEntry = null
-                            pendingDeleteRemoteEntry = entry
-                        },
-                        modifier = Modifier.weight(1f),
-                        tone = com.android.purebilibili.core.ui.AppDialogActionTone.DESTRUCTIVE,
-                    ) {
-                        AppText(stringResource(R.string.w11_delete))
-                    }
-                    AppDialogAction(
-                        onClick = { selectedRemoteEntry = null },
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        AppText(cancelLabel)
-                    }
+                AppDialogAction(onClick = { selectedRemoteEntry = null }) {
+                    AppText(cancelLabel)
                 }
             },
         )

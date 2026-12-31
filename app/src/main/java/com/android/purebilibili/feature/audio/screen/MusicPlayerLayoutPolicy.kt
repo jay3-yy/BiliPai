@@ -104,7 +104,9 @@ internal fun resolveMusicPlayerLayout(
             MusicPlayerLayout.COMPACT_PAGER
         }
     }
-    widthDp >= 600 && widthDp > heightDp && heightDp < 480 -> MusicPlayerLayout.COMPACT_LANDSCAPE
+    widthDp >= 600 && widthDp > heightDp && !hasRoomForTwoPanes(widthDp, heightDp, fontScale) -> {
+        MusicPlayerLayout.COMPACT_LANDSCAPE
+    }
     preference == MusicPlayerLayoutPreference.TABLETOP && heightDp >= 560 -> {
         MusicPlayerLayout.TABLETOP
     }
@@ -266,5 +268,40 @@ internal fun resolveMusicArtworkSizeDp(
             285
         )
         MusicPlayerLayout.PIP_ARTWORK -> minOf(availableWidthDp, availableHeightDp)
+    }
+}
+
+/**
+ * 手机横屏双栏左侧封面宽度：
+ * - 常规播控态优先填满左半区并与右侧控制区垂直居中对齐；宽屏卡片按 16:10 比例给足宽度，
+ *   方形/黑胶按可用高度封顶避免撞顶栏或底边。
+ * - 展开右侧歌词时，左侧下方需容纳迷你进度条与 56dp 播放键，按剩余高度收敛封面尺寸。
+ */
+internal fun resolveCompactLandscapeArtworkWidthDp(
+    paneWidthDp: Int,
+    paneHeightDp: Int,
+    coverStyle: MusicCoverStyle,
+    showLyricsControls: Boolean,
+): Int {
+    if (paneWidthDp <= 0 || paneHeightDp <= 0) return 0
+    val isWidescreenCard = coverStyle == MusicCoverStyle.APPLE_MUSIC_CARD
+    return if (showLyricsControls) {
+        val artworkHeightBudget = (paneHeightDp - 124).coerceAtLeast(96)
+        val maxByHeight = if (isWidescreenCard) {
+            (artworkHeightBudget * 1.55f).toInt()
+        } else {
+            artworkHeightBudget
+        }
+        val ceiling = if (isWidescreenCard) 268 else 220
+        minOf(paneWidthDp, maxByHeight, ceiling).coerceAtLeast(120)
+    } else {
+        val artworkHeightBudget = (paneHeightDp - 16).coerceAtLeast(140)
+        val maxByHeight = if (isWidescreenCard) {
+            (artworkHeightBudget * 1.55f).toInt()
+        } else {
+            artworkHeightBudget
+        }
+        val ceiling = if (isWidescreenCard) 340 else 268
+        minOf(paneWidthDp, maxByHeight, ceiling).coerceAtLeast(140)
     }
 }

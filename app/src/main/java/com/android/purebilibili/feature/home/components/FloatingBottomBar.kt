@@ -232,9 +232,9 @@ class FloatingBottomBarColors(
 object FloatingBottomBarDefaults {
     @Composable
     fun colors(
-        containerColor: Color = MiuixTheme.colorScheme.surfaceContainer,
-        indicatorColor: Color = MiuixTheme.colorScheme.primary,
-        contentColor: Color = MiuixTheme.colorScheme.onSurface,
+        containerColor: Color = com.android.purebilibili.core.ui.AppSurfaceTokens.surfaceContainer(),
+        indicatorColor: Color = com.android.purebilibili.core.ui.AppSurfaceTokens.primary(),
+        contentColor: Color = com.android.purebilibili.core.ui.AppSurfaceTokens.onSurface(),
         activeContentColor: Color = indicatorColor
     ): FloatingBottomBarColors = FloatingBottomBarColors(
         containerColor = containerColor,

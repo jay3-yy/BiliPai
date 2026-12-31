@@ -65,22 +65,14 @@ fun WelcomeDialog(githubUrl: String, onConfirm: () -> Unit) {
  */
 @Composable
 fun ErrorState(message: String, onRetry: () -> Unit) {
-    Box(
+    com.android.purebilibili.core.ui.components.AppErrorState(
+        title = message,
         modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            AppText(text = message, color = AppContentColors.error())
-            Spacer(modifier = Modifier.height(AppSpacingTokens.Large))
-            AppButton(
-                onClick = onRetry,
-                colors = ButtonDefaults.buttonColors(containerColor = resolveFilledButtonContainerColor(MaterialTheme.colorScheme),
-contentColor = resolveFilledButtonContentColor(MaterialTheme.colorScheme))
-            ) {
-                AppText(stringResource(R.string.w8h_retry))
-            }
-        }
-    }
+        primaryAction = com.android.purebilibili.core.ui.components.AppContentStateAction(
+            label = stringResource(R.string.w8h_retry),
+            onClick = onRetry,
+        ),
+    )
 }
 
 // ==========================================

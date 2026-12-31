@@ -10,6 +10,12 @@ import com.android.purebilibili.core.ui.AppContentColors
 
 import com.android.purebilibili.navigation.animatePagerSelection
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,6 +26,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,10 +36,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import com.android.purebilibili.core.ui.common.verticalPriorityHorizontalPagerSwipe
 import com.android.purebilibili.core.ui.components.AppLazyColumn as LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import com.android.purebilibili.core.ui.components.AppLazyVerticalGrid as LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import com.android.purebilibili.core.ui.components.AppHorizontalPager as HorizontalPager
@@ -41,9 +50,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Person
 import com.android.purebilibili.core.ui.components.AppButton
 import com.android.purebilibili.core.ui.components.AppCircularProgressIndicator
+import com.android.purebilibili.core.ui.components.AppDropdownMenu
+import com.android.purebilibili.core.ui.components.AppDropdownMenuItem
+import com.android.purebilibili.core.ui.components.AppGlassMenuAnchor
 import com.android.purebilibili.core.ui.AdaptiveLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import com.android.purebilibili.core.ui.components.AppIcon
@@ -898,7 +911,19 @@ internal fun ListenVideoScreen(
     BoxWithConstraints(
         modifier = modifier.fillMaxSize()
     ) {
-        val layout = resolveListenVideoLayout(maxWidth.value.toInt())
+        val availableWidthDp = maxWidth.value.toInt()
+        val availableHeightDp = maxHeight.value.toInt()
+        val layout = resolveListenVideoLayout(availableWidthDp)
+        val isCompactHeight = isCompactHeightListenVideo(availableHeightDp)
+        val useDetailSidePane = shouldShowListenVideoDetailSidePane(availableWidthDp, availableHeightDp)
+        val collapseHeaderSecondaryActions = shouldCollapseListenVideoHeaderActions(availableWidthDp)
+        val maxContentWidthDp = resolveListenVideoMaxContentWidthDp(availableWidthDp)
+        val hasSelectedDetail = state.selectedTitle.isNotBlank()
+
+        BackHandler(enabled = useDetailSidePane && hasSelectedDetail) {
+            onCloseDetail()
+        }
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -907,6 +932,15 @@ internal fun ListenVideoScreen(
         )
         Column(
             modifier = Modifier
+                .then(
+                    if (maxContentWidthDp != null) {
+                        Modifier
+                            .widthIn(max = maxContentWidthDp.dp)
+                            .align(Alignment.TopCenter)
+                    } else {
+                        Modifier
+                    }
+                )
                 .fillMaxSize()
                 .statusBarsPadding()
         ) {
@@ -916,6 +950,9 @@ internal fun ListenVideoScreen(
                 isSearchExpanded = isSearchExpanded,
                 hasActiveFilter = filterQuery.isNotBlank(),
                 sleepTimerActive = sleepTimerActive,
+                isCompactHeight = isCompactHeight,
+                isWideLayout = layout == ListenVideoLayout.WIDE_GRID,
+                collapseSecondaryActions = collapseHeaderSecondaryActions,
                 onNowPlayingClick = onNowPlayingClick,
                 onToggleSearch = {
                     if (isSearchExpanded) {
@@ -931,7 +968,10 @@ internal fun ListenVideoScreen(
                 onOpenHistory = onOpenHistory,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 12.dp)
+                    .padding(
+                        horizontal = 20.dp,
+                        vertical = if (isCompactHeight) 6.dp else 12.dp,
+                    )
             )
             if (isSearchExpanded) {
                 AppOutlinedTextField(
@@ -939,7 +979,7 @@ internal fun ListenVideoScreen(
                     onValueChange = { filterQuery = it },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 20.dp, end = 20.dp, bottom = 10.dp),
+                        .padding(start = 20.dp, end = 20.dp, bottom = if (isCompactHeight) 6.dp else 10.dp),
                     placeholderText = stringResource(R.string.w13_aud_filter_hint),
                     singleLine = true,
                     leadingIcon = {
@@ -983,79 +1023,131 @@ internal fun ListenVideoScreen(
                     isScrollInProgressProvider = { pagerState.isScrollInProgress },
                     externalPagerMotionEffectsEnabled = true,
                 )
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(if (isCompactHeight) 4.dp else 8.dp))
             }
-            HorizontalPager(
-                state = pagerState,
-                userScrollEnabled = false,
-                modifier = Modifier.weight(1f)
-                    .verticalPriorityHorizontalPagerSwipe(pagerState),
-            ) { page ->
-                val pageSection = visibleSections.getOrElse(page) { sectionPrefs.defaultSection }
-                ListenVideoPage(
-                    section = pageSection,
-                    state = state,
-                    localState = localState,
-                    localLastPlayed = localLastPlayed,
-                    playlistLastPlayed = playlistLastPlayed,
-                    onResumeLocalLastPlayed = onResumeLocalLastPlayed,
-                    onResumePlaylistLastPlayed = onResumePlaylistLastPlayed,
-                    filteredPlaylists = filteredPlaylists,
-                    filteredAlbums = filteredAlbums,
-                    filteredArtists = filteredArtists,
-                    filterQuery = filterQuery,
-                    onClearFilter = { filterQuery = "" },
-                    layout = layout,
-                    onPlaylistSelected = onPlaylistSelected,
-                    onPlaylistQuickPlay = onPlaylistQuickPlay,
-                    onMixedPlaylistSelected = onMixedPlaylistSelected,
-                    onMixedPlaylistQuickPlay = onMixedPlaylistQuickPlay,
-                    onCreateMixedPlaylist = onCreateMixedPlaylist,
-                    onImportExternalPlaylist = onImportExternalPlaylist,
-                    onAlbumCoverNeeded = onAlbumCoverNeeded,
-                    onAlbumSelected = onAlbumSelected,
-                    onAlbumQuickPlay = onAlbumQuickPlay,
-                    onArtistSelected = onArtistSelected,
-                    onArtistQuickPlay = onArtistQuickPlay,
-                    onLocalRequestScanDevice = onLocalRequestScanDevice,
-                    onLocalPickFolder = onLocalPickFolder,
-                    onLocalOpenAppSettings = onLocalOpenAppSettings,
-                    onLocalCancelScan = onLocalCancelScan,
-                    onLocalSelectBrowseTab = onLocalSelectBrowseTab,
-                    onLocalOpenManage = onLocalOpenManage,
-                    onLocalPlayTracks = onLocalPlayTracks,
-                    onLocalOpenGroup = onLocalOpenGroup,
-                    onLocalTrackActions = onLocalTrackActions,
-                    onRetryIndex = onRetryIndex,
-                    onRefresh = onRefresh,
-                    onLogin = onLogin,
-                    modifier = Modifier.fillMaxSize()
-                )
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            ) {
+                HorizontalPager(
+                    state = pagerState,
+                    userScrollEnabled = false,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .verticalPriorityHorizontalPagerSwipe(pagerState),
+                ) { page ->
+                    val pageSection = visibleSections.getOrElse(page) { sectionPrefs.defaultSection }
+                    ListenVideoPage(
+                        section = pageSection,
+                        state = state,
+                        localState = localState,
+                        localLastPlayed = localLastPlayed,
+                        playlistLastPlayed = playlistLastPlayed,
+                        onResumeLocalLastPlayed = onResumeLocalLastPlayed,
+                        onResumePlaylistLastPlayed = onResumePlaylistLastPlayed,
+                        filteredPlaylists = filteredPlaylists,
+                        filteredAlbums = filteredAlbums,
+                        filteredArtists = filteredArtists,
+                        filterQuery = filterQuery,
+                        onClearFilter = { filterQuery = "" },
+                        layout = layout,
+                        isCompactHeight = isCompactHeight,
+                        onPlaylistSelected = onPlaylistSelected,
+                        onPlaylistQuickPlay = onPlaylistQuickPlay,
+                        onMixedPlaylistSelected = onMixedPlaylistSelected,
+                        onMixedPlaylistQuickPlay = onMixedPlaylistQuickPlay,
+                        onCreateMixedPlaylist = onCreateMixedPlaylist,
+                        onImportExternalPlaylist = onImportExternalPlaylist,
+                        onAlbumCoverNeeded = onAlbumCoverNeeded,
+                        onAlbumSelected = onAlbumSelected,
+                        onAlbumQuickPlay = onAlbumQuickPlay,
+                        onArtistSelected = onArtistSelected,
+                        onArtistQuickPlay = onArtistQuickPlay,
+                        onLocalRequestScanDevice = onLocalRequestScanDevice,
+                        onLocalPickFolder = onLocalPickFolder,
+                        onLocalOpenAppSettings = onLocalOpenAppSettings,
+                        onLocalCancelScan = onLocalCancelScan,
+                        onLocalSelectBrowseTab = onLocalSelectBrowseTab,
+                        onLocalOpenManage = onLocalOpenManage,
+                        onLocalPlayTracks = onLocalPlayTracks,
+                        onLocalOpenGroup = onLocalOpenGroup,
+                        onLocalTrackActions = onLocalTrackActions,
+                        onRetryIndex = onRetryIndex,
+                        onRefresh = onRefresh,
+                        onLogin = onLogin,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                AnimatedVisibility(
+                    visible = useDetailSidePane && hasSelectedDetail,
+                    enter = expandHorizontally(expandFrom = Alignment.End) + fadeIn(),
+                    exit = shrinkHorizontally(shrinkTowards = Alignment.End) + fadeOut(),
+                ) {
+                    val sidePaneBottomPadding = resolveListenVideoBottomPaddingDp(
+                        bottomDockClearanceDp = com.android.purebilibili.core.ui.LocalBottomBarContentPadding.current.value,
+                        isCompactHeight = isCompactHeight,
+                    ).dp
+                    AppSurface(
+                        modifier = Modifier
+                            .width(380.dp)
+                            .fillMaxHeight()
+                            .padding(end = 20.dp, top = 6.dp, bottom = sidePaneBottomPadding.coerceAtMost(96.dp)),
+                        shape = AppShapes.borderedContainer(ContainerLevel.Card),
+                        color = AppSurfaceTokens.surface().copy(alpha = 0.78f),
+                        border = androidx.compose.foundation.BorderStroke(
+                            1.dp,
+                            AppContentColors.primaryText().copy(alpha = 0.12f),
+                        ),
+                    ) {
+                        ListenVideoTrackSheet(
+                            title = state.selectedTitle,
+                            tracks = state.selectedTracks,
+                            isLoading = state.isDetailLoading,
+                            error = state.detailError,
+                            blacklistedCount = state.selectedBlacklistedCount,
+                            onOpenBlacklist = onOpenBlacklist,
+                            onClose = onCloseDetail,
+                            onRetry = onRetryDetail,
+                            onTrackSelected = onTrackSelected,
+                            onAddAllToQueue = onAddAllTracksToQueue?.let { addAll ->
+                                { addAll(state.selectedTracks) }
+                            },
+                            onTrackMore = onTrackMore,
+                            applyNavigationBarsPadding = false,
+                            compactHeader = false,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
             }
         }
-    }
 
-    if (state.selectedTitle.isNotBlank()) {
-        AppModalBottomSheet(
-            onDismissRequest = onCloseDetail,
-            containerColor = AppSurfaceTokens.surface().copy(alpha = 0.96f)
-        ) {
-            ListenVideoTrackSheet(
-                title = state.selectedTitle,
-                tracks = state.selectedTracks,
-                isLoading = state.isDetailLoading,
-                error = state.detailError,
-                blacklistedCount = state.selectedBlacklistedCount,
-                onOpenBlacklist = onOpenBlacklist,
-                onClose = onCloseDetail,
-                onRetry = onRetryDetail,
-                onTrackSelected = onTrackSelected,
-                onAddAllToQueue = onAddAllTracksToQueue?.let { addAll ->
-                    { addAll(state.selectedTracks) }
-                },
-                onTrackMore = onTrackMore,
-                modifier = Modifier.fillMaxWidth()
-            )
+        if (hasSelectedDetail && !useDetailSidePane) {
+            AppModalBottomSheet(
+                onDismissRequest = onCloseDetail,
+                containerColor = AppSurfaceTokens.surface().copy(alpha = 0.96f)
+            ) {
+                ListenVideoTrackSheet(
+                    title = state.selectedTitle,
+                    tracks = state.selectedTracks,
+                    isLoading = state.isDetailLoading,
+                    error = state.detailError,
+                    blacklistedCount = state.selectedBlacklistedCount,
+                    onOpenBlacklist = onOpenBlacklist,
+                    onClose = onCloseDetail,
+                    onRetry = onRetryDetail,
+                    onTrackSelected = onTrackSelected,
+                    onAddAllToQueue = onAddAllTracksToQueue?.let { addAll ->
+                        { addAll(state.selectedTracks) }
+                    },
+                    onTrackMore = onTrackMore,
+                    applyNavigationBarsPadding = true,
+                    compactHeader = isCompactHeight,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
     }
 }
@@ -1067,6 +1159,9 @@ private fun ListenVideoHeader(
     isSearchExpanded: Boolean,
     hasActiveFilter: Boolean,
     sleepTimerActive: Boolean,
+    isCompactHeight: Boolean,
+    isWideLayout: Boolean,
+    collapseSecondaryActions: Boolean,
     onNowPlayingClick: (bvid: String, coverUrl: String) -> Unit,
     onToggleSearch: () -> Unit,
     onOpenSleepTimer: () -> Unit,
@@ -1075,21 +1170,43 @@ private fun ListenVideoHeader(
     onOpenHistory: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f)) {
+    val inlineNowPlaying = nowPlaying != null && (isCompactHeight || isWideLayout)
+    val actionButtonSize = resolveListenVideoHeaderActionButtonSizeDp(isCompactHeight).dp
+    var moreMenuExpanded by remember { mutableStateOf(false) }
+    var moreMenuMounted by remember { mutableStateOf(false) }
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 6.dp else 10.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(if (inlineNowPlaying) 8.dp else 0.dp),
+        ) {
+            Column(modifier = if (inlineNowPlaying) Modifier else Modifier.weight(1f)) {
                 AppText(
                     text = stringResource(R.string.w13_listen_video),
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold
+                    style = if (isCompactHeight) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
-                AppText(
-                    text = stringResource(R.string.w13_aud_library_subtitle),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = AppContentColors.secondaryText()
+                if (!isCompactHeight) {
+                    AppText(
+                        text = stringResource(R.string.w13_aud_library_subtitle),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = AppContentColors.secondaryText(),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (inlineNowPlaying) {
+                ListenVideoCompactNowPlayingPill(
+                    item = nowPlaying,
+                    onClick = { onNowPlayingClick(nowPlaying.bvid, nowPlaying.coverUrl) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 4.dp),
                 )
             }
-            AppIconButton(onClick = onToggleSearch, modifier = Modifier.size(40.dp)) {
+            AppIconButton(onClick = onToggleSearch, modifier = Modifier.size(actionButtonSize)) {
                 AppIcon(
                     imageVector = MusicPlayerIcons.Search,
                     contentDescription = stringResource(if (isSearchExpanded) R.string.w13_aud_collapse_filter_cd else R.string.w13_aud_filter_content_cd),
@@ -1097,7 +1214,7 @@ private fun ListenVideoHeader(
                     modifier = Modifier.size(20.dp),
                 )
             }
-            AppIconButton(onClick = onOpenSleepTimer, modifier = Modifier.size(40.dp)) {
+            AppIconButton(onClick = onOpenSleepTimer, modifier = Modifier.size(actionButtonSize)) {
                 AppIcon(
                     imageVector = MusicPlayerIcons.Timer,
                     contentDescription = stringResource(R.string.w13_sleep_timer),
@@ -1105,91 +1222,216 @@ private fun ListenVideoHeader(
                     modifier = Modifier.size(20.dp),
                 )
             }
-            AppIconButton(onClick = onOpenHistory, modifier = Modifier.size(40.dp)) {
+            AppIconButton(onClick = onOpenHistory, modifier = Modifier.size(actionButtonSize)) {
                 AppIcon(
                     imageVector = MusicPlayerIcons.History,
                     contentDescription = stringResource(R.string.w13_recent_played),
                     modifier = Modifier.size(20.dp),
                 )
             }
-            AppIconButton(onClick = onOpenSectionCustomize, modifier = Modifier.size(40.dp)) {
-                AppIcon(
-                    imageVector = MusicPlayerIcons.Edit,
-                    contentDescription = "自定义顶部分类",
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-            AppIconButton(
-                onClick = onRefresh,
-                enabled = !isRefreshing,
-                modifier = Modifier.size(40.dp)
-            ) {
-                AppIcon(
-                    imageVector = MusicPlayerIcons.Refresh,
-                    contentDescription = stringResource(R.string.w13_aud_refresh_library_cd),
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-        }
-        nowPlaying?.let { item ->
-            val sizedNowPlayingCover = remember(item.coverUrl) {
-                FormatUtils.buildSizedImageUrl(item.coverUrl, width = 160, height = 160)
-            }
-            AppSurface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onNowPlayingClick(item.bvid, item.coverUrl) },
-                shape = AppShapes.container(ContainerLevel.Card),
-                color = AppSurfaceTokens.surface().copy(alpha = 0.58f),
-                // primary 描边区分「正在播放」与下方实体卡
-                border = androidx.compose.foundation.BorderStroke(
-                    1.dp,
-                    AppContentColors.accent().copy(alpha = 0.45f)
-                )
-            ) {
-                Row(
-                    modifier = Modifier.padding(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    PageAwareAsyncImage(
-                        model = sizedNowPlayingCover,
-                        contentDescription = null,
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(AppShapes.container(ContainerLevel.Field)),
-                        contentScale = ContentScale.Crop
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            AppIcon(
-                                MusicPlayerIcons.LyricsNote,
-                                contentDescription = null,
-                                tint = AppContentColors.accent(),
-                                modifier = Modifier.size(12.dp)
+            if (collapseSecondaryActions) {
+                AppGlassMenuAnchor(onOpen = {
+                    moreMenuMounted = true
+                    moreMenuExpanded = true
+                }) {
+                    AppIconButton(
+                        onClick = {
+                            moreMenuMounted = true
+                            moreMenuExpanded = true
+                        },
+                        modifier = Modifier.size(actionButtonSize),
+                    ) {
+                        AppIcon(
+                            imageVector = Icons.Filled.MoreVert,
+                            contentDescription = stringResource(R.string.w8h_sub_menu),
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    if (moreMenuMounted || moreMenuExpanded) {
+                        AppDropdownMenu(
+                            expanded = moreMenuExpanded,
+                            onDismissRequest = { moreMenuExpanded = false },
+                        ) {
+                            AppDropdownMenuItem(
+                                text = { AppText("自定义顶部分类") },
+                                leadingIcon = {
+                                    AppIcon(
+                                        imageVector = MusicPlayerIcons.Edit,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                },
+                                onClick = {
+                                    moreMenuExpanded = false
+                                    onOpenSectionCustomize()
+                                },
                             )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            AppText(
-                                text = stringResource(R.string.w13_now_playing),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = AppContentColors.accent()
+                            AppDropdownMenuItem(
+                                text = { AppText(stringResource(R.string.w13_aud_refresh_library_cd)) },
+                                leadingIcon = {
+                                    AppIcon(
+                                        imageVector = MusicPlayerIcons.Refresh,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                },
+                                enabled = !isRefreshing,
+                                onClick = {
+                                    moreMenuExpanded = false
+                                    onRefresh()
+                                },
                             )
                         }
-                        AppText(
-                            text = item.title,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            fontWeight = FontWeight.SemiBold
+                    }
+                }
+            } else {
+                AppIconButton(onClick = onOpenSectionCustomize, modifier = Modifier.size(actionButtonSize)) {
+                    AppIcon(
+                        imageVector = MusicPlayerIcons.Edit,
+                        contentDescription = "自定义顶部分类",
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                AppIconButton(
+                    onClick = onRefresh,
+                    enabled = !isRefreshing,
+                    modifier = Modifier.size(actionButtonSize)
+                ) {
+                    AppIcon(
+                        imageVector = MusicPlayerIcons.Refresh,
+                        contentDescription = stringResource(R.string.w13_aud_refresh_library_cd),
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        }
+        if (!inlineNowPlaying) {
+            nowPlaying?.let { item ->
+                val sizedNowPlayingCover = remember(item.coverUrl) {
+                    FormatUtils.buildSizedImageUrl(item.coverUrl, width = 160, height = 160)
+                }
+                AppSurface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onNowPlayingClick(item.bvid, item.coverUrl) },
+                    shape = AppShapes.container(ContainerLevel.Card),
+                    color = AppSurfaceTokens.surface().copy(alpha = 0.58f),
+                    // primary 描边区分「正在播放」与下方实体卡
+                    border = androidx.compose.foundation.BorderStroke(
+                        1.dp,
+                        AppContentColors.accent().copy(alpha = 0.45f)
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier.padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        PageAwareAsyncImage(
+                            model = sizedNowPlayingCover,
+                            contentDescription = null,
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(AppShapes.container(ContainerLevel.Field)),
+                            contentScale = ContentScale.Crop
                         )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                AppIcon(
+                                    MusicPlayerIcons.LyricsNote,
+                                    contentDescription = null,
+                                    tint = AppContentColors.accent(),
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                AppText(
+                                    text = stringResource(R.string.w13_now_playing),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = AppContentColors.accent()
+                                )
+                            }
+                            AppText(
+                                text = item.title,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            AppText(
+                                text = item.artist,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = AppContentColors.secondaryText()
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ListenVideoCompactNowPlayingPill(
+    item: ListenVideoNowPlaying,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val sizedCover = remember(item.coverUrl) {
+        FormatUtils.buildSizedImageUrl(item.coverUrl, width = 120, height = 120)
+    }
+    Box(
+        modifier = modifier,
+        contentAlignment = Alignment.CenterEnd,
+    ) {
+        AppSurface(
+            modifier = Modifier
+                .widthIn(max = 320.dp)
+                .clickable(onClick = onClick),
+            shape = AppShapes.container(ContainerLevel.Pill),
+            color = AppSurfaceTokens.surface().copy(alpha = 0.64f),
+            border = androidx.compose.foundation.BorderStroke(
+                1.dp,
+                AppContentColors.accent().copy(alpha = 0.45f),
+            ),
+        ) {
+            Row(
+                modifier = Modifier.padding(start = 6.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                PageAwareAsyncImage(
+                    model = sizedCover,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape),
+                    contentScale = ContentScale.Crop,
+                )
+                Column(modifier = Modifier.widthIn(max = 220.dp)) {
+                    AppText(
+                        text = item.title,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    if (item.artist.isNotBlank()) {
                         AppText(
                             text = item.artist,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = AppContentColors.secondaryText()
+                            style = MaterialTheme.typography.labelSmall,
+                            color = AppContentColors.secondaryText(),
                         )
                     }
                 }
+                AppIcon(
+                    imageVector = MusicPlayerIcons.LyricsNote,
+                    contentDescription = stringResource(R.string.w13_now_playing),
+                    tint = AppContentColors.accent(),
+                    modifier = Modifier.size(14.dp),
+                )
             }
         }
     }
@@ -1210,6 +1452,7 @@ private fun ListenVideoPage(
     filterQuery: String,
     onClearFilter: () -> Unit,
     layout: ListenVideoLayout,
+    isCompactHeight: Boolean,
     onPlaylistSelected: (ListenVideoPlaylist) -> Unit,
     onPlaylistQuickPlay: (ListenVideoPlaylist) -> Unit,
     onMixedPlaylistSelected: (LocalPlaylist) -> Unit,
@@ -1240,6 +1483,7 @@ private fun ListenVideoPage(
             state = localState,
             filterQuery = filterQuery,
             layout = layout,
+            isCompactHeight = isCompactHeight,
             lastPlayed = localLastPlayed,
             onResumeLastPlayed = onResumeLocalLastPlayed,
             onClearFilter = onClearFilter,
@@ -1276,6 +1520,7 @@ private fun ListenVideoPage(
             filterQuery = filterQuery,
             onClearFilter = onClearFilter,
             layout = layout,
+            isCompactHeight = isCompactHeight,
             onSelected = onPlaylistSelected,
             onQuickPlay = onPlaylistQuickPlay,
             onMixedSelected = onMixedPlaylistSelected,
@@ -1312,6 +1557,7 @@ private fun ListenVideoPage(
             filterQuery = filterQuery,
             onClearFilter = onClearFilter,
             layout = layout,
+            isCompactHeight = isCompactHeight,
             isIndexing = state.isIndexing,
             indexedCount = state.indexedFolderCount,
             totalCount = state.totalFolderCount,
@@ -1329,6 +1575,7 @@ private fun ListenVideoPage(
             filterQuery = filterQuery,
             onClearFilter = onClearFilter,
             layout = layout,
+            isCompactHeight = isCompactHeight,
             isIndexing = state.isIndexing,
             indexedCount = state.indexedFolderCount,
             totalCount = state.totalFolderCount,
@@ -1354,6 +1601,7 @@ private fun ListenVideoPlaylistPage(
     filterQuery: String,
     onClearFilter: () -> Unit,
     layout: ListenVideoLayout,
+    isCompactHeight: Boolean,
     onSelected: (ListenVideoPlaylist) -> Unit,
     onQuickPlay: (ListenVideoPlaylist) -> Unit,
     onMixedSelected: (LocalPlaylist) -> Unit,
@@ -1373,10 +1621,142 @@ private fun ListenVideoPlaylistPage(
         )
         return
     }
+    if (layout == ListenVideoLayout.WIDE_GRID) {
+        val fullLineSpan: androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope.() -> GridItemSpan = {
+            GridItemSpan(maxLineSpan)
+        }
+        LazyVerticalGrid(
+            state = rememberStatusBarLazyGridState(),
+            columns = GridCells.Adaptive(240.dp),
+            modifier = modifier,
+            contentPadding = libraryContentPadding(isCompactHeight),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (lastPlayed != null) {
+                item(key = "playlist_last_played", span = fullLineSpan, contentType = "section_last_played") {
+                    ListenSectionLastPlayedCard(
+                        record = lastPlayed,
+                        onClick = { onResumeLastPlayed(lastPlayed) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+            item(key = "playlist_actions_row", span = fullLineSpan, contentType = "playlist_actions") {
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    ListenVideoPlaylistActionsRow(
+                        onCreateMixedPlaylist = onCreateMixedPlaylist,
+                        onImportExternalPlaylist = onImportExternalPlaylist,
+                        modifier = Modifier.widthIn(max = 520.dp),
+                    )
+                }
+            }
+            if (mixedPlaylists.isNotEmpty()) {
+                item(key = "section_custom_playlists", span = fullLineSpan, contentType = "section_header") {
+                    AppText(
+                        text = stringResource(R.string.local_audio_section_custom_playlists),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = AppContentColors.secondaryText(),
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+                items(mixedPlaylists, key = { "mixed_${it.id}" }, contentType = { "mixed_playlist_card" }) { mixed ->
+                    val localCount = remember(mixed.items) { mixed.items.count { it.isLocalAudio } }
+                    val cover = mixed.coverUrl.ifBlank { mixed.items.firstOrNull { it.cover.isNotBlank() }?.cover.orEmpty() }
+                    MusicEntityCard(
+                        title = mixed.name,
+                        subtitle = if (localCount > 0) {
+                            stringResource(R.string.local_audio_playlist_mixed_count_fmt, mixed.items.size, localCount)
+                        } else {
+                            stringResource(R.string.w13_aud_playlist_count_fmt, mixed.items.size)
+                        },
+                        coverUrl = cover,
+                        fallbackIcon = Icons.Filled.LibraryMusic,
+                        onClick = { onMixedSelected(mixed) },
+                        onQuickPlay = { onMixedQuickPlay(mixed) },
+                        alignTitleLines = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+            item(key = "section_bili_folders", span = fullLineSpan, contentType = "section_header") {
+                AppText(
+                    text = stringResource(R.string.local_audio_section_bili_folders),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = AppContentColors.secondaryText(),
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+            when {
+                !isLoggedIn -> {
+                    item(key = "bili_login_prompt", span = fullLineSpan, contentType = "login_prompt") {
+                        ListenVideoBiliLoginCard(onLogin = onLogin)
+                    }
+                }
+
+                isBiliLoading -> {
+                    item(key = "bili_loading", span = fullLineSpan, contentType = "loading") {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().height(120.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            AdaptiveLoadingIndicator()
+                        }
+                    }
+                }
+
+                biliError != null -> {
+                    item(key = "bili_error", span = fullLineSpan, contentType = "error") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            AppText(
+                                text = biliError,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = AppContentColors.secondaryText(),
+                                modifier = Modifier.weight(1f),
+                            )
+                            AppTextButton(onClick = onRetryBili) {
+                                AppText(stringResource(R.string.w13_retry))
+                            }
+                        }
+                    }
+                }
+
+                playlists.isEmpty() -> {
+                    item(key = "bili_empty", span = fullLineSpan, contentType = "empty") {
+                        AppText(
+                            text = stringResource(R.string.w13_aud_no_playable_folders),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = AppContentColors.secondaryText(),
+                            modifier = Modifier.padding(vertical = 12.dp),
+                        )
+                    }
+                }
+
+                else -> {
+                    items(playlists, key = ListenVideoPlaylist::mediaId, contentType = { "playlist_card" }) { playlist ->
+                        MusicEntityCard(
+                            title = playlist.title,
+                            subtitle = stringResource(R.string.w13_aud_playlist_count_fmt, playlist.trackCount),
+                            coverUrl = playlist.coverUrl,
+                            fallbackIcon = Icons.Filled.LibraryMusic,
+                            onClick = { onSelected(playlist) },
+                            onQuickPlay = { onQuickPlay(playlist) },
+                            alignTitleLines = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+            }
+        }
+        return
+    }
     LazyColumn(
         state = rememberStatusBarLazyListState(),
         modifier = modifier,
-        contentPadding = libraryContentPadding(),
+        contentPadding = libraryContentPadding(isCompactHeight),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         if (lastPlayed != null) {
@@ -1389,65 +1769,11 @@ private fun ListenVideoPlaylistPage(
             }
         }
         item(key = "playlist_actions_row", contentType = "playlist_actions") {
-            Row(
+            ListenVideoPlaylistActionsRow(
+                onCreateMixedPlaylist = onCreateMixedPlaylist,
+                onImportExternalPlaylist = onImportExternalPlaylist,
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                AppSurface(
-                    onClick = onCreateMixedPlaylist,
-                    shape = AppShapes.container(ContainerLevel.Card),
-                    color = AppSurfaceTokens.surface().copy(alpha = 0.68f),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, AppContentColors.primaryText().copy(alpha = 0.12f)),
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                    ) {
-                        AppIcon(
-                            imageVector = Icons.Outlined.AddCircleOutline,
-                            contentDescription = null,
-                            tint = AppContentColors.accent(),
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        AppText(
-                            text = stringResource(R.string.local_audio_create_playlist),
-                            style = MaterialTheme.typography.labelLarge,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                AppSurface(
-                    onClick = onImportExternalPlaylist,
-                    shape = AppShapes.container(ContainerLevel.Card),
-                    color = AppSurfaceTokens.surface().copy(alpha = 0.68f),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, AppContentColors.primaryText().copy(alpha = 0.12f)),
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                    ) {
-                        AppIcon(
-                            imageVector = MusicPlayerIcons.Queue,
-                            contentDescription = null,
-                            tint = AppContentColors.accent(),
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        AppText(
-                            text = stringResource(R.string.local_audio_import_external_playlist),
-                            style = MaterialTheme.typography.labelLarge,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
+            )
         }
 
         if (mixedPlaylists.isNotEmpty()) {
@@ -1490,34 +1816,7 @@ private fun ListenVideoPlaylistPage(
         when {
             !isLoggedIn -> {
                 item(key = "bili_login_prompt", contentType = "login_prompt") {
-                    AppSurface(
-                        shape = AppShapes.borderedContainer(ContainerLevel.Card),
-                        color = AppSurfaceTokens.surface().copy(alpha = 0.62f),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, AppContentColors.primaryText().copy(alpha = 0.12f)),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                AppText(
-                                    text = stringResource(R.string.local_audio_login_bili_card_title),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                                AppText(
-                                    text = stringResource(R.string.local_audio_login_bili_card_desc),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = AppContentColors.secondaryText(),
-                                )
-                            }
-                            Spacer(Modifier.width(12.dp))
-                            AppButton(onClick = onLogin) {
-                                AppText(stringResource(R.string.w13_go_login))
-                            }
-                        }
-                    }
+                    ListenVideoBiliLoginCard(onLogin = onLogin)
                 }
             }
 
@@ -1571,10 +1870,111 @@ private fun ListenVideoPlaylistPage(
                         fallbackIcon = Icons.Filled.LibraryMusic,
                         onClick = { onSelected(playlist) },
                         onQuickPlay = { onQuickPlay(playlist) },
-                        alignTitleLines = layout == ListenVideoLayout.WIDE_GRID,
+                        alignTitleLines = false,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ListenVideoPlaylistActionsRow(
+    onCreateMixedPlaylist: () -> Unit,
+    onImportExternalPlaylist: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        AppSurface(
+            onClick = onCreateMixedPlaylist,
+            shape = AppShapes.container(ContainerLevel.Card),
+            color = AppSurfaceTokens.surface().copy(alpha = 0.68f),
+            border = androidx.compose.foundation.BorderStroke(1.dp, AppContentColors.primaryText().copy(alpha = 0.12f)),
+            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                AppIcon(
+                    imageVector = Icons.Outlined.AddCircleOutline,
+                    contentDescription = null,
+                    tint = AppContentColors.accent(),
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                AppText(
+                    text = stringResource(R.string.local_audio_create_playlist),
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        AppSurface(
+            onClick = onImportExternalPlaylist,
+            shape = AppShapes.container(ContainerLevel.Card),
+            color = AppSurfaceTokens.surface().copy(alpha = 0.68f),
+            border = androidx.compose.foundation.BorderStroke(1.dp, AppContentColors.primaryText().copy(alpha = 0.12f)),
+            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                AppIcon(
+                    imageVector = MusicPlayerIcons.Queue,
+                    contentDescription = null,
+                    tint = AppContentColors.accent(),
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                AppText(
+                    text = stringResource(R.string.local_audio_import_external_playlist),
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ListenVideoBiliLoginCard(
+    onLogin: () -> Unit,
+) {
+    AppSurface(
+        shape = AppShapes.borderedContainer(ContainerLevel.Card),
+        color = AppSurfaceTokens.surface().copy(alpha = 0.62f),
+        border = androidx.compose.foundation.BorderStroke(1.dp, AppContentColors.primaryText().copy(alpha = 0.12f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                AppText(
+                    text = stringResource(R.string.local_audio_login_bili_card_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                AppText(
+                    text = stringResource(R.string.local_audio_login_bili_card_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AppContentColors.secondaryText(),
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            AppButton(onClick = onLogin) {
+                AppText(stringResource(R.string.w13_go_login))
             }
         }
     }
@@ -1586,6 +1986,7 @@ private fun ListenVideoAlbumPage(
     filterQuery: String,
     onClearFilter: () -> Unit,
     layout: ListenVideoLayout,
+    isCompactHeight: Boolean,
     isIndexing: Boolean,
     indexedCount: Int,
     totalCount: Int,
@@ -1628,7 +2029,7 @@ private fun ListenVideoAlbumPage(
                 state = rememberStatusBarLazyGridState(),
                 columns = GridCells.Adaptive(220.dp),
                 modifier = Modifier.weight(1f),
-                contentPadding = libraryContentPadding(),
+                contentPadding = libraryContentPadding(isCompactHeight),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
@@ -1651,7 +2052,7 @@ private fun ListenVideoAlbumPage(
             LazyColumn(
                 state = rememberStatusBarLazyListState(),
                 modifier = Modifier.weight(1f),
-                contentPadding = libraryContentPadding(),
+                contentPadding = libraryContentPadding(isCompactHeight),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 items(albums, key = ListenVideoAlbum::seasonId, contentType = { "album_card" }) { album ->
@@ -1678,6 +2079,7 @@ private fun ListenVideoArtistPage(
     filterQuery: String,
     onClearFilter: () -> Unit,
     layout: ListenVideoLayout,
+    isCompactHeight: Boolean,
     isIndexing: Boolean,
     indexedCount: Int,
     totalCount: Int,
@@ -1719,7 +2121,7 @@ private fun ListenVideoArtistPage(
                 state = rememberStatusBarLazyGridState(),
                 columns = GridCells.Adaptive(220.dp),
                 modifier = Modifier.weight(1f),
-                contentPadding = libraryContentPadding(),
+                contentPadding = libraryContentPadding(isCompactHeight),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
@@ -1741,7 +2143,7 @@ private fun ListenVideoArtistPage(
             LazyColumn(
                 state = rememberStatusBarLazyListState(),
                 modifier = Modifier.weight(1f),
-                contentPadding = libraryContentPadding(),
+                contentPadding = libraryContentPadding(isCompactHeight),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 items(artists, key = ListenVideoArtist::mid, contentType = { "artist_card" }) { artist ->
@@ -1903,7 +2305,7 @@ private fun MusicEntityCard(
                     color = AppContentColors.secondaryText()
                 )
             }
-            AppIconButton(onClick = onQuickPlay, modifier = Modifier.size(40.dp)) {
+            AppIconButton(onClick = onQuickPlay, modifier = Modifier.size(44.dp)) {
                 AppIcon(
                     MusicPlayerIcons.Play,
                     contentDescription = stringResource(R.string.w13_aud_play_title_fmt, title),
@@ -1956,19 +2358,23 @@ private fun ListenVideoTrackSheet(
     onTrackSelected: (List<ListenVideoTrack>, String) -> Unit,
     onAddAllToQueue: (() -> Unit)? = null,
     onTrackMore: ((ListenVideoTrack) -> Unit)? = null,
+    applyNavigationBarsPadding: Boolean = true,
+    compactHeader: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    Column(modifier = modifier.navigationBarsPadding()) {
+    Column(
+        modifier = if (applyNavigationBarsPadding) modifier.navigationBarsPadding() else modifier,
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 8.dp),
+                .padding(horizontal = 20.dp, vertical = if (compactHeader) 4.dp else 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 AppText(
                     text = title,
-                    style = MaterialTheme.typography.titleLarge,
+                    style = if (compactHeader) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -2448,12 +2854,16 @@ internal fun ListenSectionLastPlayedCard(
 }
 
 @Composable
-private fun libraryContentPadding(): PaddingValues {
+private fun libraryContentPadding(isCompactHeight: Boolean = false): PaddingValues {
     val bottomDockClearance = com.android.purebilibili.core.ui.LocalBottomBarContentPadding.current
+    val bottomPadding = resolveListenVideoBottomPaddingDp(
+        bottomDockClearanceDp = bottomDockClearance.value,
+        isCompactHeight = isCompactHeight,
+    ).dp
     return PaddingValues(
         start = 20.dp,
-        top = 10.dp,
+        top = if (isCompactHeight) 6.dp else 10.dp,
         end = 20.dp,
-        bottom = maxOf(120.dp, bottomDockClearance),
+        bottom = bottomPadding,
     )
 }

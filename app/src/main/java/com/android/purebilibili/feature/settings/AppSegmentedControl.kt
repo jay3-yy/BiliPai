@@ -23,7 +23,7 @@ internal fun <T> AppSegmentedControl(
     indicatorHeight: Dp = BOTTOM_BAR_LIQUID_SEGMENTED_CONTROL_INDICATOR_HEIGHT_DP.dp,
     labelFontSize: TextUnit = TextUnit.Unspecified,
     tapPressRefractionEnabled: Boolean = true,
-    dragSelectionEnabled: Boolean = true,
+    dragSelectionEnabled: Boolean = false,
     containerColorOverride: Color? = null,
     indicatorIdleSurfaceColorOverride: Color? = null,
     onSelectionChange: (T) -> Unit,

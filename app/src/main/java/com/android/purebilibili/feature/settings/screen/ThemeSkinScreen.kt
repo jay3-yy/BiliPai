@@ -497,6 +497,7 @@ fun ThemeSkinScreen(
             text = { AppText("确认删除「${target.displayName}」？若该皮肤正在使用，删除后将自动恢复默认外观。") },
             confirmButton = {
                 AppDialogAction(
+                    tone = com.android.purebilibili.core.ui.AppDialogActionTone.DESTRUCTIVE,
                     onClick = {
                         val wasActive = uiSkinState.enabled && uiSkinState.activeSkin?.installId == target.installId
                         uiSkinStore.deleteInstalledPackage(target.installId)
@@ -508,7 +509,7 @@ fun ThemeSkinScreen(
                         AppStatusPillBus.showOrToast(context, "已删除皮肤")
                     },
                 ) {
-                    AppText("删除", color = AppContentColors.error())
+                    AppText("删除")
                 }
             },
             dismissButton = {

@@ -76,14 +76,20 @@ class MusicPlayerLayoutPolicyTest {
     @Test
     fun `chrome keeps artwork backdrop when liquid refraction is disabled`() {
         val md3 = resolveMusicPlayerChromeSpec(AppUiStyle.MATERIAL3, glassEnabled = false)
-        assertEquals(18, md3.horizontalPaddingDp)
-        assertEquals(80, md3.playButtonSizeDp)
+        assertEquals(
+            com.android.purebilibili.core.theme.resolveAndroidNativeChromeTokens(AppUiStyle.MATERIAL3).denseHorizontalSpacingDp,
+            md3.horizontalPaddingDp,
+        )
+        assertEquals(76, md3.playButtonSizeDp)
         assertTrue(md3.usePaletteImmersiveBackdrop)
         assertTrue(md3.coverShapeIsCircle)
 
         val miuix = resolveMusicPlayerChromeSpec(AppUiStyle.MIUIX, glassEnabled = false)
-        assertEquals(16, miuix.horizontalPaddingDp)
-        assertEquals(72, miuix.playButtonSizeDp)
+        assertEquals(
+            com.android.purebilibili.core.theme.resolveAndroidNativeChromeTokens(AppUiStyle.MIUIX).denseHorizontalSpacingDp,
+            miuix.horizontalPaddingDp,
+        )
+        assertEquals(68, miuix.playButtonSizeDp)
         assertTrue(miuix.usePaletteImmersiveBackdrop)
 
         val glass = resolveMusicPlayerChromeSpec(AppUiStyle.MATERIAL3, glassEnabled = true)
@@ -108,11 +114,20 @@ class MusicPlayerLayoutPolicyTest {
     }
 
     @Test
-    fun `large font on a short window falls back to compact controls`() {
+    fun `large font on a short landscape window uses compact landscape instead of portrait pager`() {
+        assertEquals(
+            MusicPlayerLayout.COMPACT_LANDSCAPE,
+            resolveMusicPlayerLayout(
+                widthDp = 900,
+                heightDp = 520,
+                fontScale = 1.4f,
+                isInPipMode = false,
+            )
+        )
         assertEquals(
             MusicPlayerLayout.COMPACT_PAGER,
             resolveMusicPlayerLayout(
-                widthDp = 900,
+                widthDp = 520,
                 heightDp = 520,
                 fontScale = 1.4f,
                 isInPipMode = false,
@@ -187,6 +202,37 @@ class MusicPlayerLayoutPolicyTest {
                 availableWidthDp = 393,
                 availableHeightDp = 320,
                 layout = MusicPlayerLayout.COMPACT_PAGER
+            )
+        )
+    }
+
+    @Test
+    fun `compact landscape artwork fills left pane for card and stays within height for square and lyrics mode`() {
+        assertEquals(
+            340,
+            resolveCompactLandscapeArtworkWidthDp(
+                paneWidthDp = 360,
+                paneHeightDp = 310,
+                coverStyle = MusicCoverStyle.APPLE_MUSIC_CARD,
+                showLyricsControls = false,
+            )
+        )
+        assertEquals(
+            268,
+            resolveCompactLandscapeArtworkWidthDp(
+                paneWidthDp = 360,
+                paneHeightDp = 310,
+                coverStyle = MusicCoverStyle.APPLE_MUSIC_SQUARE,
+                showLyricsControls = false,
+            )
+        )
+        assertEquals(
+            186,
+            resolveCompactLandscapeArtworkWidthDp(
+                paneWidthDp = 360,
+                paneHeightDp = 310,
+                coverStyle = MusicCoverStyle.TURNTABLE,
+                showLyricsControls = true,
             )
         )
     }

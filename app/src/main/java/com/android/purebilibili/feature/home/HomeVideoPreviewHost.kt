@@ -171,7 +171,7 @@ internal fun HomeVideoPreviewHost(
             title = { AppText(stringResource(R.string.w8h_block_up_title)) },
             text = { AppText(stringResource(R.string.w8h_block_up_confirm, video.owner.name)) },
             confirmButton = {
-                AppTextButton(
+                com.android.purebilibili.core.ui.AppDialogAction(
                     onClick = {
                         val mode = pendingBlockCreatorMode
                         pendingBlockVideo = null
@@ -191,7 +191,7 @@ internal fun HomeVideoPreviewHost(
                 }
             },
             dismissButton = {
-                AppTextButton(onClick = { pendingBlockVideo = null }) {
+                com.android.purebilibili.core.ui.AppDialogAction(onClick = { pendingBlockVideo = null }) {
                     AppText(stringResource(R.string.w8h_cancel))
                 }
             }

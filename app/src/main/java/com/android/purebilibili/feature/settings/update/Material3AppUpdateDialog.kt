@@ -14,14 +14,7 @@ import androidx.compose.foundation.layout.sizeIn
 import com.android.purebilibili.core.ui.components.appVerticalScroll as verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -32,13 +25,21 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.AppAlertDialog
+import com.android.purebilibili.core.ui.AppSurfaceTokens
 import com.android.purebilibili.core.ui.ContainerLevel
+import com.android.purebilibili.core.ui.resolveAppContentDialogLayoutPolicy
+import com.android.purebilibili.core.ui.components.AppHorizontalDivider
+import com.android.purebilibili.core.ui.components.AppIcon
+import com.android.purebilibili.core.ui.components.AppIconButton
+import com.android.purebilibili.core.ui.components.AppLinearProgressIndicator
+import com.android.purebilibili.core.ui.components.AppSurface
+import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.R
 import com.android.purebilibili.core.util.localizedString
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.core.ui.AppDialogAction
 
-/** Material 3 renderer: native AlertDialog hierarchy and standard action buttons. */
+/** Unified adaptive update dialog backed by [AppAlertDialog] and design-system facades. */
 @Composable
 internal fun Material3AppUpdateDialog(
     state: AppUpdateDialogState,
@@ -48,6 +49,7 @@ internal fun Material3AppUpdateDialog(
     val isDownloading = state.downloadState.isActiveDownload()
     AppAlertDialog(
         onDismissRequest = actions.onDismissRequest,
+        contentLayout = resolveAppContentDialogLayoutPolicy(),
         title = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -57,12 +59,12 @@ internal fun Material3AppUpdateDialog(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    Text(
+                    AppText(
                         text = if (state.showReleaseNotesOnly) stringResource(R.string.w16a_upd_changelog_title) else stringResource(R.string.w16a_upd_available_title),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Text(
+                    AppText(
                         text = stringResource(R.string.w16a_upd_ver_fmt, state.update.latestVersion),
                         style = MaterialTheme.typography.bodyMedium,
                         color = AppContentColors.secondaryText(),
@@ -70,11 +72,11 @@ internal fun Material3AppUpdateDialog(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                IconButton(
+                AppIconButton(
                     onClick = actions.onDismissRequest,
                     modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).appElasticPress(),
                 ) {
-                    Icon(
+                    AppIcon(
                         imageVector = Icons.Outlined.Close,
                         contentDescription = localizedString(R.string.w15_off, "关闭"),
                     )
@@ -91,7 +93,7 @@ internal fun Material3AppUpdateDialog(
                     enabled = !isDownloading,
                     modifier = Modifier.appElasticPress(enabled = !isDownloading),
                 ) {
-                    Text(
+                    AppText(
                         text = appUpdatePrimaryLabel(state.downloadState, state.hasAsset),
                         maxLines = 1,
                         softWrap = false,
@@ -103,7 +105,7 @@ internal fun Material3AppUpdateDialog(
             null
         } else {
             {
-                TextButton(
+                AppDialogAction(
                     onClick = if (isDownloading) {
                         actions.onCancelDownload
                     } else {
@@ -111,7 +113,7 @@ internal fun Material3AppUpdateDialog(
                     },
                     modifier = Modifier.appElasticPress(),
                 ) {
-                    Text(
+                    AppText(
                         text = if (isDownloading) stringResource(R.string.w16a_upd_cancel_dl) else stringResource(R.string.w10v_later),
                         maxLines = 1,
                         softWrap = false,
@@ -119,7 +121,6 @@ internal fun Material3AppUpdateDialog(
                 }
             }
         },
-        shape = AppShapes.container(ContainerLevel.Dialog),
     )
 }
 
@@ -167,10 +168,10 @@ private fun Material3VersionCard(
     state: AppUpdateDialogState,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
+    AppSurface(
         modifier = modifier.fillMaxWidth(),
         shape = AppShapes.container(ContainerLevel.Card),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = AppSurfaceTokens.surfaceContainerHigh(),
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -193,7 +194,7 @@ private fun Material3VersionCard(
                 )
             }
             state.preferredAssetName?.takeUnless { state.showReleaseNotesOnly }?.let { assetName ->
-                Text(
+                AppText(
                     text = stringResource(R.string.w16a_upd_asset_fmt, assetName),
                     style = MaterialTheme.typography.bodySmall,
                     color = AppContentColors.secondaryText(),
@@ -214,13 +215,13 @@ private fun Material3VersionValue(
     emphasized: Boolean = false,
 ) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(
+        AppText(
             text = label,
             style = MaterialTheme.typography.labelMedium,
             color = AppContentColors.secondaryText(),
             maxLines = 1,
         )
-        Text(
+        AppText(
             text = value,
             style = MaterialTheme.typography.titleMedium,
             color = if (emphasized) AppContentColors.accent() else AppContentColors.primaryText(),
@@ -237,7 +238,7 @@ private fun Material3DownloadStatus(
     state: AppUpdateDownloadState,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
+    AppSurface(
         modifier = modifier.fillMaxWidth(),
         shape = AppShapes.container(ContainerLevel.Card),
         color = MaterialTheme.colorScheme.primaryContainer,
@@ -247,23 +248,23 @@ private fun Material3DownloadStatus(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(
+            AppText(
                 text = appUpdateStatusText(state),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
             )
             if (state.isActiveDownload()) {
                 if (state.totalBytes > 0L) {
-                    LinearProgressIndicator(
+                    AppLinearProgressIndicator(
                         progress = { state.progress },
                         modifier = Modifier.fillMaxWidth(),
                     )
                 } else {
-                    com.android.purebilibili.core.ui.components.AppLinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    AppLinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 }
             }
             if (state.status == AppUpdateDownloadStatus.COMPLETED) {
-                Text(
+                AppText(
                     text = if (state.checksumProvided) {
                         stringResource(R.string.w16a_upd_sha_ok)
                     } else {
@@ -282,14 +283,14 @@ private fun Material3ReleaseNotes(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
+        AppText(
             text = localizedString(R.string.about_current_release_title, "本次更新"),
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
         )
         parseUpdateReleaseNotes(releaseNotes).forEach { block ->
             when (block) {
-                is AppUpdateReleaseNotesBlock.Heading -> Text(
+                is AppUpdateReleaseNotesBlock.Heading -> AppText(
                     text = block.text,
                     style = if (block.level == 1) {
                         MaterialTheme.typography.titleMedium
@@ -302,16 +303,16 @@ private fun Material3ReleaseNotes(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(text = "•", color = AppContentColors.accent())
-                    Text(
+                    AppText(text = "•", color = AppContentColors.accent())
+                    AppText(
                         text = block.text,
                         modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.bodyMedium,
                         color = AppContentColors.secondaryText(),
                     )
                 }
-                AppUpdateReleaseNotesBlock.Divider -> androidx.compose.material3.HorizontalDivider()
-                is AppUpdateReleaseNotesBlock.Paragraph -> Text(
+                AppUpdateReleaseNotesBlock.Divider -> AppHorizontalDivider()
+                is AppUpdateReleaseNotesBlock.Paragraph -> AppText(
                     text = block.text,
                     style = MaterialTheme.typography.bodyMedium,
                     color = AppContentColors.secondaryText(),

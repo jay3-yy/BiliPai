@@ -1823,10 +1823,31 @@ fun SearchScreen(
                             key = { page -> resolveSearchTypeForPagerPage(page, searchTabs) },
                         ) { page ->
                             val targetSearchType = resolveSearchTypeForPagerPage(page, searchTabs)
+                            val searchSortKey: Any = when (targetSearchType) {
+                                SearchType.ALL, SearchType.VIDEO -> state.searchOrder
+                                SearchType.UP -> state.upOrder to state.upOrderSort
+                                SearchType.LIVE -> state.liveOrder
+                                SearchType.ARTICLE -> state.articleOrder
+                                SearchType.PHOTO -> state.photoOrder
+                                else -> Unit
+                            }
+                            val searchSortDirection = if (
+                                targetSearchType == SearchType.UP &&
+                                state.upOrderSort == SearchOrderSort.ASC
+                            ) -1 else 1
+                            val searchSortTransitionModifier =
+                                com.android.purebilibili.core.ui.components.rememberListSortBlurTransitionModifier(
+                                    sortKey = searchSortKey,
+                                    scopeKey = state.searchSessionId to targetSearchType,
+                                    direction = searchSortDirection,
+                                    loading = state.isSearching,
+                                )
                             SearchResultStateHost(
                                 source = searchState,
                                 searchType = targetSearchType,
-                                modifier = Modifier.fillMaxSize(),
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .then(searchSortTransitionModifier),
                             ) { pageResultState ->
                                 SearchResultPageContent(
                                     pageResultState = pageResultState,

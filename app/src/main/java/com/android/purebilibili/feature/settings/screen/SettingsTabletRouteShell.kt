@@ -28,7 +28,7 @@ internal val LocalSettingsRootCategorySelect =
 internal val DEFAULT_TABLET_SETTINGS_ROOT_CATEGORY = SettingsRootCategory.APPEARANCE_THEME
 
 @Composable
-private fun rememberSettingsHasVerticalSeparatingHinge(): Boolean {
+internal fun rememberSettingsHasVerticalSeparatingHinge(): Boolean {
     val adaptiveInfo = LocalAppWindowAdaptiveInfo.current
     return adaptiveInfo.posture == AppFoldPosture.Book ||
         (adaptiveInfo.shouldAvoidHinge &&

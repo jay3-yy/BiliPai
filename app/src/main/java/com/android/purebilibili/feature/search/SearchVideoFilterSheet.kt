@@ -113,7 +113,7 @@ fun SearchVideoFilterBar(
                 modifier = Modifier
                     .then(
                         if (miuixNonGlass) Modifier.heightIn(min = AppChromeSizeTokens.MiuixNativeCompactControlHeightDp.dp)
-                        else Modifier.height(40.dp)
+                        else Modifier.heightIn(min = 40.dp)
                     )
                     .semantics { this.selected = selected }
                     .clip(com.android.purebilibili.core.ui.AppShapes.container(
@@ -126,7 +126,7 @@ fun SearchVideoFilterBar(
                     .appActionClickable(role = Role.Button, onClick = { onOrderChange(order) })
                     .padding(
                         horizontal = 11.dp,
-                        vertical = if (miuixNonGlass) 6.dp else 0.dp,
+                        vertical = 6.dp,
                     ),
                 contentAlignment = Alignment.Center,
             ) {

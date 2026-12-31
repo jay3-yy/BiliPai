@@ -129,10 +129,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlin.math.roundToInt
-import top.yukonga.miuix.kmp.basic.ListPopupDefaults
+import com.android.purebilibili.core.ui.components.withTabularNumbers
 import top.yukonga.miuix.kmp.basic.PopupPositionProvider
 import top.yukonga.miuix.kmp.blur.Backdrop as MiuixBackdrop
-import top.yukonga.miuix.kmp.window.WindowListPopup
 
 /**
  * 顶栏模式切换胶囊（如「听视频 ▾」），复用玻璃菜单与原生弹窗双路径。
@@ -282,53 +281,39 @@ private fun <T> PodcastAnchoredOptionMenu(
                     footerContent?.invoke()
                 }
             }
-        } else if (expanded) {
-            val menuContent: @Composable () -> Unit = {
-                Column(modifier = Modifier.widthIn(min = 148.dp, max = 240.dp)) {
-                    options.forEach { option ->
-                        val selected = option.value == selectedValue
-                        AppDropdownMenuItem(
-                            text = {
-                                AppText(
-                                    text = option.label,
-                                    color = AppContentColors.primaryText(),
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+        } else {
+            com.android.purebilibili.core.ui.components.AppDropdownMenu(
+                expanded = expanded,
+                onDismissRequest = onDismissRequest,
+                enableGlass = false,
+                miuixAlignment = fallbackAlignment,
+                miuixEnableWindowDim = false,
+                modifier = Modifier.widthIn(min = 148.dp, max = 240.dp),
+            ) {
+                options.forEach { option ->
+                    val selected = option.value == selectedValue
+                    AppDropdownMenuItem(
+                        text = {
+                            AppText(
+                                text = option.label,
+                                color = AppContentColors.primaryText(),
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            )
+                        },
+                        trailingIcon = if (selected) {
+                            {
+                                AppIcon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = stringResource(R.string.w9u_podcast_selected_cd),
+                                    tint = AppContentColors.accent(),
+                                    modifier = Modifier.size(18.dp),
                                 )
-                            },
-                            trailingIcon = if (selected) {
-                                {
-                                    AppIcon(
-                                        imageVector = Icons.Rounded.Check,
-                                        contentDescription = stringResource(R.string.w9u_podcast_selected_cd),
-                                        tint = AppContentColors.accent(),
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                            } else null,
-                            onClick = { onSelect(option.value) },
-                        )
-                    }
-                    footerContent?.invoke()
+                            }
+                        } else null,
+                        onClick = { onSelect(option.value) },
+                    )
                 }
-            }
-            if (com.android.purebilibili.core.theme.LocalAppUiStyle.current == com.android.purebilibili.core.theme.AppUiStyle.MATERIAL3) {
-                com.android.purebilibili.core.ui.components.AppDropdownMenu(
-                    expanded = true,
-                    onDismissRequest = onDismissRequest,
-                ) { menuContent() }
-            } else {
-                WindowListPopup(
-                    show = expanded,
-                    onDismissRequest = onDismissRequest,
-                    alignment = fallbackAlignment,
-                    popupPositionProvider = ListPopupDefaults.dropdownPositionProvider(
-                        verticalMargin = 8.dp,
-                        horizontalMargin = 12.dp,
-                    ),
-                    enableWindowDim = false,
-                ) {
-                    menuContent()
-                }
+                footerContent?.invoke()
             }
         }
     }
@@ -1537,15 +1522,16 @@ private fun PodcastProgressSection(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
+            val timeTextStyle = MaterialTheme.typography.labelSmall.withTabularNumbers()
             AppText(
                 text = formatMusicTime(displayedPositionMs),
                 color = MusicContentColor.copy(alpha = 0.65f),
-                style = MaterialTheme.typography.labelSmall,
+                style = timeTextStyle,
             )
             AppText(
                 text = formatMusicTime(state.durationMs.coerceAtLeast(0L)),
                 color = MusicContentColor.copy(alpha = 0.65f),
-                style = MaterialTheme.typography.labelSmall,
+                style = timeTextStyle,
             )
         }
     }

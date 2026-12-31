@@ -125,10 +125,8 @@ internal fun AppUpdateDialogHost(
         onDismissRequest = onDismissRequest,
     )
 
-    when (LocalAppUiStyle.current) {
-        AppUiStyle.MATERIAL3 -> Material3AppUpdateDialog(dialogState, actions, contentScrollState)
-        AppUiStyle.MIUIX -> MiuixAppUpdateDialog(dialogState, actions, contentScrollState)
-    }
+    // 统一经由 AppAlertDialog + App* 门面渲染：MD3 原生、Miuix 原生 WindowDialog 与双风格液态玻璃均由设计系统承接。
+    Material3AppUpdateDialog(dialogState, actions, contentScrollState)
     if (editCustomMirror) {
         AppUpdateCustomMirrorDialog(
             initialPrefix = mirrorPreference.customPrefix,
