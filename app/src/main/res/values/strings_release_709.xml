@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release709_hl_bpx_t">BPX 外部媒体扩展与 IPTV 播单支持</string>
+    <string name="release709_hl_bpx_d">新增 BPX 外部频道页、媒体详情弹窗与 IPTV M3U 播单导入，升级外部媒体播放器并补充 VOD/IPTV/YouTube 扩展模板。</string>
+    <string name="release709_hl_bpx_badge">插件与扩展</string>
+    <string name="release709_hl_sub_t">订阅分类管理、独立阅读页与 AI 助手</string>
+    <string name="release709_hl_sub_d">支持订阅源分类创建、重命名、合并、排序与 OPML 分组保留，新增文章独立路由阅读页及订阅 AI 摘要问答助手。</string>
+    <string name="release709_hl_sub_badge">订阅阅读</string>
+    <string name="release709_hl_playback_t">播放控制栏影院模式按钮开关与折叠优化</string>
+    <string name="release709_hl_playback_d">播放设置新增「显示影院模式按钮」开关，并优化视频详情滚动折叠衔接、平板影院模式与音频栏返回体验。</string>
+    <string name="release709_hl_playback_badge">播放</string>
+    <string name="release709_hl_space_t">UP 主空间液态玻璃 Dock 防抖与搜索优化</string>
+    <string name="release709_hl_space_d">修复 UP 主空间与个人页液态玻璃主标签栏在顶部及上下滑动时的跨帧晃动问题，并优化搜索页与结果展示体验。</string>
+    <string name="release709_hl_space_badge">修复</string>
+</resources>

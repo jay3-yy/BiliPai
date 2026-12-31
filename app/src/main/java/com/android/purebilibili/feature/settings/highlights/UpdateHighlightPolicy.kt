@@ -1506,7 +1506,7 @@ internal val updateHighlightCatalog: List<UpdateHighlight>
         release0152Highlights(694) + release0153Highlights(696) + release0154Highlights(697) +
         release0155Highlights(700) + release0156Highlights(701) + release0157Highlights(702) +
         release0158Highlights(704) + release0159Highlights(705) + release0160Highlights(707) +
-        release0161Highlights(708)
+        release0161Highlights(708) + release0162Highlights(709)
 
 private fun supportAuthorHighlight(versionCode: Int): UpdateHighlight = UpdateHighlight(
     id = "support_author_polish_$versionCode",
@@ -1875,6 +1875,48 @@ private fun release0153Highlights(versionCode: Int): List<UpdateHighlight> = lis
         badge = localizedString(R.string.w16a_hl_home_settings_btn, "首页设置"),
         actionLabel = localizedString(R.string.w16a_hl_home_settings_btn, "首页设置"),
         icon = UpdateHighlightIcon.HOME,
+    ),
+)
+
+private fun release0162Highlights(versionCode: Int): List<UpdateHighlight> = listOf(
+    supportAuthorHighlight(versionCode),
+    UpdateHighlight(
+        id = "bpx_external_media_0162_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release709_hl_bpx_t, "BPX 外部媒体扩展与 IPTV 播单支持"),
+        description = localizedString(R.string.release709_hl_bpx_d, "新增 BPX 外部频道页、媒体详情弹窗与 IPTV M3U 播单导入，升级外部媒体播放器并补充 VOD/IPTV/YouTube 扩展模板。"),
+        badge = localizedString(R.string.release709_hl_bpx_badge, "插件与扩展"),
+        action = UpdateHighlightAction.OPEN_PLUGINS_SETTINGS,
+        actionLabel = localizedString(R.string.settings_category_plugins_title, "插件中心"),
+        icon = UpdateHighlightIcon.VIDEO_COMPANION,
+    ),
+    UpdateHighlight(
+        id = "subscription_categories_ai_0162_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release709_hl_sub_t, "订阅分类管理、独立阅读页与 AI 助手"),
+        description = localizedString(R.string.release709_hl_sub_d, "支持订阅源分类创建、重命名、合并、排序与 OPML 分组保留，新增文章独立路由阅读页及订阅 AI 摘要问答助手。"),
+        badge = localizedString(R.string.release709_hl_sub_badge, "订阅阅读"),
+        action = UpdateHighlightAction.OPEN_PLUGINS_SETTINGS,
+        actionLabel = localizedString(R.string.settings_category_plugins_title, "插件中心"),
+        icon = UpdateHighlightIcon.HOME,
+    ),
+    UpdateHighlight(
+        id = "playback_theater_toggle_0162_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release709_hl_playback_t, "播放控制栏影院模式按钮开关与折叠优化"),
+        description = localizedString(R.string.release709_hl_playback_d, "播放设置新增「显示影院模式按钮」开关，并优化视频详情滚动折叠衔接、平板影院模式与音频栏返回体验。"),
+        badge = localizedString(R.string.release709_hl_playback_badge, "播放"),
+        action = UpdateHighlightAction.OPEN_PLAYBACK_SETTINGS,
+        actionLabel = localizedString(R.string.release653_hl_player_action, "播放设置"),
+        icon = UpdateHighlightIcon.PLAY_CIRCLE,
+    ),
+    UpdateHighlight(
+        id = "space_dock_stability_0162_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release709_hl_space_t, "UP 主空间液态玻璃 Dock 防抖与搜索优化"),
+        description = localizedString(R.string.release709_hl_space_d, "修复 UP 主空间与个人页液态玻璃主标签栏在顶部及上下滑动时的跨帧晃动问题，并优化搜索页与结果展示体验。"),
+        badge = localizedString(R.string.release709_hl_space_badge, "修复"),
+        icon = UpdateHighlightIcon.TUNE,
     ),
 )
 

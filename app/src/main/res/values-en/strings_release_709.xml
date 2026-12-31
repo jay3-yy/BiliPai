@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release709_hl_bpx_t">BPX external media extensions &amp; IPTV playlists</string>
+    <string name="release709_hl_bpx_d">Added BPX external channel pages, media detail sheets, and IPTV M3U playlist import, upgraded the external media player, and added VOD/IPTV/YouTube templates.</string>
+    <string name="release709_hl_bpx_badge">Extensions</string>
+    <string name="release709_hl_sub_t">Subscription categories, article routes &amp; AI assistant</string>
+    <string name="release709_hl_sub_d">Added feed category management with OPML group export, dedicated article route screens, and an AI summary &amp; Q&amp;A assistant for subscriptions.</string>
+    <string name="release709_hl_sub_badge">Subscriptions</string>
+    <string name="release709_hl_playback_t">Theater button toggle &amp; collapse polish</string>
+    <string name="release709_hl_playback_d">Added a setting to show or hide the phone theater mode button, and refined video detail scroll collapse, tablet theater mode, and audio bar return behavior.</string>
+    <string name="release709_hl_playback_badge">Playback</string>
+    <string name="release709_hl_space_t">Space Liquid Glass dock stability &amp; search polish</string>
+    <string name="release709_hl_space_d">Fixed single-frame wobble on the Space and Profile Liquid Glass tab dock during vertical scrolling and top pull, and refined search results presentation.</string>
+    <string name="release709_hl_space_badge">Fixes</string>
+</resources>
