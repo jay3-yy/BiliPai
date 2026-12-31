@@ -30,7 +30,9 @@ internal fun rememberNativeCardContainerTransition(
         cornerRadius = cornerRadius,
         containerTarget = resolvedTarget,
         enabled = enabled && LocalNativeCardNavigate.current != null &&
-            (if (resolvedTarget is BiliPaiNavKey.ArticleDetail || resolvedTarget is BiliPaiNavKey.DynamicDetail ||
+            (if (resolvedTarget is BiliPaiNavKey.ArticleDetail ||
+                resolvedTarget is BiliPaiNavKey.SubscriptionArticle ||
+                resolvedTarget is BiliPaiNavKey.DynamicDetail ||
                 resolvedTarget is BiliPaiNavKey.BangumiPlayer) {
                 LocalNativeArticleCardMotionEnabled.current
             } else com.android.purebilibili.feature.space.LocalShopContainerMotionEnabled.current),

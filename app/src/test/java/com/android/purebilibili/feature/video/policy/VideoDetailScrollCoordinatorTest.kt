@@ -20,6 +20,52 @@ class VideoDetailScrollCoordinatorTest {
     }
 
     @Test
+    fun pausedCollapseRuleLeavesPlayerAtReleasedOffsetWithoutSnapping() {
+        assertFalse(
+            shouldSnapPlayerCollapseOnRelease(
+                collapseMode = com.android.purebilibili.core.store.PortraitPlayerCollapseMode.PAUSED_ONLY,
+                usesTallRule = false,
+            )
+        )
+        assertFalse(
+            shouldSnapPlayerCollapseOnRelease(
+                collapseMode = com.android.purebilibili.core.store.PortraitPlayerCollapseMode.PAUSED_ONLY,
+                usesTallRule = true,
+            )
+        )
+        assertTrue(
+            shouldSnapPlayerCollapseOnRelease(
+                collapseMode = com.android.purebilibili.core.store.PortraitPlayerCollapseMode.PORTRAIT_ALWAYS_LANDSCAPE_PAUSED,
+                usesTallRule = true,
+            )
+        )
+        assertFalse(
+            shouldSnapPlayerCollapseOnRelease(
+                collapseMode = com.android.purebilibili.core.store.PortraitPlayerCollapseMode.PORTRAIT_ALWAYS_LANDSCAPE_PAUSED,
+                usesTallRule = false,
+            )
+        )
+        assertFalse(
+            shouldSnapPlayerCollapseOnRelease(
+                collapseMode = com.android.purebilibili.core.store.PortraitPlayerCollapseMode.PORTRAIT_PAUSED_LANDSCAPE_ALWAYS,
+                usesTallRule = true,
+            )
+        )
+        assertTrue(
+            shouldSnapPlayerCollapseOnRelease(
+                collapseMode = com.android.purebilibili.core.store.PortraitPlayerCollapseMode.PORTRAIT_PAUSED_LANDSCAPE_ALWAYS,
+                usesTallRule = false,
+            )
+        )
+        assertTrue(
+            shouldSnapPlayerCollapseOnRelease(
+                collapseMode = com.android.purebilibili.core.store.PortraitPlayerCollapseMode.BOTH,
+                usesTallRule = false,
+            )
+        )
+    }
+
+    @Test
     fun collapseJankSignalOnlyTracksRealOffsetMovement() {
         assertTrue(
             shouldTrackVideoDetailCollapseMotion(

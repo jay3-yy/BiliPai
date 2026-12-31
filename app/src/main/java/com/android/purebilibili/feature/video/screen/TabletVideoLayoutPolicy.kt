@@ -7,6 +7,7 @@ import androidx.compose.runtime.compositionLocalOf
 internal data class TabletTheaterModeController(
     val isActive: Boolean,
     val toggle: () -> Unit,
+    val showToggleButton: Boolean = true,
 )
 
 internal val LocalTabletTheaterModeController = compositionLocalOf<TabletTheaterModeController?> { null }

@@ -5,7 +5,6 @@ import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.R
 import com.android.purebilibili.core.ui.AppContentColors
 
-import com.android.purebilibili.core.ui.components.appSearchElasticPress
 import android.app.Activity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -1490,7 +1489,7 @@ private fun PhoneRegionPickerSheet(
                 labelText = searchRegionLabel,
                 label = { AppText(searchRegionLabel) },
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth().appSearchElasticPress(),
+                modifier = Modifier.fillMaxWidth(),
             )
             LazyColumn(
                 modifier = Modifier

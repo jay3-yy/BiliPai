@@ -615,7 +615,7 @@ fun BottomControlBar(
                             )
                         }
                         val theaterController = LocalTabletTheaterModeController.current
-                        if (!isFullscreen && theaterController != null) {
+                        if (!isFullscreen && theaterController != null && theaterController.showToggleButton) {
                             PlayerControlIconAction(
                                 icon = if (theaterController.isActive) Icons.Outlined.ViewSidebar else Icons.Outlined.AspectRatio,
                                 description = stringResource(if (theaterController.isActive) R.string.w9v_theater_exit else R.string.w9v_theater_enter),

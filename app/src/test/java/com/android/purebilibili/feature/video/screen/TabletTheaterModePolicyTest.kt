@@ -121,4 +121,25 @@ class TabletTheaterModePolicyTest {
             0.01f,
         )
     }
+
+    @Test
+    fun theaterControllerDefaultsToShowingButtonAndAllowsPhoneHideWithoutBreakingToggle() {
+        var toggled = 0
+        val defaultController = TabletTheaterModeController(
+            isActive = false,
+            toggle = { toggled++ },
+        )
+        assertTrue(defaultController.showToggleButton)
+
+        val hiddenButtonController = TabletTheaterModeController(
+            isActive = false,
+            toggle = { toggled++ },
+            showToggleButton = false,
+        )
+        assertFalse(hiddenButtonController.showToggleButton)
+        hiddenButtonController.toggle()
+        assertEquals(1, toggled)
+
+        assertTrue(com.android.purebilibili.core.store.PlayerControlVisibilitySettings().showPhoneTheaterButton)
+    }
 }

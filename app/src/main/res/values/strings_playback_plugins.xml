@@ -123,6 +123,7 @@
     <string name="pb_title_landscape_back_shows_comments">横屏返回先看评论</string>
     <string name="pb_title_show_cast_button">显示投屏按钮</string>
     <string name="pb_title_show_follow_button">显示关注按钮</string>
+    <string name="pb_title_show_phone_theater_button">显示影院模式按钮</string>
     <string name="pb_title_compact_player_chrome">精简播放按钮</string>
     <string name="pb_title_fullscreen_mode">默认全屏方向</string>
     <string name="pb_title_tablet_comment_panel_width_preset">平板评论区宽度</string>
@@ -443,6 +444,7 @@
     <string name="pb_landscape_back_subtitle">横屏全屏时首次返回打开评论，再次返回上一级并保持横屏</string>
     <string name="pb_show_cast_subtitle">同时控制半屏、横屏全屏和竖屏全屏的投屏入口</string>
     <string name="pb_show_follow_subtitle">关闭后保留 UP 主头像、名称和主页入口</string>
+    <string name="pb_show_phone_theater_subtitle">仅控制手机竖屏内嵌播放器的影院模式图标，不影响平板、横屏与快捷键</string>
     <string name="pb_compact_chrome_subtitle">减少按钮间距和遮罩；分享移至“更多”</string>
     <string name="pb_fs_mode_manual">%1$s；自动横竖屏仅旋转播放页，手动全屏时使用此方向</string>
     <string name="pb_fs_mode_auto">%1$s；已开启自动横竖屏，将跟随设备方向自动进退全屏</string>

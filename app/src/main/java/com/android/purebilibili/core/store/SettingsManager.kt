@@ -186,6 +186,7 @@ object SettingsManager {
     internal val KEY_PIP_NO_DANMAKU = booleanPreferencesKey("pip_no_danmaku")
     private val KEY_SHOW_PLAYER_CAST_BUTTON = booleanPreferencesKey("show_player_cast_button")
     private val KEY_SHOW_VIDEO_FOLLOW_BUTTON = booleanPreferencesKey("show_video_follow_button")
+    internal val KEY_SHOW_PHONE_THEATER_BUTTON = booleanPreferencesKey("show_phone_theater_button")
     private val KEY_PLAYER_PROGRESS_PLACEMENT = intPreferencesKey("player_progress_placement")
     private val KEY_COMPACT_PLAYER_CHROME = booleanPreferencesKey("compact_player_chrome")
     private val KEY_SEARCH_HOT_SECTION_ENABLED = booleanPreferencesKey("search_hot_section_enabled")
@@ -954,6 +955,7 @@ object SettingsManager {
             PlayerControlVisibilitySettings(
                 showCastButton = preferences[KEY_SHOW_PLAYER_CAST_BUTTON] ?: true,
                 showFollowButton = preferences[KEY_SHOW_VIDEO_FOLLOW_BUTTON] ?: true,
+                showPhoneTheaterButton = preferences[KEY_SHOW_PHONE_THEATER_BUTTON] ?: true,
                 compactPlayerChrome = preferences[KEY_COMPACT_PLAYER_CHROME] ?: false
             )
         }
@@ -965,6 +967,10 @@ object SettingsManager {
 
     suspend fun setShowVideoFollowButton(context: Context, visible: Boolean) {
         context.settingsDataStore.edit { it[KEY_SHOW_VIDEO_FOLLOW_BUTTON] = visible }
+    }
+
+    suspend fun setShowPhoneTheaterButton(context: Context, visible: Boolean) {
+        context.settingsDataStore.edit { it[KEY_SHOW_PHONE_THEATER_BUTTON] = visible }
     }
 
     suspend fun setCompactPlayerChrome(context: Context, enabled: Boolean) {
@@ -5922,6 +5928,7 @@ object SettingsManager {
             playerControlVisibility = PlayerControlVisibilitySettings(
                 showCastButton = preferences[KEY_SHOW_PLAYER_CAST_BUTTON] ?: true,
                 showFollowButton = preferences[KEY_SHOW_VIDEO_FOLLOW_BUTTON] ?: true,
+                showPhoneTheaterButton = preferences[KEY_SHOW_PHONE_THEATER_BUTTON] ?: true,
                 compactPlayerChrome = preferences[KEY_COMPACT_PLAYER_CHROME] ?: false,
             ),
             progressPlacement = PlayerProgressPlacement.fromValue(
@@ -8416,6 +8423,7 @@ object SettingsManager {
         val tagSize: AppTagChipSize = AppTagChipSize.STANDARD,
         val hideChromeOnScroll: Boolean = true,
         val phoneTheaterMode: Boolean = false,
+        val showPhoneTheaterButton: Boolean = true,
         val tabletTheaterMode: Boolean = false,
         val secondaryDefaultTab: TabletSecondaryDefaultTab = TabletSecondaryDefaultTab.RELATED,
         val secondaryDanmakuActions: Boolean = true,
@@ -8436,6 +8444,7 @@ object SettingsManager {
         tagSize = AppTagChipSize.fromValue(preferences[KEY_VIDEO_TAG_SIZE_PRESET] ?: AppTagChipSize.STANDARD.value),
         hideChromeOnScroll = preferences[KEY_VIDEO_DETAIL_CHROME_SCROLL_HIDE_ENABLED] ?: true,
         phoneTheaterMode = preferences[KEY_PHONE_THEATER_MODE_ENABLED] ?: false,
+        showPhoneTheaterButton = preferences[KEY_SHOW_PHONE_THEATER_BUTTON] ?: true,
         tabletTheaterMode = preferences[KEY_TABLET_THEATER_MODE_ENABLED] ?: false,
         secondaryDefaultTab = TabletSecondaryDefaultTab.fromValue(
             preferences[KEY_TABLET_SECONDARY_DEFAULT_TAB] ?: TabletSecondaryDefaultTab.RELATED.value,

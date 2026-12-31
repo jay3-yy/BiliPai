@@ -7,6 +7,7 @@ import com.android.purebilibili.navigation.tabSelectedPage
 import com.android.purebilibili.navigation.tabIndicatorPosition
 import com.android.purebilibili.feature.home.effectiveGridColumnCountForWindow
 import com.android.purebilibili.feature.home.effectiveGridColumnCountCompact
+import com.android.purebilibili.core.ui.common.HOME_PAGER_HORIZONTAL_LOCK_SLOP_MULTIPLIER
 import com.android.purebilibili.core.ui.common.verticalPriorityHorizontalPagerSwipe
 import com.android.purebilibili.navigation3.pageFreeDragNestedScroll
 import com.android.purebilibili.core.ui.components.resolveAppCountedTabLabel
@@ -415,6 +416,32 @@ internal fun shouldApplyInitialSearchKeyword(
     return normalizedKeyword != currentQuery || !showResults
 }
 
+internal fun resolveSearchExpandedHeaderHeightPx(
+    measuredTopBarHeightPx: Int,
+    collapsibleHeightPx: Int,
+    headerOffsetPx: Float,
+    pinSearchInput: Boolean,
+    collapseEnabled: Boolean,
+): Int {
+    if (!collapseEnabled || !pinSearchInput || collapsibleHeightPx <= 0) {
+        return measuredTopBarHeightPx.coerceAtLeast(0)
+    }
+    val collapsedLowerHeightPx = (collapsibleHeightPx + headerOffsetPx.roundToInt())
+        .coerceIn(0, collapsibleHeightPx)
+    val collapsedShrinkPx = (collapsibleHeightPx - collapsedLowerHeightPx).coerceAtLeast(0)
+    return (measuredTopBarHeightPx + collapsedShrinkPx).coerceAtLeast(0)
+}
+
+internal fun shouldApplySearchHeaderPreScroll(
+    source: NestedScrollSource,
+    isAtTop: Boolean,
+): Boolean = source == NestedScrollSource.UserInput || isAtTop
+
+internal fun SearchType.usesSearchResultGrid(): Boolean =
+    this == SearchType.ALL || this == SearchType.VIDEO || this == SearchType.ARTICLE
+
+internal fun shouldUseVerticalSearchArticleCard(gridColumns: Int): Boolean = gridColumns > 1
+
 internal fun shouldShowSearchBackToTop(
     firstVisibleItemIndex: Int,
     firstVisibleItemScrollOffset: Int,
@@ -721,12 +748,12 @@ fun SearchScreen(
     val searchPageExposed = com.android.purebilibili.core.ui.components.LocalPageImageLoadingAllowed.current &&
         state.showResults && !state.isSearching
     com.android.purebilibili.core.ui.transition.StaggeredGridReturnScrollAnchorEffect(
-        isActive = searchPageExposed && (state.searchType == SearchType.VIDEO || state.searchType == SearchType.ALL),
+        isActive = searchPageExposed && state.searchType.usesSearchResultGrid(),
         sessionGeneration = state.searchSessionId,
         gridStateProvider = { resultGridState },
     )
     com.android.purebilibili.core.ui.transition.LazyListReturnScrollAnchorEffect(
-        isActive = searchPageExposed && state.searchType != SearchType.VIDEO && state.searchType != SearchType.ALL,
+        isActive = searchPageExposed && !state.searchType.usesSearchResultGrid(),
         sessionGeneration = state.searchSessionId,
         listStateProvider = { resultListState },
     )
@@ -740,7 +767,7 @@ fun SearchScreen(
         derivedStateOf {
             state.showResults &&
                 !state.isSearching &&
-                if (state.searchType == SearchType.VIDEO || state.searchType == SearchType.ALL) {
+                if (state.searchType.usesSearchResultGrid()) {
                     shouldShowSearchBackToTop(
                         firstVisibleItemIndex = resultGridState.firstVisibleItemIndex,
                         firstVisibleItemScrollOffset = resultGridState.firstVisibleItemScrollOffset
@@ -925,6 +952,7 @@ fun SearchScreen(
     val pinSearchInput = LocalAppUiStyle.current == AppUiStyle.MIUIX &&
         !appThemeConfig.liquidGlassEnabled
     var searchCollapsibleHeightPx by remember(pinSearchInput) { mutableIntStateOf(0) }
+    var searchExpandedHeaderHeightPx by remember(pinSearchInput) { mutableIntStateOf(0) }
     var searchHeaderOffsetPx by remember(pinSearchInput) { mutableFloatStateOf(0f) }
     var searchHeaderSettleJob by remember(pinSearchInput) { mutableStateOf<Job?>(null) }
     var searchHeaderSettleTargetPx by remember(pinSearchInput) { mutableFloatStateOf(0f) }
@@ -946,7 +974,7 @@ fun SearchScreen(
         derivedStateOf {
             if (!state.showResults) {
                 true
-            } else if (state.searchType == SearchType.VIDEO || state.searchType == SearchType.ALL) {
+            } else if (state.searchType.usesSearchResultGrid()) {
                 resultGridState.firstVisibleItemIndex == 0 && resultGridState.firstVisibleItemScrollOffset == 0
             } else {
                 resultListState.firstVisibleItemIndex == 0 && resultListState.firstVisibleItemScrollOffset == 0
@@ -996,12 +1024,12 @@ fun SearchScreen(
             if (isSearchResultsScrolling) {
                 null
             } else {
-                val index = if (state.searchType == SearchType.VIDEO || state.searchType == SearchType.ALL) {
+                val index = if (state.searchType.usesSearchResultGrid()) {
                     resultGridState.firstVisibleItemIndex
                 } else {
                     resultListState.firstVisibleItemIndex
                 }
-                val offset = if (state.searchType == SearchType.VIDEO || state.searchType == SearchType.ALL) {
+                val offset = if (state.searchType.usesSearchResultGrid()) {
                     resultGridState.firstVisibleItemScrollOffset
                 } else {
                     resultListState.firstVisibleItemScrollOffset
@@ -1031,9 +1059,12 @@ fun SearchScreen(
                 if (!isSearchCollapseEnabled || searchCollapseDistancePx <= 0f) return Offset.Zero
                 if (kotlin.math.abs(available.y) < 0.5f) return Offset.Zero
                 if (kotlin.math.abs(available.y) < kotlin.math.abs(available.x)) return Offset.Zero
-                // 到顶后的剩余滚动交给展开动画，避免直接归零或被连续回调打断。
-                headerScrollDirection[0] = available.y
+                // 惯性不在列表中途改变顶栏方向；到顶后的剩余滚动交给展开动画，避免直接归零或被连续回调打断。
                 val atTop = latestSearchResultsAtTop
+                if (!shouldApplySearchHeaderPreScroll(source = source, isAtTop = atTop)) {
+                    return Offset.Zero
+                }
+                headerScrollDirection[0] = available.y
                 if (atTop && available.y > 0f) {
                     animateSearchHeaderOffsetTo(0f)
                     return Offset.Zero
@@ -1729,10 +1760,21 @@ fun SearchScreen(
                                 val width = placeables.maxOfOrNull { it.width }?.coerceIn(constraints.minWidth, constraints.maxWidth)
                                     ?: constraints.minWidth
                                 val topInset = placeables.firstOrNull()?.height ?: 0
+                                val rawMeasuredHeight = placeables.sumOf { it.height }
+                                val expandedHeight = resolveSearchExpandedHeaderHeightPx(
+                                    measuredTopBarHeightPx = rawMeasuredHeight,
+                                    collapsibleHeightPx = searchCollapsibleHeightPx,
+                                    headerOffsetPx = searchHeaderOffsetPx,
+                                    pinSearchInput = pinSearchInput,
+                                    collapseEnabled = isSearchCollapseEnabled,
+                                )
+                                if (searchExpandedHeaderHeightPx != expandedHeight) {
+                                    searchExpandedHeaderHeightPx = expandedHeight
+                                }
                                 val offset = if (isSearchCollapseEnabled && !pinSearchInput) {
                                     searchHeaderOffsetPx.toInt()
                                 } else 0
-                                val height = (placeables.sumOf { it.height } + offset)
+                                val height = (rawMeasuredHeight + offset)
                                     .coerceIn(topInset.coerceAtLeast(constraints.minHeight), constraints.maxHeight)
                                 layout(width, height) {
                                     placeables.firstOrNull()?.placeRelative(0, 0)
@@ -1746,6 +1788,13 @@ fun SearchScreen(
                         }
                     },
                 ) { resultChromePadding ->
+                    // 列表顶部留白固定使用展开态顶栏高度（与首页/常用列表一致），
+                    // 避免折叠期间 contentPadding 随顶栏同向收缩导致列表 2 倍速跟手滑动。
+                    val resultListTopPadding = if (searchExpandedHeaderHeightPx > 0) {
+                        with(density) { searchExpandedHeaderHeightPx.toDp() }
+                    } else {
+                        resultChromePadding.calculateTopPadding()
+                    }
                     com.android.purebilibili.core.ui.adaptive.AppHingeSafeContent(
                         modifier = Modifier.fillMaxSize(),
                     ) {
@@ -1766,7 +1815,10 @@ fun SearchScreen(
                                 .then(searchChromeSource?.modifier ?: Modifier)
                                 .globalWallpaperAwareBackground()
                                 .pageFreeDragNestedScroll()
-                                .verticalPriorityHorizontalPagerSwipe(searchPagerState),
+                                .verticalPriorityHorizontalPagerSwipe(
+                                    state = searchPagerState,
+                                    horizontalLockSlopMultiplier = HOME_PAGER_HORIZONTAL_LOCK_SLOP_MULTIPLIER,
+                                ),
                             beyondViewportPageCount = 0,
                             key = { page -> resolveSearchTypeForPagerPage(page, searchTabs) },
                         ) { page ->
@@ -1806,6 +1858,7 @@ fun SearchScreen(
                                     ),
                                     hazeState = hazeState,
                                     resultChromePadding = resultChromePadding,
+                                    resultListTopPadding = resultListTopPadding,
                                     resultBottomPadding = resultBottomPadding,
                                     onLoadMore = viewModel::loadMoreResults,
                                     onRetrySearch = { viewModel.search(it, updateDraft = false) },
@@ -1984,7 +2037,7 @@ fun SearchScreen(
                 visible = backToTopButtonEnabled && shouldShowBackToTop,
                 statusBarCanScroll = {
                     state.showResults && !searchPagerState.isScrollInProgress &&
-                        if (state.searchType == SearchType.VIDEO || state.searchType == SearchType.ALL) {
+                        if (state.searchType.usesSearchResultGrid()) {
                             resultGridState.canScrollBackward
                         } else {
                             resultListState.canScrollBackward
@@ -1993,7 +2046,7 @@ fun SearchScreen(
                 onClick = {
                     scope.launch {
                         animateSearchHeaderOffsetTo(0f)
-                        if (state.searchType == SearchType.VIDEO || state.searchType == SearchType.ALL) {
+                        if (state.searchType.usesSearchResultGrid()) {
                             resultGridState.animateScrollToTop(fast = true)
                         } else {
                             resultListState.animateScrollToTop(fast = true)
@@ -4242,6 +4295,9 @@ internal fun ArticleSearchResultCard(
     item: SearchArticleItem,
     appearance: SearchResultCardAppearance,
     onClick: () -> Unit,
+    gridColumns: Int = 1,
+    coverAspectRatio: Float = com.android.purebilibili.core.ui.nonGridVideoCardCoverAspectRatio(),
+    coverRequestSpec: com.android.purebilibili.feature.home.HomeCoverRequestSpec? = null,
 ) {
     val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val nativeTarget = when (val target = resolveArticleNavigationTarget(item.id)) {
@@ -4252,6 +4308,7 @@ internal fun ArticleSearchResultCard(
     val container = nativeTarget?.let {
         com.android.purebilibili.core.ui.rememberNativeCardContainerTransition(it, onClick)
     }
+    val useVerticalCard = shouldUseVerticalSearchArticleCard(gridColumns)
     SearchResultCardSurface(
         appearance = appearance,
         // 专栏与图文只走导航卡片容器；关闭动效时仍用同一目标正常跳转，
@@ -4281,7 +4338,7 @@ internal fun ArticleSearchResultCard(
                     text = item.description,
                     role = SearchResultTextRole.BODY,
                     color = AppContentColors.secondaryText(),
-                    maxLines = 1,
+                    maxLines = if (useVerticalCard) 3 else 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -4307,7 +4364,40 @@ internal fun ArticleSearchResultCard(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        if (item.imageUrls.isNotEmpty()) {
+        if (useVerticalCard) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                if (item.imageUrls.isNotEmpty()) {
+                    val articleContext = LocalContext.current
+                    val articleCoverUrl = item.imageUrls.first()
+                    val decodeWidth = coverRequestSpec?.widthPx ?: 480
+                    val decodeHeight = coverRequestSpec?.heightPx ?: 320
+                    val articleCoverRequest = remember(articleContext, articleCoverUrl, decodeWidth, decodeHeight) {
+                        ImageRequest.Builder(articleContext)
+                            .data(FormatUtils.buildSizedImageUrl(articleCoverUrl, width = decodeWidth, height = decodeHeight))
+                            .size(decodeWidth, decodeHeight)
+                            .crossfade(false)
+                            .build()
+                    }
+                    PageAwareAsyncImage(
+                        dimInDarkTheme = true,
+                        model = articleCoverRequest,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(coverAspectRatio)
+                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                    )
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    content = info,
+                )
+            }
+        } else if (item.imageUrls.isNotEmpty()) {
             HorizontalVideoCardFrame(
                 coverAspectRatio = com.android.purebilibili.core.ui.nonGridVideoCardCoverAspectRatio(),
                 horizontalCoverMaxWidthDp = com.android.purebilibili.feature.home.components.cards.WIDE_LIST_COVER_MAX_WIDTH_DP,

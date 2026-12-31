@@ -123,6 +123,7 @@
     <string name="pb_title_landscape_back_shows_comments">Back shows comments first in landscape</string>
     <string name="pb_title_show_cast_button">Show cast button</string>
     <string name="pb_title_show_follow_button">Show follow button</string>
+    <string name="pb_title_show_phone_theater_button">Show theater mode button</string>
     <string name="pb_title_compact_player_chrome">Compact player controls</string>
     <string name="pb_title_fullscreen_mode">Default fullscreen orientation</string>
     <string name="pb_title_tablet_comment_panel_width_preset">Tablet side panel width</string>
@@ -443,6 +444,7 @@
     <string name="pb_landscape_back_subtitle">First back opens comments in landscape fullscreen; second navigates back</string>
     <string name="pb_show_cast_subtitle">Toggle Cast button across portrait, landscape, and vertical fullscreen</string>
     <string name="pb_show_follow_subtitle">Keep UP avatar, name, and space link when hidden</string>
+    <string name="pb_show_phone_theater_subtitle">Only controls the theater mode icon in the phone portrait inline player; tablet, landscape, and shortcuts are unaffected</string>
     <string name="pb_compact_chrome_subtitle">Reduce button spacing and scrim; move Share into More</string>
     <string name="pb_fs_mode_manual">%1$s; auto-rotate rotates player page only; manual fullscreen uses this</string>
     <string name="pb_fs_mode_auto">%1$s; auto-rotate is on, device orientation controls fullscreen</string>

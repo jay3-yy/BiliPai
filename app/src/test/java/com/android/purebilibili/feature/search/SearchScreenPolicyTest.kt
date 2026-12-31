@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.search
 
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import com.android.purebilibili.data.model.response.SearchType
 import com.android.purebilibili.data.repository.SearchUpOrder
 import com.android.purebilibili.data.repository.SearchUserType
@@ -142,6 +143,27 @@ class SearchScreenPolicyTest {
     }
 
 
+
+    @Test
+    fun searchResultGridTypes_includeAllVideoAndArticleOnly() {
+        assertTrue(SearchType.ALL.usesSearchResultGrid())
+        assertTrue(SearchType.VIDEO.usesSearchResultGrid())
+        assertTrue(SearchType.ARTICLE.usesSearchResultGrid())
+        assertFalse(SearchType.UP.usesSearchResultGrid())
+        assertFalse(SearchType.BANGUMI.usesSearchResultGrid())
+        assertFalse(SearchType.MEDIA_FT.usesSearchResultGrid())
+        assertFalse(SearchType.LIVE.usesSearchResultGrid())
+        assertFalse(SearchType.LIVE_USER.usesSearchResultGrid())
+        assertFalse(SearchType.TOPIC.usesSearchResultGrid())
+        assertFalse(SearchType.PHOTO.usesSearchResultGrid())
+    }
+
+    @Test
+    fun searchArticleCardLayout_usesVerticalCardOnlyForMultiColumnGrid() {
+        assertFalse(shouldUseVerticalSearchArticleCard(1))
+        assertTrue(shouldUseVerticalSearchArticleCard(2))
+        assertTrue(shouldUseVerticalSearchArticleCard(3))
+    }
 
     @Test
     fun searchResultLazyItemKey_prefersStableBusinessKeys() {
@@ -365,6 +387,74 @@ class SearchScreenPolicyTest {
         assertEquals(764f, exit.initialTranslationYDp)
         assertEquals(0.74f, exit.initialScale)
         assertEquals(0.88f, exit.transformOriginPivotX)
+    }
+
+    @Test
+    fun searchExpandedHeaderHeight_staysConstantAcrossCollapseInPinnedAndUnpinnedModes() {
+        // Unpinned mode (MD3 / Liquid Glass): outer layout already measures full expanded height.
+        assertEquals(
+            220,
+            resolveSearchExpandedHeaderHeightPx(
+                measuredTopBarHeightPx = 220,
+                collapsibleHeightPx = 180,
+                headerOffsetPx = -90f,
+                pinSearchInput = false,
+                collapseEnabled = true,
+            )
+        )
+
+        // Pinned mode (Miuix without Liquid Glass): measuredTopBarHeightPx shrinks as lower chrome folds,
+        // so adding back the folded delta keeps the list's top inset constant throughout scroll.
+        assertEquals(
+            220,
+            resolveSearchExpandedHeaderHeightPx(
+                measuredTopBarHeightPx = 220,
+                collapsibleHeightPx = 120,
+                headerOffsetPx = 0f,
+                pinSearchInput = true,
+                collapseEnabled = true,
+            )
+        )
+        assertEquals(
+            220,
+            resolveSearchExpandedHeaderHeightPx(
+                measuredTopBarHeightPx = 170,
+                collapsibleHeightPx = 120,
+                headerOffsetPx = -50f,
+                pinSearchInput = true,
+                collapseEnabled = true,
+            )
+        )
+        assertEquals(
+            220,
+            resolveSearchExpandedHeaderHeightPx(
+                measuredTopBarHeightPx = 100,
+                collapsibleHeightPx = 120,
+                headerOffsetPx = -120f,
+                pinSearchInput = true,
+                collapseEnabled = true,
+            )
+        )
+
+        // Collapse disabled: always returns measured height directly.
+        assertEquals(
+            220,
+            resolveSearchExpandedHeaderHeightPx(
+                measuredTopBarHeightPx = 220,
+                collapsibleHeightPx = 120,
+                headerOffsetPx = -60f,
+                pinSearchInput = true,
+                collapseEnabled = false,
+            )
+        )
+    }
+
+    @Test
+    fun searchHeaderPreScroll_ignoresMidListFlingButAllowsUserInputAndTopReveal() {
+        assertTrue(shouldApplySearchHeaderPreScroll(NestedScrollSource.UserInput, isAtTop = false))
+        assertTrue(shouldApplySearchHeaderPreScroll(NestedScrollSource.UserInput, isAtTop = true))
+        assertFalse(shouldApplySearchHeaderPreScroll(NestedScrollSource.SideEffect, isAtTop = false))
+        assertTrue(shouldApplySearchHeaderPreScroll(NestedScrollSource.SideEffect, isAtTop = true))
     }
 
 }

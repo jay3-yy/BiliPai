@@ -476,6 +476,7 @@ internal fun BoxScope.VideoDetailPhoneInlineLayout(
         }
 
         val phoneTheaterModePreferred = params.headerSettings?.phoneTheaterMode == true
+        val showPhoneTheaterButton = params.headerSettings?.showPhoneTheaterButton != false
         val isPhoneTheaterActive = resolvePhoneTheaterModeActive(
             requested = phoneTheaterModePreferred,
             useTabletLayout = params.useTabletLayout,
@@ -486,6 +487,7 @@ internal fun BoxScope.VideoDetailPhoneInlineLayout(
         val phoneTheaterController = remember(
             isPhoneTheaterActive,
             phoneTheaterModePreferred,
+            showPhoneTheaterButton,
             params.useTabletLayout,
             params.isFullscreenMode,
             params.isPipMode,
@@ -504,6 +506,7 @@ internal fun BoxScope.VideoDetailPhoneInlineLayout(
                             )
                         }
                     },
+                    showToggleButton = showPhoneTheaterButton,
                 )
             }
         }

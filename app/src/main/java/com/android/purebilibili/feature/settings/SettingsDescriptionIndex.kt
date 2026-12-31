@@ -177,6 +177,7 @@ internal val settingsStaticDescriptionIndex: Map<String, String>
     "playback.player_control_visibility.compact_player_chrome" to localizedString(R.string.pb_compact_chrome_subtitle, "减少按钮间距和遮罩；分享移至“更多”"),
     "playback.player_control_visibility.show_cast_button" to localizedString(R.string.pb_show_cast_subtitle, "同时控制半屏、横屏全屏和竖屏全屏的投屏入口"),
     "playback.player_control_visibility.show_follow_button" to localizedString(R.string.pb_show_follow_subtitle, "关闭后保留 UP 主头像、名称和主页入口"),
+    "playback.player_control_visibility.show_phone_theater_button" to localizedString(R.string.pb_show_phone_theater_subtitle, "仅控制手机竖屏内嵌播放器的影院模式图标，不影响平板、横屏与快捷键"),
     "playback.player_diagnostic_logging_enabled" to localizedString(R.string.pb_diag_log_subtitle, "遇到黑屏、卡顿或无响应时记录排查信息；反馈问题后可关闭"),
     "playback.player_insight_mode" to localizedString(R.string.w16a_sdesc_insight, "不显示播放状态信息；打开控制栏时显示；发生掉帧或软件解码时保持可见；始终显示编码、码率、掉帧等播放信息"),
     "playback.portrait_letterbox_ambient_haze" to localizedString(R.string.w16a_sdesc_amb_haze, "竖屏全屏的上下留白显示柔和光晕，共用动态环境光的开关、强度和省电设置；关闭后保持纯黑"),

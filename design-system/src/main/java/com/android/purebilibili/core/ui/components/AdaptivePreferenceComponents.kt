@@ -1587,10 +1587,11 @@ fun AdaptiveSearchFieldRenderer(
 ) {
     // Compact geometry is shared by MD3 and Miuix. Avoid constraining the stock
     // SearchBar input (56dp minimum), which crops its decoration instead of shrinking it.
+    // Editable search fields keep fixed coordinates so cursor and selection handles never wobble.
     AppCompactInputField(
         value = query,
         onValueChange = onQueryChange,
-        modifier = modifier.fillMaxWidth().appSearchElasticPress(),
+        modifier = modifier.fillMaxWidth(),
         placeholder = placeholder,
         containerColor = if (containerColor == Color.Unspecified) AppSurfaceTokens.searchContainer() else containerColor,
         autoFocusEnabled = autoFocusEnabled,

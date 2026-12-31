@@ -119,3 +119,12 @@ internal fun playerCollapseSettleTarget(
         else -> 0f
     }
 }
+
+/** 仅暂停时缩小采用无级跟手，松手停留在当前高度，不向展开/完全收起两端吸附。 */
+internal fun shouldSnapPlayerCollapseOnRelease(
+    collapseMode: com.android.purebilibili.core.store.PortraitPlayerCollapseMode,
+    usesTallRule: Boolean,
+): Boolean {
+    val rule = if (usesTallRule) collapseMode.portrait else collapseMode.landscape
+    return rule != com.android.purebilibili.core.store.PlayerCollapseRule.PAUSED
+}

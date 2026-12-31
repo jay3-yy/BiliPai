@@ -652,6 +652,7 @@ enum class PlayerProgressPlacement(
 data class PlayerControlVisibilitySettings(
     val showCastButton: Boolean = true,
     val showFollowButton: Boolean = true,
+    val showPhoneTheaterButton: Boolean = true,
     /** 紧凑播放器控件：隐藏顶栏分享并收紧顶底栏间距。默认经典布局。 */
     val compactPlayerChrome: Boolean = false
 )

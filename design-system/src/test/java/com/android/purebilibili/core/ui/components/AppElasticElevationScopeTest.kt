@@ -6,7 +6,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -95,5 +97,26 @@ class AppElasticElevationScopeTest {
         } finally {
             scope.cancel()
         }
+    }
+
+    @Test
+    fun appElasticPressStateResetClearsStaleDeformationAndElevation() = runBlocking {
+        val state = AppElasticPressState(
+            motionEnabled = true,
+            visibleSizePx = null,
+            expansionPx = 12f,
+            feedbackStrength = APP_SEARCH_ELASTIC_FEEDBACK_STRENGTH,
+        )
+        state.press.snapTo(0.85f)
+        state.startPosition = Offset(12f, 20f)
+        state.position.snapTo(Offset(48f, 32f))
+        state.isElevated = true
+
+        state.reset()
+
+        assertEquals(0f, state.press.value)
+        assertEquals(Offset.Zero, state.position.value)
+        assertEquals(Offset.Zero, state.startPosition)
+        assertFalse(state.isElevated)
     }
 }

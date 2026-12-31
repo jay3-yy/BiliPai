@@ -5,7 +5,6 @@ import com.android.purebilibili.app.StatusBarScrollableContent
 
 import com.android.purebilibili.core.ui.AppContentColors
 
-import com.android.purebilibili.core.ui.components.appSearchElasticPress
 import com.android.purebilibili.core.ui.components.AppTextButton
 
 import android.content.ClipData
@@ -480,8 +479,7 @@ private fun DanmakuPoolSearchBar(
     AppSurface(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = DANMAKU_POOL_ROW_MIN_HEIGHT)
-            .appSearchElasticPress(highlightShape = borderShape),
+            .heightIn(min = DANMAKU_POOL_ROW_MIN_HEIGHT),
         color = AppSurfaceTokens.searchContainer(),
         shape = borderShape,
         border = BorderStroke(DANMAKU_POOL_SEARCH_BORDER_WIDTH, borderColor),

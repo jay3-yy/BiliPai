@@ -22,7 +22,6 @@ import com.android.purebilibili.core.ui.components.appActionClickable
 
 import com.android.purebilibili.core.ui.AppContentColors
 
-import com.android.purebilibili.core.ui.components.appSearchElasticPress
 import top.yukonga.miuix.kmp.window.WindowListPopup
 import top.yukonga.miuix.kmp.basic.ListPopupDefaults
 import top.yukonga.miuix.kmp.basic.PopupPositionProvider
@@ -2624,7 +2623,7 @@ internal fun MusicPlayerContent(
                     label = { AppText(stringResource(R.string.pm_aud_song_name)) },
                     singleLine = true,
                     focusRequester = searchFocusRequester,
-                    modifier = Modifier.weight(1f).appSearchElasticPress()
+                    modifier = Modifier.weight(1f)
                 )
                 AppTextButton(onClick = { onLyricsSearch(lyricSearchText) }) {
                     AppText(stringResource(R.string.common_search))

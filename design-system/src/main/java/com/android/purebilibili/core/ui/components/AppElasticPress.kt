@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -151,6 +152,13 @@ class AppElasticPressState internal constructor(
     internal var isElevated by mutableStateOf(false)
     private val highlight = AppPressHighlight()
 
+    internal suspend fun reset() {
+        press.snapTo(0f)
+        position.snapTo(Offset.Zero)
+        startPosition = Offset.Zero
+        isElevated = false
+    }
+
     /** Call inside a glass renderer's surface layer so lighting shares its transform. */
     fun drawHighlight(scope: DrawScope) {
         if (motionEnabled) {
@@ -209,7 +217,10 @@ fun rememberAppElasticPressState(
 /** Wide search capsules use the same restrained gain as dock shells. */
 const val APP_SEARCH_ELASTIC_FEEDBACK_STRENGTH = 0.6f
 
-/** Native editing/selection and parent scrolling retain gesture ownership. */
+/**
+ * Elastic press feedback for non-editable search entry buttons / collapsed capsules.
+ * Never attach to editable text fields: container deformation shifts the text cursor and selection handles.
+ */
 fun Modifier.appSearchElasticPress(
     enabled: Boolean = true,
     highlightShape: Shape = androidx.compose.foundation.shape.CircleShape,
@@ -248,9 +259,14 @@ fun Modifier.appElasticPress(
 ): Modifier {
     if (foldIn(false) { found, element -> found || element === ElasticPressMarker }) return this
     return Modifier.then(ElasticPressMarker).composed {
-        if (!enabled || !LocalComponentMotionEnabled.current || !LocalElasticPressEnabled.current ||
-            com.android.purebilibili.core.ui.blur.LocalAppGlassContainer.current?.ownsDeformation == true
-        ) return@composed this
+        val active = enabled && LocalComponentMotionEnabled.current && LocalElasticPressEnabled.current &&
+            com.android.purebilibili.core.ui.blur.LocalAppGlassContainer.current?.ownsDeformation != true
+        if (!active) {
+            if (state != null) {
+                LaunchedEffect(state) { state.reset() }
+            }
+            return@composed this
+        }
         val elasticState = state ?: rememberAppElasticPressState(visualSize)
         val effectiveDragEnabled = dragEnabled && LocalAppThemeConfig.current.globalDragFeedbackEnabled
         val elevationScope = LocalAppElasticElevationScope.current

@@ -290,6 +290,7 @@ internal enum class SettingsIconRole(
     BOTTOM_BAR_GLASS_PREVIEW(R.drawable.ms_lens_blur_24),
     ADVANCED_COLOR(R.drawable.ms_invert_colors_24, R.drawable.ph_drop_half_bottom_24),
     CAST_BUTTON(R.drawable.ms_cast_24, R.drawable.ph_screencast_24),
+    PHONE_THEATER_BUTTON(R.drawable.ms_aspect_ratio_24, R.drawable.ph_rectangle_dashed_24),
     PROGRESS_PEAK_DANMAKU(R.drawable.ms_graphic_eq_24, R.drawable.ph_waveform_24),
     IMAGE_3D_PAGE(R.drawable.ms_3d_rotation_24, R.drawable.ph_cube_24),
     AUDIO_LYRICS_ARC_TILT(R.drawable.ms_3d_rotation_24, R.drawable.ph_cube_24),

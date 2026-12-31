@@ -1902,7 +1902,9 @@ private fun SpaceContent(
                 Modifier.overscroll(sharedSpaceOverscrollEffect)
             } else Modifier,
             position = {
-                val currentGrid = pageGridStates.getValue(displayedMainTabs[pagerState.currentPage].tab)
+                val activeTab = displayedMainTabs.getOrNull(pagerState.currentPage)?.tab
+                    ?: resolveSpacePrimaryTab(selectedMainTab)
+                val currentGrid = pageGridStates.getValue(activeTab)
                 val info = currentGrid.layoutInfo
                 val item = info.visibleItemsInfo.firstOrNull { it.key == "space_tabs" }
                 val chromeBottom = with(contentDensity) { chromeTopInset.roundToPx() }
@@ -1920,7 +1922,9 @@ private fun SpaceContent(
                 }
             },
             tabs = {
-                val activeTabGrid = pageGridStates.getValue(displayedMainTabs[pagerState.currentPage].tab)
+                val activeTab = displayedMainTabs.getOrNull(pagerState.currentPage)?.tab
+                    ?: resolveSpacePrimaryTab(selectedMainTab)
+                val activeTabGrid = pageGridStates.getValue(activeTab)
                 SpaceMainTabRow(
                     tabs = displayedMainTabs,
                     selectedTab = resolveSpacePrimaryTab(selectedMainTab),
@@ -1967,7 +1971,9 @@ private fun SpaceContent(
                 enabled = !isInitialLoading,
                 dragInteractionSource = if (sharedGlassTabs) pagerDragSource else null,
                 contentTopPx = {
-                    val info = pageGridStates.getValue(displayedMainTabs[pagerState.currentPage].tab).layoutInfo
+                    val activeTab = displayedMainTabs.getOrNull(pagerState.currentPage)?.tab
+                        ?: resolveSpacePrimaryTab(selectedMainTab)
+                    val info = pageGridStates.getValue(activeTab).layoutInfo
                     val tabs = info.visibleItemsInfo.firstOrNull { it.key == "space_tabs" }
                     val chromeBottom = with(contentDensity) { chromeTopInset.toPx() }
                     if (tabs != null) {
@@ -1977,7 +1983,7 @@ private fun SpaceContent(
                         } else (naturalTop + tabs.size.height).coerceAtLeast(chromeBottom)
                     } else if (info.visibleItemsInfo.any { it.index > 1 }) {
                         chromeBottom + if (pinContentTabs) {
-                            (pinnedTabsHeights[displayedMainTabs[pagerState.currentPage].tab] ?: 0)
+                            (pinnedTabsHeights[activeTab] ?: 0)
                         } else 0
                     } else {
                         Float.POSITIVE_INFINITY
@@ -2398,10 +2404,12 @@ private fun SpaceContent(
             }
 
             item(key = "space_tabs", contentType = "space_tabs", span = StaggeredGridItemSpan.FullLine) {
+                val mainTabsItemSyncModifier = LocalSpaceMainTabsItemSyncModifier.current
                 if (pinContentTabs) {
                     // 保留列表中的尺寸，吸顶后隐藏原位内容与语义，避免重复入口。
                     Box(
                         Modifier
+                            .then(mainTabsItemSyncModifier)
                             .graphicsLayer { alpha = if (tabsPinned) 0f else 1f }
                             .then(if (tabsPinned) Modifier.clearAndSetSemantics { } else Modifier),
                     ) {
@@ -2420,7 +2428,9 @@ private fun SpaceContent(
                         pagerState = pagerState,
                         page = page,
                         mainTabsSlot = mainTabsSlot,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(mainTabsItemSyncModifier),
                     )
                 }
             }

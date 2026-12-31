@@ -22,13 +22,14 @@ internal fun rememberPlayerCollapseFlingConnection(
     state: InlinePortraitPlayerCollapseState,
     rangePx: Float,
     enabled: Boolean,
+    snapOnRelease: Boolean = true,
 ): NestedScrollConnection {
     if (!enabled || rangePx <= 0f) return scroll
     val density = LocalDensity.current.density
     val spec = if (LocalSystemReduceMotion.current || !LocalComponentMotionEnabled.current) null
         else AppMotionTokens.spatialStandardSpec<Float>()
-    val connection = remember(scroll, state, rangePx, density, spec) {
-        PlayerCollapseFlingConnection(scroll, state, rangePx, 400f * density, spec)
+    val connection = remember(scroll, state, rangePx, density, spec, snapOnRelease) {
+        PlayerCollapseFlingConnection(scroll, state, rangePx, 400f * density, spec, snapOnRelease)
     }
     DisposableEffect(connection) {
         onDispose { connection.detach() }
@@ -43,6 +44,7 @@ internal class PlayerCollapseFlingConnection(
     private val rangePx: Float,
     private val threshold: Float,
     private val spec: FiniteAnimationSpec<Float>?,
+    private val snapOnRelease: Boolean = true,
 ) : NestedScrollConnection {
     private var attached = true
     private var startOffset: Float? = null
@@ -112,7 +114,11 @@ internal class PlayerCollapseFlingConnection(
         if (!settle) return used
 
         val start = state.offsetPx
-        val target = playerCollapseSettleTarget(start, rangePx, velocity, threshold)
+        val target = if (snapOnRelease) {
+            playerCollapseSettleTarget(start, rangePx, velocity, threshold)
+        } else {
+            null
+        }
         if (target != null && spec != null) {
             AnimationState(initialValue = start).animateTo(target, spec) {
                 if (!attached || token != state.gestureGeneration) {

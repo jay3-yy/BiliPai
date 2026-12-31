@@ -196,9 +196,10 @@ internal fun shouldClearPlaybackNotificationOnNavigationExit(
     stopPlaybackOnExit: Boolean,
     keepForAudioNowPlaying: Boolean = false,
 ): Boolean {
-    if (stopPlaybackOnExit || mode == SettingsManager.MiniPlayerMode.OFF) return true
+    if (stopPlaybackOnExit) return true
     if (keepForAudioNowPlaying) return false
-    return mode == SettingsManager.MiniPlayerMode.SYSTEM_PIP
+    return mode == SettingsManager.MiniPlayerMode.OFF ||
+        mode == SettingsManager.MiniPlayerMode.SYSTEM_PIP
 }
 
 internal fun shouldHandleNavigationLeaveForBvid(

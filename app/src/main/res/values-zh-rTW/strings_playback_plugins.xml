@@ -123,6 +123,7 @@
     <string name="pb_title_landscape_back_shows_comments">橫向螢幕返回先看評論</string>
     <string name="pb_title_show_cast_button">顯示投屏按鈕</string>
     <string name="pb_title_show_follow_button">顯示關注按鈕</string>
+    <string name="pb_title_show_phone_theater_button">顯示劇院模式按鈕</string>
     <string name="pb_title_compact_player_chrome">精簡播放按鈕</string>
     <string name="pb_title_fullscreen_mode">預設全螢幕方向</string>
     <string name="pb_title_tablet_comment_panel_width_preset">平板評論區寬度</string>
@@ -443,6 +444,7 @@
     <string name="pb_landscape_back_subtitle">橫向全螢幕時首次返回開啟評論，再次返回上一級並保持橫向</string>
     <string name="pb_show_cast_subtitle">同時控制半螢幕、橫向全螢幕與直向全螢幕的投屏入口</string>
     <string name="pb_show_follow_subtitle">關閉後保留 UP 主頭像、名稱與主頁入口</string>
+    <string name="pb_show_phone_theater_subtitle">僅控制手機直向內嵌播放器的劇院模式圖示，不影響平板、橫向與快捷鍵</string>
     <string name="pb_compact_chrome_subtitle">減少按鈕間距與遮罩；分享移至「更多」</string>
     <string name="pb_fs_mode_manual">%1$s；自動橫直向僅旋轉播放頁，手動全螢幕時使用此方向</string>
     <string name="pb_fs_mode_auto">%1$s；已開啟自動橫直向，將跟隨裝置方向自動進退全螢幕</string>

@@ -3021,6 +3021,7 @@ internal enum class PlaybackFullscreenGroup(private vararg val settingIds: Strin
     CONTROLS(
         "playback.player_control_visibility.show_cast_button",
         "playback.player_control_visibility.show_follow_button",
+        "playback.player_control_visibility.show_phone_theater_button",
         "playback.player_control_visibility.compact_player_chrome",
         ContentDisplaySetting.REMEMBER_PLAYER_ADJUSTMENTS,
         ContentDisplaySetting.ROTATION_SENSITIVITY,
@@ -3886,6 +3887,21 @@ SettingsItemAnchor("playback.seek_backward_seconds") {
                 onCheckedChange = {
                     scope.launch {
                         SettingsManager.setShowVideoFollowButton(context, it)
+                    }
+                },
+                iconTint = AppContentColors.secondaryText()
+            )
+        }
+        AppPreferenceDivider()
+        SettingsItemAnchor("playback.player_control_visibility.show_phone_theater_button") {
+            AppSwitchPreference(
+                icon = rememberSettingsSemanticIcon(SettingsIconRole.PHONE_THEATER_BUTTON),
+                title = playbackSettingTitle("playback.player_control_visibility.show_phone_theater_button", context),
+                subtitle = stringResource(R.string.pb_show_phone_theater_subtitle),
+                checked = playerControlVisibility.showPhoneTheaterButton,
+                onCheckedChange = {
+                    scope.launch {
+                        SettingsManager.setShowPhoneTheaterButton(context, it)
                     }
                 },
                 iconTint = AppContentColors.secondaryText()

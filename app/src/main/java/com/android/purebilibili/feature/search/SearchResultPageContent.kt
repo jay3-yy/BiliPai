@@ -85,7 +85,19 @@ internal data class SearchResultPageAppearance(
     val isQuickReturningFromVideoDetail: Boolean,
 )
 
-/** The scaffold updates its top inset during measurement as the result toolbar folds. */
+/** Fixed expanded top inset for result lists so header collapse never doubles scroll speed. */
+private data class SearchResultListPadding(
+    val top: Dp,
+    val bottom: Dp = 0.dp,
+    val horizontal: Dp = 0.dp,
+) : PaddingValues {
+    override fun calculateLeftPadding(layoutDirection: LayoutDirection): Dp = horizontal
+    override fun calculateRightPadding(layoutDirection: LayoutDirection): Dp = horizontal
+    override fun calculateTopPadding(): Dp = top
+    override fun calculateBottomPadding(): Dp = bottom
+}
+
+/** Tracks live scaffold chrome height for floating HUD overlays anchored under the visible top bar. */
 private data class SearchResultPadding(
     val chrome: PaddingValues,
     val bottom: Dp = 0.dp,
@@ -113,6 +125,7 @@ internal fun SearchResultPageContent(
     appearance: SearchResultPageAppearance,
     hazeState: dev.chrisbanes.haze.HazeState,
     resultChromePadding: PaddingValues,
+    resultListTopPadding: Dp = resultChromePadding.calculateTopPadding(),
     resultBottomPadding: androidx.compose.ui.unit.Dp,
     onLoadMore: () -> Unit,
     onRetrySearch: (String) -> Unit,
@@ -246,14 +259,14 @@ internal fun SearchResultPageContent(
     }
     LaunchedEffect(scrollToTopRequestId, scrollToTopSearchType, targetSearchType) {
         if (scrollToTopSearchType == targetSearchType && scrollToTopRequestId > 0) {
-            if (targetSearchType == SearchType.VIDEO || targetSearchType == SearchType.ALL) {
+            if (targetSearchType.usesSearchResultGrid()) {
                 activePageGridState.animateScrollToTop()
             } else {
                 activePageListState.animateScrollToTop()
             }
         }
     }
-    val resultPadding = SearchResultPadding(resultChromePadding, bottom = resultBottomPadding)
+    val resultPadding = SearchResultListPadding(top = resultListTopPadding, bottom = resultBottomPadding)
     if (pagePresentation.body == SearchResultBodyMode.LOADING) {
         // 结果形态已知：用骨架占位，不用主题 Loading 动画。
         when (targetSearchType) {
@@ -279,6 +292,27 @@ internal fun SearchResultPageContent(
                     infoHorizontalPadding = if (nativeMiuixGrid) AppSpacingTokens.Small else 0.dp,
                     modifier = skeletonModifier,
                 )
+            }
+            SearchType.ARTICLE -> {
+                if (videoGridColumns > 1) {
+                    ContentVideoGridSkeletonFixedColumns(
+                        columns = videoGridColumns,
+                        horizontalCards = false,
+                        coverAspectRatio = cardLayout.coverAspectRatio,
+                        contentPadding = resultPadding.copy(horizontal = cardLayout.outerPaddingDp.dp),
+                        spacing = cardLayout.itemSpacingDp.dp,
+                        infoHorizontalPadding = if (nativeMiuixGrid) AppSpacingTokens.Small else 0.dp,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    ContentMediaListSkeleton(
+                        useUserRow = false,
+                        contentPadding = resultPadding,
+                        modifier = Modifier
+                            .responsiveContentWidth(maxWidth = resolveSearchSingleColumnResultMaxWidth())
+                            .fillMaxSize(),
+                    )
+                }
             }
             SearchType.UP, SearchType.LIVE_USER -> ContentMediaListSkeleton(
                 useUserRow = true,
@@ -1189,72 +1223,21 @@ internal fun SearchResultPageContent(
             }
         }
         com.android.purebilibili.data.model.response.SearchType.ARTICLE -> {
-            LazyColumn(
-                contentPadding = resultPadding.copy(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                state = activePageListState,
-                modifier = Modifier
-                    .responsiveContentWidth(maxWidth = resolveSearchSingleColumnResultMaxWidth())
-                    .fillMaxSize()
-                    .then(if (searchHazeEnabled) Modifier.hazeSourceCompat(state = hazeState) else Modifier)
-            ) {
-                itemsIndexed(
-                    pageResultState.articleResults,
-                    key = { index, articleItem ->
-                        resolveSearchResultLazyItemKey(
-                            searchType = SearchType.ARTICLE,
-                            index = index,
-                            numericKey = articleItem.id
-                        )
-                    },
-                    contentType = { _, _ -> "search_article_card" }
-                ) { index, articleItem ->
-                    ArticleSearchResultCard(
-                        item = articleItem,
-                        appearance = genericResultCardAppearance,
-                        onClick = { onArticleClick(articleItem.id, articleItem.title) },
-                    )
-                    if (targetSearchType == activeSearchType && index == pageResultState.articleResults.size - 3 && pageResultState.hasMoreResults && !pageResultState.isLoadingMore) {
-                        LaunchedEffect(pageResultState.currentPage, targetSearchType) {
-                            onLoadMore()
-                        }
-                    }
-                }
-
-                if (!pageResultState.isSearching && pageResultState.articleResults.isEmpty() && pageResultState.error == null && pageEmptyStateCopy != null) {
-                    item {
-                        Box(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 64.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            com.android.purebilibili.core.ui.EmptyState(
-                                message = pageEmptyStateCopy.title,
-                                subtitle = pageEmptyStateCopy.subtitle,
-                            )
-                        }
-                    }
-                }
-
-                if (pagePresentation.footer == SearchResultFooterMode.LOADING || pagePresentation.footer == SearchResultFooterMode.ERROR) {
-                    item {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 16.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (pagePresentation.footer == SearchResultFooterMode.ERROR) {
-                                SearchLoadMoreIndicator(
-                                    error = pageResultState.loadMoreError,
-                                    onRetry = onLoadMore
-                                )
-                            } else {
-                                AdaptiveLoadingIndicator(size = 24.dp, strokeWidth = 2.dp)
-                            }
-                        }
-                    }
-                }
-            }
+            SearchArticleResultGrid(
+                pageResultState = pageResultState,
+                pagePresentation = pagePresentation,
+                pageEmptyStateCopy = pageEmptyStateCopy,
+                targetSearchType = targetSearchType,
+                activeSearchType = activeSearchType,
+                activePageGridState = activePageGridState,
+                appearance = appearance,
+                genericResultCardAppearance = genericResultCardAppearance,
+                hazeState = hazeState,
+                resultPadding = resultPadding,
+                resultChromePadding = resultChromePadding,
+                onLoadMore = onLoadMore,
+                onArticleClick = onArticleClick,
+            )
         }
         com.android.purebilibili.data.model.response.SearchType.TOPIC -> {
             LazyColumn(
@@ -1346,6 +1329,225 @@ internal fun SearchResultPageContent(
         }
     }
 }
+}
+
+@Composable
+private fun SearchArticleResultGrid(
+    pageResultState: SearchResultPageUiState,
+    pagePresentation: SearchResultPresentation,
+    pageEmptyStateCopy: SearchEmptyStateCopy?,
+    targetSearchType: SearchType,
+    activeSearchType: SearchType,
+    activePageGridState: androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState,
+    appearance: SearchResultPageAppearance,
+    genericResultCardAppearance: SearchResultCardAppearance,
+    hazeState: dev.chrisbanes.haze.HazeState,
+    resultPadding: SearchResultListPadding,
+    resultChromePadding: PaddingValues,
+    onLoadMore: () -> Unit,
+    onArticleClick: (Long, String) -> Unit,
+) {
+    val windowSizeClass = LocalWindowSizeClass.current
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    val nativeMiuixGrid = com.android.purebilibili.core.ui.isMiuixNonGlassEnabled()
+    val singleColumn = appearance.singleColumn
+    val homeSettings = appearance.homeSettings
+    val homeFeedCardStyle = appearance.homeFeedCardStyle
+    val searchLayoutPolicy = appearance.searchLayoutPolicy
+    val searchHazeEnabled = appearance.searchHazeEnabled
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val actualGridColumns = resolveSearchVideoGridColumns(
+            singleColumn = singleColumn,
+            contentWidthDp = maxWidth.value.toInt(),
+            fixedColumnCount = com.android.purebilibili.feature.home.resolveHomeFeedStoredColumnCount(
+                widthSizeClass = windowSizeClass.widthSizeClass,
+                compactColumnCount = homeSettings.effectiveGridColumnCountCompact,
+                defaultColumnCount = homeSettings.effectiveGridColumnCountForWindow(windowSizeClass),
+            ),
+            cardWidthPreset = homeSettings.homeFeedCardWidthPreset,
+            widthSizeClass = windowSizeClass.widthSizeClass,
+        )
+        val pinchColumnBounds = remember(windowSizeClass.widthSizeClass, maxWidth) {
+            resolveHomeFeedPinchColumnBounds(
+                widthSizeClass = windowSizeClass.widthSizeClass,
+                contentWidthDp = maxWidth.value.toInt(),
+            )
+        }
+        val gridColumnPreference = rememberFeedGridColumnPreference(
+            settings = homeSettings,
+            widthSizeClass = windowSizeClass.widthSizeClass,
+            defaultColumns = actualGridColumns,
+            bounds = if (singleColumn) 1..1 else pinchColumnBounds,
+        )
+        var isPinchPillVisible by remember { mutableStateOf(false) }
+        var pinchPillDismissJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+        val haptic = com.android.purebilibili.core.ui.rememberAppHapticFeedback(com.android.purebilibili.core.ui.AppHapticScene.MENUS)
+        val requestedGridColumns = gridColumnPreference.columns
+        val effectiveGridColumns = if (
+            com.android.purebilibili.core.util.LocalAppWindowAdaptiveInfo.current.shouldAvoidHinge
+        ) {
+            com.android.purebilibili.core.ui.adaptive.resolveHingeSafeFeedColumns(
+                requestedGridColumns,
+                maxWidth.value,
+                homeSettings.homeFeedCardWidthPreset.minCardWidthDp ?: 180,
+            )
+        } else requestedGridColumns
+        val articleGridCardLayout = remember(
+            homeFeedCardStyle,
+            nativeMiuixGrid,
+            effectiveGridColumns,
+            windowSizeClass.widthSizeClass,
+        ) {
+            resolveHomeFeedCardLayout(
+                style = homeFeedCardStyle,
+                gridColumns = effectiveGridColumns,
+                widthSizeClass = windowSizeClass.widthSizeClass,
+                nativeMiuix = nativeMiuixGrid,
+            )
+        }
+        val articleCardWidthDp = resolveSearchGridCardWidthDp(
+            availableWidthDp = maxWidth.value,
+            minItemWidthDp = searchLayoutPolicy.resultGridMinItemWidthDp.toFloat(),
+            horizontalPaddingDp = articleGridCardLayout.outerPaddingDp.toFloat(),
+            spacingDp = articleGridCardLayout.itemSpacingDp.toFloat(),
+            fixedColumnCount = effectiveGridColumns,
+        )
+        val articleCoverRequestSpec = remember(
+            articleCardWidthDp,
+            density.density,
+            articleGridCardLayout.coverAspectRatio,
+        ) {
+            resolveHomeCoverRequestSpec(
+                cardWidthDp = articleCardWidthDp,
+                density = density.density,
+                useLowQualityCover = false,
+                coverAspectRatio = articleGridCardLayout.coverAspectRatio,
+            )
+        }
+        val pinchHudBackdropSource = com.android.purebilibili.core.ui.blur.rememberChromeBackdropSource(
+            isolateContentDrawing = true,
+            recordingEnabled = isPinchPillVisible &&
+                com.android.purebilibili.feature.home.components.refreshOverlayGlassEnabled() &&
+                com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed.current,
+        )
+        val horizontalPadding = if (effectiveGridColumns == 1) 16.dp else articleGridCardLayout.outerPaddingDp.dp
+        val verticalSpacing = if (effectiveGridColumns == 1) 12.dp else articleGridCardLayout.verticalItemSpacingDp.dp
+        LazyVerticalStaggeredGrid(
+            columns = StaggeredGridCells.Fixed(effectiveGridColumns),
+            state = activePageGridState,
+            contentPadding = resultPadding.copy(horizontal = horizontalPadding),
+            horizontalArrangement = Arrangement.spacedBy(articleGridCardLayout.itemSpacingDp.dp),
+            verticalItemSpacing = verticalSpacing,
+            modifier = Modifier
+                .then(
+                    if (effectiveGridColumns == 1) {
+                        Modifier.responsiveContentWidth(maxWidth = resolveSearchSingleColumnResultMaxWidth())
+                    } else {
+                        Modifier
+                    }
+                )
+                .fillMaxSize()
+                .then(pinchHudBackdropSource.modifier)
+                .homeFeedPinchZoom(
+                    enabled = !singleColumn && homeSettings.gridColumnPinchEnabled,
+                    currentColumns = effectiveGridColumns,
+                    bounds = pinchColumnBounds,
+                    onColumnsChange = { newColumns ->
+                        gridColumnPreference.onChange(newColumns)
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        isPinchPillVisible = true
+                        pinchPillDismissJob?.cancel()
+                    },
+                    onGestureEnd = { finalColumns ->
+                        gridColumnPreference.onGestureEnd(finalColumns)
+                        pinchPillDismissJob?.cancel()
+                        pinchPillDismissJob = scope.launch {
+                            kotlinx.coroutines.delay(1000)
+                            isPinchPillVisible = false
+                        }
+                    },
+                )
+                .then(if (searchHazeEnabled) Modifier.hazeSourceCompat(state = hazeState) else Modifier),
+        ) {
+            itemsIndexed(
+                pageResultState.articleResults,
+                key = { index, articleItem ->
+                    resolveSearchResultLazyItemKey(
+                        searchType = SearchType.ARTICLE,
+                        index = index,
+                        numericKey = articleItem.id,
+                    )
+                },
+                contentType = { _, _ -> "search_article_card" },
+            ) { index, articleItem ->
+                ArticleSearchResultCard(
+                    item = articleItem,
+                    appearance = genericResultCardAppearance,
+                    onClick = { onArticleClick(articleItem.id, articleItem.title) },
+                    gridColumns = effectiveGridColumns,
+                    coverAspectRatio = articleGridCardLayout.coverAspectRatio,
+                    coverRequestSpec = articleCoverRequestSpec,
+                )
+                if (targetSearchType == activeSearchType && index == pageResultState.articleResults.size - 3 && pageResultState.hasMoreResults && !pageResultState.isLoadingMore) {
+                    LaunchedEffect(pageResultState.currentPage, targetSearchType) {
+                        onLoadMore()
+                    }
+                }
+            }
+
+            if (!pageResultState.isSearching && pageResultState.articleResults.isEmpty() && pageResultState.error == null && pageEmptyStateCopy != null) {
+                item(
+                    key = "search_article_empty",
+                    contentType = "search_article_empty",
+                    span = StaggeredGridItemSpan.FullLine,
+                ) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 64.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        com.android.purebilibili.core.ui.EmptyState(
+                            message = pageEmptyStateCopy.title,
+                            subtitle = pageEmptyStateCopy.subtitle,
+                        )
+                    }
+                }
+            }
+
+            if (pagePresentation.footer == SearchResultFooterMode.LOADING || pagePresentation.footer == SearchResultFooterMode.ERROR) {
+                item(
+                    key = "search_article_footer",
+                    contentType = "search_article_footer",
+                    span = StaggeredGridItemSpan.FullLine,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 16.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (pagePresentation.footer == SearchResultFooterMode.ERROR) {
+                            SearchLoadMoreIndicator(
+                                error = pageResultState.loadMoreError,
+                                onRetry = onLoadMore,
+                            )
+                        } else {
+                            AdaptiveLoadingIndicator(size = 24.dp, strokeWidth = 2.dp)
+                        }
+                    }
+                }
+            }
+        }
+
+        GridPinchColumnHudPill(
+            visible = isPinchPillVisible,
+            columns = effectiveGridColumns,
+            backdrop = pinchHudBackdropSource.takeIf { it.isReady }?.backdrop,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(SearchResultPadding(resultChromePadding, extraTop = 16.dp)),
+        )
+    }
 }
 
 @Composable

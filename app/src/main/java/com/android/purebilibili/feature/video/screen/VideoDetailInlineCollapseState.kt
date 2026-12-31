@@ -239,6 +239,7 @@ internal class VideoDetailPhonePlayerCollapse(
     val collapseRangePx: Float,
     val skipGesturePlayerCollapse: Boolean,
     val isPlayerCollapsed: State<Boolean>,
+    val snapOnRelease: Boolean = true,
 )
 
 @Composable
@@ -436,6 +437,10 @@ internal fun rememberVideoDetailPhonePlayerCollapse(
         collapseRangePx = collapseRangePx,
         skipGesturePlayerCollapse = skipGesturePlayerCollapse,
         isPlayerCollapsed = isPlayerCollapsed,
+        snapOnRelease = com.android.purebilibili.feature.video.policy.shouldSnapPlayerCollapseOnRelease(
+            collapseMode = mode,
+            usesTallRule = usesTallRule,
+        ),
     )
 }
 
@@ -553,5 +558,6 @@ internal fun rememberVideoDetailPhoneNestedScrollConnection(
     return rememberPlayerCollapseFlingConnection(
         connection, inlinePlayerCollapseState, collapseRangePx,
         inlinePortraitScrollEnabled && !isPortraitFullscreen && !skipGesturePlayerCollapse,
+        snapOnRelease = collapse.snapOnRelease,
     )
 }

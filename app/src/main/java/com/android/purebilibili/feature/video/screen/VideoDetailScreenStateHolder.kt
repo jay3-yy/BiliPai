@@ -494,6 +494,7 @@ internal fun VideoDetailScreenStateHolder(
     resumePositionMsFromRoute: Long = 0L,
     linkStartPositionMs: Long? = null,
     suppressPortraitAutoEnter: Boolean = false,
+    initialAutoPlayFromRoute: Boolean? = null,
     openCommentRootRpidFromRoute: Long = 0L,
     openCommentTargetRpidFromRoute: Long = 0L,
     sourceRouteForSharedElement: String? = null,
@@ -1837,6 +1838,9 @@ internal fun VideoDetailScreenStateHolder(
             currentBvid == bvid && (cid == 0L || playbackTargetCid == cid)
         },
         startPaused = isPortraitFullscreen && !useSharedPortraitPlayer,
+        defaultAutoPlay = initialAutoPlayFromRoute?.takeIf {
+            currentBvid == bvid && (cid == 0L || playbackTargetCid == cid)
+        },
         entryTransitionFinished = entryPlaybackReady,
         // 请求可提前完成，但发布列表和播放队列应等播放器、评论的首轮工作错峰后再执行。
         relatedPublicationAllowed = entryTransitionFinished &&
