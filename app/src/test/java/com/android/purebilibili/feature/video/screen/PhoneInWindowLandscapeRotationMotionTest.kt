@@ -15,6 +15,25 @@ class PhoneInWindowLandscapeRotationMotionTest {
     private val inline16By9 = Rect(0f, 100f, 1080f, 708f)
 
     @Test
+    fun defaultGateDisablesInWindowPreRotationToAvoidSystemDoubleRotation() {
+        assertFalse(
+            shouldUsePhoneInWindowLandscapeRotation(
+                continuousFullscreenTransitionEnabled = true,
+                useTabletLayout = false,
+                isLandscape = false,
+                isFullscreenMode = false,
+                isPortraitFullscreen = false,
+                isInPipMode = false,
+                enterSinglePortrait = false,
+                reducedMotion = false,
+                surfaceTransformSupported = true,
+                inlineBounds = inline16By9,
+                rootSize = portraitWindow,
+            ),
+        )
+    }
+
+    @Test
     fun gateRequiresTextureViewPortraitPhoneAndNonReducedMotion() {
         assertTrue(
             shouldUsePhoneInWindowLandscapeRotation(
@@ -29,6 +48,7 @@ class PhoneInWindowLandscapeRotationMotionTest {
                 surfaceTransformSupported = true,
                 inlineBounds = inline16By9,
                 rootSize = portraitWindow,
+                jumpcutSystemRotationSupported = true,
             ),
         )
         // HDR / SurfaceView / Anime4K 自动无损回退
@@ -45,6 +65,7 @@ class PhoneInWindowLandscapeRotationMotionTest {
                 surfaceTransformSupported = false,
                 inlineBounds = inline16By9,
                 rootSize = portraitWindow,
+                jumpcutSystemRotationSupported = true,
             ),
         )
         // 减少动态效果、平板、已横屏或单视频竖屏全屏不走 90° 同窗旋转
@@ -61,6 +82,7 @@ class PhoneInWindowLandscapeRotationMotionTest {
                 surfaceTransformSupported = true,
                 inlineBounds = inline16By9,
                 rootSize = portraitWindow,
+                jumpcutSystemRotationSupported = true,
             ),
         )
         assertFalse(
@@ -76,6 +98,7 @@ class PhoneInWindowLandscapeRotationMotionTest {
                 surfaceTransformSupported = true,
                 inlineBounds = inline16By9,
                 rootSize = portraitWindow,
+                jumpcutSystemRotationSupported = true,
             ),
         )
         assertFalse(
@@ -91,6 +114,7 @@ class PhoneInWindowLandscapeRotationMotionTest {
                 surfaceTransformSupported = true,
                 inlineBounds = inline16By9,
                 rootSize = portraitWindow,
+                jumpcutSystemRotationSupported = true,
             ),
         )
     }

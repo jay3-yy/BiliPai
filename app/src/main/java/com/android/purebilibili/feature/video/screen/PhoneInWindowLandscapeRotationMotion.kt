@@ -52,8 +52,11 @@ internal data class PhoneLandscapeRotationLayerFrame(
 
 /**
  * 手机端「同窗 90° GPU 连续旋转 + 落地 JUMPCUT 接管系统横屏」准入策略：
- * 仅在 SDR TextureView、非平板/非多窗口/非减少动态效果、且内联槽位几何有效时启用；
- * HDR（SurfaceView）与 Anime4K 自动无损回退到 SEAMLESS 系统旋转，不产生黑闪或裁切错位。
+ * Android 12+ Shell Transitions 及主流 ROM 不保证 `ROTATION_ANIMATION_JUMPCUT` 零动画接管
+ * （且 `window.attributes` 更新滞后于同步 `requestedOrientation`），同窗 90° 预旋转后再切系统方向
+ * 会出现“先同窗转一次、再被系统旋转动画转第二次”的双重旋转。
+ * 因此仅当显式确认平台支持无动画 JUMPCUT 接管（[jumpcutSystemRotationSupported]）时启用；
+ * 默认走单次系统 `ROTATION_ANIMATION_SEAMLESS` + 同父容器无缝旋转。
  */
 internal fun shouldUsePhoneInWindowLandscapeRotation(
     continuousFullscreenTransitionEnabled: Boolean,
@@ -67,7 +70,9 @@ internal fun shouldUsePhoneInWindowLandscapeRotation(
     surfaceTransformSupported: Boolean,
     inlineBounds: Rect?,
     rootSize: Size,
-): Boolean = continuousFullscreenTransitionEnabled &&
+    jumpcutSystemRotationSupported: Boolean = false,
+): Boolean = jumpcutSystemRotationSupported &&
+    continuousFullscreenTransitionEnabled &&
     !useTabletLayout &&
     !isLandscape &&
     !isFullscreenMode &&
