@@ -118,11 +118,30 @@ fun LiveDanmakuOverlay(
     // 排队消息在入队时绑定时间，画面文字样式由渲染器统一配置。
     val pendingItems = remember { ArrayDeque<PendingLiveDanmakuItem>() }
     val pendingItemsBeforeStart = remember { ArrayDeque<LiveDanmakuItem>() }
+    val pendingBitmapReplacements = remember { IdentityHashMap<DanmakuItem, DanmakuItem>() }
+    val duplicateMerger = remember { LiveDanmakuDuplicateMerger() }
     val inFlightImageDisposables = remember { ArrayDeque<coil3.request.Disposable>() }
     val bitmapStyleGenerationRef = remember { intArrayOf(0) }
     var lastAppliedConfigKey by remember { mutableStateOf<LiveDanmakuConfigKey?>(null) }
 
     val lastTargetFrameRateRef = remember { floatArrayOf(0f) }
+    val denseFrameRateThrottledRef = remember { booleanArrayOf(false) }
+    val latestTargetFrameRateHz by rememberUpdatedState(targetFrameRateHz)
+
+    fun applyEffectiveTargetFrameRate(targetEngine: DanmakuEngine) {
+        val (effectiveHz, nextThrottled) = resolveLiveEmbeddedDanmakuTargetFrameRateHz(
+            baseTargetFrameRateHz = latestTargetFrameRateHz,
+            useIndependentSurface = useIndependentSurface,
+            isFullscreen = latestIsFullscreen,
+            activeDanmakuCount = activeItems.size,
+            currentlyThrottled = denseFrameRateThrottledRef[0],
+        )
+        denseFrameRateThrottledRef[0] = nextThrottled
+        if (lastTargetFrameRateRef[0] != effectiveHz) {
+            targetEngine.setTargetFrameRateHz(effectiveHz)
+            lastTargetFrameRateRef[0] = effectiveHz
+        }
+    }
 
     fun cancelInFlightImageRequests() {
         while (inFlightImageDisposables.isNotEmpty()) {
@@ -159,7 +178,8 @@ fun LiveDanmakuOverlay(
             bitmapWidth = targetItem.bitmapWidth
             bitmapHeight = targetItem.bitmapHeight
         }
-        targetEngine.updateBitmapItems(mapOf(targetItem to replacement))
+        // 按 100ms 批次合并回填，避免高密表情弹幕逐条触发全量 remeasureData + typesetting。
+        pendingBitmapReplacements[targetItem] = replacement
     }
 
     AndroidView(
@@ -193,10 +213,7 @@ fun LiveDanmakuOverlay(
             },
         update = { view ->
             view.setSurfaceOverlayVisible(surfaceVisible)
-            if (lastTargetFrameRateRef[0] != targetFrameRateHz) {
-                view.engine.setTargetFrameRateHz(targetFrameRateHz)
-                lastTargetFrameRateRef[0] = targetFrameRateHz
-            }
+            applyEffectiveTargetFrameRate(view.engine)
             val viewportWidthPx = viewportSize.width.takeIf { it > 0 } ?: view.width
             val viewportHeightPx = viewportSize.height.takeIf { it > 0 } ?: view.height
             val configKey = LiveDanmakuConfigKey(
@@ -247,8 +264,17 @@ fun LiveDanmakuOverlay(
             cancelInFlightImageRequests()
             pendingItems.clear()
             pendingItemsBeforeStart.clear()
+            pendingBitmapReplacements.clear()
+            duplicateMerger.clear()
+            denseFrameRateThrottledRef[0] = false
             sources.clear()
             activeItems.clear()
+        }
+    }
+
+    LaunchedEffect(danmakuSettings.mergeDuplicates) {
+        if (!danmakuSettings.mergeDuplicates) {
+            duplicateMerger.clear()
         }
     }
 
@@ -330,54 +356,80 @@ fun LiveDanmakuOverlay(
 
                 if (pendingItems.isNotEmpty()) {
                     // 排队及引擎提交留在主线程；表情测量与基础光栅化在后台串行完成。
-                    val pendingBatch = ArrayList<PendingLiveDanmakuItem>(pendingItems.size)
-                    while (pendingItems.isNotEmpty()) pendingBatch.add(pendingItems.removeFirst())
-                    val currentTextSize = resolveDanmakuTextSizePx(
-                        density = density,
-                        fontScale = settings.fontScale,
-                        isFullscreen = latestIsFullscreen,
-                    )
-                    val currentTypeface = resolveDanmakuTypeface(settings.fontWeight)
-                    val currentStrokeWidth = resolveDanmakuStrokeWidthPx(density, settings.strokeWidth)
-                    val currentTextColorOverride = com.android.purebilibili.feature.video.danmaku
-                        .resolveDanmakuTextPalette(settings.textColor, latestAdaptiveLightBackground)
-                        .textColorOverride
-                    val imageRequests = mutableListOf<() -> coil3.request.Disposable>()
-                    val styleGeneration = bitmapStyleGenerationRef[0]
-                    val batch = withContext(Dispatchers.Default) {
-                        pendingBatch.map { pending ->
-                            createLiveDanmakuItem(
-                                item = pending.item,
-                                currentTime = pending.queuedAtTime,
-                                staticDanmakuToScroll = settings.staticDanmakuToScroll,
-                                textSizePx = currentTextSize,
-                                typeface = currentTypeface,
-                                strokeWidthPx = currentStrokeWidth,
-                                textColorOverride = currentTextColorOverride,
-                                onBitmapUpdated = { renderedItem, updatedBitmap ->
-                                    applyAsyncEmoteBitmapUpdate(
-                                        targetEngine = currentEngine,
-                                        targetItem = renderedItem,
-                                        updatedBitmap = updatedBitmap,
-                                        expectedStyleGeneration = styleGeneration,
-                                    )
-                                },
-                                context = context,
-                                deferredImageRequests = imageRequests,
-                            )
+                    val drainedBatch = ArrayList<PendingLiveDanmakuItem>(pendingItems.size)
+                    while (pendingItems.isNotEmpty()) drainedBatch.add(pendingItems.removeFirst())
+                    val pendingBatch = if (settings.mergeDuplicates) {
+                        val mergedItems = duplicateMerger.mergeBatch(
+                            items = drainedBatch.map { it.item },
+                            nowMs = currentTime,
+                            enabled = true,
+                            windowMs = settings.duplicateMergeWindowMs.toLong(),
+                        )
+                        mergedItems.map { PendingLiveDanmakuItem(item = it, queuedAtTime = currentTime) }
+                    } else {
+                        drainedBatch
+                    }
+                    if (pendingBatch.isNotEmpty()) {
+                        val currentTextSize = resolveDanmakuTextSizePx(
+                            density = density,
+                            fontScale = settings.fontScale,
+                            isFullscreen = latestIsFullscreen,
+                        )
+                        val currentTypeface = resolveDanmakuTypeface(settings.fontWeight)
+                        val currentStrokeWidth = resolveDanmakuStrokeWidthPx(density, settings.strokeWidth)
+                        val currentTextColorOverride = com.android.purebilibili.feature.video.danmaku
+                            .resolveDanmakuTextPalette(settings.textColor, latestAdaptiveLightBackground)
+                            .textColorOverride
+                        val imageRequests = mutableListOf<() -> coil3.request.Disposable>()
+                        val styleGeneration = bitmapStyleGenerationRef[0]
+                        val batch = withContext(Dispatchers.Default) {
+                            pendingBatch.map { pending ->
+                                createLiveDanmakuItem(
+                                    item = pending.item,
+                                    currentTime = pending.queuedAtTime,
+                                    staticDanmakuToScroll = settings.staticDanmakuToScroll,
+                                    textSizePx = currentTextSize,
+                                    typeface = currentTypeface,
+                                    strokeWidthPx = currentStrokeWidth,
+                                    textColorOverride = currentTextColorOverride,
+                                    onBitmapUpdated = { renderedItem, updatedBitmap ->
+                                        applyAsyncEmoteBitmapUpdate(
+                                            targetEngine = currentEngine,
+                                            targetItem = renderedItem,
+                                            updatedBitmap = updatedBitmap,
+                                            expectedStyleGeneration = styleGeneration,
+                                        )
+                                    },
+                                    context = context,
+                                    deferredImageRequests = imageRequests,
+                                )
+                            }
+                        }
+                        if (!latestRenderingActive || engine !== currentEngine) return@LaunchedEffect
+                        // 排队时间较久的消息以当前时间入场，避免使用已过期的时间戳。
+                        val readyTime = SystemClock.elapsedRealtime() - startTime + 50L
+                        batch.forEachIndexed { index, it ->
+                            sources[it] = pendingBatch[index].item
+                            it.showAtTime = maxOf(it.showAtTime, readyTime)
+                            activeItems.addLast(it)
+                        }
+                        appendLiveDanmakuBatch(batch, currentEngine::append)
+                        // 图片回调在基础位图入队引擎后再启动，命中内存缓存时也能直接走 updateBitmapItems。
+                        imageRequests.forEach { request -> trackImageDisposable(request()) }
+                    }
+                }
+
+                if (pendingBitmapReplacements.isNotEmpty()) {
+                    val flushMap = IdentityHashMap<DanmakuItem, DanmakuItem>(pendingBitmapReplacements.size)
+                    pendingBitmapReplacements.forEach { (item, replacement) ->
+                        if (sources.containsKey(item)) {
+                            flushMap[item] = replacement
                         }
                     }
-                    if (!latestRenderingActive || engine !== currentEngine) return@LaunchedEffect
-                    // 排队时间较久的消息以当前时间入场，避免使用已过期的时间戳。
-                    val readyTime = SystemClock.elapsedRealtime() - startTime + 50L
-                    batch.forEachIndexed { index, it ->
-                        sources[it] = pendingBatch[index].item
-                        it.showAtTime = maxOf(it.showAtTime, readyTime)
-                        activeItems.addLast(it)
+                    pendingBitmapReplacements.clear()
+                    if (flushMap.isNotEmpty()) {
+                        currentEngine.updateBitmapItems(flushMap)
                     }
-                    appendLiveDanmakuBatch(batch, currentEngine::append)
-                    // 图片回调在基础位图入队引擎后再启动，命中内存缓存时也能直接走 updateBitmapItems。
-                    imageRequests.forEach { request -> trackImageDisposable(request()) }
                 }
 
                 var trimBefore = currentTime - LIVE_HISTORY_MS
@@ -386,6 +438,7 @@ fun LiveDanmakuOverlay(
                 ) {
                     val removed = activeItems.removeFirst()
                     sources.remove(removed)
+                    pendingBitmapReplacements.remove(removed)
                     if (selection?.rendered === removed) dismissSelection()
                     trimBefore = maxOf(trimBefore, removed.showAtTime + 1L)
                 }
@@ -393,9 +446,11 @@ fun LiveDanmakuOverlay(
                 while (activeItems.isNotEmpty() && activeItems.first.showAtTime < trimBefore) {
                     val removed = activeItems.removeFirst()
                     sources.remove(removed)
+                    pendingBitmapReplacements.remove(removed)
                     if (selection?.rendered === removed) dismissSelection()
                 }
                 currentEngine.trimBefore(trimBefore)
+                applyEffectiveTargetFrameRate(currentEngine)
             }
             delay(LIVE_BATCH_INTERVAL_MS)
         }
@@ -429,6 +484,7 @@ fun LiveDanmakuOverlay(
         val imageRequests = mutableListOf<() -> coil3.request.Disposable>()
         val styleGeneration = ++bitmapStyleGenerationRef[0]
         cancelInFlightImageRequests()
+        pendingBitmapReplacements.clear()
         val replacements = withContext(Dispatchers.Default) {
             val map = IdentityHashMap<DanmakuItem, DanmakuItem>(targets.size)
             targets.forEach { (oldItem, sourceItem) ->
@@ -511,6 +567,9 @@ fun LiveDanmakuOverlay(
             activeItems.clear()
             pendingItems.clear()
             pendingItemsBeforeStart.clear()
+            pendingBitmapReplacements.clear()
+            duplicateMerger.clear()
+            denseFrameRateThrottledRef[0] = false
             isStarted = false
             engine = null
             renderView = null
