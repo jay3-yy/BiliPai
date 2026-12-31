@@ -286,6 +286,39 @@ def write_summary_md(path: str, app_methods: List[DexMethod], max_insns: int, wa
         f.write("\n".join(lines) + "\n")
 
 
+def check_method_limits(
+    sizes: Dict[str, int],
+    baseline: Dict[str, int],
+    max_insns: int,
+    warn_insns: int,
+    tolerance: int,
+) -> Tuple[List[str], List[str]]:
+    """Evaluate the largest measured DEX code-unit count for each app-owned method."""
+    failures: List[str] = []
+    warnings: List[str] = []
+    for name, limit in baseline.items():
+        if limit >= max_insns:
+            failures.append(
+                f"BASELINE VIOLATION: {name} baseline {limit:,} >= hard ceiling {max_insns:,}"
+            )
+
+    for name, insns in sorted(sizes.items(), key=lambda kv: (-kv[1], kv[0])):
+        if insns >= max_insns:
+            failures.append(
+                f"HARD CEILING EXCEEDED: {name} has {insns:,} insns (must stay strictly < {max_insns:,} for ART AOT)"
+            )
+        elif name in baseline:
+            limit = baseline[name]
+            allowed = min(limit + tolerance, max_insns - 1)
+            if insns > allowed:
+                failures.append(
+                    f"REGRESSION: {name} grew from baseline {limit:,} to {insns:,} insns (allowed <= {allowed:,})"
+                )
+        elif insns >= warn_insns:
+            warnings.append(f"WARNING: {name} has {insns:,} insns (approaching {max_insns:,} ceiling)")
+    return failures, warnings
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Check Release R8 DEX method instruction ceilings.")
     parser.add_argument(
@@ -303,7 +336,7 @@ def main() -> int:
         default="scripts/dex_method_size_baseline.json",
         help="Path to ratchet baseline JSON file.",
     )
-    parser.add_argument("--max-insns", type=int, default=10000, help="Hard ceiling for non-baselined app methods.")
+    parser.add_argument("--max-insns", type=int, default=10000, help="Hard ceiling for all app methods.")
     parser.add_argument("--warn-insns", type=int, default=8000, help="Warning / baseline tracking threshold.")
     parser.add_argument(
         "--tolerance",
@@ -369,38 +402,14 @@ def main() -> int:
         data = json.loads(Path(args.baseline).read_text(encoding="utf-8"))
         baseline_methods = {str(k): int(v) for k, v in data.get("methods", {}).items()}
 
-    failures: List[str] = []
-    warnings: List[str] = []
     seen_canonical: Dict[str, int] = {}
-
-    for name, limit in sorted(baseline_methods.items(), key=lambda kv: (-kv[1], kv[0])):
-        if limit >= args.max_insns:
-            failures.append(
-                f"BASELINE VIOLATION: {name} baseline {limit:,} >= hard ceiling {args.max_insns:,}"
-            )
-
     for m in app_methods:
         if m.insns_size > seen_canonical.get(m.canonical_name, 0):
             seen_canonical[m.canonical_name] = m.insns_size
 
-    for name, insns in sorted(seen_canonical.items(), key=lambda kv: (-kv[1], kv[0])):
-        if insns >= args.max_insns:
-            failures.append(
-                f"HARD CEILING EXCEEDED: {name} has {insns:,} insns (must stay strictly < {args.max_insns:,} for ART AOT)"
-            )
-            continue
-        if name in baseline_methods:
-            limit = baseline_methods[name]
-            allowed = min(limit + args.tolerance, args.max_insns - 1)
-            if insns > allowed:
-                failures.append(
-                    f"REGRESSION: {name} grew from baseline {limit:,} to {insns:,} insns (allowed <= {allowed:,})"
-                )
-        elif insns >= args.warn_insns:
-            warnings.append(
-                f"WARNING: {name} has {insns:,} insns (approaching {args.max_insns:,} ceiling)"
-            )
-
+    failures, warnings = check_method_limits(
+        seen_canonical, baseline_methods, args.max_insns, args.warn_insns, args.tolerance
+    )
     removable = [
         f"{name} (baseline {limit:,} -> now {seen_canonical.get(name, 0):,})"
         for name, limit in sorted(baseline_methods.items(), key=lambda kv: -kv[1])

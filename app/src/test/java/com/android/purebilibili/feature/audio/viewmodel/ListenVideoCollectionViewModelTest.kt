@@ -3,7 +3,7 @@ package com.android.purebilibili.feature.audio.viewmodel
 import com.android.purebilibili.data.model.response.FavFolder
 import com.android.purebilibili.data.model.response.FavoriteData
 import com.android.purebilibili.data.model.response.FavoriteResourceData
-import com.android.purebilibili.data.model.response.FavoriteUpper
+import com.android.purebilibili.data.model.response.Upper
 import com.android.purebilibili.feature.audio.library.ListenVideoCollectedFoldersPage
 import com.android.purebilibili.feature.audio.library.ListenVideoLibraryDataSource
 import com.android.purebilibili.feature.audio.library.ListenVideoLibraryLoader
@@ -97,7 +97,7 @@ class ListenVideoCollectionViewModelTest {
                 cover = "https://example.com/$idx.jpg",
                 bvid = "BV$idx",
                 duration = 120,
-                upper = FavoriteUpper(mid = 100L + idx, name = "Artist $idx", face = ""),
+                upper = Upper(mid = 100L + idx, name = "Artist $idx", face = ""),
             )
         }
         return FavoriteResourceData(medias = medias, has_more = hasMore)

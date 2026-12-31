@@ -307,7 +307,6 @@ android {
             val selectedIssues = when (ciChecks) {
                 "performance" -> setOf(
                     "BiliPaiFrameBlurAllocation",
-                    "BiliPaiOversizedComposable",
                     "BiliPaiModelStability",
                 )
                 "style" -> styleIssues

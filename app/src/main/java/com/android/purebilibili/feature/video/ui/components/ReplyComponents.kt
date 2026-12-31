@@ -2328,7 +2328,8 @@ fun ReplyItemView(
                             else Modifier
                         )
                 ) {
-                    Column(Modifier.padding(start = startPadding).padding(vertical = 4.dp)) {
+                    // 操作栏图标自带留白，正文上方多留一些间距。
+                    Column(Modifier.padding(start = startPadding, top = 12.dp, bottom = 4.dp)) {
                     val threadParentLabel = when {
                         threadParentUnavailable -> stringResource(R.string.sub_reply_thread_parent_unavailable)
                         threadReplyToName != null && (collapseFilteredBody || collapseHatedBody ||
