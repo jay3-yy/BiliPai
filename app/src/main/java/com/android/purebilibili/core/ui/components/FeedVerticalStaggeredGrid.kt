@@ -23,6 +23,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.first
 
+internal fun hasFeedChromeTopInset(topInset: Dp, verticalItemSpacing: Dp): Boolean =
+    topInset > verticalItemSpacing && topInset > 0.dp
+
 /**
  * Keeps the feed's chrome inset in item space instead of the staggered grid's before-padding
  * region. Uneven lanes can otherwise retain different anchors inside that region when reversing
@@ -47,7 +50,7 @@ internal fun FeedVerticalStaggeredGrid(
     val direction = LocalLayoutDirection.current
     val topInset = contentPadding.calculateTopPadding()
     // Small decorative padding needs no header; do not add an extra gap when inset < spacing.
-    val hasInsetItem = topInset > verticalItemSpacing && topInset > 0.dp
+    val hasInsetItem = hasFeedChromeTopInset(topInset, verticalItemSpacing)
     val viewportStartOffset = with(LocalDensity.current) { topInset.roundToPx() }
     val prependAnchor = remember(state, prependItemKeys, prependDividerIndex, hasInsetItem, viewportStartOffset) {
         // Capture the last rendered card position before the new item provider is measured.

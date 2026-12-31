@@ -53,7 +53,8 @@ import androidx.compose.foundation.lazy.items as lazyListItems
 import androidx.compose.foundation.lazy.itemsIndexed as lazyListItemsIndexed
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import com.android.purebilibili.core.ui.components.AppLazyVerticalStaggeredGrid as LazyVerticalStaggeredGrid
+import com.android.purebilibili.core.ui.components.FeedVerticalStaggeredGrid
+import com.android.purebilibili.core.ui.components.hasFeedChromeTopInset
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
@@ -228,6 +229,8 @@ import java.time.Instant
 import java.time.ZoneId
 import com.android.purebilibili.core.ui.AppStatusPillAction
 import com.android.purebilibili.core.ui.AppStatusPillBus
+
+private val SUBSCRIPTION_FEED_VERTICAL_SPACING = 8.dp
 
 @Immutable
 data class SubscriptionFeedToolbarState(
@@ -604,10 +607,15 @@ fun SubscriptionFeedPage(
         val targetKey = lastVisitedArticleKey ?: return@LaunchedEffect
         val targetIndex = visibleItems.indexOfFirst { feedItemKey(it) == targetKey }
         if (targetIndex >= 0) {
-            val headerCount = 1 + if (refreshErrors.isNotEmpty()) 1 else 0
+            val targetItem = visibleItems[targetIndex]
+            val targetGridKey = "${targetItem.sourceId}:${targetItem.id}"
+            val chromeInsetCount = if (
+                hasFeedChromeTopInset(contentPadding.calculateTopPadding(), SUBSCRIPTION_FEED_VERTICAL_SPACING)
+            ) 1 else 0
+            val headerCount = chromeInsetCount + 1 + if (refreshErrors.isNotEmpty()) 1 else 0
             val gridIndex = (headerCount + targetIndex).coerceAtLeast(0)
-            val visibleIndices = listState.layoutInfo.visibleItemsInfo.map { it.index }
-            if (visibleIndices.isNotEmpty() && gridIndex !in visibleIndices) {
+            val visibleItemsInfo = listState.layoutInfo.visibleItemsInfo
+            if (visibleItemsInfo.isNotEmpty() && visibleItemsInfo.none { it.key == targetGridKey }) {
                 listState.scrollToItem(gridIndex)
             }
         }
@@ -1056,7 +1064,7 @@ private fun SubscriptionFeedGrid(
     var moreMenuExpanded by remember { mutableStateOf(false) }
     var sourceMenuExpanded by remember { mutableStateOf(false) }
 
-    LazyVerticalStaggeredGrid(
+    FeedVerticalStaggeredGrid(
         columns = StaggeredGridCells.Fixed(gridColumns.coerceAtLeast(1)),
         state = listState,
         modifier = Modifier
@@ -1071,7 +1079,7 @@ private fun SubscriptionFeedGrid(
             ),
         contentPadding = contentPadding,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalItemSpacing = 8.dp,
+        verticalItemSpacing = SUBSCRIPTION_FEED_VERTICAL_SPACING,
     ) {
         item(span = StaggeredGridItemSpan.FullLine, key = "subscription_filter_header", contentType = "subscription_filter_header") {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
