@@ -17,10 +17,10 @@ import top.yukonga.miuix.kmp.icon.symbol.FavoritesFill
 import top.yukonga.miuix.kmp.icon.symbol.Folder
 import top.yukonga.miuix.kmp.icon.symbol.FolderFill
 import top.yukonga.miuix.kmp.icon.symbol.GridView
-import top.yukonga.miuix.kmp.icon.symbol.HomeScreen
+import top.yukonga.miuix.kmp.icon.symbol.Home
 import top.yukonga.miuix.kmp.icon.symbol.Messages
 import top.yukonga.miuix.kmp.icon.symbol.MindMap
-import top.yukonga.miuix.kmp.icon.symbol.Music1
+import top.yukonga.miuix.kmp.icon.symbol.Music
 import top.yukonga.miuix.kmp.icon.symbol.Notes
 import top.yukonga.miuix.kmp.icon.symbol.Recording
 import top.yukonga.miuix.kmp.icon.symbol.RecordingTape
@@ -28,7 +28,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.icon.symbol.Store
 import top.yukonga.miuix.kmp.icon.symbol.Tasks
 import top.yukonga.miuix.kmp.icon.symbol.TopDownloads
-import top.yukonga.miuix.kmp.icon.symbol.WorldClock
+import top.yukonga.miuix.kmp.icon.symbol.Clock
 import top.yukonga.miuix.kmp.symbol.SymbolWeights
 
 private enum class SettingsNavigationIconRole {
@@ -120,16 +120,16 @@ internal fun resolveSettingsNavigationPreviewIcon(
 
     return when (iconFamily) {
         AppSemanticIconFamily.MIUIX -> when (role) {
-            SettingsNavigationIconRole.HOME -> MiuixIcons.Symbol.HomeScreen.toCachedImageVector(if (selected) SymbolWeights.Medium else SymbolWeights.Regular)
+            SettingsNavigationIconRole.HOME -> MiuixIcons.Symbol.Home.toCachedImageVector(if (selected) SymbolWeights.Medium else SymbolWeights.Regular)
             SettingsNavigationIconRole.DYNAMIC -> MiuixIcons.Symbol.Messages.toCachedImageVector(if (selected) SymbolWeights.Medium else SymbolWeights.Regular)
             SettingsNavigationIconRole.STORY -> MiuixIcons.Symbol.Recording.toCachedImageVector(if (selected) SymbolWeights.Medium else SymbolWeights.Regular)
             SettingsNavigationIconRole.HISTORY -> resolveMiuixPreferredHomeNavigationIcon(tabId, selected)
-            SettingsNavigationIconRole.LISTEN_VIDEO -> MiuixIcons.Symbol.Music1.toCachedImageVector(if (selected) SymbolWeights.Medium else SymbolWeights.Regular)
+            SettingsNavigationIconRole.LISTEN_VIDEO -> MiuixIcons.Symbol.Music.toCachedImageVector(if (selected) SymbolWeights.Medium else SymbolWeights.Regular)
             SettingsNavigationIconRole.PROFILE -> MiuixIcons.Symbol.ContactsCircle.toCachedImageVector()
             SettingsNavigationIconRole.FAVORITE -> (if (selected) MiuixIcons.Symbol.FavoritesFill else MiuixIcons.Symbol.Favorites).toCachedImageVector()
             SettingsNavigationIconRole.FAVORITE_SUBSCRIBED -> MiuixIcons.Symbol.Tasks.toCachedImageVector()
             SettingsNavigationIconRole.LIVE -> MiuixIcons.Symbol.RecordingTape.toCachedImageVector(if (selected) SymbolWeights.Medium else SymbolWeights.Regular)
-            SettingsNavigationIconRole.WATCH_LATER -> MiuixIcons.Symbol.WorldClock.toCachedImageVector(if (selected) SymbolWeights.Medium else SymbolWeights.Regular)
+            SettingsNavigationIconRole.WATCH_LATER -> MiuixIcons.Symbol.Clock.toCachedImageVector(if (selected) SymbolWeights.Medium else SymbolWeights.Regular)
             SettingsNavigationIconRole.SETTINGS -> MiuixIcons.Symbol.Settings.toCachedImageVector(if (selected) SymbolWeights.Medium else SymbolWeights.Regular)
             SettingsNavigationIconRole.PLUGINS -> (if (selected) MiuixIcons.Symbol.FolderFill else MiuixIcons.Symbol.Folder).toCachedImageVector()
             SettingsNavigationIconRole.FOLLOW -> MiuixIcons.Symbol.Contacts.toCachedImageVector()

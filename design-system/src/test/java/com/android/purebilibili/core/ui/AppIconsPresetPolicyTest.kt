@@ -53,20 +53,20 @@ import com.android.purebilibili.core.theme.AppUiStyle
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Back as MiuixBack
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward as MiuixChevronForward
-import top.yukonga.miuix.kmp.icon.symbol.Close1 as MiuixClose
+import top.yukonga.miuix.kmp.icon.symbol.Close as MiuixClose
 import top.yukonga.miuix.kmp.icon.symbol.Community as MiuixCommunity
 import top.yukonga.miuix.kmp.icon.symbol.Copy as MiuixCopy
 import top.yukonga.miuix.kmp.icon.symbol.Delete as MiuixDelete
 import top.yukonga.miuix.kmp.icon.symbol.Download as MiuixDownload
 import top.yukonga.miuix.kmp.icon.symbol.Email as MiuixEmail
 import top.yukonga.miuix.kmp.icon.symbol.ExpandLess as MiuixExpandLess
-import top.yukonga.miuix.kmp.icon.symbol.ExpandMore1 as MiuixExpandMore
+import top.yukonga.miuix.kmp.icon.symbol.ExpandMore as MiuixExpandMore
 import top.yukonga.miuix.kmp.icon.symbol.Favorites as MiuixFavorites
 import top.yukonga.miuix.kmp.icon.symbol.FavoritesFill as MiuixFavoritesFill
 import top.yukonga.miuix.kmp.icon.symbol.Forward as MiuixForward
 import top.yukonga.miuix.kmp.icon.symbol.GridView as MiuixGridView
 import top.yukonga.miuix.kmp.icon.symbol.Hide as MiuixHide
-import top.yukonga.miuix.kmp.icon.symbol.HomeScreen as MiuixHome
+import top.yukonga.miuix.kmp.icon.symbol.Home as MiuixHome
 import top.yukonga.miuix.kmp.icon.symbol.Info as MiuixInfo
 import top.yukonga.miuix.kmp.icon.symbol.Link as MiuixLink
 import top.yukonga.miuix.kmp.icon.symbol.ListView as MiuixListView
@@ -75,7 +75,7 @@ import top.yukonga.miuix.kmp.icon.symbol.More as MiuixMore
 import top.yukonga.miuix.kmp.icon.symbol.Ok as MiuixOk
 import top.yukonga.miuix.kmp.icon.symbol.Play as MiuixPlay
 import top.yukonga.miuix.kmp.icon.symbol.Refresh as MiuixRefresh
-import top.yukonga.miuix.kmp.icon.symbol.Remove1 as MiuixRemove
+import top.yukonga.miuix.kmp.icon.symbol.Subtract as MiuixRemove
 import top.yukonga.miuix.kmp.icon.symbol.Report as MiuixReport
 import top.yukonga.miuix.kmp.icon.symbol.Search as MiuixSearch
 import top.yukonga.miuix.kmp.icon.symbol.Settings as MiuixSettings

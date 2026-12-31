@@ -71,7 +71,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Back as MiuixBack
 import top.yukonga.miuix.kmp.icon.symbol.Backup as MiuixBackup
 import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward as MiuixChevronBackward
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward as MiuixChevronForward
-import top.yukonga.miuix.kmp.icon.symbol.Close1 as MiuixClose
+import top.yukonga.miuix.kmp.icon.symbol.Close as MiuixClose
 import top.yukonga.miuix.kmp.icon.symbol.Community as MiuixCommunity
 import top.yukonga.miuix.kmp.icon.symbol.Contacts as MiuixContacts
 import top.yukonga.miuix.kmp.icon.symbol.ContactsCircle as MiuixContactsCircle
@@ -82,7 +82,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Download as MiuixDownload
 import top.yukonga.miuix.kmp.icon.symbol.Edit as MiuixEdit
 import top.yukonga.miuix.kmp.icon.symbol.Email as MiuixEmail
 import top.yukonga.miuix.kmp.icon.symbol.ExpandLess as MiuixExpandLess
-import top.yukonga.miuix.kmp.icon.symbol.ExpandMore1 as MiuixExpandMore
+import top.yukonga.miuix.kmp.icon.symbol.ExpandMore as MiuixExpandMore
 import top.yukonga.miuix.kmp.icon.symbol.Favorites as MiuixFavorites
 import top.yukonga.miuix.kmp.icon.symbol.FavoritesFill as MiuixFavoritesFill
 import top.yukonga.miuix.kmp.icon.symbol.Filter as MiuixFilter
@@ -92,7 +92,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Forward as MiuixForward
 import top.yukonga.miuix.kmp.icon.symbol.GridView as MiuixGridView
 import top.yukonga.miuix.kmp.icon.symbol.Help as MiuixHelp
 import top.yukonga.miuix.kmp.icon.symbol.Hide as MiuixHide
-import top.yukonga.miuix.kmp.icon.symbol.HomeScreen as MiuixHome
+import top.yukonga.miuix.kmp.icon.symbol.Home as MiuixHome
 import top.yukonga.miuix.kmp.icon.symbol.Image as MiuixImage
 import top.yukonga.miuix.kmp.icon.symbol.Import as MiuixImport
 import top.yukonga.miuix.kmp.icon.symbol.Info as MiuixInfo
@@ -103,7 +103,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Lock as MiuixLock
 import top.yukonga.miuix.kmp.icon.symbol.Mic as MiuixMic
 import top.yukonga.miuix.kmp.icon.symbol.MicSlash as MiuixMicSlash
 import top.yukonga.miuix.kmp.icon.symbol.More as MiuixMore
-import top.yukonga.miuix.kmp.icon.symbol.Music1 as MiuixMusic
+import top.yukonga.miuix.kmp.icon.symbol.Music as MiuixMusic
 import top.yukonga.miuix.kmp.icon.symbol.Notes as MiuixNotes
 import top.yukonga.miuix.kmp.icon.symbol.Ok as MiuixOk
 import top.yukonga.miuix.kmp.icon.symbol.Pause as MiuixPause
@@ -111,10 +111,10 @@ import top.yukonga.miuix.kmp.icon.symbol.Phone as MiuixPhone
 import top.yukonga.miuix.kmp.icon.symbol.Pin as MiuixPin
 import top.yukonga.miuix.kmp.icon.symbol.Play as MiuixPlay
 import top.yukonga.miuix.kmp.icon.symbol.Playlist as MiuixPlaylist
-import top.yukonga.miuix.kmp.icon.symbol.Recent as MiuixRecent
+import top.yukonga.miuix.kmp.icon.symbol.BrowsingHistory as MiuixRecent
 import top.yukonga.miuix.kmp.icon.symbol.Redo as MiuixRedo
 import top.yukonga.miuix.kmp.icon.symbol.Refresh as MiuixRefresh
-import top.yukonga.miuix.kmp.icon.symbol.Remove1 as MiuixRemove
+import top.yukonga.miuix.kmp.icon.symbol.Subtract as MiuixRemove
 import top.yukonga.miuix.kmp.icon.symbol.Report as MiuixReport
 import top.yukonga.miuix.kmp.icon.symbol.Reset as MiuixReset
 import top.yukonga.miuix.kmp.icon.symbol.RotateLeft as MiuixRotateLeft
@@ -128,7 +128,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Settings as MiuixSettings
 import top.yukonga.miuix.kmp.icon.symbol.Share as MiuixShare
 import top.yukonga.miuix.kmp.icon.symbol.Show as MiuixShow
 import top.yukonga.miuix.kmp.icon.symbol.Sidebar as MiuixSidebar
-import top.yukonga.miuix.kmp.icon.symbol.Sort1 as MiuixSort
+import top.yukonga.miuix.kmp.icon.symbol.Sort as MiuixSort
 import top.yukonga.miuix.kmp.icon.symbol.Stopwatch as MiuixStopwatch
 import top.yukonga.miuix.kmp.icon.symbol.Theme as MiuixThemeIcon
 import top.yukonga.miuix.kmp.icon.symbol.Timer as MiuixTimer
