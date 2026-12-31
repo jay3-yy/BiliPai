@@ -10,6 +10,7 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.Typeface
 import android.text.TextPaint
+import android.util.LruCache
 import coil3.toBitmap
 import coil3.imageLoader
 import coil3.request.Disposable
@@ -17,6 +18,18 @@ import coil3.request.ImageRequest
 import com.android.purebilibili.danmaku.engine.DanmakuItem
 import com.android.purebilibili.feature.live.components.DanmakuEmoticonMapper
 import kotlinx.coroutines.launch
+
+/**
+ * 复用纯单表情弹幕的已光栅化位图，避免高密直播间重复表情刷屏时每秒分配大量 ARGB_8888 大对象触发 GC。
+ */
+private val pureEmoteDanmakuBitmapCache = LruCache<String, Bitmap>(48)
+
+private fun buildPureEmoteBitmapCacheKey(
+    url: String,
+    widthInt: Int,
+    heightInt: Int,
+    iconSize: Int,
+): String = "$url|$widthInt|$heightInt|$iconSize"
 
 /**
  * 创建支持表情的 BitmapDanmaku
@@ -80,7 +93,30 @@ fun createBitmapDanmaku(
     val maxWidth = 2048 // 最大宽度限制
     val widthInt = (totalWidth.toInt() + strokePad * 2).coerceIn(1, maxWidth)
     val heightInt = ((contentHeight * 1.2f).toInt() + strokePad * 2).coerceIn(1, 256) // 高度也加限制
-    
+
+    // 纯单表情弹幕命中缓存时直接复用已绘制位图，跳过占位创建、Coil 异步请求和二次拷贝。
+    val pureEmoteUrl = if (segments.size == 1 && segments[0].isEmoticon) {
+        val key = segments[0].content
+        extraEmotes[key] ?: DanmakuEmoticonMapper.emoticonMap.value[key]
+    } else null
+    val pureEmoteCacheKey = pureEmoteUrl?.let { url ->
+        buildPureEmoteBitmapCacheKey(url, widthInt, heightInt, iconSize)
+    }
+    if (pureEmoteCacheKey != null) {
+        val cached = synchronized(pureEmoteDanmakuBitmapCache) {
+            pureEmoteDanmakuBitmapCache.get(pureEmoteCacheKey)?.takeUnless { it.isRecycled }
+        }
+        if (cached != null) {
+            return DanmakuItem().apply {
+                this.bitmap = cached
+                this.bitmapWidth = widthInt.toFloat()
+                this.bitmapHeight = heightInt.toFloat()
+                this.showAtTime = showAtTime
+                this.layerType = layerType
+            }
+        }
+    }
+
     // 如果文本被截断，记录日志
     if (totalWidth > maxWidth) {
         android.util.Log.w("Probe", "⚠️ Danmaku bitmap truncated: ${totalWidth.toInt()} -> $maxWidth")
@@ -124,6 +160,7 @@ fun createBitmapDanmaku(
             deferredImageRequests = deferredImageRequests,
             extraEmotes = extraEmotes,
             emoteWidth = ::emoteWidth,
+            pureEmoteCacheKey = pureEmoteCacheKey,
         )
     } catch (e: Exception) {
         android.util.Log.e("Probe", "❌ Draw content failed: ${e.message}")
@@ -152,6 +189,7 @@ private fun drawContent(
     deferredImageRequests: MutableList<() -> Disposable>?,
     extraEmotes: Map<String, String> = emptyMap(),
     emoteWidth: (String) -> Int,
+    pureEmoteCacheKey: String? = null,
 ) {
     val strokePaint = if (strokeWidth > 0f) {
         TextPaint(paint).apply {
@@ -223,6 +261,11 @@ private fun drawContent(
                                 }.getOrNull() ?: return@synchronized null
                                 Canvas(copied).drawBitmap(loadedBitmap, null, dstRect, null)
                                 latestBitmap.set(copied)
+                                if (pureEmoteCacheKey != null && !copied.isRecycled) {
+                                    synchronized(pureEmoteDanmakuBitmapCache) {
+                                        pureEmoteDanmakuBitmapCache.put(pureEmoteCacheKey, copied)
+                                    }
+                                }
                                 copied
                             } ?: return@launch
                             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
