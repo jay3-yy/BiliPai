@@ -545,6 +545,18 @@ object PlaylistManager {
         persistState()
     }
 
+    /** 移除待播队列中所有匹配指定 BVID 的非当前项，返回实际移除条数。 */
+    fun removeQueuedItemsByBvid(bvid: String): Int {
+        val target = bvid.trim()
+        if (target.isEmpty()) return 0
+        val currentIdx = _currentIndex.value
+        val indicesToRemove = _playlist.value.indices
+            .filter { index -> index != currentIdx && _playlist.value[index].bvid.trim() == target }
+        if (indicesToRemove.isEmpty()) return 0
+        indicesToRemove.asReversed().forEach(::removeQueueItem)
+        return indicesToRemove.size
+    }
+
     fun clearUpcomingQueue() {
         val current = _playlist.value.getOrNull(_currentIndex.value) ?: return
         beginPlaylistSession()

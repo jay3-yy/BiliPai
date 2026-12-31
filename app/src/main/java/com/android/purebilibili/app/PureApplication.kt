@@ -60,10 +60,8 @@ import com.android.purebilibili.feature.agreement.UserAgreementStore
 import com.android.purebilibili.feature.settings.applyAppLanguage
 import com.android.purebilibili.feature.settings.AppThemeMode
 import com.android.purebilibili.feature.settings.resolveThemeModePreference
-import com.android.purebilibili.feature.plugin.AdFilterPlugin
 import com.android.purebilibili.feature.plugin.Anime4KPlugin
 import com.android.purebilibili.feature.plugin.CdnRegionPlugin
-import com.android.purebilibili.feature.plugin.DanmakuEnhancePlugin
 import com.android.purebilibili.feature.plugin.EyeProtectionPlugin
 import com.android.purebilibili.feature.plugin.HomeFeedAnonymizerPlugin
 import com.android.purebilibili.feature.plugin.SponsorBlockPlugin
@@ -694,9 +692,7 @@ class PureApplication :
 
     private fun initPluginStackNow() {
         PluginManager.register(SponsorBlockPlugin())
-        PluginManager.register(AdFilterPlugin())
         PluginManager.register(Anime4KPlugin())
-        PluginManager.register(DanmakuEnhancePlugin())
         PluginManager.register(EyeProtectionPlugin())
         PluginManager.register(TodayWatchPlugin())
         PluginManager.register(CdnRegionPlugin())
@@ -722,6 +718,10 @@ class PureApplication :
         AppScope.ioScope.launch {
             com.android.purebilibili.feature.download.DownloadManager.init(this@PureApplication)
             com.android.purebilibili.feature.download.DownloadManager.observeDownloadPath(this@PureApplication)
+        }
+
+        AppScope.ioScope.launch {
+            com.android.purebilibili.core.store.ListenVideoBlacklistStore.ensureLoaded(this@PureApplication)
         }
 
         AppScope.ioScope.launch {

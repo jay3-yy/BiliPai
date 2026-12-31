@@ -8,7 +8,6 @@ import com.android.purebilibili.core.database.AppDatabase
 import com.android.purebilibili.core.database.entity.SearchHistory
 import com.android.purebilibili.core.plugin.BuiltinPluginIds
 import com.android.purebilibili.core.plugin.PluginManager
-import com.android.purebilibili.feature.plugin.AdFilterPlugin
 import com.android.purebilibili.feature.plugin.filterVideoTagMatchesCachedAndPrefetch
 import com.android.purebilibili.feature.plugin.filterVideoTagMatchesFromCache
 import com.android.purebilibili.data.model.response.SearchArticleItem

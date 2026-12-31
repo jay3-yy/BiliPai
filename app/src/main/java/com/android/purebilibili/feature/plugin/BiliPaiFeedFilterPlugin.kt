@@ -28,8 +28,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.android.purebilibili.core.plugin.BuiltinPlugin
+import com.android.purebilibili.core.plugin.PLUGIN_EFFECT_HINT_DANMAKU_COOLDOWN_MS
+import com.android.purebilibili.core.plugin.PluginEffectHintBus
+import com.android.purebilibili.core.plugin.resolveDanmakuFilterEffectHint
+import com.android.purebilibili.plugin.sdk.DanmakuItem
+import com.android.purebilibili.plugin.sdk.DanmakuPluginApi
+import com.android.purebilibili.plugin.sdk.DanmakuStyle
 import com.android.purebilibili.plugin.sdk.FeedKind
 import com.android.purebilibili.plugin.sdk.FeedPlugin
+import com.android.purebilibili.plugin.sdk.PluginCapability
+import com.android.purebilibili.plugin.sdk.PluginCapabilityManifest
 import com.android.purebilibili.core.plugin.PluginManager
 import com.android.purebilibili.core.plugin.PluginStore
 import com.android.purebilibili.core.ui.AppAlertDialog
@@ -41,15 +49,116 @@ import com.android.purebilibili.core.ui.components.AppSingleChoicePreference
 import com.android.purebilibili.core.ui.components.AppSwitchPreference
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.data.model.response.VideoItem
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import com.android.purebilibili.core.store.RecommendationBlockField
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
 import com.android.purebilibili.R
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.core.util.localizedString
+
+private val sharedVideoTagLookupUpdates = MutableSharedFlow<Unit>(
+    extraBufferCapacity = 1,
+    onBufferOverflow = BufferOverflow.DROP_OLDEST,
+)
+
+internal val videoTagLookupUpdates: Flow<Unit> = sharedVideoTagLookupUpdates
+
+internal fun notifyVideoTagLookupUpdated() {
+    sharedVideoTagLookupUpdates.tryEmit(Unit)
+}
+
+internal fun hasAnyEnabledVideoTagRules(): Boolean =
+    PluginManager.getEnabledPlugin(BiliPaiFeedFilterPlugin::class)?.hasVideoTagRules() == true
+
+private fun emitAsyncFeedFilterEffectHint(removedCount: Int, pluginNames: List<String>) {
+    if (removedCount <= 0 || pluginNames.isEmpty()) return
+    com.android.purebilibili.core.plugin.PluginEffectHintBus.tryEmit(
+        com.android.purebilibili.core.plugin.resolveFeedFilterEffectHint(
+            removedCount = removedCount,
+            pluginNames = pluginNames,
+        ),
+        cooldownMs = com.android.purebilibili.core.plugin.PLUGIN_EFFECT_HINT_FEED_COOLDOWN_MS,
+    )
+}
+
+internal suspend fun <T> filterVideoTagMatches(
+    items: List<T>,
+    bvid: (T) -> String,
+    asVideoItem: (T) -> VideoItem,
+): List<T> {
+    if (items.isEmpty()) return items
+    PluginManager.awaitPluginReady(BuiltinPluginIds.FEED_FILTER)
+    val feedPlugin = PluginManager.getEnabledPlugin(BiliPaiFeedFilterPlugin::class) ?: return items
+    val afterFeed = feedPlugin.filterVideoTags(items, bvid, asVideoItem)
+    if (afterFeed.size < items.size) {
+        emitAsyncFeedFilterEffectHint(items.size - afterFeed.size, listOf(feedPlugin.name))
+    }
+    return afterFeed
+}
+
+internal suspend fun <T> filterVideoTagMatchesFromCache(
+    items: List<T>,
+    bvid: (T) -> String,
+    asVideoItem: (T) -> VideoItem,
+): List<T> {
+    if (items.isEmpty()) return items
+    PluginManager.awaitPluginReady(BuiltinPluginIds.FEED_FILTER)
+    val feedPlugin = PluginManager.getEnabledPlugin(BiliPaiFeedFilterPlugin::class) ?: return items
+    val afterFeed = feedPlugin.filterVideoTagsFromCache(items, bvid, asVideoItem)
+    if (afterFeed.size < items.size) {
+        emitAsyncFeedFilterEffectHint(items.size - afterFeed.size, listOf(feedPlugin.name))
+    }
+    return afterFeed
+}
+
+internal suspend fun <T> filterVideoTagMatchesCachedAndPrefetch(
+    items: List<T>,
+    bvid: (T) -> String,
+    asVideoItem: (T) -> VideoItem,
+): List<T> {
+    if (items.isEmpty()) return items
+    PluginManager.awaitPluginReady(BuiltinPluginIds.FEED_FILTER)
+    val feedPlugin = PluginManager.getEnabledPlugin(BiliPaiFeedFilterPlugin::class) ?: return items
+    val afterFeed = feedPlugin.filterVideoTagsCachedAndPrefetch(items, bvid, asVideoItem)
+    if (afterFeed.size < items.size) {
+        emitAsyncFeedFilterEffectHint(items.size - afterFeed.size, listOf(feedPlugin.name))
+    }
+    return afterFeed
+}
+
+// 内置广告/推广关键词（自原去广告增强插件合并）
+private val AD_KEYWORDS = listOf(
+    // 商业合作类
+    "商业合作", "恰饭", "推广", "广告", "赞助", "植入",
+    "合作推广", "品牌合作", "本期合作", "本视频由",
+    // 平台推广类
+    "官方活动", "官方推荐", "平台活动", "创作激励",
+    // 淘宝/电商类
+    "淘宝", "天猫", "京东", "拼多多", "双十一", "双11",
+    "优惠券", "领券", "限时优惠", "好物推荐", "种草",
+    // 游戏推广类
+    "新游推荐", "游戏推广", "首发", "公测", "不删档",
+)
+
+// 内置标题党关键词（自原去广告增强插件合并）
+private val CLICKBAIT_KEYWORDS = listOf(
+    "震惊", "惊呆了", "太厉害了", "绝了", "离谱", "疯了",
+    "价值几万", "价值百万", "价值千万", "一定要看", "必看",
+    "看哭了", "泪目", "破防了", "DNA动了", "YYDS",
+    "封神", "炸裂", "神作", "预定年度", "史诗级",
+    "99%的人不知道", "你一定不知道", "居然是这样",
+    "原来是这样", "真相了", "曝光", "揭秘", "独家",
+)
 
 /**
  * 推荐流过滤插件(移植自 BiliPai 的「推荐流设置」RecommendFilter)。
@@ -59,14 +168,28 @@ import com.android.purebilibili.core.util.localizedString
  *
  * 默认关闭, 可在插件中心启用; 各规则阈值与 BiliPai 默认值一致(0 = 不过滤)。
  */
-class BiliPaiFeedFilterPlugin : BuiltinPlugin, FeedPlugin<VideoItem> {
+class BiliPaiFeedFilterPlugin : BuiltinPlugin, FeedPlugin<VideoItem>, DanmakuPluginApi {
 
     override val id = BuiltinPluginIds.FEED_FILTER
     override val name: String get() = localizedString(R.string.w15_ff_plugin_name, "内容过滤")
-    override val description: String get() = localizedString(R.string.w15_ff_plugin_desc, "管理视频、评论、弹幕、动态共享屏蔽词，以及视频时长、播放量、点赞率与过滤范围")
-    override val version = "1.1.0"
+    override val description: String get() = localizedString(R.string.w15_ff_plugin_desc, "统一过滤广告推广、标题党、跨页面屏蔽词、弹幕用户与同传高亮")
+    override val version = "1.2.0"
     override val author = "qyo123oyq, elegantland"
     override val icon: ImageVector = ContentFilterEntryIcon
+    override val capabilityManifest: PluginCapabilityManifest = PluginCapabilityManifest(
+        pluginId = id,
+        displayName = name,
+        version = version,
+        apiVersion = 1,
+        entryClassName = "com.android.purebilibili.feature.plugin.BiliPaiFeedFilterPlugin",
+        capabilities = setOf(
+            PluginCapability.RECOMMENDATION_CANDIDATES,
+            PluginCapability.DANMAKU_STREAM,
+            PluginCapability.DANMAKU_MUTATION,
+            PluginCapability.PLUGIN_STORAGE,
+            PluginCapability.NETWORK,
+        ),
+    )
 
     private var config = BiliPaiFeedFilterConfig()
 
@@ -75,6 +198,8 @@ class BiliPaiFeedFilterPlugin : BuiltinPlugin, FeedPlugin<VideoItem> {
     private var zoneRegExp: Regex? = null       // 分区关键词(tname)
     private var zoneKeywords: List<String> = emptyList()
     private var tagKeywords: List<String> = emptyList()
+    private var danmakuBlockedUsersCache: List<String> = emptyList()
+    private var danmakuHighlightKeywordsCache: List<String> = splitDanmakuTokens(config.danmakuHighlightKeywords)
 
     private val videoTagFilter = VideoTagFilter(
         loadTags = { rawId ->
@@ -259,12 +384,56 @@ class BiliPaiFeedFilterPlugin : BuiltinPlugin, FeedPlugin<VideoItem> {
         loadConfig(PluginManager.getContext())
         rebuildRegexes()
         com.android.purebilibili.core.store.ContentFilterRules.setKeywordFilteringEnabled(true)
-        Log.d(TAG, "推荐流过滤已启用")
+        com.android.purebilibili.core.store.ContentFilterRules.setAdFilteringEnabled(true)
+        com.android.purebilibili.core.store.ContentFilterRules.setDanmakuFilteringEnabled(config.enableDanmakuFilter)
+        Log.d(TAG, "内容过滤已启用")
     }
 
     override suspend fun onDisable() {
         com.android.purebilibili.core.store.ContentFilterRules.setKeywordFilteringEnabled(false)
-        Log.d(TAG, "推荐流过滤已禁用")
+        com.android.purebilibili.core.store.ContentFilterRules.setAdFilteringEnabled(false)
+        com.android.purebilibili.core.store.ContentFilterRules.setDanmakuFilteringEnabled(false)
+        Log.d(TAG, "内容过滤已禁用")
+    }
+
+    // ==================== 弹幕过滤与高亮(自原弹幕增强合并) ====================
+
+    private fun isDanmakuUserBlocked(userId: String): Boolean {
+        if (userId.isBlank() || danmakuBlockedUsersCache.isEmpty()) return false
+        val normalized = userId.trim().lowercase()
+        return danmakuBlockedUsersCache.any { blocked ->
+            val target = blocked.trim().lowercase()
+            target.isNotBlank() && (
+                normalized == target ||
+                    normalized.startsWith(target) ||
+                    normalized.contains(target)
+                )
+        }
+    }
+
+    override fun filterDanmaku(danmaku: DanmakuItem): DanmakuItem? {
+        if (!config.enableDanmakuFilter) return danmaku
+        if (isDanmakuUserBlocked(danmaku.userId)) {
+            PluginEffectHintBus.tryEmit(
+                resolveDanmakuFilterEffectHint(id, name),
+                cooldownMs = PLUGIN_EFFECT_HINT_DANMAKU_COOLDOWN_MS,
+            )
+            return null
+        }
+        return danmaku
+    }
+
+    override fun styleDanmaku(danmaku: DanmakuItem): DanmakuStyle? {
+        if (!config.enableDanmakuHighlight) return null
+        if (danmakuHighlightKeywordsCache.any { danmaku.content.contains(it, ignoreCase = true) }) {
+            return DanmakuStyle(
+                textColor = 0xFFFFD700.toInt(),
+                backgroundColor = 0x80000000.toInt(),
+                bold = true,
+                scale = 1.05f,
+            )
+        }
+        return null
     }
 
     // ==================== 过滤规则(还原 BiliPai RecommendFilter) ====================
@@ -278,16 +447,13 @@ class BiliPaiFeedFilterPlugin : BuiltinPlugin, FeedPlugin<VideoItem> {
     // ==================== 配置持久化 ====================
 
     private suspend fun loadConfig(context: android.content.Context) {
+        migrateLegacyAdFilterIfNeeded(context)
+        migrateLegacyDanmakuEnhanceIfNeeded(context)
         var needsPersist = false
         PluginStore.getConfigJson(context, id)?.let { rawJson ->
-            val decoded = Json.decodeFromString(BiliPaiFeedFilterConfig.serializer(), rawJson)
-            // 兼容旧配置：此前已配置分区关键词但尚未写入 enableZoneFilter 字段的老用户自动迁移为开启。
-            if (!rawJson.contains("\"enableZoneFilter\"") && decoded.banWordForZone.isNotBlank()) {
-                config = decoded.copy(enableZoneFilter = true)
-                needsPersist = true
-            } else {
-                config = decoded
-            }
+            val (decoded, migrated) = decodeFeedFilterConfigWithMigration(rawJson)
+            config = decoded
+            if (migrated) needsPersist = true
         }
         com.android.purebilibili.core.store.ContentFilterRules.migrateVideoPattern(context, config.banWordForRecommend)
         val users = com.android.purebilibili.data.repository.BlockedUpRepository.getInstance(context)
@@ -300,7 +466,7 @@ class BiliPaiFeedFilterPlugin : BuiltinPlugin, FeedPlugin<VideoItem> {
             needsPersist = true
         }
         if (needsPersist) {
-            PluginStore.setConfigJson(context, id, Json.encodeToString(BiliPaiFeedFilterConfig.serializer(), config))
+            PluginStore.setConfigJson(context, id, encodeFeedFilterConfig(config))
         }
     }
 
@@ -334,21 +500,32 @@ class BiliPaiFeedFilterPlugin : BuiltinPlugin, FeedPlugin<VideoItem> {
             .filter(String::isNotEmpty)
             .distinct()
             .toList()
+        danmakuBlockedUsersCache = splitDanmakuTokens(config.danmakuBlockedUserIds)
+        danmakuHighlightKeywordsCache = splitDanmakuTokens(config.danmakuHighlightKeywords)
         if (tagKeywords.isNotEmpty() || this.zoneKeywords.isNotEmpty()) {
             notifyVideoTagLookupUpdated()
         }
     }
 
+    private fun syncDanmakuRuntimeState() {
+        com.android.purebilibili.core.store.ContentFilterRules.setDanmakuFilteringEnabled(
+            PluginManager.isEnabled(id) && config.enableDanmakuFilter,
+        )
+        PluginManager.notifyDanmakuPluginsUpdated()
+    }
+
     internal fun applyExternalConfig(next: BiliPaiFeedFilterConfig) {
         config = next
         rebuildRegexes()
+        syncDanmakuRuntimeState()
     }
 
     private fun persistConfig(context: android.content.Context, next: BiliPaiFeedFilterConfig) {
         config = next
         rebuildRegexes()
+        syncDanmakuRuntimeState()
         com.android.purebilibili.core.coroutines.AppScope.ioScope.launch {
-            PluginStore.setConfigJson(context, id, Json.encodeToString(BiliPaiFeedFilterConfig.serializer(), next))
+            PluginStore.setConfigJson(context, id, encodeFeedFilterConfig(next))
         }
     }
 
@@ -375,14 +552,33 @@ class BiliPaiFeedFilterPlugin : BuiltinPlugin, FeedPlugin<VideoItem> {
             cfg = next
             config = next
             rebuildRegexes()
+            syncDanmakuRuntimeState()
             scope.launch {
-                PluginStore.setConfigJson(context, id, Json.encodeToString(BiliPaiFeedFilterConfig.serializer(), next))
+                PluginStore.setConfigJson(context, id, encodeFeedFilterConfig(next))
             }
         }
 
         Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             FilterSection(stringResource(R.string.w15_ff_sec_cross_block)) {
                 SharedContentFilterPreferences()
+                AppSwitchPreference(
+                    title = stringResource(R.string.w15_ff_enable_zone_filter_title),
+                    subtitle = stringResource(R.string.w15_ff_enable_zone_filter_sub),
+                    checked = cfg.enableZoneFilter,
+                    onCheckedChange = { persist(cfg.copy(enableZoneFilter = it)) },
+                )
+                KeywordDialogPreference(
+                    title = stringResource(R.string.w15_ff_zone_kw_title),
+                    subtitle = stringResource(R.string.w15_ff_zone_kw_sub),
+                    value = cfg.banWordForZone,
+                    onValue = { persist(cfg.copy(banWordForZone = it)) },
+                )
+                KeywordDialogPreference(
+                    title = stringResource(R.string.w15_ff_tag_kw_title),
+                    subtitle = stringResource(R.string.w15_ff_tag_kw_sub),
+                    value = cfg.banWordForTag,
+                    onValue = { persist(cfg.copy(banWordForTag = it)) },
+                )
                 RepeatedReplyFilterPreference()
                 ContentFilterHistoryPreference(onClick = onOpenHistory)
                 AppText(stringResource(R.string.w15_ff_cross_block_note))
@@ -441,6 +637,18 @@ class BiliPaiFeedFilterPlugin : BuiltinPlugin, FeedPlugin<VideoItem> {
                     onCheckedChange = { persist(cfg.copy(exemptFilterForFollowed = it)) }
                 )
                 AppSwitchPreference(
+                    title = stringResource(R.string.w15_ad_filter_promo),
+                    subtitle = stringResource(R.string.w15_ad_filter_promo_sub),
+                    checked = cfg.filterSponsored,
+                    onCheckedChange = { persist(cfg.copy(filterSponsored = it)) },
+                )
+                AppSwitchPreference(
+                    title = stringResource(R.string.w15_ad_filter_clickbait),
+                    subtitle = stringResource(R.string.w15_ad_filter_clickbait_sub),
+                    checked = cfg.filterClickbait,
+                    onCheckedChange = { persist(cfg.copy(filterClickbait = it)) },
+                )
+                AppSwitchPreference(
                     title = stringResource(R.string.w15_ff_block_course_title),
                     subtitle = stringResource(R.string.w15_ff_block_course_sub),
                     checked = cfg.blockCourseVideos,
@@ -454,27 +662,6 @@ class BiliPaiFeedFilterPlugin : BuiltinPlugin, FeedPlugin<VideoItem> {
                 )
             }
 
-            FilterSection(stringResource(R.string.w15_ff_sec_keywords)) {
-                AppSwitchPreference(
-                    title = stringResource(R.string.w15_ff_enable_zone_filter_title),
-                    subtitle = stringResource(R.string.w15_ff_enable_zone_filter_sub),
-                    checked = cfg.enableZoneFilter,
-                    onCheckedChange = { persist(cfg.copy(enableZoneFilter = it)) },
-                )
-                KeywordDialogPreference(
-                    title = stringResource(R.string.w15_ff_zone_kw_title),
-                    subtitle = stringResource(R.string.w15_ff_zone_kw_sub),
-                    value = cfg.banWordForZone,
-                    onValue = { persist(cfg.copy(banWordForZone = it)) },
-                )
-                KeywordDialogPreference(
-                    title = stringResource(R.string.w15_ff_tag_kw_title),
-                    subtitle = stringResource(R.string.w15_ff_tag_kw_sub),
-                    value = cfg.banWordForTag,
-                    onValue = { persist(cfg.copy(banWordForTag = it)) },
-                )
-            }
-
             FilterSection(stringResource(R.string.w15_ff_sec_users)) {
                 SharedBlockedUsersPreference()
                 KeywordDialogPreference(
@@ -485,6 +672,40 @@ class BiliPaiFeedFilterPlugin : BuiltinPlugin, FeedPlugin<VideoItem> {
                         persist(cfg.copy(whitelistMids = parseUidMap(it)))
                     }
                 )
+            }
+
+            FilterSection(stringResource(R.string.w15_ff_sec_danmaku)) {
+                AppSwitchPreference(
+                    icon = com.android.purebilibili.feature.settings.rememberSettingsSemanticIcon(com.android.purebilibili.feature.settings.SettingsIconRole.COMMENT_BLOCKED_KEYWORDS),
+                    title = stringResource(R.string.w15_dm_enable_kw_block),
+                    checked = cfg.enableDanmakuFilter,
+                    onCheckedChange = { persist(cfg.copy(enableDanmakuFilter = it)) },
+                )
+                if (cfg.enableDanmakuFilter) {
+                    KeywordDialogPreference(
+                        title = stringResource(R.string.w15_dm_block_uids_label),
+                        subtitle = stringResource(R.string.w15_dm_block_uids_hint),
+                        value = cfg.danmakuBlockedUserIds,
+                        tokenCounter = { splitDanmakuTokens(it).size },
+                        onValue = { persist(cfg.copy(danmakuBlockedUserIds = it)) },
+                    )
+                }
+                AppSwitchPreference(
+                    icon = com.android.purebilibili.feature.settings.rememberSettingsSemanticIcon(com.android.purebilibili.feature.settings.SettingsIconRole.DYNAMIC_PREVIEW_TEXT),
+                    title = stringResource(R.string.w15_dm_enable_translator_hl),
+                    subtitle = stringResource(R.string.w15_dm_enable_translator_hl_sub),
+                    checked = cfg.enableDanmakuHighlight,
+                    onCheckedChange = { persist(cfg.copy(enableDanmakuHighlight = it)) },
+                )
+                if (cfg.enableDanmakuHighlight) {
+                    KeywordDialogPreference(
+                        title = stringResource(R.string.w15_dm_hl_kw_label),
+                        subtitle = stringResource(R.string.w15_dm_hl_kw_hint),
+                        value = cfg.danmakuHighlightKeywords,
+                        tokenCounter = { splitDanmakuTokens(it).size },
+                        onValue = { persist(cfg.copy(danmakuHighlightKeywords = it)) },
+                    )
+                }
             }
 
             FilterSection(stringResource(R.string.w15_ff_sec_feeds)) {
@@ -505,6 +726,13 @@ class BiliPaiFeedFilterPlugin : BuiltinPlugin, FeedPlugin<VideoItem> {
                     title = stringResource(R.string.w15_ff_apply_search),
                     checked = cfg.applyToSearch,
                     onCheckedChange = { persist(cfg.copy(applyToSearch = it)) }
+                )
+            }
+
+            FilterSection(stringResource(R.string.w15_ff_sec_backup)) {
+                ContentFilterBackupPreferences(
+                    currentConfig = cfg,
+                    onConfigApplied = { next -> persist(next) },
                 )
             }
         }
@@ -594,11 +822,12 @@ class BiliPaiFeedFilterPlugin : BuiltinPlugin, FeedPlugin<VideoItem> {
         title: String,
         subtitle: String,
         value: String,
+        tokenCounter: (String) -> Int = { raw ->
+            raw.lineSequence().map(String::trim).filter(String::isNotEmpty).distinct().count()
+        },
         onValue: (String) -> Unit,
     ) {
-        val count = remember(value) {
-            value.lineSequence().map(String::trim).filter(String::isNotEmpty).distinct().count()
-        }
+        val count = remember(value, tokenCounter) { tokenCounter(value) }
         var editing by remember { mutableStateOf(false) }
         var draft by remember(value) { mutableStateOf(value) }
 
@@ -642,6 +871,128 @@ class BiliPaiFeedFilterPlugin : BuiltinPlugin, FeedPlugin<VideoItem> {
 
     internal companion object {
         const val TAG = "BiliPaiFeedFilterPlugin"
+
+        private val configJson = Json {
+            ignoreUnknownKeys = true
+            encodeDefaults = true
+        }
+        private val legacyMigrationMutex = Mutex()
+
+        internal fun encodeFeedFilterConfig(config: BiliPaiFeedFilterConfig): String =
+            configJson.encodeToString(BiliPaiFeedFilterConfig.serializer(), config)
+
+        internal fun decodeFeedFilterConfigWithMigration(rawJson: String): Pair<BiliPaiFeedFilterConfig, Boolean> {
+            val decoded = configJson.decodeFromString(BiliPaiFeedFilterConfig.serializer(), rawJson)
+            val hasExplicitEnableZoneFilter = runCatching {
+                configJson.parseToJsonElement(rawJson).jsonObject.containsKey("enableZoneFilter")
+            }.getOrElse {
+                rawJson.contains("\"enableZoneFilter\"")
+            }
+            // 兼容旧配置：此前已配置分区关键词但尚未写入 enableZoneFilter 字段的老用户自动迁移为开启。
+            return if (!hasExplicitEnableZoneFilter && decoded.banWordForZone.isNotBlank()) {
+                decoded.copy(enableZoneFilter = true) to true
+            } else {
+                decoded to false
+            }
+        }
+
+        internal suspend fun migrateLegacyAdFilterIfNeeded(context: android.content.Context) {
+            if (PluginStore.isLegacyAdFilterMigrated(context)) return
+            legacyMigrationMutex.withLock {
+                if (PluginStore.isLegacyAdFilterMigrated(context)) return
+                val adEnabled = PluginStore.isEnabled(context, BuiltinPluginIds.AD_FILTER)
+                val adRaw = PluginStore.getConfigJson(context, BuiltinPluginIds.AD_FILTER)
+                if (!adEnabled && adRaw == null) {
+                    PluginStore.setLegacyAdFilterMigrated(context, true)
+                    return
+                }
+
+                val legacy = adRaw?.let { raw ->
+                    runCatching { configJson.decodeFromString(LegacyAdFilterConfig.serializer(), raw) }
+                        .getOrNull()
+                } ?: LegacyAdFilterConfig()
+
+                val current = loadPersistedConfig(context)
+                val merged = mergeLegacyAdFilterConfig(
+                    current = current,
+                    legacy = legacy,
+                    legacyEnabled = adEnabled,
+                )
+
+                if (merged.config != current) {
+                    saveAndSyncConfig(context, merged.config)
+                }
+                if (merged.blockedUpNames.isNotEmpty()) {
+                    com.android.purebilibili.core.store.ContentFilterRules.updateRecommendationBlocks(
+                        context = context,
+                        field = RecommendationBlockField.UP_NAME,
+                        added = merged.blockedUpNames,
+                    )
+                }
+                if (merged.blockedUpMids.isNotEmpty()) {
+                    val users = com.android.purebilibili.data.repository.BlockedUpRepository.getInstance(context)
+                    val existing = users.getAllBlockedUps().first().mapTo(hashSetOf()) { it.mid }
+                    merged.blockedUpMids.forEach { mid ->
+                        if (mid > 0L && mid !in existing) users.blockUp(mid, "UID:$mid", "")
+                    }
+                }
+                if (merged.legacyAdKeywords.isNotEmpty()) {
+                    com.android.purebilibili.core.store.ContentFilterRules.migrateAdKeywords(
+                        context = context,
+                        keywords = merged.legacyAdKeywords,
+                    )
+                }
+                if (adEnabled && !PluginStore.isEnabled(context, BuiltinPluginIds.FEED_FILTER)) {
+                    PluginStore.setEnabled(context, BuiltinPluginIds.FEED_FILTER, true)
+                }
+                if (adEnabled) {
+                    PluginStore.setEnabled(context, BuiltinPluginIds.AD_FILTER, false)
+                }
+                PluginStore.setLegacyAdFilterMigrated(context, true)
+            }
+        }
+
+        internal suspend fun migrateLegacyDanmakuEnhanceIfNeeded(context: android.content.Context) {
+            if (PluginStore.isLegacyDanmakuEnhanceMigrated(context)) return
+            legacyMigrationMutex.withLock {
+                if (PluginStore.isLegacyDanmakuEnhanceMigrated(context)) return
+                val dmEnabled = PluginStore.isEnabled(context, BuiltinPluginIds.DANMAKU_ENHANCE)
+                val dmRaw = PluginStore.getConfigJson(context, BuiltinPluginIds.DANMAKU_ENHANCE)
+                if (!dmEnabled && dmRaw == null) {
+                    PluginStore.setLegacyDanmakuEnhanceMigrated(context, true)
+                    return
+                }
+
+                val legacy = dmRaw?.let { raw ->
+                    runCatching { configJson.decodeFromString(LegacyDanmakuEnhanceConfig.serializer(), raw) }
+                        .getOrNull()
+                } ?: LegacyDanmakuEnhanceConfig()
+
+                val current = loadPersistedConfig(context)
+                val merged = mergeLegacyDanmakuEnhanceConfig(
+                    current = current,
+                    legacy = legacy,
+                    legacyEnabled = dmEnabled,
+                )
+
+                if (merged.config != current) {
+                    saveAndSyncConfig(context, merged.config)
+                }
+                if (merged.legacyDanmakuKeywords.isNotEmpty()) {
+                    com.android.purebilibili.core.store.ContentFilterRules.migrateDanmakuKeywords(
+                        context = context,
+                        keywords = merged.legacyDanmakuKeywords,
+                    )
+                }
+                if (dmEnabled && !PluginStore.isEnabled(context, BuiltinPluginIds.FEED_FILTER)) {
+                    PluginStore.setEnabled(context, BuiltinPluginIds.FEED_FILTER, true)
+                }
+                if (dmEnabled) {
+                    PluginStore.setEnabled(context, BuiltinPluginIds.DANMAKU_ENHANCE, false)
+                }
+                PluginStore.setLegacyDanmakuEnhanceMigrated(context, true)
+            }
+        }
 
         /**
          * 移植 BiliPai Pref.parseBanWordToRegex:
@@ -743,7 +1094,7 @@ class BiliPaiFeedFilterPlugin : BuiltinPlugin, FeedPlugin<VideoItem> {
 
         private suspend fun loadPersistedConfig(context: android.content.Context): BiliPaiFeedFilterConfig {
             val raw = PluginStore.getConfigJson(context, BuiltinPluginIds.FEED_FILTER) ?: return BiliPaiFeedFilterConfig()
-            return runCatching { Json.decodeFromString(BiliPaiFeedFilterConfig.serializer(), raw) }
+            return runCatching { decodeFeedFilterConfigWithMigration(raw).first }
                 .getOrElse { BiliPaiFeedFilterConfig() }
         }
 
@@ -751,7 +1102,7 @@ class BiliPaiFeedFilterPlugin : BuiltinPlugin, FeedPlugin<VideoItem> {
             PluginStore.setConfigJson(
                 context,
                 BuiltinPluginIds.FEED_FILTER,
-                Json.encodeToString(BiliPaiFeedFilterConfig.serializer(), updated),
+                encodeFeedFilterConfig(updated),
             )
             val plugin = PluginManager.plugins
                 .firstOrNull { it.plugin.id == BuiltinPluginIds.FEED_FILTER }
@@ -774,12 +1125,118 @@ data class BiliPaiFeedFilterConfig(
     val recommendBlockedMids: Map<Long, String> = emptyMap(), // 本地推荐屏蔽用户
     val whitelistMids: Map<Long, String> = emptyMap(), // 白名单用户
     val exemptFilterForFollowed: Boolean = true,       // 已关注豁免
+    val filterSponsored: Boolean = false,              // 过滤广告推广（内置词库，默认关闭）
+    val filterClickbait: Boolean = false,              // 过滤标题党（内置词库，默认关闭）
     val blockCourseVideos: Boolean = false,            // 屏蔽课堂视频（默认关闭）
     val blockChargingVideos: Boolean = false,          // 屏蔽充电专属视频（默认关闭）
     val applyToHotVideos: Boolean = false,             // 应用于热门
     val applyToRankVideos: Boolean = false,            // 应用于排行榜
-    val applyToSearch: Boolean = false                 // 应用于搜索
+    val applyToSearch: Boolean = false,                // 应用于搜索
+    val enableDanmakuFilter: Boolean = true,           // 启用弹幕用户ID/哈希与旧弹幕词屏蔽
+    val danmakuBlockedUserIds: String = "",            // 弹幕屏蔽用户ID/哈希(逗号或换行分隔)
+    val enableDanmakuHighlight: Boolean = false,       // 启用同传/翻译弹幕高亮（默认关闭）
+    val danmakuHighlightKeywords: String = "【,】,同传,翻译", // 同传高亮关键词(逗号或换行分隔)
 )
+
+internal fun splitDanmakuTokens(value: String): List<String> =
+    value.split(',', '，', '\n', '\r')
+        .map(String::trim)
+        .filter(String::isNotEmpty)
+        .distinct()
+
+/** 仅用于从旧版「弹幕增强」插件（id=danmaku_enhance）一次性读取并迁移配置。 */
+@Serializable
+internal data class LegacyDanmakuEnhanceConfig(
+    val enableFilter: Boolean = true,
+    val enableHighlight: Boolean = true,
+    val blockedKeywords: String = "剧透,前方高能",
+    val blockedUserIds: String = "",
+    val highlightKeywords: String = "【,】,同传,翻译",
+)
+
+internal data class LegacyDanmakuEnhanceMigrationResult(
+    val config: BiliPaiFeedFilterConfig,
+    val legacyDanmakuKeywords: List<String>,
+)
+
+internal fun mergeLegacyDanmakuEnhanceConfig(
+    current: BiliPaiFeedFilterConfig,
+    legacy: LegacyDanmakuEnhanceConfig,
+    legacyEnabled: Boolean,
+): LegacyDanmakuEnhanceMigrationResult {
+    val mergedBlockedUsers = (
+        splitDanmakuTokens(current.danmakuBlockedUserIds) +
+            splitDanmakuTokens(legacy.blockedUserIds)
+        ).distinct().joinToString(",")
+    val mergedHighlightKeywords = if (legacy.highlightKeywords.isNotBlank()) {
+        (
+            splitDanmakuTokens(current.danmakuHighlightKeywords) +
+                splitDanmakuTokens(legacy.highlightKeywords)
+            ).distinct().joinToString(",")
+    } else {
+        current.danmakuHighlightKeywords
+    }
+    val nextConfig = current.copy(
+        enableDanmakuFilter = if (legacyEnabled) legacy.enableFilter else current.enableDanmakuFilter,
+        danmakuBlockedUserIds = mergedBlockedUsers,
+        enableDanmakuHighlight = current.enableDanmakuHighlight || (legacyEnabled && legacy.enableHighlight),
+        danmakuHighlightKeywords = mergedHighlightKeywords,
+    )
+    return LegacyDanmakuEnhanceMigrationResult(
+        config = nextConfig,
+        legacyDanmakuKeywords = splitDanmakuTokens(legacy.blockedKeywords),
+    )
+}
+
+/** 仅用于从旧版「去广告增强」插件（id=adfilter）一次性读取并迁移配置。 */
+@Serializable
+internal data class LegacyAdFilterConfig(
+    val filterSponsored: Boolean = true,
+    val filterClickbait: Boolean = true,
+    val filterLowQuality: Boolean = false,
+    val minViewCount: Int = 1000,
+    val blockedUpNames: List<String> = emptyList(),
+    val blockedUpMids: List<Long> = emptyList(),
+    val blockedKeywords: List<String> = emptyList(),
+    val blockedTagKeywords: List<String> = emptyList(),
+)
+
+internal data class LegacyAdFilterMigrationResult(
+    val config: BiliPaiFeedFilterConfig,
+    val blockedUpNames: Set<String>,
+    val blockedUpMids: Set<Long>,
+    val legacyAdKeywords: List<String>,
+)
+
+internal fun mergeLegacyAdFilterConfig(
+    current: BiliPaiFeedFilterConfig,
+    legacy: LegacyAdFilterConfig,
+    legacyEnabled: Boolean,
+): LegacyAdFilterMigrationResult {
+    val (mergedTags, _) = mergeZoneBlockKeywords(current.banWordForTag, legacy.blockedTagKeywords)
+    val nextMinPlay = if (
+        legacyEnabled &&
+        legacy.filterLowQuality &&
+        current.minPlayForRcmd == 0L &&
+        legacy.minViewCount > 0
+    ) {
+        legacy.minViewCount.toLong()
+    } else {
+        current.minPlayForRcmd
+    }
+    val nextConfig = current.copy(
+        filterSponsored = current.filterSponsored || (legacyEnabled && legacy.filterSponsored),
+        filterClickbait = current.filterClickbait || (legacyEnabled && legacy.filterClickbait),
+        minPlayForRcmd = nextMinPlay,
+        banWordForTag = mergedTags,
+    )
+    return LegacyAdFilterMigrationResult(
+        config = nextConfig,
+        blockedUpNames = legacy.blockedUpNames.map(String::trim).filter(String::isNotEmpty).toSet(),
+        blockedUpMids = legacy.blockedUpMids.filter { it > 0L }.toSet(),
+        legacyAdKeywords = legacy.blockedKeywords.map(String::trim).filter(String::isNotEmpty).distinct(),
+    )
+}
 
 private fun Map<Long, String>.toEditorText(): String = entries.joinToString("\n") { (mid, name) ->
     if (name.isBlank() || name == "UID:$mid") mid.toString() else "$name ($mid)"
@@ -987,6 +1444,18 @@ private fun feedItemFilterMatch(
     // 已关注豁免(仅推荐流, 与 BiliPai filter() 一致; 其余来源用 filterAll 无豁免)
     if (feedKind == FeedKind.HOME_RECOMMEND && item.isFollowed && config.exemptFilterForFollowed) {
         return null
+    }
+
+    // 商业推广 / 标题党内置词库过滤（自原去广告增强插件合并，遵循上方过滤范围与豁免开关）
+    if (config.filterSponsored) {
+        AD_KEYWORDS.firstOrNull { item.title.contains(it, ignoreCase = true) }?.let { keyword ->
+            return ContentFilterReason.SPONSORED to keyword
+        }
+    }
+    if (config.filterClickbait) {
+        CLICKBAIT_KEYWORDS.firstOrNull { item.title.contains(it, ignoreCase = true) }?.let { keyword ->
+            return ContentFilterReason.CLICKBAIT to keyword
+        }
     }
 
     // 课堂 / 充电专属视频屏蔽（遵循上方过滤范围与豁免开关）

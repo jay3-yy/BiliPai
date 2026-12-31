@@ -712,7 +712,7 @@
     <string name="plug_skin_import_sub">Supports .bpskin, theme ZIP, and skin JSON</string>
     <string name="plug_section_notifications">Notifications &amp; Prompts</string>
     <string name="plug_show_effect_toast">Show plugin activation toast</string>
-    <string name="plug_show_effect_toast_sub">Show brief toast when filter or danmaku enhancer triggers</string>
+    <string name="plug_show_effect_toast_sub">Show brief toast when content filter triggers</string>
     <string name="plug_layout_result_title">Layout Import Result</string>
     <string name="plug_btn_ok">OK</string>
     <string name="plug_js_import_dialog_title">Import JS Media Plugin</string>

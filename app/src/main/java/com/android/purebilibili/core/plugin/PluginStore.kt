@@ -23,6 +23,8 @@ private val Context.pluginDataStore by preferencesDataStore(name = "plugin_prefs
 object PluginStore {
 
     private val effectMatchHintsEnabledKey = booleanPreferencesKey("effect_match_hints_enabled")
+    private val legacyAdFilterMigratedKey = booleanPreferencesKey("plugin_legacy_adfilter_migrated")
+    private val legacyDanmakuEnhanceMigratedKey = booleanPreferencesKey("plugin_legacy_danmaku_enhance_migrated")
     
     private val json = Json { 
         ignoreUnknownKeys = true 
@@ -73,6 +75,28 @@ object PluginStore {
     suspend fun setEffectMatchHintsEnabled(context: Context, enabled: Boolean) {
         context.pluginDataStore.edit { prefs ->
             prefs[effectMatchHintsEnabledKey] = enabled
+        }
+    }
+
+    suspend fun isLegacyAdFilterMigrated(context: Context): Boolean =
+        context.pluginDataStore.data.map { prefs ->
+            prefs[legacyAdFilterMigratedKey] ?: false
+        }.first()
+
+    suspend fun setLegacyAdFilterMigrated(context: Context, migrated: Boolean) {
+        context.pluginDataStore.edit { prefs ->
+            prefs[legacyAdFilterMigratedKey] = migrated
+        }
+    }
+
+    suspend fun isLegacyDanmakuEnhanceMigrated(context: Context): Boolean =
+        context.pluginDataStore.data.map { prefs ->
+            prefs[legacyDanmakuEnhanceMigratedKey] ?: false
+        }.first()
+
+    suspend fun setLegacyDanmakuEnhanceMigrated(context: Context, migrated: Boolean) {
+        context.pluginDataStore.edit { prefs ->
+            prefs[legacyDanmakuEnhanceMigratedKey] = migrated
         }
     }
     

@@ -14,7 +14,6 @@ import com.android.purebilibili.core.store.TokenManager
 import com.android.purebilibili.plugin.sdk.FeedKind
 import com.android.purebilibili.core.plugin.PluginManager
 import com.android.purebilibili.core.plugin.json.JsonPluginManager
-import com.android.purebilibili.feature.plugin.AdFilterPlugin
 import com.android.purebilibili.plugin.sdk.RecommendationCreatorSignal
 import com.android.purebilibili.plugin.sdk.RecommendationFeedbackSignals
 import com.android.purebilibili.plugin.sdk.RecommendationMode
@@ -487,7 +486,6 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             syncTodayWatchFeedbackFromStore()
         }
         viewModelScope.launch {
-            PluginManager.awaitPluginReady(BuiltinPluginIds.AD_FILTER)
             //  推荐流过滤插件的「启用态 + 配置」是在注册协程里异步回填的(DataStore)。
             //  若不等待就重过滤, 冷启动的首个请求会在“无规则”状态下被过滤, 表现为
             //  首次展示漏过滤、必须手动刷新一次才生效。

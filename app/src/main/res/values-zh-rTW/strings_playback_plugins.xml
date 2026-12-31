@@ -712,7 +712,7 @@
     <string name="plug_skin_import_sub">支援 .bpskin、主題 ZIP 與裝扮 JSON</string>
     <string name="plug_section_notifications">通知與提示</string>
     <string name="plug_show_effect_toast">顯示外掛生效提示</string>
-    <string name="plug_show_effect_toast_sub">去廣告、內容過濾或彈幕增強命中時顯示提示</string>
+    <string name="plug_show_effect_toast_sub">內容過濾命中時顯示提示</string>
     <string name="plug_layout_result_title">佈局匯入結果</string>
     <string name="plug_btn_ok">好</string>
     <string name="plug_js_import_dialog_title">匯入 JS 媒體外掛</string>

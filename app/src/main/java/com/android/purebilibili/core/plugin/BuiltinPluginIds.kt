@@ -2,8 +2,10 @@ package com.android.purebilibili.core.plugin
 
 internal object BuiltinPluginIds {
     const val SPONSOR_BLOCK = "sponsor_block"
+    /** 仅保留用于老用户「去广告增强」配置一次性迁移至「内容过滤」。 */
     const val AD_FILTER = "adfilter"
     const val VIDEO_ENHANCEMENT = "anime4k"
+    /** 仅保留用于老用户「弹幕增强」配置一次性迁移至「内容过滤」。 */
     const val DANMAKU_ENHANCE = "danmaku_enhance"
     const val EYE_PROTECTION = "eye_protection"
     const val TODAY_WATCH = "today_watch"

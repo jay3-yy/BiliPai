@@ -49,7 +49,6 @@
         <ignore path="src/main/java/com/android/purebilibili/feature/message/ChatScreen.kt" />
         <ignore path="src/main/java/com/android/purebilibili/feature/onboarding/OnboardingBottomSheet.kt" />
         <ignore path="src/main/java/com/android/purebilibili/feature/onboarding/OnboardingScreen.kt" />
-        <ignore path="src/main/java/com/android/purebilibili/feature/plugin/AdFilterPlugin.kt" />
         <ignore path="src/main/java/com/android/purebilibili/feature/plugin/EyeProtectionOverlay.kt" />
         <ignore path="src/main/java/com/android/purebilibili/feature/plugin/HomeFeedAnonymizerPlugin.kt" />
         <ignore path="src/main/java/com/android/purebilibili/feature/plugin/SponsorBlockPlugin.kt" />

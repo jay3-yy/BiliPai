@@ -21,7 +21,6 @@ internal fun filterRelatedVideoCandidates(
 }
 
 internal suspend fun filterRelatedVideoRecommendations(items: List<RelatedVideo>): List<RelatedVideo> {
-    PluginManager.awaitPluginReady(BuiltinPluginIds.AD_FILTER)
     PluginManager.awaitPluginReady(BuiltinPluginIds.FEED_FILTER)
     com.android.purebilibili.core.network.NetworkModule.appContext?.let { ctx ->
         com.android.purebilibili.core.store.ContentFilterRules.snapshot(ctx)
