@@ -159,5 +159,26 @@ class DynamicFeedFetchPolicyTest {
                 advanceBaseline = true,
             )
         )
+        assertTrue(
+            com.android.purebilibili.feature.dynamic.shouldAdvanceDynamicUpdateBaselineOnFeedLoad(
+                refresh = true,
+                showRefreshIndicator = false,
+                isPageActive = true,
+            )
+        )
+        assertFalse(
+            com.android.purebilibili.feature.dynamic.shouldAdvanceDynamicUpdateBaselineOnFeedLoad(
+                refresh = true,
+                showRefreshIndicator = false,
+                isPageActive = false,
+            )
+        )
+        assertTrue(
+            com.android.purebilibili.feature.dynamic.shouldAdvanceDynamicUpdateBaselineOnFeedLoad(
+                refresh = false,
+                showRefreshIndicator = true,
+                isPageActive = false,
+            )
+        )
     }
 }

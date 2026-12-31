@@ -16,11 +16,11 @@ class DynamicScreenStructureTest {
             .substringBefore("@Composable\nprivate fun OldContentDivider")
 
         assertTrue(gridSource.contains("contentType = \"dynamic_empty_state\""))
-        assertTrue(gridSource.contains("contentType = { \"dynamic_card\" }"))
+        assertTrue(gridSource.contains("contentType = { index -> \"dynamic_card_\${filteredItems[index].type}\" }"))
         assertTrue(gridSource.contains("contentType = \"dynamic_old_content_divider\""))
         assertTrue(gridSource.contains("contentType = \"dynamic_loading_footer\""))
         assertTrue(gridSource.contains("contentType = \"dynamic_no_more_footer\""))
-        assertTrue(source.contains("visibleItemsInfo.maxOfOrNull { it.index }"))
+        assertTrue(source.contains("visibleItemsInfo?.maxOfOrNull { it.index }"))
         assertTrue(source.contains("shouldLoadMoreDynamicFeed("))
     }
 
@@ -108,8 +108,8 @@ class DynamicScreenStructureTest {
             "src/main/java/com/android/purebilibili/feature/dynamic/components/DynamicCard.kt"
         ).readText()
         val foldBlock = cardSource
-            .substringAfter("PiliPlus: fold InkWell")
-            .substringBefore("if (!isDetail) {\n            AppHorizontalDivider")
+            .substringAfter("private fun DynamicCardFeedFooter(")
+            .substringBefore("\n@Composable")
 
         assertTrue(screenSource.contains("onUnfoldRelatedClick = unfoldRelatedDynamics"))
         assertTrue(foldBlock.contains("onUnfoldRelatedClick?.invoke(item.id_str)"))

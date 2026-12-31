@@ -710,8 +710,11 @@ fun DownloadListScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                            .padding(horizontal = AppSpacingTokens.Large, vertical = AppSpacingTokens.Small),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                            .padding(
+                                horizontal = AppSpacingTokens.Medium,
+                                vertical = AppSpacingTokens.ExtraSmall,
+                            ),
+                        verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.Small),
                     ) {
                         AppLiquidAwareSearchField(
                             query = searchQuery,
@@ -807,18 +810,27 @@ fun DownloadListScreen(
             val allVisibleSelected = visibleCompletedTaskIds.isNotEmpty() &&
                 visibleCompletedTaskIds.all { it in selectedCompletedIds }
             val resumeTask = recentResumeTask?.takeIf { it.id in completedTaskIds }
+            val downloadSortTransitionModifier =
+                com.android.purebilibili.core.ui.components.rememberListSortBlurTransitionModifier(
+                    sortKey = sortOrder,
+                    scopeKey = filterMode,
+                    direction = com.android.purebilibili.core.ui.components.resolveListSortDirection(
+                        descending = sortOrder == DownloadListSortOrder.OLDEST_FIRST,
+                    ),
+                )
             LazyVerticalGrid(
                 columns = GridCells.Fixed(columns),
                 state = gridState,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(AppSpacingTokens.Medium),
                 modifier = Modifier
                     .then(if (columns == 1) Modifier.responsiveContentWidth(com.android.purebilibili.core.util.resolveSingleColumnFeedMaxWidth()) else Modifier)
-                    .fillMaxSize(),
+                    .fillMaxSize()
+                    .then(downloadSortTransitionModifier),
                 contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = padding.calculateTopPadding() + 12.dp,
-                    bottom = padding.calculateBottomPadding() + 16.dp +
+                    start = AppSpacingTokens.Medium,
+                    end = AppSpacingTokens.Medium,
+                    top = padding.calculateTopPadding() + AppSpacingTokens.Small,
+                    bottom = padding.calculateBottomPadding() + AppSpacingTokens.Large +
                         if (com.android.purebilibili.core.ui.rememberNowPlayingBarOverlayVisible()) {
                             // 听视频小横条悬浮时统一上浮避让（与首页/稍后再看一致）
                             com.android.purebilibili.core.ui.NowPlayingBarOverlayAvoidancePadding
@@ -826,7 +838,7 @@ fun DownloadListScreen(
                             0.dp
                         }
                 ),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.Medium)
             ) {
                 if (selectionMode) {
                     item(

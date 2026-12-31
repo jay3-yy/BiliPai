@@ -68,6 +68,8 @@ class InboxViewModel : ViewModel() {
     private var moreJob: Job? = null
     private var readStateJob: Job? = null
     private var pagination = byteArrayOf()
+    private var usingWebFallback = false
+    private var webNextEndTs = 0L
     private val parents = mutableListOf<Pair<Int, String>>()
 
     init {
@@ -75,6 +77,8 @@ class InboxViewModel : ViewModel() {
             generation++
             parents.clear()
             pagination = byteArrayOf()
+            usingWebFallback = false
+            webNextEndTs = 0L
             _uiState.value = InboxUiState(accountIdentity = requests.identity)
             loadSessions()
         }
@@ -155,6 +159,8 @@ class InboxViewModel : ViewModel() {
         moreJob?.cancel()
         generation++
         pagination = byteArrayOf()
+        usingWebFallback = false
+        webNextEndTs = 0L
         _uiState.update { InboxUiState(accountIdentity = it.accountIdentity, pageType = pageType, title = title, feedUnreadData = it.feedUnreadData) }
         loadSessions()
     }
@@ -187,9 +193,27 @@ class InboxViewModel : ViewModel() {
                     if (version != generation || !requests.isCurrent()) return@launch
                     feedData?.let { data -> _uiState.update { it.copy(feedUnreadData = data) } }
                 }
-                val result = MessageImRepository.sessions(pageType)
+                val grpcResult = MessageImRepository.sessions(pageType)
+                val grpcFailure = grpcResult.exceptionOrNull()
+                val resolvedResult = if (
+                    grpcFailure != null &&
+                    MessageImRepository.shouldFallbackInboxSessionsToWeb(grpcFailure, pageType)
+                ) {
+                    MessageRepository.getSessions(sessionType = 4, size = 50, page = 1, endTs = 0L)
+                        .map { webData ->
+                            usingWebFallback = true
+                            webNextEndTs = webData.session_list.orEmpty().minOfOrNull { it.session_ts } ?: 0L
+                            MessageImRepository.mapWebSessionsToImPage(webData)
+                        }
+                } else {
+                    if (grpcResult.isSuccess) {
+                        usingWebFallback = false
+                        webNextEndTs = 0L
+                    }
+                    grpcResult
+                }
                 if (version != generation || !requests.isCurrent()) return@coroutineScope
-                result.fold(onSuccess = { data ->
+                resolvedResult.fold(onSuccess = { data ->
                     pagination = data.pagination
                     val entries = data.sessions.distinctBy { it.key }.map(::retainReadAck)
                     val items = entries.map { it.item }.toImmutableList()
@@ -204,9 +228,33 @@ class InboxViewModel : ViewModel() {
                         menu = menuItems, outside = outsideItems, hasMore = data.hasMore,
                         page = 1, endTs = it.endTs + 1,
                     ) }
+                    if (usingWebFallback) {
+                        launch { enrichMissingWebUsers(entries, version) }
+                    }
                 }, onFailure = { error ->
-                    _uiState.update { it.copy(isLoading = false, isRefreshing = false, isBatchOperating = false, error = error.message ?: localizedString(R.string.w14_load_failed, "加载失败")) }
+                    _uiState.update { it.copy(isLoading = false, isRefreshing = false, isBatchOperating = false, error = MessageImRepository.formatInboxSessionError(error)) }
                 })
+            }
+        }
+    }
+
+    private suspend fun enrichMissingWebUsers(entries: List<ImSession>, version: Long) {
+        val missingMids = entries.asSequence()
+            .filter { it.isPrivate && it.profileMid > 0L }
+            .map { it.profileMid }
+            .filter { mid -> !InboxUserInfoResolver.hasCompleteUserInfo(_uiState.value.userInfoMap[mid]) }
+            .distinct()
+            .take(24)
+            .toList()
+        if (missingMids.isEmpty()) return
+        val fetched = mutableMapOf<Long, UserBasicInfo>()
+        for (mid in missingMids) {
+            if (version != generation || !requests.isCurrent()) return
+            MessageUserInfoLoader.fetch(mid)?.let { fetched[mid] = it }
+        }
+        if (fetched.isNotEmpty() && version == generation && requests.isCurrent()) {
+            _uiState.update { state ->
+                state.copy(userInfoMap = (state.userInfoMap + fetched).toImmutableMap())
             }
         }
     }
@@ -216,11 +264,26 @@ class InboxViewModel : ViewModel() {
         if (current.isLoading || current.isRefreshing || current.isLoadingMore || !current.hasMore) return
         val version = generation
         val cursor = pagination
+        val isWeb = usingWebFallback
+        val nextEndTs = webNextEndTs
         _uiState.update { it.copy(isLoadingMore = true, loadMoreError = null) }
         moreJob = requests.launch {
-            MessageImRepository.sessions(current.pageType, cursor).fold(onSuccess = { data ->
+            val result = if (isWeb) {
+                MessageRepository.getSessions(sessionType = 4, size = 50, page = current.page + 1, endTs = nextEndTs)
+                    .map { webData ->
+                        val minTs = webData.session_list.orEmpty().minOfOrNull { it.session_ts } ?: 0L
+                        val advanced = minTs > 0L && (nextEndTs == 0L || minTs < nextEndTs)
+                        if (advanced) webNextEndTs = minTs
+                        MessageImRepository.mapWebSessionsToImPage(webData).let { page ->
+                            if (advanced) page else page.copy(hasMore = false)
+                        }
+                    }
+            } else {
+                MessageImRepository.sessions(current.pageType, cursor)
+            }
+            result.fold(onSuccess = { data ->
                 if (version != generation || !requests.isCurrent()) return@fold
-                val advanced = !cursor.contentEquals(data.pagination)
+                val advanced = if (isWeb) data.sessions.isNotEmpty() else !cursor.contentEquals(data.pagination)
                 pagination = data.pagination
                 val incoming = data.sessions.associate { entry ->
                     val retained = retainReadAck(entry)
@@ -232,12 +295,15 @@ class InboxViewModel : ViewModel() {
                     val items = orderedKeys.mapNotNull { entries[it]?.item }.toImmutableList()
                     state.copy(
                         isLoadingMore = false, sessions = items, entries = entries,
-                        userInfoMap = rememberSessionUsers(entries.values),
+                        userInfoMap = (state.userInfoMap + rememberSessionUsers(entries.values)).toImmutableMap(),
                         hasMore = data.hasMore && advanced, page = state.page + 1, endTs = state.endTs + 1,
                     )
                 }
+                if (isWeb && incoming.isNotEmpty()) {
+                    launch { enrichMissingWebUsers(incoming.values.toList(), version) }
+                }
             }, onFailure = { error ->
-                if (version == generation) _uiState.update { it.copy(isLoadingMore = false, loadMoreError = error.message ?: localizedString(R.string.w14_load_more_failed, "加载更多失败")) }
+                if (version == generation) _uiState.update { it.copy(isLoadingMore = false, loadMoreError = MessageImRepository.formatInboxSessionError(error)) }
             })
         }
     }

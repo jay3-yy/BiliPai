@@ -1,10 +1,12 @@
 package com.android.purebilibili.data.repository
 
 import com.android.purebilibili.core.network.grpc.BiliGrpcClient
+import com.android.purebilibili.core.network.grpc.BiliGrpcException
 import com.android.purebilibili.core.network.grpc.ProtoWire
 import com.android.purebilibili.core.store.TokenManager
 import com.android.purebilibili.data.model.response.SessionAccountInfo
 import com.android.purebilibili.data.model.response.SessionItem
+import com.android.purebilibili.data.model.response.SessionListData
 import com.android.purebilibili.data.model.response.SessionMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -106,6 +108,48 @@ internal object MessageImRepository {
             if (pageType == 1) "SessionMain" else "SessionSecondary",
             ProtoWire.message(ProtoWire.bytes(2, pagination), if (pageType == 1) byteArrayOf() else ProtoWire.int32(3, pageType)),
         ) { parseSessions(it, pageType) }
+
+    /**
+     * 主会话页在仅持有 Web Cookie（App gRPC 返回 -101）或 gRPC 链路不可用时，
+     * 允许无缝回退至 Web REST `getSessions`。
+     */
+    internal fun shouldFallbackInboxSessionsToWeb(error: Throwable, pageType: Int): Boolean =
+        pageType == 1 && error is BiliGrpcException
+
+    internal fun formatInboxSessionError(error: Throwable): String {
+        if (error is BiliGrpcException && error.businessCode == -101) {
+            return localizedString(R.string.w11_please_login, "请先登录")
+        }
+        return error.message ?: localizedString(R.string.w14_load_failed, "加载失败")
+    }
+
+    internal fun mapWebSessionsToImPage(data: SessionListData): ImSessionPage {
+        val mapped = data.session_list.orEmpty().map { raw ->
+            val key = raw.identity_key.ifBlank { "web_${raw.session_type}_${raw.talker_id}" }
+            val unreadLabel = when {
+                raw.unread_count > 99 -> "99+"
+                raw.unread_count > 0 -> raw.unread_count.toString()
+                else -> ""
+            }
+            ImSession(
+                key = key,
+                id = byteArrayOf(),
+                item = if (raw.identity_key.isBlank()) raw.copy(identity_key = key) else raw,
+                summary = "",
+                unreadLabel = unreadLabel,
+                unreadDot = false,
+                isPrivate = raw.session_type == 1 && raw.talker_id > 0L,
+                profileMid = if (raw.session_type == 1 && raw.talker_id > 0L) raw.talker_id else 0L,
+            )
+        }
+        return ImSessionPage(
+            sessions = mapped,
+            pagination = byteArrayOf(),
+            hasMore = data.has_more == 1,
+            menu = emptyList(),
+            outside = emptyList(),
+        )
+    }
 
     internal fun parseSessions(bytes: ByteArray, pageType: Int): ImSessionPage {
         val fields = ImFields(bytes)

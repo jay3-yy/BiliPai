@@ -142,6 +142,12 @@ internal data class DynamicStartupLoadPlan(
     val initialFollowingsPageLimit: Int
 )
 
+internal fun shouldAdvanceDynamicUpdateBaselineOnFeedLoad(
+    refresh: Boolean,
+    showRefreshIndicator: Boolean,
+    isPageActive: Boolean,
+): Boolean = showRefreshIndicator || (refresh && isPageActive)
+
 internal fun resolveDynamicStartupLoadPlan(): DynamicStartupLoadPlan {
     return DynamicStartupLoadPlan(
         refreshFeedImmediately = true,
@@ -821,7 +827,11 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
                     refresh = true,
                     showLoading = _uiState.value.timelinePage(requestType).items.isEmpty(),
                     requestType = requestType,
-                    advanceUpdateBaseline = showRefreshIndicator,
+                    advanceUpdateBaseline = shouldAdvanceDynamicUpdateBaselineOnFeedLoad(
+                        refresh = true,
+                        showRefreshIndicator = showRefreshIndicator,
+                        isPageActive = isPageActive,
+                    ),
                 )
             }
         } finally {
@@ -1301,7 +1311,12 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
             loadDynamicFeedInternal(
                 refresh = refresh,
                 showLoading = refresh && page.items.isEmpty(),
-                requestType = requestType
+                requestType = requestType,
+                advanceUpdateBaseline = shouldAdvanceDynamicUpdateBaselineOnFeedLoad(
+                    refresh = refresh,
+                    showRefreshIndicator = false,
+                    isPageActive = isPageActive,
+                ),
             )
         }
     }
@@ -1405,9 +1420,10 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
                             scope = com.android.purebilibili.data.repository.DynamicFeedScope.DYNAMIC_SCREEN,
                             type = requestType,
                         )
+                        val effectiveAdvanceBaseline = advanceUpdateBaseline || (refresh && isPageActive)
                         if (com.android.purebilibili.data.repository.shouldSyncDynamicUpdateBaseline(
                                 currentBaseline = currentBaseline,
-                                advanceBaseline = advanceUpdateBaseline,
+                                advanceBaseline = effectiveAdvanceBaseline,
                             )
                         ) {
                             DynamicRepository.syncUpdateBaseline(

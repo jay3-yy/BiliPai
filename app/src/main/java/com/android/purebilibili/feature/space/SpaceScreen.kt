@@ -1896,6 +1896,14 @@ private fun SpaceContent(
             indicatorTopInset = chromeTopInset,
             modifier = Modifier.fillMaxSize(),
         ) {
+        val spaceMainTabsBackdropSource = if (sharedGlassTabs) {
+            com.android.purebilibili.core.ui.blur.rememberChromeBackdropSource()
+        } else {
+            null
+        }
+        val spaceMainTabsBackdrop = spaceMainTabsBackdropSource?.takeIf {
+            !isInitialLoading && it.canDrawTopChrome
+        }?.backdrop
         SpaceMainTabsHost(
             sharedGlassTabs = sharedGlassTabs,
             modifier = if (sharedGlassTabs && !pinContentTabs) {
@@ -1948,6 +1956,7 @@ private fun SpaceContent(
                     isScrollInProgressProvider = { pagerState.isScrollInProgress || pagerState.isTabSelectionInProgress },
                     isPagerDraggingProvider = { pagerDragging },
                     pagerTargetPositionProvider = { pagerState.targetPage.toFloat() },
+                    miuixBackdrop = spaceMainTabsBackdrop,
                 )
             },
         ) { mainTabsSlot ->
@@ -1965,6 +1974,7 @@ private fun SpaceContent(
             key = { displayedMainTabs[it].tab },
             modifier = Modifier
                 .fillMaxSize()
+                .then(spaceMainTabsBackdropSource?.modifier ?: Modifier)
                 .pageFreeDragNestedScroll()
                 .contentTabPagerGestures(
                 pager = pagerState,
@@ -2295,6 +2305,16 @@ private fun SpaceContent(
                 state.isLoadingCheese && state.cheeseItems.isEmpty(),
             contentAvailable = selectedMainTab == SpaceMainTab.CHEESE && state.cheeseItems.isNotEmpty(),
         )
+        val spaceSortTransitionModifier =
+            com.android.purebilibili.core.ui.components.rememberListSortBlurTransitionModifier(
+                sortKey = selectedContributionTabId to state.sortOrder,
+                scopeKey = state.userInfo.mid to selectedMainTab,
+                direction = com.android.purebilibili.core.ui.components.resolveListSortDirection(
+                    descending = state.sortOrder == VideoSortOrder.OLDEST_PUBDATE,
+                ),
+                loading = state.isLoadingMore && state.videos.isEmpty(),
+                enabled = selectedMainTab == SpaceMainTab.CONTRIBUTION,
+            )
         Box(Modifier.fillMaxSize()) {
         LazyVerticalStaggeredGrid(
             columns = StaggeredGridCells.Fixed(gridColumns),
@@ -3062,7 +3082,11 @@ private fun SpaceContent(
                                 contentType = { _, _ -> contributionVideoLayoutMode },
                                 span = { _, _ -> if (contributionVideoLayoutMode == SpaceContributionVideoLayoutMode.GRID) StaggeredGridItemSpan.SingleLane else StaggeredGridItemSpan.FullLine },
                             ) { index, _ ->
-                                renderContributionVideo(index, videoListItemModifier(enabled = homeSettings.cardAnimationEnabled))
+                                renderContributionVideo(
+                                    index,
+                                    videoListItemModifier(enabled = homeSettings.cardAnimationEnabled)
+                                        .then(spaceSortTransitionModifier),
+                                )
                             }
                         } else {
                             alignedVideoRows(
@@ -3072,7 +3096,11 @@ private fun SpaceContent(
                                 contentType = "space_video_row",
                                 horizontalArrangement = Arrangement.spacedBy(spaceFeedCardLayout.itemSpacingDp.dp),
                                 equalizeHeights = false,
-                                rowModifier = { videoListItemModifier(enabled = homeSettings.cardAnimationEnabled).fillMaxWidth() },
+                                rowModifier = {
+                                    videoListItemModifier(enabled = homeSettings.cardAnimationEnabled)
+                                        .fillMaxWidth()
+                                        .then(spaceSortTransitionModifier)
+                                },
                                 content = renderContributionVideo,
                             )
                         }
@@ -4817,6 +4845,7 @@ private fun SpaceMainTabRow(
     isScrollInProgressProvider: () -> Boolean,
     isPagerDraggingProvider: (() -> Boolean)? = null,
     pagerTargetPositionProvider: (() -> Float)? = null,
+    miuixBackdrop: top.yukonga.miuix.kmp.blur.Backdrop? = null,
 ) {
     val liquidGlassEnabled = LocalAppThemeConfig.current.liquidGlassEnabled
     val miuixNonGlass = com.android.purebilibili.core.ui.isMiuixNonGlassEnabled()
@@ -4855,6 +4884,7 @@ private fun SpaceMainTabRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = spec.horizontalPaddingDp.dp),
+            miuixBackdrop = miuixBackdrop,
         )
     }
 }
@@ -6689,13 +6719,13 @@ private fun SpaceHeaderRelationActions(
             } else null,
             modifier = Modifier
                 .weight(1f)
-                .height(36.dp)
+                .heightIn(min = 36.dp)
                 .then(if (isOwner) Modifier else Modifier.followActionAnchor())
         ) {
             Row(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp),
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center
             ) {

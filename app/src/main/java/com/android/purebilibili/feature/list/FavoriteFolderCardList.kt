@@ -236,10 +236,10 @@ internal fun FavoriteFolderCardList(
         contentPadding = PaddingValues(
             start = AppSpacingTokens.Medium,
             end = AppSpacingTokens.Medium,
-            top = padding.calculateTopPadding() + AppSpacingTokens.Medium,
+            top = padding.calculateTopPadding() + AppSpacingTokens.Small,
             bottom = padding.calculateBottomPadding() + AppSpacingTokens.ExtraLarge,
         ),
-        verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.Medium),
+        verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.Small + AppSpacingTokens.Micro),
     ) {
         items(items = folders, key = { "favorite_folder_${it.id}_${it.fid}" }, contentType = { "favorite_folder" }) { folder ->
             val mediaId = resolveFavoriteFolderMediaId(folder)
@@ -385,7 +385,7 @@ private fun FavoriteFolderCard(
                 )
             }
         }
-        Spacer(Modifier.width(AppSpacingTokens.Small + AppSpacingTokens.Micro))
+        Spacer(Modifier.width(AppSpacingTokens.Medium))
         Column(
             modifier = Modifier
                 .weight(1f)

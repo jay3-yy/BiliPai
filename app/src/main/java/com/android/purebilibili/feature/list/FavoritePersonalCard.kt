@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.MaterialTheme
@@ -58,6 +59,7 @@ import com.android.purebilibili.core.util.CardPositionManager
 import com.android.purebilibili.core.util.FormatUtils
 import com.android.purebilibili.core.util.LocalizedFormatUtils
 import com.android.purebilibili.data.model.response.VideoItem
+import com.android.purebilibili.feature.personal.PersonalCardCoverBottomScrim
 import com.android.purebilibili.feature.personal.PersonalCardSelectMask
 import com.android.purebilibili.feature.plugin.rememberSponsorFeedBadgeLabel
 import com.android.purebilibili.feature.personal.rememberPersonalCardVideoTransition
@@ -83,6 +85,7 @@ internal fun resolveFavoriteDateLabel(
 internal fun FavoritePersonalCard(
     item: VideoItem,
     stacked: Boolean = false,
+    matchRowHeight: Boolean = false,
     compactStatsOnCover: Boolean = false,
     transitionEnabled: Boolean,
     batchMode: Boolean,
@@ -175,6 +178,7 @@ internal fun FavoritePersonalCard(
 
     PersonalMediaCardFrame(
         stacked = stacked,
+        stackedSupportingContentAtBottom = stacked && matchRowHeight,
         horizontalCoverMaxWidthDp = com.android.purebilibili.feature.home.components.cards.WIDE_LIST_COVER_MAX_WIDTH_DP,
         coverModifier = transition.bounds.coverModifier,
         modifier = modifier
@@ -196,7 +200,8 @@ internal fun FavoritePersonalCard(
                     name = item.owner.name.ifBlank { stringResource(R.string.w13_unknown_up) },
                     nameStyle = com.android.purebilibili.feature.home.components.cards.horizontalVideoCardTypography().author,
                     nameColor = AppContentColors.secondaryText(),
-                    overflow = TextOverflow.Visible,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.fillMaxWidth(),
                     leadingContent = if (
                         LocalUpBadgeVisibility.current.showAvatars && item.owner.face.isNotBlank()
@@ -212,7 +217,8 @@ internal fun FavoritePersonalCard(
                         text = dateLabel,
                         style = com.android.purebilibili.feature.home.components.cards.horizontalVideoCardTypography().statistic,
                         color = AppContentColors.secondaryText(),
-                        overflow = TextOverflow.Visible,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 if (statPlacement == PersonalCardPlaybackStatPlacement.INFO) {
@@ -235,6 +241,7 @@ internal fun FavoritePersonalCard(
             )
         },
         coverOverlayContent = {
+            PersonalCardCoverBottomScrim()
             VideoStatusBadges(
                 labels = item.statusLabels + listOfNotNull(sponsorStatusLabel),
                 modifier = Modifier.align(Alignment.TopEnd).padding(AppSpacingTokens.ExtraSmall),
@@ -266,9 +273,9 @@ internal fun FavoritePersonalCard(
             {
                 AppIconButton(
                     onClick = onRemove,
+                    modifier = if (stacked) Modifier.size(32.dp) else Modifier,
                 ) {
                     if (stacked) {
-                        // 堆叠卡：字形对齐锚点右下，落在日期行上；48dp 触控区不变。
                         Box(
                             modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.BottomEnd,
@@ -277,6 +284,7 @@ internal fun FavoritePersonalCard(
                                 imageVector = Icons.Rounded.Close,
                                 contentDescription = stringResource(R.string.w13_remove_from_fav_folder),
                                 tint = AppContentColors.secondaryText(),
+                                modifier = Modifier.size(18.dp),
                             )
                         }
                     } else {

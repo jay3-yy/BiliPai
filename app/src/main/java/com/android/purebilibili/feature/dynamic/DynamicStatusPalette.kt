@@ -5,7 +5,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import com.android.purebilibili.core.theme.AppUiStyle
 import com.android.purebilibili.core.theme.LocalAppUiStyle
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.android.purebilibili.core.ui.AppSurfaceTokens
 import androidx.compose.ui.graphics.Color
 
 internal fun resolveDynamicLikedColor(colorScheme: ColorScheme): Color = colorScheme.tertiary
@@ -13,7 +13,7 @@ internal fun resolveDynamicLikedColor(colorScheme: ColorScheme): Color = colorSc
 internal object DynamicStatusPalette {
     @Composable
     fun liked(): Color = if (LocalAppUiStyle.current == AppUiStyle.MIUIX) {
-        MiuixTheme.colorScheme.primary
+        AppSurfaceTokens.primary()
     } else {
         resolveDynamicLikedColor(MaterialTheme.colorScheme)
     }

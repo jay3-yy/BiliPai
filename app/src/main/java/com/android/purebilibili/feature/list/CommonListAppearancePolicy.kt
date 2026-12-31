@@ -178,7 +178,7 @@ internal fun resolveCommonListFavoriteHeaderLayout(
             CommonListFavoriteHeaderLayout(
                 searchBarHeightDp = compactChrome.primaryHeightDp,
                 searchBarHorizontalPaddingDp = 16,
-                searchBarVerticalPaddingDp = 6,
+                searchBarVerticalPaddingDp = 4,
                 browseToggleHeightDp = compactChrome.primaryHeightDp,
                 browseToggleIndicatorHeightDp = 30,
                 browseToggleLabelFontSizeSp = 14,
@@ -197,7 +197,7 @@ internal fun resolveCommonListFavoriteHeaderLayout(
             CommonListFavoriteHeaderLayout(
                 searchBarHeightDp = compactChrome.primaryHeightDp,
                 searchBarHorizontalPaddingDp = 16,
-                searchBarVerticalPaddingDp = 6,
+                searchBarVerticalPaddingDp = 4,
                 browseToggleHeightDp = compactChrome.primaryHeightDp,
                 browseToggleIndicatorHeightDp = 30,
                 browseToggleLabelFontSizeSp = 14,
@@ -216,7 +216,7 @@ internal fun resolveCommonListFavoriteHeaderLayout(
             CommonListFavoriteHeaderLayout(
                 searchBarHeightDp = compactChrome.primaryHeightDp,
                 searchBarHorizontalPaddingDp = 16,
-                searchBarVerticalPaddingDp = 6,
+                searchBarVerticalPaddingDp = 4,
                 browseToggleHeightDp = compactChrome.primaryHeightDp,
                 browseToggleIndicatorHeightDp = 30,
                 browseToggleLabelFontSizeSp = 14,

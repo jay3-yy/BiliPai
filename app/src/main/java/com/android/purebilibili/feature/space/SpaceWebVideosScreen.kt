@@ -126,10 +126,21 @@ internal fun SpaceWebVideosScreen(
                 onRefresh = viewModel::refresh,
                 modifier = Modifier.weight(1f),
             ) {
+                val webSortTransitionModifier =
+                    com.android.purebilibili.core.ui.components.rememberListSortBlurTransitionModifier(
+                        sortKey = state.order,
+                        scopeKey = Triple(mid, collectionType, collectionId),
+                        direction = com.android.purebilibili.core.ui.components.resolveListSortDirection(
+                            descending = state.order == "asc",
+                        ),
+                        loading = state.isLoading,
+                    )
                 AppLazyVerticalGrid(
                     columns = GridCells.Adaptive(360.dp),
                     state = grid,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(webSortTransitionModifier),
                     contentPadding = PaddingValues(12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),

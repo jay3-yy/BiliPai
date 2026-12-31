@@ -38,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
@@ -47,6 +48,7 @@ import com.android.purebilibili.core.ui.LocalSystemReduceMotion
 import com.android.purebilibili.core.ui.AppSpacingTokens
 import com.android.purebilibili.core.ui.AppSurfaceTokens
 import com.android.purebilibili.core.ui.ContainerLevel
+import com.android.purebilibili.core.ui.MediaContrastPalette
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.core.ui.skeleton.ContentSkeletonBlock
@@ -128,7 +130,10 @@ internal fun PersonalMediaCardFrame(
                     // 玻璃和原生材质共用此布局，单列仍使用原有横向卡片。
                     Column(
                         modifier = (if (stackedSupportingContentAtBottom) Modifier.weight(1f) else Modifier)
-                            .padding(AppSpacingTokens.Small),
+                            .padding(
+                                horizontal = AppSpacingTokens.Small + AppSpacingTokens.Micro,
+                                vertical = AppSpacingTokens.Small,
+                            ),
                         verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.ExtraSmall),
                     ) {
                         overlineContent?.invoke()
@@ -139,7 +144,10 @@ internal fun PersonalMediaCardFrame(
                         if (trailingContent == null) {
                             supportingContent?.invoke()
                         } else {
-                            Row(verticalAlignment = Alignment.Bottom) {
+                            Row(
+                                verticalAlignment = Alignment.Bottom,
+                                horizontalArrangement = Arrangement.spacedBy(AppSpacingTokens.ExtraSmall),
+                            ) {
                                 Column(
                                     modifier = Modifier.weight(1f),
                                     verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.ExtraSmall),
@@ -186,6 +194,52 @@ internal fun PersonalMediaCardFrame(
             }
         }
     }
+}
+
+/**
+ * 封面底部轻量暗部渐变遮罩：保障浅色/高光封面上白色时长、进度与统计文字清晰可读。
+ * 复用静态 Brush 实例，避免列表滚动与重组期间重复分配对象。
+ */
+private val PersonalCardCoverBottomScrimBrush = Brush.verticalGradient(
+    colors = listOf(
+        Color.Transparent,
+        MediaContrastPalette.Scrim.copy(alpha = 0.24f),
+        MediaContrastPalette.Scrim.copy(alpha = 0.62f),
+    ),
+)
+
+private val PersonalCardCoverTopScrimBrush = Brush.verticalGradient(
+    colors = listOf(
+        MediaContrastPalette.Scrim.copy(alpha = 0.54f),
+        MediaContrastPalette.Scrim.copy(alpha = 0.18f),
+        Color.Transparent,
+    ),
+)
+
+@Composable
+internal fun BoxScope.PersonalCardCoverBottomScrim(
+    heightFraction: Float = 0.42f,
+) {
+    Box(
+        modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .fillMaxWidth()
+            .fillMaxHeight(heightFraction)
+            .background(PersonalCardCoverBottomScrimBrush),
+    )
+}
+
+@Composable
+internal fun BoxScope.PersonalCardCoverTopScrim(
+    heightFraction: Float = 0.34f,
+) {
+    Box(
+        modifier = Modifier
+            .align(Alignment.TopCenter)
+            .fillMaxWidth()
+            .fillMaxHeight(heightFraction)
+            .background(PersonalCardCoverTopScrimBrush),
+    )
 }
 
 /**

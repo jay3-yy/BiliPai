@@ -128,10 +128,20 @@ private fun PersonalRecapUpsContent(
                     }
                 }
                 // 时间范围与排序分别保留滚动位置，切换口径时不复用旧排名的锚点。
+                val recapSortTransitionModifier =
+                    com.android.purebilibili.core.ui.components.rememberListSortBlurTransitionModifier(
+                        sortKey = state.sortOrder,
+                        scopeKey = state.window,
+                        direction = com.android.purebilibili.core.ui.components.resolveListSortDirection(
+                            descending = state.sortOrder == PersonalRecapUpSortOrder.ESTIMATED_DURATION,
+                        ),
+                    )
                 scrollStates.SaveableStateProvider("${state.window.name}:${state.sortOrder.name}") {
                     AppLazyColumn(
                         state = rememberStatusBarLazyListState(),
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(recapSortTransitionModifier),
                         contentPadding = PaddingValues(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {

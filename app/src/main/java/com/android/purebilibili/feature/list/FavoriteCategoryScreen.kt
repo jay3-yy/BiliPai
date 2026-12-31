@@ -81,6 +81,7 @@ import com.android.purebilibili.data.repository.FavoriteCategoryItem
 import com.android.purebilibili.data.repository.FavoriteCategoryPage
 import com.android.purebilibili.data.repository.PersonalFavoriteRepository
 import com.android.purebilibili.feature.personal.PERSONAL_LIST_POSTER_ASPECT_RATIO
+import com.android.purebilibili.feature.personal.PersonalCardCoverTopScrim
 import com.android.purebilibili.feature.personal.PersonalMediaCardFrame
 import com.android.purebilibili.core.coroutines.AccountScopedRequests
 import com.android.purebilibili.core.store.TokenManager
@@ -812,7 +813,7 @@ private fun FavoriteCategoryGrid(
             contentPadding = androidx.compose.foundation.layout.PaddingValues(
                 start = AppSpacingTokens.Medium,
                 end = AppSpacingTokens.Medium,
-                top = topPadding,
+                top = topPadding + AppSpacingTokens.Small,
                 bottom = bottomPadding + AppSpacingTokens.Medium,
             ),
             horizontalArrangement = Arrangement.spacedBy(AppSpacingTokens.Medium),
@@ -948,6 +949,7 @@ private fun FavoritePgcCard(
                     modifier = Modifier.fillMaxWidth().aspectRatio(PERSONAL_LIST_POSTER_ASPECT_RATIO),
                 )
                 if (item.badge.isNotBlank()) {
+                    PersonalCardCoverTopScrim()
                     AppText(
                         text = item.badge,
                         modifier = Modifier.align(Alignment.TopStart).padding(AppSpacingTokens.Small),
@@ -1000,8 +1002,11 @@ private fun FavoritePgcCard(
                 }
             }
             Column(
-                modifier = Modifier.padding(AppSpacingTokens.Medium),
-                verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.Small),
+                modifier = Modifier.padding(
+                    horizontal = AppSpacingTokens.Small + AppSpacingTokens.Micro,
+                    vertical = AppSpacingTokens.Small,
+                ),
+                verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.ExtraSmall),
             ) {
                 AppText(item.title, style = com.android.purebilibili.feature.home.components.cards.horizontalVideoCardTypography().title, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 AppText(

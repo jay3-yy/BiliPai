@@ -347,18 +347,40 @@ fun DynamicPublishComposer(
                         maxLines = 1,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     )
-                    AppIconButton(
-                        onClick = ::requestDismiss,
-                        enabled = !submitting && !savingDraft,
-                        modifier = Modifier.align(Alignment.CenterStart).size(48.dp),
+                    val topBarGlassEnabled = com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled
+                    androidx.compose.runtime.CompositionLocalProvider(
+                        com.android.purebilibili.core.ui.components.LocalAppTopBarIconDecorationEnabled provides topBarGlassEnabled,
+                        com.android.purebilibili.core.ui.components.LocalAppTopBarSurfaceColor provides AppSurfaceTokens.background(),
                     ) {
-                        AppSurface(
-                            modifier = Modifier.size(34.dp),
-                            shape = AppShapes.container(ContainerLevel.Pill),
-                            color = AppSurfaceTokens.secondaryContainer(),
+                        AppIconButton(
+                            onClick = ::requestDismiss,
+                            enabled = !submitting && !savingDraft,
+                            modifier = Modifier
+                                .align(Alignment.CenterStart)
+                                .then(if (topBarGlassEnabled) Modifier else Modifier.size(48.dp)),
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                AppIcon(rememberAppBackIcon(), contentDescription = stringResource(R.string.w11_back), modifier = Modifier.size(18.dp))
+                            if (topBarGlassEnabled) {
+                                AppIcon(
+                                    rememberAppBackIcon(),
+                                    contentDescription = stringResource(R.string.w11_back),
+                                    tint = AppContentColors.primaryText(),
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            } else {
+                                AppSurface(
+                                    modifier = Modifier.size(36.dp),
+                                    shape = AppShapes.container(ContainerLevel.Pill),
+                                    color = AppSurfaceTokens.surfaceContainerHigh(),
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        AppIcon(
+                                            rememberAppBackIcon(),
+                                            contentDescription = stringResource(R.string.w11_back),
+                                            tint = AppContentColors.primaryText(),
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

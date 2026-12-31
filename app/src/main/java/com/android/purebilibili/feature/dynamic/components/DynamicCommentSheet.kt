@@ -382,11 +382,11 @@ fun DynamicCommentSheet(
         onDismissRequest = onDismiss,
         dismissOnBackPress = false,
         dragHandle = null,
+        containerColor = AppSurfaceTokens.surfaceContainer(),
         // 内容自己绘制底部安全区，避免弹层默认底色在评论页下方露出一条异色带。
         // 同时覆盖 MD3/Miuix，玻璃开关不改变安全区归属。
         windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top),
         sheetSurfaceModifier = previewPageMotion.backdropModifier
-            .background(AppSurfaceTokens.surfaceContainer())
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
     ) {
         CommentWindowNavigation {
@@ -539,9 +539,20 @@ fun DynamicCommentSheet(
                             showSkeleton = isLoading && comments.isEmpty(),
                             contentAvailable = comments.isNotEmpty(),
                         )
+                        val commentSortTransitionModifier =
+                            com.android.purebilibili.core.ui.components.rememberListSortBlurTransitionModifier(
+                                sortKey = sortMode,
+                                scopeKey = Unit,
+                                direction = com.android.purebilibili.core.ui.components.resolveListSortDirection(
+                                    descending = sortMode == CommentSortMode.NEWEST,
+                                ),
+                                loading = isLoading,
+                            )
                         LazyColumn(
                             state = listState,
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .then(commentSortTransitionModifier),
                             contentPadding = PaddingValues(
                                 horizontal = AppSpacingTokens.Large,
                                 vertical = AppSpacingTokens.Small,

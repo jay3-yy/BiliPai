@@ -27,6 +27,8 @@ import com.android.purebilibili.core.ui.AppSpacingTokens
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -1060,11 +1062,11 @@ fun DynamicScreen(
                  // 移除光晕 Canvas，保持纯净背景
             }
 
-            //  [新增] 模式切换动画
-            val modeEnterFadeSpec = AppMotionTokens.emphasizedSpec<Float>()
-            val modeExitFadeSpec = AppMotionTokens.standardSpec<Float>()
+            //  [新增] 模式切换动画（接入与全站一致的光学虚化柔焦过渡）
             val modeMotionEnabled = com.android.purebilibili.core.ui.LocalComponentMotionEnabled.current &&
                 !com.android.purebilibili.core.ui.LocalSystemReduceMotion.current
+            val modeBlurAllowed = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S &&
+                !com.android.purebilibili.core.ui.performance.isLowBlurBudgetForced()
             var activeDynamicBackdrop by remember { mutableStateOf<Backdrop?>(null) }
             AnimatedContent(
                 targetState = displayMode,
@@ -1073,21 +1075,84 @@ fun DynamicScreen(
                         (androidx.compose.animation.EnterTransition.None togetherWith
                             androidx.compose.animation.ExitTransition.None).using(null)
                     } else {
+                        val enterFade = tween<Float>(
+                            durationMillis = 360,
+                            easing = com.android.purebilibili.core.ui.motion.AppMotionEasing.IosEaseInOut,
+                        )
+                        val exitFade = tween<Float>(
+                            durationMillis = 180,
+                            easing = com.android.purebilibili.core.ui.motion.AppMotionEasing.EmphasizedExit,
+                        )
+                        val enterSlide = tween<androidx.compose.ui.unit.IntOffset>(
+                            durationMillis = 360,
+                            easing = com.android.purebilibili.core.ui.motion.AppMotionEasing.IosEaseInOut,
+                        )
+                        val exitSlide = tween<androidx.compose.ui.unit.IntOffset>(
+                            durationMillis = 180,
+                            easing = com.android.purebilibili.core.ui.motion.AppMotionEasing.EmphasizedExit,
+                        )
                         //  根据切换方向使用不同动画
                         val slideDirection = if (targetState.isHorizontalUserList()) {
                             // 从侧边栏切换到横向：向左滑出+淡出，向左滑入+淡入
-                            (slideInHorizontally { -it / 4 } + fadeIn(animationSpec = modeEnterFadeSpec)) togetherWith
-                            (slideOutHorizontally { it / 4 } + fadeOut(animationSpec = modeExitFadeSpec))
+                            (slideInHorizontally(enterSlide) { -it / 6 } + fadeIn(animationSpec = enterFade)) togetherWith
+                            (slideOutHorizontally(exitSlide) { it / 6 } + fadeOut(animationSpec = exitFade))
                         } else {
                             // 从横向切换到侧边栏：向右滑出+淡出，向右滑入+淡入
-                            (slideInHorizontally { it / 4 } + fadeIn(animationSpec = modeEnterFadeSpec)) togetherWith
-                            (slideOutHorizontally { -it / 4 } + fadeOut(animationSpec = modeExitFadeSpec))
+                            (slideInHorizontally(enterSlide) { it / 6 } + fadeIn(animationSpec = enterFade)) togetherWith
+                            (slideOutHorizontally(exitSlide) { -it / 6 } + fadeOut(animationSpec = exitFade))
                         }
                         slideDirection.using(SizeTransform(clip = false))
                     }
                 },
                 label = "displayModeTransition"
             ) { targetMode ->
+                val modeBlurProgress = transition.animateFloat(
+                    transitionSpec = {
+                        if (!modeMotionEnabled) {
+                            tween(0)
+                        } else if (targetState == androidx.compose.animation.EnterExitState.Visible) {
+                            tween(
+                                durationMillis = 360,
+                                easing = com.android.purebilibili.core.ui.motion.AppMotionEasing.IosEaseInOut,
+                            )
+                        } else {
+                            tween(
+                                durationMillis = 180,
+                                easing = com.android.purebilibili.core.ui.motion.AppMotionEasing.EmphasizedExit,
+                            )
+                        }
+                    },
+                    label = "displayModeBlurProgress",
+                ) { enterExit ->
+                    if (enterExit == androidx.compose.animation.EnterExitState.Visible) 0f else 1f
+                }
+                val modeBlurCache = remember { com.android.purebilibili.core.ui.transition.BlurRenderEffectCache() }
+                val modeTransitionModifier = if (modeMotionEnabled) {
+                    Modifier.graphicsLayer {
+                        val raw = modeBlurProgress.value.coerceIn(0f, 1f)
+                        if (raw > 0.001f) {
+                            val frame = com.android.purebilibili.core.ui.components.resolveListSortBlurVisualFrame(
+                                progress = raw,
+                                direction = 0,
+                                blurAllowed = modeBlurAllowed,
+                                exiting = false,
+                            )
+                            scaleX = frame.scale
+                            scaleY = frame.scale
+                            renderEffect = if (frame.blurRadiusDp > 0.05f) {
+                                modeBlurCache.resolve(frame.blurRadiusDp * this.density)
+                            } else {
+                                null
+                            }
+                        } else {
+                            scaleX = 1f
+                            scaleY = 1f
+                            renderEffect = null
+                        }
+                    }
+                } else {
+                    Modifier
+                }
                 // Each animated layout owns one source; outgoing/incoming trees must not share it.
                 val dynamicDockSource = if (
                     appThemeConfig.progressiveTopBlurEnabled ||
@@ -1108,6 +1173,7 @@ fun DynamicScreen(
                         activeDynamicBackdrop = dynamicDockBackdrop
                     }
                 }
+                Box(modifier = Modifier.fillMaxSize().then(modeTransitionModifier)) {
                 //  根据布局模式选择不同布局
                 when (targetMode) {
                     DynamicDisplayMode.SIDEBAR,
@@ -1666,6 +1732,7 @@ fun DynamicScreen(
                         )
                     }
                     }
+                }
                 }
             }
 

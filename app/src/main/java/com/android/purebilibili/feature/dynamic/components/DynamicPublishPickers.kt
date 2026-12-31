@@ -143,8 +143,8 @@ internal fun DynamicMentionPickerDialog(
                 }
             }
         },
-        confirmButton = { AppTextButton(enabled = selected.isNotEmpty(), onClick = { onSelected(selected) }) { AppText(stringResource(R.string.w11_confirm_count_fmt, selected.size)) } },
-        dismissButton = { AppTextButton(onClick = ::dismiss) { AppText(stringResource(R.string.w11_cancel)) } },
+        confirmButton = { com.android.purebilibili.core.ui.AppDialogAction(enabled = selected.isNotEmpty(), onClick = { onSelected(selected) }) { AppText(stringResource(R.string.w11_confirm_count_fmt, selected.size)) } },
+        dismissButton = { com.android.purebilibili.core.ui.AppDialogAction(onClick = ::dismiss) { AppText(stringResource(R.string.w11_cancel)) } },
     )
 }
 

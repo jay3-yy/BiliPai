@@ -103,9 +103,8 @@ class CommonListAppearancePolicyTest {
             File("app/src/main/java/com/android/purebilibili/feature/list/CommonListScreen.kt"),
             File("src/main/java/com/android/purebilibili/feature/list/CommonListScreen.kt")
         ).first { it.exists() }.readText()
-        assertTrue(source.contains("(fixedTopBarHeightPx.toFloat() - statusBarHeightPx).coerceAtLeast(0f)"))
-        assertTrue(source.contains("placeables.first().placeRelative(0, titleOffset)"))
-        assertTrue(source.contains("var y = floatingDockTop"))
+        assertTrue(source.contains("(headerHeightPx.toFloat() - statusBarHeightPx).coerceAtLeast(0f)"))
+        assertTrue(source.contains("placeable.placeRelative(0, y)"))
         assertTrue(source.contains("if (constraints.hasBoundedWidth)"))
         assertTrue(source.contains("maxWidth = boundedMaxWidth"))
         assertEquals(

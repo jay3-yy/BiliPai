@@ -288,19 +288,16 @@ fun InboxScreen(
 
                         uiState.error != null && uiState.sessions.isEmpty() -> {
                             item(key = "message_inbox_error") {
-                                Column(
+                                com.android.purebilibili.core.ui.components.AppErrorState(
+                                    title = uiState.error,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .fillParentMaxHeight(0.6f),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center
-                                ) {
-                                    AppText(uiState.error)
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    AppButton(onClick = { viewModel.loadSessions() }) {
-                                        AppText(stringResource(R.string.common_retry))
-                                    }
-                                }
+                                    primaryAction = com.android.purebilibili.core.ui.components.AppContentStateAction(
+                                        label = stringResource(R.string.common_retry),
+                                        onClick = { viewModel.loadSessions() },
+                                    ),
+                                )
                             }
                         }
 

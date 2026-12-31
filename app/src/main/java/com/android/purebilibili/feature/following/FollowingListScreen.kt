@@ -904,7 +904,7 @@ fun FollowingListScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = AppSpacingTokens.Large, vertical = AppSpacingTokens.Small)
+                    .padding(horizontal = AppSpacingTokens.Medium, vertical = AppSpacingTokens.ExtraSmall)
             ) {
                 AppLiquidAwareSearchField(
                     query = searchQuery,
@@ -1035,7 +1035,7 @@ fun FollowingListScreen(
                                         Row(
                                             modifier = Modifier.fillMaxWidth()
                                                 .horizontalScroll(rememberScrollState())
-                                                .padding(horizontal = AppSpacingTokens.Large, vertical = AppSpacingTokens.ExtraSmall),
+                                                .padding(horizontal = AppSpacingTokens.Medium, vertical = AppSpacingTokens.ExtraSmall),
                                             horizontalArrangement = Arrangement.spacedBy(AppSpacingTokens.Small),
                                         ) {
                                             AppFilterChip(

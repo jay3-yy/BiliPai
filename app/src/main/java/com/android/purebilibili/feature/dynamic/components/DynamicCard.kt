@@ -52,6 +52,7 @@ import com.android.purebilibili.navigation3.rememberSystemWindowNavigationContro
 import androidx.compose.foundation.shape.RoundedCornerShape
 //  Material Icons
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ThumbUp
@@ -100,6 +101,7 @@ import com.android.purebilibili.core.util.BilibiliNavigationTarget
 import com.android.purebilibili.core.util.BilibiliNavigationTargetParser
 import com.android.purebilibili.core.util.hasCommentLocation
 
+import com.android.purebilibili.core.ui.common.AppSelectionContainer
 import com.android.purebilibili.core.ui.common.TextSelectionBottomSheet
 import com.android.purebilibili.core.ui.common.TextSelectionPolicy
 import androidx.compose.ui.text.LinkAnnotation
@@ -1264,6 +1266,7 @@ private fun DynamicCardHeader(
                 remember(item) { resolveDynamicFullText(item) }
             } else ""
             val copyFullText = if (fullText.isNotBlank()) rememberClipboardCopyHandler() else null
+            var showFreeCopySheet by remember(item.id_str, fullText) { mutableStateOf(false) }
             val offerTranslation = remember(fullText) { shouldOfferDynamicTranslation(fullText) }
             AppWindowActionMenu(
                 groups = listOf(
@@ -1291,6 +1294,13 @@ private fun DynamicCardHeader(
                                     label = stringResource(R.string.w11_copy_full_text),
                                     icon = Icons.Outlined.ContentCopy,
                                     onClick = { copyFullText(fullText, context.getString(R.string.w11_dynamic_full_text_label)) },
+                                )
+                            )
+                            add(
+                                AppWindowAction(
+                                    label = stringResource(R.string.vp_cmt_act_free_copy),
+                                    icon = Icons.Filled.SelectAll,
+                                    onClick = { showFreeCopySheet = true },
                                 )
                             )
                         }
@@ -1525,6 +1535,13 @@ private fun DynamicCardHeader(
                     tint = if (wallpaperCard) AppContentColors.primaryText() else AppContentColors.secondaryText().copy(0.5f)
                 )
             }
+            if (showFreeCopySheet && fullText.isNotBlank()) {
+                TextSelectionBottomSheet(
+                    text = fullText,
+                    title = stringResource(R.string.w11_select_dynamic_content),
+                    onDismiss = { showFreeCopySheet = false },
+                )
+            }
         }
         Spacer(modifier = Modifier.height(AppSpacingTokens.Medium))
     }
@@ -1695,6 +1712,7 @@ private fun DynamicCardInteractionPreview(
                         collapseWebLinks = isDetail,
                         onUserClick = onUserClick,
                         onTextTap = onPreviewClick,
+                        enableInlineSelection = false,
                         fontSize = MaterialTheme.typography.bodySmall.fontSize,
                         lineHeight = MaterialTheme.typography.bodySmall.lineHeight,
                         extraEmoteUrlMap = dynamicCardEmoteMap,
@@ -2197,35 +2215,45 @@ private fun DynamicOpusFullBody(
                         )
                     }
                 } else if (blockText.isNotBlank()) {
+                    AppSelectionContainer(
+                        sheetText = blockText,
+                        sheetTitle = stringResource(R.string.w11_select_dynamic_content),
+                    ) {
+                        AppText(
+                            text = blockText,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = AppContentColors.primaryText(),
+                            textAlign = resolveOpusTextAlign(block.alignment),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = AppSpacingTokens.Medium)
+                        )
+                    }
+                }
+            }
+            is OpusContentBlock.Heading -> {
+                AppSelectionContainer(
+                    sheetText = block.text,
+                    sheetTitle = stringResource(R.string.w11_select_dynamic_content),
+                ) {
                     AppText(
-                        text = blockText,
-                        style = MaterialTheme.typography.bodyLarge,
+                        text = block.text,
+                        style = when (block.level) {
+                            1 -> MaterialTheme.typography.headlineSmall
+                            3 -> MaterialTheme.typography.titleMedium
+                            else -> MaterialTheme.typography.titleLarge
+                        },
+                        fontWeight = FontWeight.SemiBold,
                         color = AppContentColors.primaryText(),
                         textAlign = resolveOpusTextAlign(block.alignment),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(bottom = AppSpacingTokens.Medium)
+                            .padding(
+                                top = AppSpacingTokens.Small,
+                                bottom = AppSpacingTokens.Medium,
+                            ),
                     )
                 }
-            }
-            is OpusContentBlock.Heading -> {
-                AppText(
-                    text = block.text,
-                    style = when (block.level) {
-                        1 -> MaterialTheme.typography.headlineSmall
-                        3 -> MaterialTheme.typography.titleMedium
-                        else -> MaterialTheme.typography.titleLarge
-                    },
-                    fontWeight = FontWeight.SemiBold,
-                    color = AppContentColors.primaryText(),
-                    textAlign = resolveOpusTextAlign(block.alignment),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(
-                            top = AppSpacingTokens.Small,
-                            bottom = AppSpacingTokens.Medium,
-                        ),
-                )
             }
             is OpusContentBlock.Quote -> {
                 AppContentCard(
@@ -2235,30 +2263,41 @@ private fun DynamicOpusFullBody(
                     containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
                     contentPadding = PaddingValues(AppSpacingTokens.Medium),
                 ) {
-                    AppText(
-                        text = block.text,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = AppContentColors.secondaryText(),
-                        textAlign = resolveOpusTextAlign(block.alignment),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                    AppSelectionContainer(
+                        sheetText = block.text,
+                        sheetTitle = stringResource(R.string.w11_select_dynamic_content),
+                    ) {
+                        AppText(
+                            text = block.text,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = AppContentColors.secondaryText(),
+                            textAlign = resolveOpusTextAlign(block.alignment),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
             }
             is OpusContentBlock.ListBlock -> {
-                AppText(
-                    text = block.items.mapIndexed { index, listItem ->
-                        if (block.ordered) "${index + 1}. $listItem" else "• $listItem"
-                    }.joinToString("\n"),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = AppContentColors.primaryText(),
-                    textAlign = resolveOpusTextAlign(block.alignment),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(
-                            start = AppSpacingTokens.Medium,
-                            bottom = AppSpacingTokens.Medium,
-                        ),
-                )
+                val listText = block.items.mapIndexed { index, listItem ->
+                    if (block.ordered) "${index + 1}. $listItem" else "• $listItem"
+                }.joinToString("\n")
+                AppSelectionContainer(
+                    sheetText = listText,
+                    sheetTitle = stringResource(R.string.w11_select_dynamic_content),
+                ) {
+                    AppText(
+                        text = listText,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = AppContentColors.primaryText(),
+                        textAlign = resolveOpusTextAlign(block.alignment),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                start = AppSpacingTokens.Medium,
+                                bottom = AppSpacingTokens.Medium,
+                            ),
+                    )
+                }
             }
             is OpusContentBlock.Code -> {
                 AppContentCard(
@@ -2268,13 +2307,18 @@ private fun DynamicOpusFullBody(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     contentPadding = PaddingValues(AppSpacingTokens.Medium),
                 ) {
-                    AppText(
-                        text = block.text,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontFamily = FontFamily.Monospace,
-                        color = AppContentColors.primaryText(),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                    AppSelectionContainer(
+                        sheetText = block.text,
+                        sheetTitle = stringResource(R.string.w11_select_dynamic_content),
+                    ) {
+                        AppText(
+                            text = block.text,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontFamily = FontFamily.Monospace,
+                            color = AppContentColors.primaryText(),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
             }
             is OpusContentBlock.Divider -> {
@@ -3086,6 +3130,7 @@ fun RichTextContent(
     extraEmoteUrlMap: Map<String, String> = emptyMap(),
     collapseWebLinks: Boolean = false,
     showWebLinkPreviews: Boolean = false,
+    enableInlineSelection: Boolean = true,
     onTextTap: (() -> Unit)? = null,
     onTextLayout: (androidx.compose.ui.text.TextLayoutResult) -> Unit = {},
 ) {
@@ -3182,45 +3227,70 @@ fun RichTextContent(
     var showTextSelectionSheet by remember(copyText) { mutableStateOf(false) }
     val haptic = com.android.purebilibili.core.ui.rememberAppHapticFeedback(com.android.purebilibili.core.ui.AppHapticScene.LONG_PRESS)
 
-    // 保留 BasicText 原生链接点击；长按打开全文选择面板，轻触空白才走转发回调。
+    // 保留 BasicText 原生链接点击；启用原地划选时放行长按给 AppSelectionContainer，
+    // 未启用原地划选的紧凑预览条沿用长按弹窗选择；轻触空白才走转发/预览回调。
     val textTap = onTextTap ?: onBlankTap
     val hasTextTap = textTap != null
     val blankTapWithFeedback = appActionWithFeedback { textTap?.invoke() }
     val latestBlankTapWithFeedback by rememberUpdatedState(blankTapWithFeedback)
-    val textGestureModifier = Modifier.pointerInput(annotatedText, hasTextTap, copyText) {
-        detectTapWithSelectionFriendly(
-            onLongPress = {
-                if (copyText.isNotBlank()) {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    showTextSelectionSheet = true
-                }
-            },
-            onTap = if (hasTextTap) { { _: Offset -> latestBlankTapWithFeedback() } } else null,
-        )
+    val textGestureModifier = if (enableInlineSelection) {
+        if (hasTextTap) {
+            Modifier.pointerInput(annotatedText, hasTextTap) {
+                detectTapWithSelectionFriendly(
+                    onLongPress = null,
+                    onTap = { _: Offset -> latestBlankTapWithFeedback() },
+                )
+            }
+        } else {
+            Modifier
+        }
+    } else {
+        Modifier.pointerInput(annotatedText, hasTextTap, copyText) {
+            detectTapWithSelectionFriendly(
+                onLongPress = {
+                    if (copyText.isNotBlank()) {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        showTextSelectionSheet = true
+                    }
+                },
+                onTap = if (hasTextTap) { { _: Offset -> latestBlankTapWithFeedback() } } else null,
+            )
+        }
     }
-    PublicWebLinkText(
-        text = annotatedText,
-        enabled = showWebLinkPreviews,
-        resolveUrl = { (resolveDynamicRichTextLinkAction(it.tag) as? DynamicRichTextLinkAction.Url)?.url },
-    ) { previewModifier, onPreviewTextLayout ->
-        AppText(
+    val textContent: @Composable () -> Unit = {
+        PublicWebLinkText(
             text = annotatedText,
-            inlineContent = inlineContent,
-            fontSize = fontSize,
-            fontWeight = fontWeight,
-            lineHeight = lineHeight,
-            maxLines = maxLines,
-            overflow = overflow,
-            onTextLayout = {
-                onTextLayout(it)
-                onPreviewTextLayout(it)
-            },
-            color = textColor,
-            modifier = modifier.then(textGestureModifier).then(previewModifier)
+            enabled = showWebLinkPreviews,
+            resolveUrl = { (resolveDynamicRichTextLinkAction(it.tag) as? DynamicRichTextLinkAction.Url)?.url },
+        ) { previewModifier, onPreviewTextLayout ->
+            AppText(
+                text = annotatedText,
+                inlineContent = inlineContent,
+                fontSize = fontSize,
+                fontWeight = fontWeight,
+                lineHeight = lineHeight,
+                maxLines = maxLines,
+                overflow = overflow,
+                onTextLayout = {
+                    onTextLayout(it)
+                    onPreviewTextLayout(it)
+                },
+                color = textColor,
+                modifier = modifier.then(textGestureModifier).then(previewModifier)
+            )
+        }
+    }
+    if (enableInlineSelection) {
+        AppSelectionContainer(
+            sheetText = copyText,
+            sheetTitle = stringResource(R.string.w11_select_dynamic_content),
+            content = textContent,
         )
+    } else {
+        textContent()
     }
 
-    if (showTextSelectionSheet) {
+    if (!enableInlineSelection && showTextSelectionSheet) {
         TextSelectionBottomSheet(
             text = copyText,
             title = stringResource(R.string.w11_select_dynamic_content),

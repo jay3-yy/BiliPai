@@ -32,7 +32,6 @@ import com.android.purebilibili.core.theme.AppUiStyle
 import com.android.purebilibili.core.theme.LocalAppUiStyle
 import com.android.purebilibili.feature.dynamic.resolveDynamicActionButtonCountText
 import top.yukonga.miuix.kmp.basic.ButtonDefaults as MiuixButtonDefaults
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.basic.Button as MiuixButton
 import androidx.compose.ui.res.stringResource
 /**
@@ -60,12 +59,9 @@ fun ActionButton(
     val isComment = label == stringResource(R.string.w11_comments) || label == "评论"
 
     // Ordinary actions remain neutral; confirmed likes use the active theme accent.
-    val miuix = LocalAppUiStyle.current == AppUiStyle.MIUIX
-    val neutralContentColor = if (miuix) MiuixTheme.colorScheme.onSecondaryVariant
-        else colorScheme.onSurfaceVariant
+    val neutralContentColor = AppContentColors.secondaryText()
     val buttonColor = when {
-        !enabled -> if (miuix) MiuixTheme.colorScheme.disabledOnSecondaryVariant
-            else colorScheme.onSurface.copy(alpha = 0.38f)
+        !enabled -> neutralContentColor.copy(alpha = 0.38f)
         isLike && isActive -> DynamicStatusPalette.liked()
         else -> neutralContentColor
     }
