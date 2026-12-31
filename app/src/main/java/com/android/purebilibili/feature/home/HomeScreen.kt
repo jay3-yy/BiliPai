@@ -302,6 +302,7 @@ internal fun HomeScreen(
     onWatchLaterClick: () -> Unit = {},  // 稍后再看页面
     onDownloadClick: () -> Unit = {},  // 离线缓存页面
     onInboxClick: () -> Unit = {},  // 私信页面
+    onListenVideoClick: () -> Unit = {},  // 听视频页面
     onStoryClick: () -> Unit = {},  //  [新增] 竖屏短视频
     onPluginsClick: () -> Unit = {},
     onSpaceClick: (Long) -> Unit = {},
@@ -2343,9 +2344,17 @@ internal fun HomeScreen(
             onDownloadClick = onDownloadClick,
             onWatchLaterClick = onWatchLaterClick,
             onInboxClick = onInboxClick,
+            onListenVideoClick = onListenVideoClick,
             onSettingsClick = onSettingsClick,
             onDrawerProfileClick = onDrawerProfileClick,
             onAccountSwitchClick = onAccountSwitchClick,
+            drawerItemOrder = homeSettings.homeDrawerItemOrder,
+            drawerHiddenItems = homeSettings.homeDrawerHiddenItems,
+            onSaveDrawerMenuConfig = { nextOrder, nextHidden ->
+                coroutineScope.launch {
+                    SettingsManager.setHomeDrawerMenuConfig(context, nextOrder, nextHidden)
+                }
+            },
             readyHomeHaze = readyHomeHaze,
             readyHomeMiuixBackdrop = readyHomeMiuixBackdrop,
             isLiquidGlassEnabled = isLiquidGlassEnabled,
@@ -3563,9 +3572,13 @@ private fun HomeDrawerHost(
     onDownloadClick: () -> Unit,
     onWatchLaterClick: () -> Unit,
     onInboxClick: () -> Unit,
+    onListenVideoClick: () -> Unit = {},
     onSettingsClick: () -> Unit,
     onDrawerProfileClick: (Dp) -> Unit,
     onAccountSwitchClick: (() -> Unit)?,
+    drawerItemOrder: List<String> = com.android.purebilibili.feature.home.components.DEFAULT_HOME_DRAWER_ITEM_ORDER_IDS,
+    drawerHiddenItems: Set<String> = emptySet(),
+    onSaveDrawerMenuConfig: ((List<String>, Set<String>) -> Unit)? = null,
     readyHomeHaze: HazeState?,
     readyHomeMiuixBackdrop: MiuixBackdrop?,
     isLiquidGlassEnabled: Boolean,
@@ -3602,9 +3615,13 @@ private fun HomeDrawerHost(
                     onDownloadClick = onDownloadClick,
                     onWatchLaterClick = onWatchLaterClick,
                     onInboxClick = onInboxClick,
+                    onListenVideoClick = onListenVideoClick,
                     onSettingsClick = onSettingsClick,
                     onProfileClick = onDrawerProfileClick,
                     onAccountSwitchClick = onAccountSwitchClick,
+                    drawerItemOrder = drawerItemOrder,
+                    drawerHiddenItems = drawerHiddenItems,
+                    onSaveDrawerMenuConfig = onSaveDrawerMenuConfig,
                     hazeState = readyHomeHaze,
                     isBlurEnabled = isHeaderBlurEnabled,
                     bottomOverlayHeight = drawerBottomOverlayHeight,

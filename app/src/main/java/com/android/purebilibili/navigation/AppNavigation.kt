@@ -3947,6 +3947,7 @@ fun AppNavigation(
                         onWatchLaterClick = { pushNavigation3Target(BiliPaiNavKey.WatchLater) },
                         onDownloadClick = { pushNavigation3Target(BiliPaiNavKey.DownloadList) },
                         onInboxClick = { pushNavigation3Target(BiliPaiNavKey.Inbox) },
+                        onListenVideoClick = { pushNavigation3Target(BiliPaiNavKey.ListenVideo) },
                         onStoryClick = { pushNavigation3Key(BiliPaiNavKey.Story()) },
                         onSpaceClick = { mid ->
                             pushNavigation3Target(BiliPaiNavKey.Space(mid))
@@ -4004,8 +4005,17 @@ fun AppNavigation(
                             )
                         },
                         onPlayTracks = { tracks, clickedBvid ->
+                            val blocked = com.android.purebilibili.core.store.ListenVideoBlacklistStore.currentBlockedBvids()
+                            val playableTracks = if (blocked.isEmpty()) {
+                                tracks
+                            } else {
+                                tracks.filter { track ->
+                                    val bvid = track.bvid.trim()
+                                    bvid == clickedBvid.trim() || bvid !in blocked
+                                }
+                            }
                             val selection = resolveListenVideoPlaybackSelection(
-                                tracks = tracks,
+                                tracks = playableTracks,
                                 clickedBvid = clickedBvid
                             )
                             if (selection.items.isNotEmpty() && selection.startIndex >= 0) {

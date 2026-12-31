@@ -273,4 +273,24 @@
     <string name="annual_report_changed">Account changed. Reopen your report.</string>
     <string name="annual_report_unsupported">Update Android System WebView or open the report in Bilibili.</string>
     <string name="annual_report_login">Sign in to see your Bilibili year in review</string>
+    <string name="profile_mod_quick_shortcuts">Quick shortcuts</string>
+    <string name="profile_mod_annual_report">Year in review</string>
+    <string name="profile_mod_personal_recap">Activity stats</string>
+    <string name="profile_mod_favorite_shortcuts">Favorite folders</string>
+    <string name="profile_layout_customize_title">Customize Profile</string>
+    <string name="profile_layout_customize_summary">Reorder or hide sections; long-press a section in Profile to hide quickly</string>
+    <string name="profile_layout_hidden_count_fmt">%1$d hidden · Tap to manage or restore</string>
+    <string name="profile_layout_customize_hint">Uncheck to hide a section, or long-press and drag up or down to reorder within its group. You can also long-press sections in Profile.</string>
+    <string name="profile_layout_group_dashboard">Header modules</string>
+    <string name="profile_layout_group_quick_shortcuts">Quick Shortcuts</string>
+    <string name="profile_layout_group_tabs">Profile Tabs</string>
+    <string name="profile_layout_group_home">Home modules</string>
+    <string name="profile_layout_hide_module">Hide section</string>
+    <string name="profile_layout_hide_confirm_hint">You can restore hidden sections anytime from Profile → More → Customize Profile, or Settings.</string>
+    <string name="profile_layout_hidden_toast">Section hidden. Restore it in Customize Profile.</string>
+    <string name="profile_pull_expand_mode_title">Profile pull-down avatar expand</string>
+    <string name="profile_pull_expand_mode_desc">Control pull-down avatar expansion (Stage 1) and full-screen preview (Stage 2) in Profile. Tapping the avatar always opens preview.</string>
+    <string name="profile_pull_expand_mode_off">Off</string>
+    <string name="profile_pull_expand_mode_stage1">Stage 1 only (expand header)</string>
+    <string name="profile_pull_expand_mode_stage2">Stage 2 (expand + full preview)</string>
 </resources>

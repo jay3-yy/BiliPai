@@ -31,6 +31,39 @@ internal enum class ScrollFeedbackPreset(val value: Int, private val defaultLabe
     }
 }
 
+internal enum class ProfileSpacePullExpandMode(val value: Int) {
+    OFF(0),
+    EXPAND_ONLY(1),
+    FULL_PREVIEW(2);
+
+    val enablesHeaderExpand: Boolean
+        get() = this != OFF
+
+    val enablesFullPreview: Boolean
+        get() = this == FULL_PREVIEW
+
+    val label: String
+        get() = when (this) {
+            OFF -> localizedString(R.string.profile_pull_expand_mode_off, "关闭")
+            EXPAND_ONLY -> localizedString(R.string.profile_pull_expand_mode_stage1, "仅一级（下拉放大头像）")
+            FULL_PREVIEW -> localizedString(R.string.profile_pull_expand_mode_stage2, "二级（放大后可进入全屏）")
+        }
+
+    companion object {
+        fun fromValue(value: Int): ProfileSpacePullExpandMode =
+            entries.firstOrNull { it.value == value } ?: FULL_PREVIEW
+    }
+}
+
+internal fun resolveProfileSpacePullExpandMode(
+    rawMode: Int?,
+    legacyFullImage: Boolean?,
+): ProfileSpacePullExpandMode = when {
+    rawMode != null -> ProfileSpacePullExpandMode.fromValue(rawMode)
+    legacyFullImage == false -> ProfileSpacePullExpandMode.EXPAND_ONLY
+    else -> ProfileSpacePullExpandMode.FULL_PREVIEW
+}
+
 internal object ContentDisplayPreferences {
     val listQualityKey = intPreferencesKey("content_list_image_quality")
     val previewQualityKey = intPreferencesKey("content_preview_image_quality")
@@ -38,6 +71,7 @@ internal object ContentDisplayPreferences {
     val lowQualityCoverInDataSaverKey = booleanPreferencesKey("low_quality_home_cover_in_data_saver")
     val previewRotateButtonVisibleKey = booleanPreferencesKey("content_preview_rotate_button_visible")
     val profileSpacePullExpandFullImageKey = booleanPreferencesKey("profile_space_pull_expand_full_image")
+    val profileSpacePullExpandModeKey = intPreferencesKey("profile_space_pull_expand_mode")
     val springKey = intPreferencesKey("scroll_feedback_preset")
     val rememberPlayerAdjustmentsKey = booleanPreferencesKey("remember_player_adjustments")
     val rotationSensitivityKey = intPreferencesKey("player_rotation_sensitivity")
@@ -84,12 +118,35 @@ internal object ContentDisplayPreferences {
         context.settingsDataStore.edit { it[previewRotateButtonVisibleKey] = visible }
     }
 
-    fun profileSpacePullExpandFullImage(context: Context) = context.settingsDataStore.data
-        .map { prefs -> prefs[profileSpacePullExpandFullImageKey] ?: true }
+    fun profileSpacePullExpandMode(context: Context) = context.settingsDataStore.data
+        .map { prefs ->
+            resolveProfileSpacePullExpandMode(
+                rawMode = prefs[profileSpacePullExpandModeKey],
+                legacyFullImage = prefs[profileSpacePullExpandFullImageKey],
+            )
+        }
         .distinctUntilChanged()
 
+    suspend fun setProfileSpacePullExpandMode(
+        context: Context,
+        mode: ProfileSpacePullExpandMode,
+    ) {
+        context.settingsDataStore.edit {
+            it[profileSpacePullExpandModeKey] = mode.value
+            it[profileSpacePullExpandFullImageKey] = mode.enablesFullPreview
+        }
+    }
+
+    fun profileSpacePullExpandFullImage(context: Context) =
+        profileSpacePullExpandMode(context)
+            .map { it.enablesFullPreview }
+            .distinctUntilChanged()
+
     suspend fun setProfileSpacePullExpandFullImage(context: Context, enabled: Boolean) {
-        context.settingsDataStore.edit { it[profileSpacePullExpandFullImageKey] = enabled }
+        setProfileSpacePullExpandMode(
+            context,
+            if (enabled) ProfileSpacePullExpandMode.FULL_PREVIEW else ProfileSpacePullExpandMode.EXPAND_ONLY,
+        )
     }
 
     fun spring(context: Context) = context.settingsDataStore.data

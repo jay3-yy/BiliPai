@@ -267,6 +267,8 @@ object SettingsManager {
     internal val KEY_HOME_TOP_RIGHT_ACTION = intPreferencesKey("home_top_right_action")
     internal val KEY_HOME_AVATAR_DRAWER_ENABLED = booleanPreferencesKey("home_avatar_drawer_enabled")
     internal val KEY_HOME_TOP_TAB_SWIPE_DRAWER_ENABLED = booleanPreferencesKey("home_top_tab_swipe_drawer_enabled")
+    internal val KEY_HOME_DRAWER_ITEM_ORDER = stringPreferencesKey("home_drawer_item_order")
+    internal val KEY_HOME_DRAWER_HIDDEN_ITEMS = stringPreferencesKey("home_drawer_hidden_items")
     //  [新增] 顶部标签自定义 - 顺序和可见性
     internal val KEY_TOP_TAB_ORDER = stringPreferencesKey("top_tab_order")
     internal val KEY_TOP_TAB_VISIBLE_TABS = stringPreferencesKey("top_tab_visible_tabs")
@@ -685,6 +687,12 @@ object SettingsManager {
             ),
             homeAvatarDrawerEnabled = preferences[KEY_HOME_AVATAR_DRAWER_ENABLED] ?: false,
             homeTopTabSwipeDrawerEnabled = preferences[KEY_HOME_TOP_TAB_SWIPE_DRAWER_ENABLED] ?: true,
+            homeDrawerItemOrder = com.android.purebilibili.feature.home.components.parseHomeDrawerItemOrder(
+                preferences[KEY_HOME_DRAWER_ITEM_ORDER]
+            ).map { it.id },
+            homeDrawerHiddenItems = com.android.purebilibili.feature.home.components.parseHomeDrawerHiddenItemIds(
+                preferences[KEY_HOME_DRAWER_HIDDEN_ITEMS]
+            ),
             homeTopLayoutOrder = HomeTopLayoutOrder.fromValue(
                 preferences[KEY_HOME_TOP_LAYOUT_ORDER] ?: HomeTopLayoutOrder.SEARCH_THEN_TABS.value
             ),
@@ -4016,6 +4024,47 @@ object SettingsManager {
     suspend fun setHomeTopTabSwipeDrawerEnabled(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
             preferences[KEY_HOME_TOP_TAB_SWIPE_DRAWER_ENABLED] = enabled
+        }
+    }
+
+    fun getHomeDrawerItemOrder(context: Context): Flow<List<String>> = context.settingsDataStore.data
+        .map { preferences ->
+            com.android.purebilibili.feature.home.components.parseHomeDrawerItemOrder(
+                preferences[KEY_HOME_DRAWER_ITEM_ORDER]
+            ).map { it.id }
+        }.distinctUntilChanged()
+
+    suspend fun setHomeDrawerItemOrder(context: Context, order: List<String>) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[KEY_HOME_DRAWER_ITEM_ORDER] =
+                com.android.purebilibili.feature.home.components.serializeHomeDrawerItemOrderIds(order)
+        }
+    }
+
+    fun getHomeDrawerHiddenItems(context: Context): Flow<Set<String>> = context.settingsDataStore.data
+        .map { preferences ->
+            com.android.purebilibili.feature.home.components.parseHomeDrawerHiddenItemIds(
+                preferences[KEY_HOME_DRAWER_HIDDEN_ITEMS]
+            )
+        }.distinctUntilChanged()
+
+    suspend fun setHomeDrawerMenuConfig(
+        context: Context,
+        order: List<String>,
+        hidden: Set<String>,
+    ) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[KEY_HOME_DRAWER_ITEM_ORDER] =
+                com.android.purebilibili.feature.home.components.serializeHomeDrawerItemOrderIds(order)
+            preferences[KEY_HOME_DRAWER_HIDDEN_ITEMS] =
+                com.android.purebilibili.feature.home.components.serializeHomeDrawerHiddenItemIds(hidden)
+        }
+    }
+
+    suspend fun resetHomeDrawerItemOrder(context: Context) {
+        context.settingsDataStore.edit { preferences ->
+            preferences.remove(KEY_HOME_DRAWER_ITEM_ORDER)
+            preferences.remove(KEY_HOME_DRAWER_HIDDEN_ITEMS)
         }
     }
 
@@ -7743,6 +7792,14 @@ object SettingsManager {
     internal val KEY_SHOW_VIDEO_DETAIL_COMMENT_COUNT =
         booleanPreferencesKey("show_video_detail_comment_count")
     internal val KEY_SHOW_PROFILE_EDIT_BUTTON = booleanPreferencesKey("show_profile_edit_button")
+    internal val KEY_PROFILE_DASHBOARD_ORDER = stringPreferencesKey("profile_dashboard_order")
+    internal val KEY_PROFILE_DASHBOARD_HIDDEN = stringPreferencesKey("profile_dashboard_hidden")
+    internal val KEY_PROFILE_QUICK_SHORTCUT_ORDER = stringPreferencesKey("profile_quick_shortcut_order")
+    internal val KEY_PROFILE_QUICK_SHORTCUT_HIDDEN = stringPreferencesKey("profile_quick_shortcut_hidden")
+    internal val KEY_PROFILE_TAB_ORDER = stringPreferencesKey("profile_tab_order")
+    internal val KEY_PROFILE_TAB_HIDDEN = stringPreferencesKey("profile_tab_hidden")
+    internal val KEY_PROFILE_HOME_ORDER = stringPreferencesKey("profile_home_order")
+    internal val KEY_PROFILE_HOME_HIDDEN = stringPreferencesKey("profile_home_hidden")
     internal val KEY_COMMENT_COLLAPSED_REPLY_PREVIEW_LIMIT =
         intPreferencesKey("comment_collapsed_reply_preview_limit")
     private val KEY_PLAYER_DIAGNOSTIC_LOGGING_ENABLED =
@@ -8492,6 +8549,112 @@ object SettingsManager {
     suspend fun setShowProfileEditButton(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
             preferences[KEY_SHOW_PROFILE_EDIT_BUTTON] = enabled
+        }
+    }
+
+    fun getProfileLayoutCustomization(
+        context: Context,
+    ): Flow<com.android.purebilibili.feature.profile.ProfileLayoutCustomization> =
+        context.settingsDataStore.data.map { preferences ->
+            com.android.purebilibili.feature.profile.parseProfileLayoutCustomization(
+                dashboardOrderRaw = preferences[KEY_PROFILE_DASHBOARD_ORDER],
+                hiddenDashboardRaw = preferences[KEY_PROFILE_DASHBOARD_HIDDEN],
+                homeOrderRaw = preferences[KEY_PROFILE_HOME_ORDER],
+                hiddenHomeRaw = preferences[KEY_PROFILE_HOME_HIDDEN],
+                quickShortcutOrderRaw = preferences[KEY_PROFILE_QUICK_SHORTCUT_ORDER],
+                hiddenQuickShortcutsRaw = preferences[KEY_PROFILE_QUICK_SHORTCUT_HIDDEN],
+                tabOrderRaw = preferences[KEY_PROFILE_TAB_ORDER],
+                hiddenTabsRaw = preferences[KEY_PROFILE_TAB_HIDDEN],
+            )
+        }.distinctUntilChanged()
+
+    suspend fun saveProfileLayoutCustomization(
+        context: Context,
+        customization: com.android.purebilibili.feature.profile.ProfileLayoutCustomization,
+    ) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[KEY_PROFILE_DASHBOARD_ORDER] =
+                com.android.purebilibili.feature.profile.serializeProfileDashboardOrder(customization.dashboardOrder)
+            preferences[KEY_PROFILE_DASHBOARD_HIDDEN] =
+                com.android.purebilibili.feature.profile.serializeProfileDashboardHidden(customization.hiddenDashboardModules)
+            preferences[KEY_PROFILE_QUICK_SHORTCUT_ORDER] =
+                com.android.purebilibili.feature.profile.serializeProfileQuickShortcutOrder(customization.quickShortcutOrder)
+            preferences[KEY_PROFILE_QUICK_SHORTCUT_HIDDEN] =
+                com.android.purebilibili.feature.profile.serializeProfileQuickShortcutHidden(customization.hiddenQuickShortcuts)
+            preferences[KEY_PROFILE_TAB_ORDER] =
+                com.android.purebilibili.feature.profile.serializeProfileTabOrder(customization.tabOrder)
+            preferences[KEY_PROFILE_TAB_HIDDEN] =
+                com.android.purebilibili.feature.profile.serializeProfileTabHidden(customization.hiddenTabs)
+            preferences[KEY_PROFILE_HOME_ORDER] =
+                com.android.purebilibili.feature.profile.serializeProfileHomeOrder(customization.homeOrder)
+            preferences[KEY_PROFILE_HOME_HIDDEN] =
+                com.android.purebilibili.feature.profile.serializeProfileHomeHidden(customization.hiddenHomeModules)
+        }
+    }
+
+    suspend fun hideProfileDashboardModule(
+        context: Context,
+        module: com.android.purebilibili.feature.profile.ProfileDashboardModule,
+    ) {
+        context.settingsDataStore.edit { preferences ->
+            val current = com.android.purebilibili.feature.profile.parseProfileLayoutCustomization(
+                dashboardOrderRaw = preferences[KEY_PROFILE_DASHBOARD_ORDER],
+                hiddenDashboardRaw = preferences[KEY_PROFILE_DASHBOARD_HIDDEN],
+                homeOrderRaw = preferences[KEY_PROFILE_HOME_ORDER],
+                hiddenHomeRaw = preferences[KEY_PROFILE_HOME_HIDDEN],
+                quickShortcutOrderRaw = preferences[KEY_PROFILE_QUICK_SHORTCUT_ORDER],
+                hiddenQuickShortcutsRaw = preferences[KEY_PROFILE_QUICK_SHORTCUT_HIDDEN],
+                tabOrderRaw = preferences[KEY_PROFILE_TAB_ORDER],
+                hiddenTabsRaw = preferences[KEY_PROFILE_TAB_HIDDEN],
+            )
+            preferences[KEY_PROFILE_DASHBOARD_HIDDEN] =
+                com.android.purebilibili.feature.profile.serializeProfileDashboardHidden(
+                    current.hiddenDashboardModules + module
+                )
+        }
+    }
+
+    suspend fun hideProfileQuickShortcut(
+        context: Context,
+        shortcut: com.android.purebilibili.feature.profile.ProfileQuickShortcut,
+    ) {
+        context.settingsDataStore.edit { preferences ->
+            val current = com.android.purebilibili.feature.profile.parseProfileLayoutCustomization(
+                dashboardOrderRaw = preferences[KEY_PROFILE_DASHBOARD_ORDER],
+                hiddenDashboardRaw = preferences[KEY_PROFILE_DASHBOARD_HIDDEN],
+                homeOrderRaw = preferences[KEY_PROFILE_HOME_ORDER],
+                hiddenHomeRaw = preferences[KEY_PROFILE_HOME_HIDDEN],
+                quickShortcutOrderRaw = preferences[KEY_PROFILE_QUICK_SHORTCUT_ORDER],
+                hiddenQuickShortcutsRaw = preferences[KEY_PROFILE_QUICK_SHORTCUT_HIDDEN],
+                tabOrderRaw = preferences[KEY_PROFILE_TAB_ORDER],
+                hiddenTabsRaw = preferences[KEY_PROFILE_TAB_HIDDEN],
+            )
+            preferences[KEY_PROFILE_QUICK_SHORTCUT_HIDDEN] =
+                com.android.purebilibili.feature.profile.serializeProfileQuickShortcutHidden(
+                    current.hiddenQuickShortcuts + shortcut
+                )
+        }
+    }
+
+    suspend fun hideProfileHomeModule(
+        context: Context,
+        module: com.android.purebilibili.feature.profile.ProfileHomeModule,
+    ) {
+        context.settingsDataStore.edit { preferences ->
+            val current = com.android.purebilibili.feature.profile.parseProfileLayoutCustomization(
+                dashboardOrderRaw = preferences[KEY_PROFILE_DASHBOARD_ORDER],
+                hiddenDashboardRaw = preferences[KEY_PROFILE_DASHBOARD_HIDDEN],
+                homeOrderRaw = preferences[KEY_PROFILE_HOME_ORDER],
+                hiddenHomeRaw = preferences[KEY_PROFILE_HOME_HIDDEN],
+                quickShortcutOrderRaw = preferences[KEY_PROFILE_QUICK_SHORTCUT_ORDER],
+                hiddenQuickShortcutsRaw = preferences[KEY_PROFILE_QUICK_SHORTCUT_HIDDEN],
+                tabOrderRaw = preferences[KEY_PROFILE_TAB_ORDER],
+                hiddenTabsRaw = preferences[KEY_PROFILE_TAB_HIDDEN],
+            )
+            preferences[KEY_PROFILE_HOME_HIDDEN] =
+                com.android.purebilibili.feature.profile.serializeProfileHomeHidden(
+                    current.hiddenHomeModules + module
+                )
         }
     }
 

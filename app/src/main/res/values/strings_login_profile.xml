@@ -273,4 +273,24 @@
     <string name="annual_report_changed">账号已变更，请重新打开年度报告。</string>
     <string name="annual_report_unsupported">请更新 Android 系统 WebView，或在哔哩哔哩中打开报告。</string>
     <string name="annual_report_login">登录后查看你的哔哩哔哩年度报告</string>
+    <string name="profile_mod_quick_shortcuts">快捷入口</string>
+    <string name="profile_mod_annual_report">年度报告</string>
+    <string name="profile_mod_personal_recap">活动统计</string>
+    <string name="profile_mod_favorite_shortcuts">我的收藏夹</string>
+    <string name="profile_layout_customize_title">自定义我的页面</string>
+    <string name="profile_layout_customize_summary">调整模块显示与顺序，也可在「我的」页长按模块快速隐藏</string>
+    <string name="profile_layout_hidden_count_fmt">已隐藏 %1$d 个模块 · 点击管理或恢复</string>
+    <string name="profile_layout_customize_hint">取消勾选可隐藏模块，长按并上下拖拽可调整组内显示顺序；在「我的」页面长按模块也可快速隐藏。</string>
+    <string name="profile_layout_group_dashboard">顶部概览模块</string>
+    <string name="profile_layout_group_quick_shortcuts">快捷入口项</string>
+    <string name="profile_layout_group_tabs">页面标签栏</string>
+    <string name="profile_layout_group_home">主页内容模块</string>
+    <string name="profile_layout_hide_module">隐藏此模块</string>
+    <string name="profile_layout_hide_confirm_hint">隐藏后可随时通过「我的 → 右上角更多 → 自定义我的页面」或设置恢复。</string>
+    <string name="profile_layout_hidden_toast">已隐藏该模块，可在「自定义我的页面」中恢复</string>
+    <string name="profile_pull_expand_mode_title">个人页下拉头像展开</string>
+    <string name="profile_pull_expand_mode_desc">控制「我的」页面下拉展开头像大图（一级）及继续下拉进入全屏头像（二级）；点击头像仍可直接查看</string>
+    <string name="profile_pull_expand_mode_off">关闭</string>
+    <string name="profile_pull_expand_mode_stage1">仅一级（下拉放大头像）</string>
+    <string name="profile_pull_expand_mode_stage2">二级（放大后可进入全屏）</string>
 </resources>

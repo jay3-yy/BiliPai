@@ -45,7 +45,7 @@ internal object ContentDisplaySetting {
         PREVIEW_QUALITY -> localizedString(R.string.w16a_cd_preview_img_q, "大图预览质量")
         DARK_DIM -> localizedString(R.string.w16a_cd_dark_dim, "深色模式图片减亮")
         PREVIEW_ROTATE_BUTTON -> localizedString(R.string.w16a_cd_preview_rotate_button, "大图预览旋转按钮")
-        PROFILE_SPACE_PULL_EXPAND_FULL_IMAGE -> "主页下拉展开全图"
+        PROFILE_SPACE_PULL_EXPAND_FULL_IMAGE -> localizedString(R.string.profile_pull_expand_mode_title, "个人页下拉头像展开")
         SCROLL_FEEDBACK -> localizedString(R.string.w16a_cd_spring_feedback, "滑动回弹手感")
         KEEP_RECOMMEND -> localizedString(R.string.w16a_cd_keep_rec, "刷新保留旧推荐")
         HOME_BACKGROUND_AUTO_REFRESH -> localizedString(R.string.w16a_cd_bg_refresh, "后台返回自动刷新")
@@ -87,9 +87,6 @@ internal fun ContentImagePreferences(modifier: Modifier = Modifier) {
     val dataSaverActive by remember(context) { DataSaverState.get(context).active }
     val previewRotateButtonVisible by remember(context) { ContentDisplayPreferences.previewRotateButtonVisible(context) }
         .collectAsStateWithLifecycle(initialValue = true)
-    val profileSpacePullExpandFullImage by remember(context) {
-        ContentDisplayPreferences.profileSpacePullExpandFullImage(context)
-    }.collectAsStateWithLifecycle(initialValue = true)
     AppPreferenceGroup(modifier = modifier) {
         SettingsItemAnchor(ContentDisplaySetting.LIST_QUALITY) {
             SettingsSingleChoicePreference(

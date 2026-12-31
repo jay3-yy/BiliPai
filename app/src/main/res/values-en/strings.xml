@@ -1679,6 +1679,12 @@
     <string name="drawer_my_favorites">Favorites</string>
     <string name="drawer_my_likes">Liked</string>
     <string name="drawer_message_center">Inbox</string>
+    <string name="drawer_reorder_menu">Customize drawer menu</string>
+    <string name="drawer_reorder_menu_summary">Customize visibility and order of items in the home drawer</string>
+    <string name="drawer_reorder_dialog_title">Customize drawer menu</string>
+    <string name="drawer_reorder_reset">Reset</string>
+    <string name="drawer_reorder_hint">Uncheck to hide items, or long-press and drag up or down to reorder</string>
+    <string name="reorder_drag_handle_cd">Long-press and drag to reorder</string>
     <string name="drawer_logout">Sign out</string>
     <string name="preview_unavailable_toast">Preview unavailable, tap Play now</string>
     <string name="preview_load_failed_toast">Failed to load preview, tap cover to retry</string>
