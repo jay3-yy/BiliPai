@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release712_hl_new_year_t">Happy New Year 2027!</string>
+    <string name="release712_hl_new_year_d">Thank you for every piece of feedback and support over the past year. Wishing you smooth viewing, bright days ahead, good health, and joy throughout 2027!</string>
+    <string name="release712_hl_new_year_badge">Happy 2027</string>
+    <string name="release712_hl_list_blur_t">Polished Personal Lists &amp; Unified Soft-Focus Sort Blur</string>
+    <string name="release712_hl_list_blur_d">Refined spacing, equal-height card alignment, and cover readability across Watch Later, Favorites, History, and Downloads, plus unified optical soft-focus blur transitions for sorting, reversing, and Dynamic layout switches.</string>
+    <string name="release712_hl_list_blur_badge">Motion &amp; Layout</string>
+    <string name="release712_hl_inbox_dyn_t">Inbox Web Fallback, Dynamic Badge &amp; Space Glass Fixes</string>
+    <string name="release712_hl_inbox_dyn_d">Added automatic Web session fallback when Inbox gRPC returns -101, fixed tablet split-pane placeholder background, cleared Dynamic bottom-bar badges after active auto-refresh, and enabled real-time glass backdrop sampling for Space main tabs.</string>
+    <string name="release712_hl_inbox_dyn_badge">Fixes</string>
+    <string name="release712_hl_haptics_player_t">Rich Haptics Engine &amp; Playback Polish</string>
+    <string name="release712_hl_haptics_player_d">Upgraded the rich haptics engine, slider detent feedback, and hardware diagnostics, alongside smoother in-window player rotation and surface recovery.</string>
+    <string name="release712_hl_haptics_player_badge">Playback &amp; Haptics</string>
+</resources>

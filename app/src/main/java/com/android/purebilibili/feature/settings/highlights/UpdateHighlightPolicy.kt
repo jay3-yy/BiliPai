@@ -1506,7 +1506,7 @@ internal val updateHighlightCatalog: List<UpdateHighlight>
         release0152Highlights(694) + release0153Highlights(696) + release0154Highlights(697) +
         release0155Highlights(700) + release0156Highlights(701) + release0157Highlights(702) +
         release0158Highlights(704) + release0159Highlights(705) + release0160Highlights(707) +
-        release0161Highlights(708) + release0162Highlights(709)
+        release0161Highlights(708) + release0162Highlights(709) + release0163Highlights(712)
 
 private fun supportAuthorHighlight(versionCode: Int): UpdateHighlight = UpdateHighlight(
     id = "support_author_polish_$versionCode",
@@ -1875,6 +1875,44 @@ private fun release0153Highlights(versionCode: Int): List<UpdateHighlight> = lis
         badge = localizedString(R.string.w16a_hl_home_settings_btn, "首页设置"),
         actionLabel = localizedString(R.string.w16a_hl_home_settings_btn, "首页设置"),
         icon = UpdateHighlightIcon.HOME,
+    ),
+)
+
+private fun release0163Highlights(versionCode: Int): List<UpdateHighlight> = listOf(
+    UpdateHighlight(
+        id = "happy_new_year_2027_0163_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release712_hl_new_year_t, "祝各位 2027 年快乐！"),
+        description = localizedString(R.string.release712_hl_new_year_d, "感谢这一年每一次陪伴、反馈与热爱。愿新的一年里，刷剧看番一路顺滑，生活处处有光，平安顺遂、万事胜意！"),
+        badge = localizedString(R.string.release712_hl_new_year_badge, "2027 新年祝福"),
+        icon = UpdateHighlightIcon.AUTO_FIX_HIGH,
+    ),
+    supportAuthorHighlight(versionCode),
+    UpdateHighlight(
+        id = "list_polish_sort_blur_0163_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release712_hl_list_blur_t, "个人列表排版打磨与全站柔焦排序动效"),
+        description = localizedString(R.string.release712_hl_list_blur_d, "统一打磨稍后再看、收藏夹、历史记录与离线缓存的留白间距、卡片等高对齐及封面可读性，并为全站正倒序、排序与动态布局切换接入光学柔焦模糊动效。"),
+        badge = localizedString(R.string.release712_hl_list_blur_badge, "动效与排版"),
+        icon = UpdateHighlightIcon.TRANSITION_CURVE,
+    ),
+    UpdateHighlight(
+        id = "inbox_dynamic_space_fix_0163_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release712_hl_inbox_dyn_t, "消息 Web 回退、动态红点与空间玻璃修复"),
+        description = localizedString(R.string.release712_hl_inbox_dyn_d, "修复消息页 gRPC -101 自动回退 Web 会话列表及平板双栏右侧底色，修复动态页自动刷新后底栏红点残留，并补齐 UP 主空间主标签栏液态玻璃实时模糊采样。"),
+        badge = localizedString(R.string.release712_hl_inbox_dyn_badge, "体验修复"),
+        icon = UpdateHighlightIcon.TUNE,
+    ),
+    UpdateHighlight(
+        id = "haptics_player_polish_0163_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release712_hl_haptics_player_t, "触觉引擎升级与播放交互优化"),
+        description = localizedString(R.string.release712_hl_haptics_player_d, "增强富触觉反馈引擎、滑块档位触感与硬件诊断面板，并优化播放器窗口内横竖屏旋转过渡与画面恢复表现。"),
+        badge = localizedString(R.string.release712_hl_haptics_player_badge, "播放与触感"),
+        action = UpdateHighlightAction.OPEN_PLAYBACK_SETTINGS,
+        actionLabel = localizedString(R.string.release653_hl_player_action, "播放设置"),
+        icon = UpdateHighlightIcon.PLAY_CIRCLE,
     ),
 )
 
@@ -3509,6 +3547,7 @@ internal fun formatDisplayVersionName(versionName: String): String {
 internal fun resolveReleaseEditionLabel(displayVersionName: String): String? = when (displayVersionName) {
     "0.10.7" -> localizedString(R.string.w16a_hl_1st_anniv, "一周年特别纪念版")
     "0.15.4" -> localizedString(R.string.release697_edition_label, "圣诞节特别更新")
+    "0.16.3" -> localizedString(R.string.release712_hl_new_year_badge, "2027 新年祝福")
     else -> null
 }
 

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release712_hl_new_year_t">祝各位 2027 年快乐！</string>
+    <string name="release712_hl_new_year_d">感谢这一年每一次陪伴、反馈与热爱。愿新的一年里，刷剧看番一路顺滑，生活处处有光，平安顺遂、万事胜意！</string>
+    <string name="release712_hl_new_year_badge">2027 新年祝福</string>
+    <string name="release712_hl_list_blur_t">个人列表排版打磨与全站柔焦排序动效</string>
+    <string name="release712_hl_list_blur_d">统一打磨稍后再看、收藏夹、历史记录与离线缓存的留白间距、卡片等高对齐及封面可读性，并为全站正倒序、排序与动态布局切换接入光学柔焦模糊动效。</string>
+    <string name="release712_hl_list_blur_badge">动效与排版</string>
+    <string name="release712_hl_inbox_dyn_t">消息 Web 回退、动态红点与空间玻璃修复</string>
+    <string name="release712_hl_inbox_dyn_d">修复消息页 gRPC -101 自动回退 Web 会话列表及平板双栏右侧底色，修复动态页自动刷新后底栏红点残留，并补齐 UP 主空间主标签栏液态玻璃实时模糊采样。</string>
+    <string name="release712_hl_inbox_dyn_badge">体验修复</string>
+    <string name="release712_hl_haptics_player_t">触觉引擎升级与播放交互优化</string>
+    <string name="release712_hl_haptics_player_d">增强富触觉反馈引擎、滑块档位触感与硬件诊断面板，并优化播放器窗口内横竖屏旋转过渡与画面恢复表现。</string>
+    <string name="release712_hl_haptics_player_badge">播放与触感</string>
+</resources>
