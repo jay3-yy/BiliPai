@@ -128,12 +128,26 @@ fun LiveDanmakuOverlay(
     val denseFrameRateThrottledRef = remember { booleanArrayOf(false) }
     val latestTargetFrameRateHz by rememberUpdatedState(targetFrameRateHz)
 
-    fun applyEffectiveTargetFrameRate(targetEngine: DanmakuEngine) {
+    fun countRecentActiveDanmaku(currentTimeMs: Long): Int {
+        if (!isStarted || activeItems.isEmpty()) return 0
+        var count = 0
+        for (item in activeItems) {
+            if (isWithinLiveDenseDanmakuWindow(item.showAtTime, currentTimeMs)) {
+                count++
+            }
+        }
+        return count
+    }
+
+    fun applyEffectiveTargetFrameRate(
+        targetEngine: DanmakuEngine,
+        currentTimeMs: Long = if (isStarted) SystemClock.elapsedRealtime() - startTime else 0L,
+    ) {
         val (effectiveHz, nextThrottled) = resolveLiveEmbeddedDanmakuTargetFrameRateHz(
             baseTargetFrameRateHz = latestTargetFrameRateHz,
             useIndependentSurface = useIndependentSurface,
             isFullscreen = latestIsFullscreen,
-            activeDanmakuCount = activeItems.size,
+            activeDanmakuCount = countRecentActiveDanmaku(currentTimeMs),
             currentlyThrottled = denseFrameRateThrottledRef[0],
         )
         denseFrameRateThrottledRef[0] = nextThrottled
@@ -450,7 +464,7 @@ fun LiveDanmakuOverlay(
                     if (selection?.rendered === removed) dismissSelection()
                 }
                 currentEngine.trimBefore(trimBefore)
-                applyEffectiveTargetFrameRate(currentEngine)
+                applyEffectiveTargetFrameRate(currentEngine, currentTime)
             }
             delay(LIVE_BATCH_INTERVAL_MS)
         }

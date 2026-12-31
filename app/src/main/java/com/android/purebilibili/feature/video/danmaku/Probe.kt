@@ -21,8 +21,20 @@ import kotlinx.coroutines.launch
 
 /**
  * 复用纯单表情弹幕的已光栅化位图，避免高密直播间重复表情刷屏时每秒分配大量 ARGB_8888 大对象触发 GC。
+ * 按字节容量（4MB）限制上限，并在后台内存回收时统一清空。
  */
-private val pureEmoteDanmakuBitmapCache = LruCache<String, Bitmap>(48)
+private const val PURE_EMOTE_BITMAP_CACHE_MAX_BYTES = 4 * 1024 * 1024
+
+private val pureEmoteDanmakuBitmapCache = object : LruCache<String, Bitmap>(PURE_EMOTE_BITMAP_CACHE_MAX_BYTES) {
+    override fun sizeOf(key: String, value: Bitmap): Int =
+        value.allocationByteCount.coerceAtLeast(1)
+}
+
+internal fun clearPureEmoteDanmakuBitmapCache() {
+    synchronized(pureEmoteDanmakuBitmapCache) {
+        pureEmoteDanmakuBitmapCache.evictAll()
+    }
+}
 
 private fun buildPureEmoteBitmapCacheKey(
     url: String,

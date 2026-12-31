@@ -4,7 +4,18 @@ import com.android.purebilibili.feature.live.LiveDanmakuItem
 
 internal const val LIVE_DENSE_DANMAKU_ENTER_COUNT = 24
 internal const val LIVE_DENSE_DANMAKU_EXIT_COUNT = 12
+internal const val LIVE_DENSE_DANMAKU_WINDOW_MS = 5_000L
 internal const val LIVE_EMBEDDED_DENSE_FRAME_RATE_CAP_HZ = 60f
+
+/**
+ * 判断一条已入队直播弹幕是否落在近期在屏密度统计窗口内。
+ * 避免使用 20 秒历史队列总量导致低/中热度直播间误降帧或退出降载延迟过长。
+ */
+internal fun isWithinLiveDenseDanmakuWindow(
+    showAtTimeMs: Long,
+    currentTimeMs: Long,
+    windowMs: Long = LIVE_DENSE_DANMAKU_WINDOW_MS,
+): Boolean = currentTimeMs - showAtTimeMs <= windowMs
 
 /**
  * 全屏非独立 Surface（`DanmakuView` 与 `TextureView` 共用 `AndroidComposeView` 主线程）下，
@@ -61,7 +72,7 @@ internal class LiveDanmakuDuplicateMerger {
         windowMs: Long,
     ): List<LiveDanmakuItem> {
         if (!enabled || items.isEmpty()) return items
-        val effectiveWindowMs = windowMs.coerceIn(MIN_WINDOW_MS, MAX_WINDOW_MS)
+        val effectiveWindowMs = windowMs.coerceIn(MIN_WINDOW_MS, MAX_LIVE_WINDOW_MS)
         pruneExpired(nowMs, effectiveWindowMs)
 
         // 先按同批内折叠完全相同的可合并弹幕
@@ -155,7 +166,8 @@ internal class LiveDanmakuDuplicateMerger {
 
     companion object {
         private const val MIN_WINDOW_MS = 1_500L
-        private const val MAX_WINDOW_MS = 15_000L
+        // 直播间复用点播的 duplicateMergeWindowMs（默认 15s），实时弹幕流需收敛上限避免长窗口静默吞弹幕。
+        internal const val MAX_LIVE_WINDOW_MS = 4_000L
         private const val MILESTONE_MIN_INTERVAL_MS = 1_200L
         private const val MILESTONE_SUPPRESSED_COUNT = 10
         private const val MAX_TRACKED_KEYS = 256

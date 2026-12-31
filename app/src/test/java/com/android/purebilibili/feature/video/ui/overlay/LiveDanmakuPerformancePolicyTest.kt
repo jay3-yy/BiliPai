@@ -144,4 +144,41 @@ class LiveDanmakuPerformancePolicyTest {
         )
         assertEquals(2, disabledBatch.size)
     }
+
+    @Test
+    fun `dense window excludes stale history items outside recent live window`() {
+        val nowMs = 20_000L
+        assertFalse(isWithinLiveDenseDanmakuWindow(showAtTimeMs = nowMs - LIVE_DENSE_DANMAKU_WINDOW_MS - 1L, currentTimeMs = nowMs))
+        assertTrue(isWithinLiveDenseDanmakuWindow(showAtTimeMs = nowMs - LIVE_DENSE_DANMAKU_WINDOW_MS, currentTimeMs = nowMs))
+        assertTrue(isWithinLiveDenseDanmakuWindow(showAtTimeMs = nowMs + 50L, currentTimeMs = nowMs))
+    }
+
+    @Test
+    fun `duplicate merger caps vod default 15s window to live realtime ceiling`() {
+        val merger = LiveDanmakuDuplicateMerger()
+        val first = merger.mergeBatch(
+            items = listOf(LiveDanmakuItem(text = "草")),
+            nowMs = 1_000L,
+            enabled = true,
+            windowMs = 15_000L,
+        )
+        assertEquals(listOf("草"), first.map { it.text })
+
+        val suppressed = merger.mergeBatch(
+            items = listOf(LiveDanmakuItem(text = "草")),
+            nowMs = 2_500L,
+            enabled = true,
+            windowMs = 15_000L,
+        )
+        assertTrue(suppressed.isEmpty())
+
+        // 超过直播上限 4s 即放行汇总，不会因点播 15s 默认值长时间静默吞弹幕。
+        val flushed = merger.mergeBatch(
+            items = listOf(LiveDanmakuItem(text = "草")),
+            nowMs = 1_000L + LiveDanmakuDuplicateMerger.MAX_LIVE_WINDOW_MS,
+            enabled = true,
+            windowMs = 15_000L,
+        )
+        assertEquals(listOf("草 ×2"), flushed.map { it.text })
+    }
 }

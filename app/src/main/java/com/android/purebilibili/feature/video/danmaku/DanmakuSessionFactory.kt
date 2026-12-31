@@ -83,6 +83,7 @@ object DanmakuSessionFactory {
         }
         idleManagers.forEach { manager -> retentionScope.launch { manager.release() } }
         sessions.values.forEach { it.manager.trimCachesForBackground(releaseParsedData = releaseParsedData) }
+        clearPureEmoteDanmakuBitmapCache()
     }
 
     private fun releaseIdleSession(playbackIdentity: Any, entry: Entry) {
