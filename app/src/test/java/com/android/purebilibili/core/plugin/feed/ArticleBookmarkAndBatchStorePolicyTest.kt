@@ -58,4 +58,72 @@ class ArticleBookmarkAndBatchStorePolicyTest {
         val regrouped = applyBatchGroup(batchEnabled, setOf("2"), "设计")
         assertEquals(listOf("技术", "设计", "设计"), regrouped.map { it.group })
     }
+
+    @Test
+    fun `category ordering rename merge delete undo move and membership sync behave predictably`() {
+        val feeds = listOf(
+            SavedSubscriptionFeed(id = "1", title = "A", url = "https://a.com/rss", group = "技术"),
+            SavedSubscriptionFeed(id = "2", title = "B", url = "https://b.com/rss", group = "设计"),
+            SavedSubscriptionFeed(id = "3", title = "C", url = "https://c.com/rss", group = ""),
+        )
+        val ordered = resolveOrderedSubscriptionCategories(
+            feedGroups = feeds.map { it.group },
+            savedCategories = listOf("设计", "AI"),
+        )
+        assertEquals(listOf("设计", "AI", "技术"), ordered)
+
+        // Move up/down respects bounds
+        assertEquals(listOf("AI", "设计", "技术"), applyMoveSubscriptionCategory(ordered, "AI", -1))
+        assertEquals(ordered, applyMoveSubscriptionCategory(ordered, "设计", -1))
+
+        // Rename preserves position
+        val (renamedFeeds, renamedCategories, renameResult) = applyRenameSubscriptionCategory(
+            feeds = feeds,
+            categories = ordered,
+            oldName = "技术",
+            newName = "工程",
+        )
+        assertFalse(renameResult.merged)
+        assertEquals(1, renameResult.movedFeedCount)
+        assertEquals(listOf("设计", "AI", "工程"), renamedCategories)
+        assertEquals("工程", renamedFeeds.first { it.id == "1" }.group)
+
+        // Rename into an existing category merges cleanly
+        val (mergedFeeds, mergedCategories, mergeResult) = applyRenameSubscriptionCategory(
+            feeds = renamedFeeds,
+            categories = renamedCategories,
+            oldName = "工程",
+            newName = "设计",
+        )
+        assertTrue(mergeResult.merged)
+        assertEquals(1, mergeResult.movedFeedCount)
+        assertEquals(listOf("设计", "AI"), mergedCategories)
+        assertEquals(listOf("设计", "设计", ""), mergedFeeds.map { it.group })
+
+        // Delete dissolves category without removing feeds, and restore brings back both order and feeds
+        val (afterDeleteFeeds, afterDeleteCategories, snapshot) = applyDeleteSubscriptionCategory(
+            feeds = mergedFeeds,
+            categories = mergedCategories,
+            name = "设计",
+        )
+        assertEquals(listOf("AI"), afterDeleteCategories)
+        assertEquals(listOf("", "", ""), afterDeleteFeeds.map { it.group })
+        assertEquals(setOf("1", "2"), snapshot.affectedFeedIds)
+
+        val (restoredFeeds, restoredCategories) = applyRestoreDeletedCategory(
+            feeds = afterDeleteFeeds,
+            categories = afterDeleteCategories,
+            snapshot = snapshot,
+        )
+        assertEquals(listOf("设计", "AI"), restoredCategories)
+        assertEquals(listOf("设计", "设计", ""), restoredFeeds.map { it.group })
+
+        // Membership sync moves newly checked feeds in and unchecked previous members to ungrouped
+        val syncedFeeds = applySetCategoryFeeds(
+            feeds = restoredFeeds,
+            category = "设计",
+            selectedFeedIds = setOf("2", "3"),
+        )
+        assertEquals(listOf("", "设计", "设计"), syncedFeeds.map { it.group })
+    }
 }

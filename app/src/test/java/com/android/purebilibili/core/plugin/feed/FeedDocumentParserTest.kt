@@ -432,5 +432,147 @@ class FeedDocumentParserTest {
         assertFalse(isLikelyFeedAvatarOrBadgeUrl("https://example.com/real-cover.jpg"))
     }
 
+    @Test
+    fun `xml declared with GBK encoding parses Chinese text without mojibake`() {
+        val xml = """
+            <?xml version="1.0" encoding="GBK"?>
+            <rss version="2.0">
+              <channel>
+                <title>中文订阅源</title>
+                <item>
+                  <title>测试文章标题</title>
+                  <link>https://example.com/gbk</link>
+                  <description>这是一段包含中文的摘要内容</description>
+                </item>
+              </channel>
+            </rss>
+        """.trimIndent()
+        val feed = parseFeedDocument(xml, sourceId = "s:gbk", sourceTitle = "fallback")
+        assertEquals("中文订阅源", feed.title)
+        assertEquals("测试文章标题", feed.items.single().title)
+        assertEquals("这是一段包含中文的摘要内容", feed.items.single().summary)
+    }
+
+    @Test
+    fun `decodeHtmlBytes respects meta charset when HTTP header omits charset`() {
+        val gbkCharset = java.nio.charset.Charset.forName("GBK")
+        val html = """<html><head><meta charset="gbk"><title>中文标题</title></head><body><p>正文内容</p></body></html>"""
+        val decoded = decodeHtmlBytes(html.toByteArray(gbkCharset), headerCharset = null)
+        assertTrue(decoded.contains("中文标题"))
+        assertTrue(decoded.contains("正文内容"))
+
+        val utf8Html = """<html><head><meta charset="gbk"></head><body><p>优先使用响应头编码</p></body></html>"""
+        val decodedWithHeader = decodeHtmlBytes(utf8Html.toByteArray(Charsets.UTF_8), headerCharset = Charsets.UTF_8)
+        assertTrue(decodedWithHeader.contains("优先使用响应头编码"))
+    }
+
+    @Test
+    fun `auto refresh skips fresh sources and only fetches due or uncached sources`() {
+        val now = 1_000_000L
+        val freshSource = FeedSource(id = "s1", title = "A", url = "https://a.example/rss")
+        val staleSource = FeedSource(id = "s2", title = "B", url = "https://b.example/rss")
+        val newSource = FeedSource(id = "s3", title = "C", url = "https://c.example/rss")
+        val uncachedSource = FeedSource(id = "s4", title = "D", url = "https://d.example/rss")
+        val validators = mapOf(
+            freshSource.url to FeedConditionalValidators(etag = "e1", lastFetchedAtMs = now - 30_000L),
+            staleSource.url to FeedConditionalValidators(etag = "e2", lastFetchedAtMs = now - AUTO_FEED_REFRESH_INTERVAL_MS - 1L),
+            uncachedSource.url to FeedConditionalValidators(etag = "e4", lastFetchedAtMs = now - EMPTY_SOURCE_RETRY_INTERVAL_MS - 1L),
+        )
+        val cached = listOf(
+            sampleItem("1").copy(sourceId = "s1"),
+            sampleItem("2").copy(sourceId = "s2"),
+        )
+
+        val autoDue = selectSourcesDueForRefresh(
+            sources = listOf(freshSource, staleSource, newSource, uncachedSource),
+            validators = validators,
+            cachedItems = cached,
+            nowMs = now,
+            manualRefresh = false,
+        )
+        assertEquals(listOf("s2", "s3", "s4"), autoDue.map { it.id })
+
+        val manualDue = selectSourcesDueForRefresh(
+            sources = listOf(freshSource, staleSource, newSource, uncachedSource),
+            validators = validators,
+            cachedItems = cached,
+            nowMs = now,
+            manualRefresh = true,
+        )
+        assertEquals(listOf("s1", "s2", "s3", "s4"), manualDue.map { it.id })
+
+        val effectiveValidators = resolveEffectiveFeedValidators(
+            sources = listOf(freshSource, staleSource, uncachedSource),
+            validators = validators,
+            cachedItems = cached,
+        )
+        assertEquals(setOf(freshSource.url, staleSource.url), effectiveValidators.keys)
+        assertNull(effectiveValidators[uncachedSource.url])
+
+        val failedSource = FeedSource(id = "s5", title = "Dead", url = "https://dead.example/rss")
+        val failedValidators = validators + (
+            failedSource.url to FeedConditionalValidators(
+                lastFetchedAtMs = 0L,
+                lastFailedAtMs = now - 30_000L,
+            )
+        )
+        val autoWithFailed = selectSourcesDueForRefresh(
+            sources = listOf(failedSource),
+            validators = failedValidators,
+            cachedItems = emptyList(),
+            nowMs = now,
+            manualRefresh = false,
+        )
+        assertEquals(emptyList(), autoWithFailed)
+        val manualWithFailed = selectSourcesDueForRefresh(
+            sources = listOf(failedSource),
+            validators = failedValidators,
+            cachedItems = emptyList(),
+            nowMs = now,
+            manualRefresh = true,
+        )
+        assertEquals(listOf("s5"), manualWithFailed.map { it.id })
+    }
+
+    @Test
+    fun `trimCachedFeedItems keeps at least floor items for low-frequency sources beyond 22 feeds`() {
+        val allItems = (1..30).flatMap { sourceIdx ->
+            (1..10).map { itemIdx ->
+                sampleItem("item-$sourceIdx-$itemIdx").copy(
+                    sourceId = "s$sourceIdx",
+                    // 源 1..20 是高频新文章，源 21..30 是较老的低频源
+                    publishedEpochSec = if (sourceIdx <= 20) 10_000L - itemIdx else 1_000L - itemIdx,
+                )
+            }
+        }
+        val merged = mergeCachedFeedItems(
+            cached = emptyList(),
+            fresh = allItems,
+            enabledSourceIds = (1..30).map { "s$it" }.toSet(),
+        )
+        val trimmed = trimCachedFeedItems(merged)
+        val survivingSources = trimmed.map { it.sourceId }.toSet()
+        assertEquals(30, survivingSources.size)
+        assertTrue(trimmed.size <= 180)
+    }
+
+    @Test
+    fun `feed fetch concurrency scales up for large batches and interleaves hosts`() {
+        assertEquals(2, resolveFeedFetchConcurrency(2))
+        assertEquals(8, resolveFeedFetchConcurrency(10))
+        assertEquals(12, resolveFeedFetchConcurrency(30))
+        assertEquals(16, resolveFeedFetchConcurrency(200))
+
+        val sources = listOf(
+            FeedSource("1", "R1", "https://rsshub.app/a"),
+            FeedSource("2", "R2", "https://rsshub.app/b"),
+            FeedSource("3", "R3", "https://rsshub.app/c"),
+            FeedSource("4", "G1", "https://github.com/a"),
+            FeedSource("5", "B1", "https://blog.example.com/rss"),
+        )
+        val ordered = interleaveFeedSourcesByHost(sources)
+        assertEquals(listOf("1", "4", "5", "2", "3"), ordered.map { it.id })
+    }
+
     private fun sourceIdEpoch(): Long = parseFeedTime("2026-09-22T08:00:00Z")!!
 }

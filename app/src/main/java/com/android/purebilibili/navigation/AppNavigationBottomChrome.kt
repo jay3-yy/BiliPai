@@ -359,12 +359,18 @@ internal fun AppNavigationBottomBarDock(
                                     sourceRoute = nowPlayingSourceRoute,
                                     handoff = audioNowPlayingHandoff,
                                     onExpand = { hasRecordedSource ->
+                                        val shouldAutoPlayOnExpand = resolveAudioNowPlayingBarExpandAutoPlay(
+                                            isPlaying = playbackManager.isPlaying,
+                                            playWhenReady = playbackManager.activeMediaPlayer?.playWhenReady == true,
+                                            isPlayerActive = playbackManager.isActive || playbackManager.isRemoteAudioActive,
+                                        )
                                         val expandRoute = resolveAudioNowPlayingBarExpandRoute(
                                             opensAudioMode = audioNowPlayingBarOpensAudioMode,
                                             bvid = audioNowPlayingItem.bvid,
                                             cid = audioNowPlayingItem.cid,
                                             coverUrl = audioNowPlayingItem.cover,
                                             title = audioNowPlayingItem.title,
+                                            autoPlay = shouldAutoPlayOnExpand,
                                         )
                                         val expandsToAudioMode = audioNowPlayingBarOpensAudioMode ||
                                             com.android.purebilibili.core.store.isLocalAudioId(audioNowPlayingItem.bvid)
@@ -781,12 +787,18 @@ internal fun AppNavigationIndependentAudioNowPlayingHost(
                 sourceRoute = nowPlayingSourceRoute,
                 handoff = audioNowPlayingHandoff,
                 onExpand = { hasRecordedSource ->
+                    val shouldAutoPlayOnExpand = resolveAudioNowPlayingBarExpandAutoPlay(
+                        isPlaying = playbackManager.isPlaying,
+                        playWhenReady = playbackManager.activeMediaPlayer?.playWhenReady == true,
+                        isPlayerActive = playbackManager.isActive || playbackManager.isRemoteAudioActive,
+                    )
                     val expandRoute = resolveAudioNowPlayingBarExpandRoute(
                         opensAudioMode = audioNowPlayingBarOpensAudioMode,
                         bvid = audioNowPlayingItem.bvid,
                         cid = audioNowPlayingItem.cid,
                         coverUrl = audioNowPlayingItem.cover,
                         title = audioNowPlayingItem.title,
+                        autoPlay = shouldAutoPlayOnExpand,
                     )
                     val expandsToAudioMode = audioNowPlayingBarOpensAudioMode ||
                         com.android.purebilibili.core.store.isLocalAudioId(audioNowPlayingItem.bvid)

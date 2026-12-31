@@ -2,6 +2,7 @@ package com.android.purebilibili.core.plugin.feed
 
 import com.android.purebilibili.core.network.buildAppDns
 import okhttp3.Authenticator
+import okhttp3.ConnectionPool
 import okhttp3.CookieJar
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
@@ -22,6 +23,7 @@ internal fun createPublicContentHttpClient(): OkHttpClient = OkHttpClient.Builde
     .cookieJar(CookieJar.NO_COOKIES)
     .authenticator(Authenticator.NONE)
     .proxyAuthenticator(Authenticator.NONE)
+    .connectionPool(ConnectionPool(16, 2, TimeUnit.MINUTES))
     .connectTimeout(6, TimeUnit.SECONDS)
     .readTimeout(8, TimeUnit.SECONDS)
     .callTimeout(8, TimeUnit.SECONDS)

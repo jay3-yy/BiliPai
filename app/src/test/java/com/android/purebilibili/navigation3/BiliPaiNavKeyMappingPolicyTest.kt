@@ -446,4 +446,68 @@ class BiliPaiNavKeyMappingPolicyTest {
         assertEquals(false, isCardReturnTargetNavKey(BiliPaiNavKey.VideoDetail("BV1")))
         assertEquals(false, isCardReturnTargetNavKey(BiliPaiNavKey.Settings))
     }
+
+    @Test
+    fun audioNowPlayingBarExpandRoutePreservesPlayPauseState() {
+        assertEquals(
+            true,
+            com.android.purebilibili.navigation.resolveAudioNowPlayingBarExpandAutoPlay(
+                isPlaying = true,
+                playWhenReady = true,
+                isPlayerActive = true,
+            ),
+        )
+        assertEquals(
+            true,
+            com.android.purebilibili.navigation.resolveAudioNowPlayingBarExpandAutoPlay(
+                isPlaying = false,
+                playWhenReady = true,
+                isPlayerActive = true,
+            ),
+        )
+        assertEquals(
+            false,
+            com.android.purebilibili.navigation.resolveAudioNowPlayingBarExpandAutoPlay(
+                isPlaying = false,
+                playWhenReady = false,
+                isPlayerActive = true,
+            ),
+        )
+        assertEquals(
+            false,
+            com.android.purebilibili.navigation.resolveAudioNowPlayingBarExpandAutoPlay(
+                isPlaying = true,
+                playWhenReady = true,
+                isPlayerActive = false,
+            ),
+        )
+
+        val pausedRoute = com.android.purebilibili.navigation.resolveAudioNowPlayingBarExpandRoute(
+            opensAudioMode = false,
+            bvid = "BV1test123",
+            cid = 99L,
+            coverUrl = "https://example.com/cover.jpg",
+            title = "Paused Video",
+            autoPlay = false,
+        )
+        val pausedKey = assertIs<BiliPaiNavKey.VideoDetail>(legacyRouteToBiliPaiNavKey(pausedRoute))
+        assertEquals(false, pausedKey.initialAutoPlay)
+        assertEquals(pausedKey, legacyRouteToBiliPaiNavKey(pausedKey.toLegacyRoute()))
+
+        val playingRoute = com.android.purebilibili.navigation.resolveAudioNowPlayingBarExpandRoute(
+            opensAudioMode = false,
+            bvid = "BV1test123",
+            cid = 99L,
+            coverUrl = "https://example.com/cover.jpg",
+            title = "Playing Video",
+            autoPlay = true,
+        )
+        val playingKey = assertIs<BiliPaiNavKey.VideoDetail>(legacyRouteToBiliPaiNavKey(playingRoute))
+        assertEquals(true, playingKey.initialAutoPlay)
+        assertEquals(playingKey, legacyRouteToBiliPaiNavKey(playingKey.toLegacyRoute()))
+
+        val defaultKey = BiliPaiNavKey.VideoDetail(bvid = "BV1default", cid = 1L)
+        assertEquals(null, defaultKey.initialAutoPlay)
+        assertEquals(defaultKey, legacyRouteToBiliPaiNavKey(defaultKey.toLegacyRoute()))
+    }
 }

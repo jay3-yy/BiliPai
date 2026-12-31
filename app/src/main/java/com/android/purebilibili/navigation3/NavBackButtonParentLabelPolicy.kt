@@ -124,6 +124,7 @@ internal fun resolveLocalizedParentBackLabelText(
     is BiliPaiNavKey.Bangumi -> context.getString(R.string.nav_back_label_bangumi)
     is BiliPaiNavKey.BangumiDetail -> context.getString(R.string.nav_back_label_detail)
     is BiliPaiNavKey.ArticleDetail -> context.getString(R.string.nav_back_label_article)
+    is BiliPaiNavKey.SubscriptionArticle -> context.getString(R.string.bottom_nav_subscriptions)
     is BiliPaiNavKey.DynamicDetail -> context.getString(R.string.nav_back_label_dynamic)
     is BiliPaiNavKey.Web -> context.getString(R.string.nav_back_label_web)
     else -> null

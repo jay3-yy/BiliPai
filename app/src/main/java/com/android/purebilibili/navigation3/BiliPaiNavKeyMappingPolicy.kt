@@ -109,6 +109,7 @@ private fun BiliPaiNavKey.toSettingsLegacyRoute(): String? = when (this) {
     BiliPaiNavKey.PluginSkinCatalog,
     BiliPaiNavKey.ContentFilterHistory -> routeBase
     is BiliPaiNavKey.JsPluginContent -> ScreenRoutes.JsPluginContent.createRoute(pluginId)
+    is BiliPaiNavKey.BpxChannel -> ScreenRoutes.BpxChannel.createRoute(extensionId, mountId)
     is BiliPaiNavKey.ExternalMedia -> ScreenRoutes.ExternalMedia.createRoute(launchId)
     BiliPaiNavKey.BottomBarSettings -> ScreenRoutes.BottomBarSettings.route
     BiliPaiNavKey.SettingsShare -> ScreenRoutes.SettingsShare.route
@@ -209,9 +210,11 @@ private fun BiliPaiNavKey.toMediaLegacyRoute(): String? = when (this) {
         suppressPortraitAutoEnter = suppressPortraitAutoEnter,
         initialVertical = initialVertical,
         directPortraitEntry = directPortraitEntry,
+        autoPlay = initialAutoPlay,
     )
     is BiliPaiNavKey.ArticleCollection -> ScreenRoutes.ArticleCollection.createRoute(collectionId, title, currentArticleId)
     is BiliPaiNavKey.ArticleDetail -> ScreenRoutes.ArticleDetail.createRoute(articleId, title, commentRootRpid, commentTargetRpid)
+    is BiliPaiNavKey.SubscriptionArticle -> "subscription_article/${encodeRouteValue(articleKey)}"
     is BiliPaiNavKey.DynamicDetail -> ScreenRoutes.DynamicDetail.createRoute(
         dynamicId = dynamicId,
         commentRootRpid = commentRootRpid,
@@ -278,6 +281,12 @@ internal fun legacyRouteToBiliPaiNavKey(route: String?): BiliPaiNavKey {
         normalized == BiliPaiNavKey.ContentFilterHistory.routeBase -> BiliPaiNavKey.ContentFilterHistory
         segments.firstOrNull() == "js_plugin" && segments.size >= 2 -> {
             BiliPaiNavKey.JsPluginContent(pluginId = decodeRouteValue(segments[1]))
+        }
+        segments.firstOrNull() == "bpx_channel" && segments.size >= 2 -> {
+            BiliPaiNavKey.BpxChannel(
+                extensionId = decodeRouteValue(segments[1]),
+                mountId = segments.getOrNull(2)?.let(::decodeRouteValue) ?: "main",
+            )
         }
         segments.firstOrNull() == "external_media" && segments.size >= 2 -> {
             BiliPaiNavKey.ExternalMedia(launchId = decodeRouteValue(segments[1]))
@@ -445,6 +454,7 @@ internal fun legacyRouteToBiliPaiNavKey(route: String?): BiliPaiNavKey {
                 coverUrl = query["cover"].orEmpty(),
                 linkStartPositionMs = query["linkStartPositionMs"]?.toLongOrNull()?.takeIf { it >= 0L },
                 suppressPortraitAutoEnter = query["suppressPortraitAutoEnter"]?.toBooleanStrictOrNull() ?: false,
+                initialAutoPlay = query["autoPlay"]?.toBooleanStrictOrNull(),
                 startAudio = query["startAudio"]?.toBooleanStrictOrNull() ?: false,
                 autoPortrait = query["autoPortrait"]?.toBooleanStrictOrNull() ?: false,
                 fullscreen = query["fullscreen"]?.toBooleanStrictOrNull() ?: false,

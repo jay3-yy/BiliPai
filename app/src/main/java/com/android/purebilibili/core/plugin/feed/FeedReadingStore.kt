@@ -45,6 +45,28 @@ internal fun updateReadKeys(keys: List<String>, key: String, read: Boolean): Lis
 private const val MAX_CACHED_FEED_ITEMS = 180
 private const val PER_SOURCE_FLOOR_ITEMS = 8
 
+internal fun trimCachedFeedItems(
+    sortedItems: List<ParsedFeedItem>,
+    maxItems: Int = MAX_CACHED_FEED_ITEMS,
+    perSourceFloor: Int = PER_SOURCE_FLOOR_ITEMS,
+): List<ParsedFeedItem> {
+    if (sortedItems.size <= maxItems) return sortedItems
+    val bySource = sortedItems.groupBy { it.sourceId }
+    val effectiveFloor = (maxItems / bySource.size.coerceAtLeast(1))
+        .coerceIn(1, perSourceFloor)
+    // 先为每个启用的订阅源保留最近若干条，避免单个高频源挤光低频博客；
+    // 源数特别多时动态调低每源保底，且至少每源保留 1 条，避免存盘时把低频源全部截断。
+    val guaranteed = bySource.values.flatMap { it.take(effectiveFloor) }
+    val guaranteedKeys = guaranteed.mapTo(HashSet(), ::feedItemKey)
+    val remaining = (maxItems - guaranteed.size).coerceAtLeast(0)
+    val extra = sortedItems.filterNot { feedItemKey(it) in guaranteedKeys }.take(remaining)
+    return (guaranteed + extra)
+        .sortedWith(
+            compareBy<ParsedFeedItem> { it.publishedEpochSec == null }
+                .thenByDescending { it.publishedEpochSec ?: 0L },
+        )
+}
+
 internal fun mergeCachedFeedItems(
     cached: List<ParsedFeedItem>,
     fresh: List<ParsedFeedItem>,
@@ -57,31 +79,41 @@ internal fun mergeCachedFeedItems(
             compareBy<ParsedFeedItem> { it.publishedEpochSec == null }
                 .thenByDescending { it.publishedEpochSec ?: 0L },
         )
-    if (deduped.size <= MAX_CACHED_FEED_ITEMS) return deduped
-    // 先为每个启用的订阅源保留最近若干条，避免单个高频源挤光低频博客。
-    val guaranteed = deduped.groupBy { it.sourceId }
-        .values
-        .flatMap { it.take(PER_SOURCE_FLOOR_ITEMS) }
-    val guaranteedKeys = guaranteed.mapTo(HashSet(), ::feedItemKey)
-    val remaining = (MAX_CACHED_FEED_ITEMS - guaranteed.size).coerceAtLeast(0)
-    val extra = deduped.filterNot { feedItemKey(it) in guaranteedKeys }.take(remaining)
-    return (guaranteed + extra)
-        .sortedWith(
-            compareBy<ParsedFeedItem> { it.publishedEpochSec == null }
-                .thenByDescending { it.publishedEpochSec ?: 0L },
-        )
+    return trimCachedFeedItems(deduped)
 }
 
 object FeedReadingStore {
     private val json = Json { ignoreUnknownKeys = true }
     private val mutex = Mutex()
     private val progressMutex = Mutex()
+    // 进程内记录“已尝试抓取原文但结果并未比现有内容更长”的文章键，避免重复进文反复联网。
+    private val bodyFetchNoImprovementKeys = LinkedHashSet<String>()
+
+    fun hasBodyFetchNoImprovement(key: String): Boolean = synchronized(bodyFetchNoImprovementKeys) {
+        key in bodyFetchNoImprovementKeys
+    }
+
+    fun markBodyFetchNoImprovement(key: String) = synchronized(bodyFetchNoImprovementKeys) {
+        bodyFetchNoImprovementKeys.remove(key)
+        bodyFetchNoImprovementKeys.add(key)
+        while (bodyFetchNoImprovementKeys.size > 200) {
+            val iterator = bodyFetchNoImprovementKeys.iterator()
+            if (iterator.hasNext()) {
+                iterator.next()
+                iterator.remove()
+            }
+        }
+    }
+
+    fun clearBodyFetchNoImprovement(key: String) = synchronized(bodyFetchNoImprovementKeys) {
+        bodyFetchNoImprovementKeys.remove(key)
+    }
 
     suspend fun load(context: Context): FeedReadingSnapshot = lockedIo { read(context) }
 
     suspend fun saveItems(context: Context, items: List<ParsedFeedItem>) = lockedIo {
         val previous = read(context)
-        val compact = items.take(MAX_CACHED_FEED_ITEMS).map { item ->
+        val compact = trimCachedFeedItems(items).map { item ->
             if (item.htmlContent.length > 40_000) item.copy(htmlContent = item.summary) else item
         }
         write(context, previous.copy(items = compact))

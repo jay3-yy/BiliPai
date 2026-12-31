@@ -216,6 +216,15 @@ internal sealed interface BiliPaiNavKey : NavKey {
     }
 
     @Serializable
+    data class BpxChannel(
+        val extensionId: String,
+        val mountId: String = "main",
+    ) : BiliPaiNavKey {
+        override val routeBase: String = "bpx_channel"
+        override val wallpaperZone: WallpaperPageZone get() = WallpaperPageZone.BROWSING
+    }
+
+    @Serializable
     data class ExternalMedia(
         val launchId: String
     ) : BiliPaiNavKey {
@@ -654,6 +663,7 @@ internal sealed interface BiliPaiNavKey : NavKey {
         val title: String = "",
         val linkStartPositionMs: Long? = null,
         val suppressPortraitAutoEnter: Boolean = false,
+        val initialAutoPlay: Boolean? = null,
     ) : BiliPaiNavKey {
         override val routeBase: String = "video"
         override val wallpaperZone: WallpaperPageZone get() = WallpaperPageZone.EXCLUDED
@@ -677,6 +687,14 @@ internal sealed interface BiliPaiNavKey : NavKey {
         val commentTargetRpid: Long = 0L,
     ) : BiliPaiNavKey {
         override val routeBase: String = "article"
+        override val wallpaperZone: WallpaperPageZone get() = WallpaperPageZone.DETAIL
+    }
+
+    @Serializable
+    data class SubscriptionArticle(
+        val articleKey: String,
+    ) : BiliPaiNavKey {
+        override val routeBase: String = "subscription_article"
         override val wallpaperZone: WallpaperPageZone get() = WallpaperPageZone.DETAIL
     }
 

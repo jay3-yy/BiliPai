@@ -76,16 +76,29 @@ internal fun isVideoDetailRoute(route: String?): Boolean {
     return route?.startsWith("${VideoRoute.base}/") == true
 }
 
+internal fun resolveAudioNowPlayingBarExpandAutoPlay(
+    isPlaying: Boolean,
+    playWhenReady: Boolean,
+    isPlayerActive: Boolean,
+): Boolean = isPlayerActive && (isPlaying || playWhenReady)
+
 internal fun resolveAudioNowPlayingBarExpandRoute(
     opensAudioMode: Boolean,
     bvid: String,
     cid: Long,
     coverUrl: String,
     title: String,
+    autoPlay: Boolean? = null,
 ): String = if (opensAudioMode || com.android.purebilibili.core.store.isLocalAudioId(bvid)) {
     ScreenRoutes.AudioMode.createRoute(bvid = bvid, cid = cid)
 } else {
-    VideoRoute.createRoute(bvid = bvid, cid = cid, coverUrl = coverUrl, title = title)
+    VideoRoute.createRoute(
+        bvid = bvid,
+        cid = cid,
+        coverUrl = coverUrl,
+        title = title,
+        autoPlay = autoPlay,
+    )
 }
 
 internal fun shouldEnableVideoDetailSharedTransition(

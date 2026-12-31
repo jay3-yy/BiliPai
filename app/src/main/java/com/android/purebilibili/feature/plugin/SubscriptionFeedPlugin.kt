@@ -41,6 +41,7 @@ import com.android.purebilibili.core.plugin.feed.FeedReadingStore
 import com.android.purebilibili.core.plugin.feed.SavedSubscriptionFeed
 import com.android.purebilibili.core.plugin.feed.SubscriptionFeedStore
 import com.android.purebilibili.core.plugin.feed.buildSubscriptionOpml
+import com.android.purebilibili.core.plugin.feed.resolveOrderedSubscriptionCategories
 import com.android.purebilibili.core.plugin.feed.resolveSubscriptionCandidate
 import com.android.purebilibili.core.ui.AppAlertDialog
 import com.android.purebilibili.core.ui.AppDialogAction
@@ -55,6 +56,8 @@ import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.core.ui.components.AppSwitch
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
+import com.android.purebilibili.feature.home.subscription.SubscriptionCategoryInputSection
+import com.android.purebilibili.feature.home.subscription.SubscriptionCategoryManagerSheet
 import com.android.purebilibili.feature.home.subscription.computeSubscriptionGroupSummaries
 import com.android.purebilibili.plugin.sdk.PluginCapability
 import com.android.purebilibili.plugin.sdk.PluginCapabilityManifest
@@ -99,6 +102,7 @@ private fun SubscriptionFeedSettings(modifier: Modifier = Modifier) {
     val revision by SubscriptionFeedStore.revision.collectAsStateWithLifecycle()
     var title by remember { mutableStateOf("") }
     var url by remember { mutableStateOf("") }
+    var addGroup by remember { mutableStateOf("") }
     var importText by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var adding by remember { mutableStateOf(false) }
@@ -107,11 +111,18 @@ private fun SubscriptionFeedSettings(modifier: Modifier = Modifier) {
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var confirmBatchDelete by remember { mutableStateOf(false) }
     var batchGroupDialogVisible by remember { mutableStateOf(false) }
+    var categoryManagerVisible by remember { mutableStateOf(false) }
     var editingFeed by remember { mutableStateOf<SavedSubscriptionFeed?>(null) }
     var feedFilterQuery by remember { mutableStateOf("") }
     var selectedManageGroup by remember { mutableStateOf<String?>(null) }
     var feeds by remember { mutableStateOf<List<SavedSubscriptionFeed>>(emptyList()) }
-    val groupSummaries = remember(feeds) { computeSubscriptionGroupSummaries(feeds) }
+    var savedCategories by remember { mutableStateOf<List<String>>(emptyList()) }
+    val existingCategories = remember(feeds, savedCategories) {
+        resolveOrderedSubscriptionCategories(feeds.map { it.group }, savedCategories)
+    }
+    val groupSummaries = remember(feeds, savedCategories) {
+        computeSubscriptionGroupSummaries(feeds, savedCategories)
+    }
     val hasNamedGroups = remember(groupSummaries) { groupSummaries.any { it.group.isNotEmpty() } }
     val displayedFeeds = remember(feeds, feedFilterQuery, selectedManageGroup) {
         val q = feedFilterQuery.trim()
@@ -126,6 +137,7 @@ private fun SubscriptionFeedSettings(modifier: Modifier = Modifier) {
     }
     LaunchedEffect(revision) {
         feeds = SubscriptionFeedStore.list(context)
+        savedCategories = SubscriptionFeedStore.listCategories(context)
     }
     LaunchedEffect(feeds, groupSummaries) {
         selectedIds = selectedIds.intersect(feeds.map { it.id }.toSet())
@@ -209,6 +221,13 @@ private fun SubscriptionFeedSettings(modifier: Modifier = Modifier) {
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
         )
+        SubscriptionCategoryInputSection(
+            value = addGroup,
+            onValueChange = { addGroup = it },
+            existingCategories = existingCategories,
+            labelText = stringResource(R.string.w8h_sub_group_label),
+            placeholderText = stringResource(R.string.w15_sub_group_example),
+        )
         AppButton(
             onClick = {
                 adding = true
@@ -216,13 +235,14 @@ private fun SubscriptionFeedSettings(modifier: Modifier = Modifier) {
                     try {
                         val result = withContext(Dispatchers.IO) {
                             resolveSubscriptionCandidate(url, title).mapCatching { candidate ->
-                                SubscriptionFeedStore.add(context, candidate.title, candidate.url).getOrThrow()
+                                SubscriptionFeedStore.add(context, candidate.title, candidate.url, addGroup).getOrThrow()
                                 candidate
                             }
                         }
                         result.onSuccess { candidate ->
                             title = ""
                             url = ""
+                            addGroup = ""
                             error = if (candidate.discoveredFromPage) {
                                 context.getString(R.string.w15_sub_added_discovered_fmt, candidate.title)
                             } else {
@@ -316,9 +336,14 @@ private fun SubscriptionFeedSettings(modifier: Modifier = Modifier) {
                                 text = stringResource(R.string.w15_sub_opml_groups),
                                 style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                             )
-                            if (selectedManageGroup != null) {
-                                AppTextButton(onClick = { selectedManageGroup = null }) {
-                                    AppText(stringResource(R.string.w15_sub_view_all_groups))
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                if (selectedManageGroup != null) {
+                                    AppTextButton(onClick = { selectedManageGroup = null }) {
+                                        AppText(stringResource(R.string.w15_sub_view_all_groups))
+                                    }
+                                }
+                                AppTextButton(onClick = { categoryManagerVisible = true }) {
+                                    AppText(stringResource(R.string.w8h_sub_cat_manage))
                                 }
                             }
                         }
@@ -396,10 +421,17 @@ private fun SubscriptionFeedSettings(modifier: Modifier = Modifier) {
                     else stringResource(R.string.w15_sub_added_count_fmt, feeds.size),
                     color = AppContentColors.secondaryText(),
                 )
-                AppTextButton(onClick = {
-                    selecting = !selecting
-                    selectedIds = emptySet()
-                }) { AppText(stringResource(if (selecting) R.string.w15_cancel else R.string.w15_batch_manage)) }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (!hasNamedGroups && !selecting) {
+                        AppTextButton(onClick = { categoryManagerVisible = true }) {
+                            AppText(stringResource(R.string.w8h_sub_cat_manage))
+                        }
+                    }
+                    AppTextButton(onClick = {
+                        selecting = !selecting
+                        selectedIds = emptySet()
+                    }) { AppText(stringResource(if (selecting) R.string.w15_cancel else R.string.w15_batch_manage)) }
+                }
             }
             if (selecting) {
                 Row(
@@ -544,13 +576,12 @@ private fun SubscriptionFeedSettings(modifier: Modifier = Modifier) {
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    AppOutlinedTextField(
+                    SubscriptionCategoryInputSection(
                         value = groupInput,
                         onValueChange = { groupInput = it },
+                        existingCategories = existingCategories,
                         labelText = stringResource(R.string.w15_sub_group_hint_label),
                         placeholderText = stringResource(R.string.w15_sub_group_example),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
                     )
                     editError?.let { msg ->
                         AppText(
@@ -594,13 +625,12 @@ private fun SubscriptionFeedSettings(modifier: Modifier = Modifier) {
             onDismissRequest = { batchGroupDialogVisible = false },
             title = { AppText(stringResource(R.string.w15_sub_batch_group_title)) },
             text = {
-                AppOutlinedTextField(
+                SubscriptionCategoryInputSection(
                     value = batchGroupInput,
                     onValueChange = { batchGroupInput = it },
+                    existingCategories = existingCategories,
                     labelText = stringResource(R.string.w15_sub_batch_group_label),
                     placeholderText = stringResource(R.string.w15_sub_group_example),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
                 )
             },
             confirmButton = {
@@ -615,6 +645,21 @@ private fun SubscriptionFeedSettings(modifier: Modifier = Modifier) {
             },
             dismissButton = {
                 AppDialogAction(onClick = { batchGroupDialogVisible = false }) { AppText(stringResource(R.string.w15_cancel)) }
+            },
+        )
+    }
+    if (categoryManagerVisible) {
+        SubscriptionCategoryManagerSheet(
+            onDismiss = { categoryManagerVisible = false },
+            onCategoryRenamed = { oldName, newName ->
+                if (selectedManageGroup == oldName) {
+                    selectedManageGroup = newName
+                }
+            },
+            onCategoryDeleted = { deletedName ->
+                if (selectedManageGroup == deletedName) {
+                    selectedManageGroup = null
+                }
             },
         )
     }

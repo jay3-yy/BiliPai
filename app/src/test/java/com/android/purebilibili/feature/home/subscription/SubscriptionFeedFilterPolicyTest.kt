@@ -122,6 +122,19 @@ class SubscriptionFeedFilterPolicyTest {
             openedKey = null,
         )
         assertEquals(listOf(a2), unreadTech)
+
+        val retainedAfterReturn = filterSubscriptionFeedItems(
+            items = items,
+            sources = sources,
+            selectedGroup = "技术",
+            selectedSourceId = null,
+            unreadOnly = true,
+            searchQuery = "",
+            readKeys = readKeys,
+            openedKey = null,
+            retainedReadKeys = setOf(feedItemKey(a1)),
+        )
+        assertEquals(listOf(a1, a2), retainedAfterReturn)
     }
 
     @Test
@@ -137,6 +150,45 @@ class SubscriptionFeedFilterPolicyTest {
         assertEquals(1, summaries[0].enabledCount)
         assertFalse(summaries[0].allEnabled)
         assertTrue(summaries[1].allEnabled)
+
+        val orderedWithEmpty = computeSubscriptionGroupSummaries(
+            feeds = feeds,
+            savedCategories = listOf("AI", "技术"),
+        )
+        assertEquals(listOf("AI", "技术", ""), orderedWithEmpty.map { it.group })
+        assertEquals(0, orderedWithEmpty[0].totalCount)
+    }
+
+    @Test
+    fun `category chip items preserve saved order include empty categories and validate selected group on sync`() {
+        val sources = listOf(
+            sampleSource("s1", "Tech1", group = "技术"),
+            sampleSource("s2", "Life", group = ""),
+        )
+        val chips = buildSubscriptionCategoryChipItems(
+            sources = sources,
+            savedCategories = listOf("AI", "技术"),
+            unreadByGroup = mapOf("技术" to 4, "" to 2),
+            totalUnread = 6,
+        )
+        assertEquals(listOf(null, "AI", "技术", ""), chips.map { it.group })
+        assertEquals(listOf(6, 0, 4, 2), chips.map { it.unreadCount })
+        assertEquals(listOf(2, 0, 1, 1), chips.map { it.sourceCount })
+
+        // Newly created empty category stays selected after sync
+        assertEquals("AI", resolveSelectedGroupAfterSync("AI", sources, listOf("AI", "技术")))
+        // Removed category falls back to null (All)
+        assertEquals(null, resolveSelectedGroupAfterSync("已删", sources, listOf("AI", "技术")))
+        // Ungrouped stays valid only when both named categories and ungrouped sources exist
+        assertEquals("", resolveSelectedGroupAfterSync("", sources, listOf("AI", "技术")))
+        assertEquals(
+            null,
+            resolveSelectedGroupAfterSync(
+                "",
+                listOf(sampleSource("s1", "Tech1", group = "技术")),
+                listOf("技术"),
+            ),
+        )
     }
 
     @Test
@@ -144,5 +196,42 @@ class SubscriptionFeedFilterPolicyTest {
         assertEquals(1, estimateReadingMinutes(0))
         assertEquals(1, estimateReadingMinutes(350))
         assertEquals(2, estimateReadingMinutes(351))
+    }
+
+    @Test
+    fun `subscription ai messages include article or feed context when attached and omit when disabled`() {
+        val article = sampleItem("a1", "s1", title = "深度解析 RSS 缓存", summary = "简短摘要")
+        val articleCtx = SubscriptionAiContext.Article(item = article, plainText = "这是完整的正文内容。")
+        val withArticle = buildSubscriptionAiMessages(
+            question = "总结要点",
+            history = emptyList(),
+            context = articleCtx,
+            attachContext = true,
+        )
+        assertEquals("system", withArticle.first().role)
+        assertTrue(withArticle.first().content.contains("深度解析 RSS 缓存"))
+        assertTrue(withArticle.first().content.contains("这是完整的正文内容。"))
+        assertEquals("总结要点", withArticle.last().content)
+
+        val withoutContext = buildSubscriptionAiMessages(
+            question = "自由提问",
+            history = emptyList(),
+            context = articleCtx,
+            attachContext = false,
+        )
+        assertFalse(withoutContext.first().content.contains("这是完整的正文内容。"))
+
+        val listCtx = SubscriptionAiContext.FeedList(
+            items = listOf(article, sampleItem("a2", "s2", title = "第二篇资讯")),
+            filterLabel = "仅未读",
+        )
+        val withList = buildSubscriptionAiMessages(
+            question = "挑重点",
+            history = emptyList(),
+            context = listCtx,
+            attachContext = true,
+        )
+        assertTrue(withList.first().content.contains("仅未读"))
+        assertTrue(withList.first().content.contains("第二篇资讯"))
     }
 }

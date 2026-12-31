@@ -5,6 +5,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.sync.Semaphore
@@ -14,11 +15,35 @@ import kotlinx.coroutines.withTimeout
 import okhttp3.Request
 import java.io.ByteArrayOutputStream
 import java.nio.charset.Charset
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicReference
 import com.android.purebilibili.R
 import com.android.purebilibili.core.util.localizedString
 
 private const val FEED_BODY_LIMIT_BYTES = 2 * 1024 * 1024
 private const val FEED_REQUEST_TIMEOUT_MS = 10_000L
+private const val FEED_PER_HOST_CONCURRENCY = 2
+private const val FEED_MAX_ITEMS_PER_SOURCE = 30
+private const val FEED_MAX_ITEM_HTML_CHARS = 40_000
+private const val FEED_SNAPSHOT_PUBLISH_INTERVAL_MS = 220L
+private const val ARTICLE_USER_AGENT =
+    "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
+private val htmlMetaCharsetRegex = Regex(
+    """<meta[^>]+charset\s*=\s*["']?\s*([A-Za-z0-9._-]+)""",
+    RegexOption.IGNORE_CASE,
+)
+
+internal fun decodeHtmlBytes(bytes: ByteArray, headerCharset: Charset?): String {
+    val charset = headerCharset ?: detectHtmlMetaCharset(bytes) ?: Charsets.UTF_8
+    return String(bytes, charset).removePrefix("\uFEFF")
+}
+
+private fun detectHtmlMetaCharset(bytes: ByteArray): Charset? {
+    if (bytes.isEmpty()) return null
+    val head = String(bytes, 0, minOf(bytes.size, 4096), Charsets.ISO_8859_1)
+    val declared = htmlMetaCharsetRegex.find(head)?.groupValues?.getOrNull(1)?.trim() ?: return null
+    return runCatching { Charset.forName(declared) }.getOrNull()
+}
 
 internal class NativeArticleRedirect(val targetUrl: String) : java.io.IOException(localizedString(R.string.w17_art_use_native_bili, "此链接应由 B 站原生页面打开"))
 internal class ArticleHttpFailure(val statusCode: Int) : java.io.IOException(localizedString(R.string.w17_art_http_err_fmt, "原文请求失败 $statusCode", statusCode))
@@ -29,8 +54,14 @@ suspend fun fetchArticleHtml(url: String): Result<String> = fetchReadableArticle
 
 suspend fun fetchReadableArticle(url: String): Result<ReadableArticle> = withContext(Dispatchers.IO) {
     val call = if (isHttpFeedUrl(url)) {
-        // 使用 HTTP 客户端的默认标识，避免站点拒绝自定义的阅读器标识。
-        publicContentHttpClient.newCall(Request.Builder().url(url.trim()).build())
+        // 使用通用移动端浏览器标识，避免站点拒绝 OkHttp 默认 UA 或自定义阅读器标识。
+        publicContentHttpClient.newCall(
+            Request.Builder()
+                .url(url.trim())
+                .header("User-Agent", ARTICLE_USER_AGENT)
+                .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                .build()
+        )
     } else null
     if (call == null) return@withContext Result.failure(IllegalArgumentException(localizedString(R.string.w17_art_bad_url, "原文地址无效")))
     runCatching {
@@ -67,8 +98,10 @@ suspend fun fetchReadableArticle(url: String): Result<ReadableArticle> = withCon
                                 output.write(buffer, 0, read)
                             }
                             if (!continuation.isActive) throw kotlinx.coroutines.CancellationException()
-                            val charset = response.body.contentType()?.charset(Charsets.UTF_8) ?: Charsets.UTF_8
-                            val page = output.toString(charset.name())
+                            val page = decodeHtmlBytes(
+                                bytes = output.toByteArray(),
+                                headerCharset = response.body.contentType()?.charset(),
+                            )
                             extractReadableArticle(page, finalUrl.toString())
                                 ?: detectClientRenderedSpaTitle(page)?.let { spaTitle ->
                                     throw InteractiveWebPageUnavailable(finalUrl.toString(), spaTitle)
@@ -147,6 +180,9 @@ suspend fun fetchFeedXmlConditional(
                         lastModified = response.header("Last-Modified"),
                     )
                 }
+            }.onFailure { error ->
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                if (!coroutineContext.isActive) throw kotlinx.coroutines.CancellationException("Feed fetch cancelled", error)
             }
         }
     } catch (_: TimeoutCancellationException) {
@@ -169,61 +205,165 @@ internal fun friendlyFeedError(sourceTitle: String, error: Throwable): String {
     return "$sourceTitle：$reason"
 }
 
+internal fun resolveFeedFetchConcurrency(sourceCount: Int): Int = when {
+    sourceCount <= 0 -> 1
+    sourceCount <= 4 -> sourceCount
+    sourceCount <= 15 -> 8
+    sourceCount <= 47 -> 12
+    else -> 16
+}
+
+/**
+ * 按域名轮询交错排布订阅源，避免同域名源（例如多个 RSSHub 订阅）连续扎堆阻塞队列。
+ */
+internal fun interleaveFeedSourcesByHost(sources: List<FeedSource>): List<FeedSource> {
+    if (sources.size <= 2) return sources
+    val queues = LinkedHashMap<String, ArrayDeque<FeedSource>>()
+    sources.forEach { source ->
+        val host = feedSourceHostKey(source.url)
+        queues.getOrPut(host) { ArrayDeque() }.addLast(source)
+    }
+    if (queues.size <= 1) return sources
+    val result = ArrayList<FeedSource>(sources.size)
+    while (result.size < sources.size) {
+        val iterator = queues.values.iterator()
+        while (iterator.hasNext()) {
+            val queue = iterator.next()
+            val next = queue.removeFirstOrNull()
+            if (next != null) {
+                result.add(next)
+            }
+            if (queue.isEmpty()) {
+                iterator.remove()
+            }
+        }
+    }
+    return result
+}
+
+private fun feedSourceHostKey(url: String): String =
+    runCatching { java.net.URI(url.trim()).host?.lowercase() }.getOrNull().orEmpty().ifBlank { url }
+
+private fun compactParsedSourceItems(items: List<ParsedFeedItem>): List<ParsedFeedItem> {
+    if (items.isEmpty()) return emptyList()
+    val sorted = if (items.size > FEED_MAX_ITEMS_PER_SOURCE) {
+        items.sortedWith(
+            compareBy<ParsedFeedItem> { it.publishedEpochSec == null }
+                .thenByDescending { it.publishedEpochSec ?: 0L },
+        ).take(FEED_MAX_ITEMS_PER_SOURCE)
+    } else {
+        items
+    }
+    return sorted.map { item ->
+        if (item.htmlContent.length > FEED_MAX_ITEM_HTML_CHARS) {
+            item.copy(htmlContent = item.summary)
+        } else {
+            item
+        }
+    }
+}
+
 suspend fun loadFeedSources(
     sources: List<FeedSource>,
     validators: Map<String, FeedConditionalValidators> = emptyMap(),
+    nowMs: () -> Long = System::currentTimeMillis,
     onUpdate: (FeedLoadSnapshot) -> Unit = {},
 ): FeedLoadSnapshot = supervisorScope {
+    if (sources.isEmpty()) {
+        return@supervisorScope FeedLoadSnapshot(
+            items = emptyList(),
+            errors = emptyList(),
+            validators = emptyMap(),
+            completedSources = 0,
+            totalSources = 0,
+            sourceErrors = emptyList(),
+            itemsChanged = false,
+        )
+    }
+    val orderedSources = interleaveFeedSourcesByHost(sources)
     val items = mutableListOf<ParsedFeedItem>()
     val errors = mutableListOf<String>()
     val sourceErrors = mutableListOf<FeedSourceError>()
     val updatedValidators = mutableMapOf<String, FeedConditionalValidators>()
     var completedSources = 0
-    var cachedSortedItems: List<ParsedFeedItem> = emptyList()
-    fun publish(itemsChanged: Boolean): FeedLoadSnapshot {
-        if (itemsChanged) {
-            cachedSortedItems = items.sortedWith(
+    var hasUnpublishedItemChanges = false
+    var lastPublishAtMs = 0L
+    val cachedSortedItems = AtomicReference<List<ParsedFeedItem>>(emptyList())
+
+    fun buildSnapshot(
+        rawItemsCopy: List<ParsedFeedItem>?,
+        errorsCopy: List<String>,
+        sourceErrorsCopy: List<FeedSourceError>,
+        validatorsCopy: Map<String, FeedConditionalValidators>,
+        completed: Int,
+        itemsChanged: Boolean,
+    ): FeedLoadSnapshot {
+        val sorted = if (rawItemsCopy != null) {
+            rawItemsCopy.sortedWith(
                 compareBy<ParsedFeedItem> { it.publishedEpochSec == null }
-                    .thenByDescending { it.publishedEpochSec ?: 0L }
-            )
+                    .thenByDescending { it.publishedEpochSec ?: 0L },
+            ).also { cachedSortedItems.set(it) }
+        } else {
+            cachedSortedItems.get()
         }
         return FeedLoadSnapshot(
-            items = cachedSortedItems,
-            errors = errors.toList(),
-            validators = updatedValidators.toMap(),
-            completedSources = completedSources,
+            items = sorted,
+            errors = errorsCopy,
+            validators = validatorsCopy,
+            completedSources = completed,
             totalSources = sources.size,
-            sourceErrors = sourceErrors.toList(),
+            sourceErrors = sourceErrorsCopy,
             itemsChanged = itemsChanged,
         )
     }
-    val gate = Semaphore(4)
-    sources.map { source ->
+
+    val globalGate = Semaphore(resolveFeedFetchConcurrency(orderedSources.size))
+    val hostGates = ConcurrentHashMap<String, Semaphore>()
+    orderedSources.map { source ->
         async(Dispatchers.IO) {
             val saved = validators[source.url]
-            val outcome = gate.withPermit {
-                fetchFeedXmlConditional(source.url, saved?.etag, saved?.lastModified).mapCatching { result ->
-                    when (result) {
-                        FeedFetchOutcome.NotModified -> null
-                        is FeedFetchOutcome.Modified -> parseFeedDocument(result.xml, source.id, source.title, source.url) to
-                            FeedConditionalValidators(result.etag, result.lastModified)
+            val hostGate = hostGates.computeIfAbsent(feedSourceHostKey(source.url)) {
+                Semaphore(FEED_PER_HOST_CONCURRENCY)
+            }
+            // 先获取单域名许可再进入总并发池，防止同域名源扎堆占满全局并发槽导致其他域名饥饿。
+            val outcome = hostGate.withPermit {
+                globalGate.withPermit {
+                    fetchFeedXmlConditional(source.url, saved?.etag, saved?.lastModified).mapCatching { result ->
+                        when (result) {
+                            FeedFetchOutcome.NotModified -> null
+                            is FeedFetchOutcome.Modified -> {
+                                val parsed = parseFeedDocument(result.xml, source.id, source.title, source.url)
+                                compactParsedSourceItems(parsed.items) to
+                                    FeedConditionalValidators(result.etag, result.lastModified)
+                            }
+                        }
                     }
                 }
             }
-            val snapshot = synchronized(items) {
+            var rawItemsForSort: List<ParsedFeedItem>? = null
+            var errorsCopy: List<String> = emptyList()
+            var sourceErrorsCopy: List<FeedSourceError> = emptyList()
+            var validatorsCopy: Map<String, FeedConditionalValidators> = emptyMap()
+            var completedSnapshot = 0
+            var itemsChangedForPublish = false
+            var shouldPublish = false
+
+            synchronized(items) {
                 completedSources += 1
-                var changed = false
                 outcome
                     .onSuccess { parsed ->
+                        val fetchedAt = nowMs()
                         if (parsed == null) {
-                            // 304：内容未变，沿用旧校验器即可，条目继续走本地缓存
-                            updatedValidators[source.url] = saved ?: FeedConditionalValidators()
+                            // 304：内容未变，沿用旧校验器并刷新最近拉取时间，条目继续走本地缓存
+                            updatedValidators[source.url] = (saved ?: FeedConditionalValidators())
+                                .copy(lastFetchedAtMs = fetchedAt, lastFailedAtMs = 0L)
                         } else {
-                            if (parsed.first.items.isNotEmpty()) {
-                                items += parsed.first.items
-                                changed = true
+                            if (parsed.first.isNotEmpty()) {
+                                items += parsed.first
+                                hasUnpublishedItemChanges = true
                             }
                             updatedValidators[source.url] = parsed.second
+                                .copy(lastFetchedAtMs = fetchedAt, lastFailedAtMs = 0L)
                         }
                     }
                     .onFailure { error ->
@@ -234,11 +374,60 @@ suspend fun loadFeedSources(
                             sourceTitle = source.title,
                             message = friendly,
                         )
+                        updatedValidators[source.url] = (saved ?: FeedConditionalValidators())
+                            .copy(lastFailedAtMs = nowMs())
                     }
-                publish(itemsChanged = changed)
+                val now = nowMs()
+                val isFinal = completedSources == orderedSources.size
+                if (isFinal || lastPublishAtMs == 0L || now - lastPublishAtMs >= FEED_SNAPSHOT_PUBLISH_INTERVAL_MS) {
+                    shouldPublish = true
+                    lastPublishAtMs = now
+                    completedSnapshot = completedSources
+                    errorsCopy = errors.toList()
+                    sourceErrorsCopy = sourceErrors.toList()
+                    validatorsCopy = updatedValidators.toMap()
+                    if (hasUnpublishedItemChanges) {
+                        rawItemsForSort = items.toList()
+                        itemsChangedForPublish = true
+                        hasUnpublishedItemChanges = false
+                    }
+                }
             }
-            withContext(Dispatchers.Main.immediate) { onUpdate(snapshot) }
+            if (shouldPublish) {
+                val snapshot = buildSnapshot(
+                    rawItemsCopy = rawItemsForSort,
+                    errorsCopy = errorsCopy,
+                    sourceErrorsCopy = sourceErrorsCopy,
+                    validatorsCopy = validatorsCopy,
+                    completed = completedSnapshot,
+                    itemsChanged = itemsChangedForPublish,
+                )
+                withContext(Dispatchers.Main.immediate) { onUpdate(snapshot) }
+            }
         }
     }.awaitAll()
-    synchronized(items) { publish(itemsChanged = false) }
+
+    val finalRawItems = synchronized(items) {
+        if (hasUnpublishedItemChanges || (cachedSortedItems.get().isEmpty() && items.isNotEmpty())) {
+            hasUnpublishedItemChanges = false
+            items.toList()
+        } else {
+            null
+        }
+    }
+    val (finalErrors, finalSourceErrors, finalValidators, finalCompleted) = synchronized(items) {
+        Quadruple(errors.toList(), sourceErrors.toList(), updatedValidators.toMap(), completedSources)
+    }
+    withContext(Dispatchers.Default) {
+        buildSnapshot(
+            rawItemsCopy = finalRawItems,
+            errorsCopy = finalErrors,
+            sourceErrorsCopy = finalSourceErrors,
+            validatorsCopy = finalValidators,
+            completed = finalCompleted,
+            itemsChanged = finalRawItems != null,
+        )
+    }
 }
+
+private data class Quadruple<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)

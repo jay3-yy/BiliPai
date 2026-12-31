@@ -2,7 +2,8 @@ package com.android.purebilibili.core.plugin.feed
 
 import org.w3c.dom.Element
 import org.w3c.dom.Node
-import java.io.ByteArrayInputStream
+import org.xml.sax.InputSource
+import java.io.StringReader
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
@@ -42,7 +43,7 @@ fun parseFeedDocument(
     factory.isExpandEntityReferences = false
     runCatching { factory.isXIncludeAware = false }
     val document = factory.newDocumentBuilder()
-        .parse(ByteArrayInputStream(xml.toByteArray(Charsets.UTF_8)))
+        .parse(InputSource(StringReader(xml)))
     val root = document.documentElement
     val rootName = root.feedLocalName()
     return if (rootName == "feed") {

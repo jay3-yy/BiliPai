@@ -69,6 +69,10 @@ internal fun NavEntryBuilder.biliPaiNavEntries(
         swipeDismiss = NavSwipeDirection.None,
         content = content,
     )
+    settingsEntry<BiliPaiNavKey.BpxChannel>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsLookup,
+        swipeDismiss = swipeBackDirection,
+        content = content,
+    )
     settingsEntry<BiliPaiNavKey.ExternalMedia>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsLookup,
         transition = predictiveBackExcludedTransition,
         swipeDismiss = NavSwipeDirection.None,
@@ -168,6 +172,7 @@ internal fun NavEntryBuilder.biliPaiNavEntries(
     )
     sharedControlEntry<BiliPaiNavKey.ArticleCollection>(navLookup, swipeDismiss = NavSwipeDirection.None, content = content)
     sharedControlEntry<BiliPaiNavKey.ArticleDetail>(navLookup, swipeDismiss = NavSwipeDirection.None, content = content)
+    sharedControlEntry<BiliPaiNavKey.SubscriptionArticle>(navLookup, swipeDismiss = NavSwipeDirection.None, content = content)
     sharedControlEntry<BiliPaiNavKey.DynamicDetail>(navLookup, swipeDismiss = NavSwipeDirection.None, content = content)
     sharedControlEntry<BiliPaiNavKey.CommentDetail>(navLookup, swipeDismiss = swipeBackDirection, content = content)
     sharedControlEntry<BiliPaiNavKey.SpaceWebVideos>(navLookup, swipeDismiss = NavSwipeDirection.None, content = content)

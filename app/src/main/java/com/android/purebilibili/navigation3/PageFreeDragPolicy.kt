@@ -89,6 +89,7 @@ internal fun resolvePageFreeDragPolicy(key: BiliPaiNavKey?): PageFreeDragPolicy 
     is BiliPaiNavKey.DynamicDetail,
     is BiliPaiNavKey.CommentDetail,
     is BiliPaiNavKey.ArticleDetail,
+    is BiliPaiNavKey.SubscriptionArticle,
     -> PageFreeDragPolicy(
         category = PageFreeDragCategory.BOTTOM_INPUT_DETAIL,
         enabled = true,
@@ -115,6 +116,7 @@ internal fun resolvePageFreeDragPolicy(key: BiliPaiNavKey?): PageFreeDragPolicy 
     is BiliPaiNavKey.Category,
     BiliPaiNavKey.Partition,
     is BiliPaiNavKey.JsPluginContent,
+    is BiliPaiNavKey.BpxChannel,
     BiliPaiNavKey.Inbox,
     -> PageFreeDragPolicy(
         category = PageFreeDragCategory.MULTI_TAB_BROWSE,

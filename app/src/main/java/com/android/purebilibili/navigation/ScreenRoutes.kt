@@ -156,6 +156,11 @@ sealed class ScreenRoutes(val route: String) {
             return "js_plugin/${encodeUrlComponentCompat(pluginId)}"
         }
     }
+    object BpxChannel : ScreenRoutes("bpx_channel/{extensionId}/{mountId}") {
+        fun createRoute(extensionId: String, mountId: String): String {
+            return "bpx_channel/${encodeUrlComponentCompat(extensionId)}/${encodeUrlComponentCompat(mountId.ifBlank { "main" })}"
+        }
+    }
     object ExternalMedia : ScreenRoutes("external_media/{launchId}") {
         fun createRoute(launchId: String): String {
             return "external_media/${encodeUrlComponentCompat(launchId)}"

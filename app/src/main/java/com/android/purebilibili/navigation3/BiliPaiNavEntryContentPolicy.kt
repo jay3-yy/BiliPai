@@ -30,6 +30,7 @@ internal enum class BiliPaiNavEntryContentRole {
     PLUGIN_CENTER_DETAIL,
     CONTENT_FILTER_HISTORY,
     JS_PLUGIN_CONTENT,
+    BPX_CHANNEL,
     EXTERNAL_MEDIA,
     BOTTOM_BAR_SETTINGS,
     SETTINGS_SHARE,
@@ -48,6 +49,7 @@ internal enum class BiliPaiNavEntryContentRole {
     PERSONAL_RECAP_UPS,
     FAVORITE,
     SUBSCRIPTIONS,
+    SUBSCRIPTION_ARTICLE,
     LIKED_VIDEOS,
     WATCH_LATER,
     ONBOARDING,
@@ -148,6 +150,7 @@ private fun resolveSettingsNavEntryContentRole(key: BiliPaiNavKey): BiliPaiNavEn
     BiliPaiNavKey.PluginSkinCatalog -> BiliPaiNavEntryContentRole.PLUGIN_CENTER_DETAIL
     BiliPaiNavKey.ContentFilterHistory -> BiliPaiNavEntryContentRole.CONTENT_FILTER_HISTORY
     is BiliPaiNavKey.JsPluginContent -> BiliPaiNavEntryContentRole.JS_PLUGIN_CONTENT
+    is BiliPaiNavKey.BpxChannel -> BiliPaiNavEntryContentRole.BPX_CHANNEL
     is BiliPaiNavKey.ExternalMedia -> BiliPaiNavEntryContentRole.EXTERNAL_MEDIA
     BiliPaiNavKey.BottomBarSettings -> BiliPaiNavEntryContentRole.BOTTOM_BAR_SETTINGS
     BiliPaiNavKey.SettingsShare -> BiliPaiNavEntryContentRole.SETTINGS_SHARE
@@ -215,6 +218,7 @@ private fun resolveMediaNavEntryContentRole(key: BiliPaiNavKey): BiliPaiNavEntry
     is BiliPaiNavKey.CommentDetail -> BiliPaiNavEntryContentRole.COMMENT_DETAIL
     is BiliPaiNavKey.ArticleCollection -> BiliPaiNavEntryContentRole.ARTICLE_COLLECTION
     is BiliPaiNavKey.ArticleDetail -> BiliPaiNavEntryContentRole.ARTICLE_DETAIL
+    is BiliPaiNavKey.SubscriptionArticle -> BiliPaiNavEntryContentRole.SUBSCRIPTION_ARTICLE
     is BiliPaiNavKey.Live -> BiliPaiNavEntryContentRole.LIVE
     is BiliPaiNavKey.BangumiDetail -> BiliPaiNavEntryContentRole.BANGUMI_DETAIL
     is BiliPaiNavKey.BangumiReview -> BiliPaiNavEntryContentRole.BANGUMI_REVIEW

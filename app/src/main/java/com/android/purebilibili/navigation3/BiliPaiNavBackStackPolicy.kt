@@ -24,6 +24,7 @@ private fun BiliPaiNavKey.isHeavyRetainedDetailKey(): Boolean = when (this) {
     is BiliPaiNavKey.BangumiPlayer,
     is BiliPaiNavKey.Live,
     is BiliPaiNavKey.ArticleDetail,
+    is BiliPaiNavKey.SubscriptionArticle,
     is BiliPaiNavKey.TopicDetail -> true
     else -> false
 }

@@ -116,6 +116,7 @@ internal fun resolveSystemWindowCardIdentity(target: BiliPaiNavKey?): String? = 
     is BiliPaiNavKey.BangumiReview -> target.mediaId.takeIf { it > 0L }?.let { "bangumi_review_$it" }
     is BiliPaiNavKey.Bangumi -> "bangumi_library_${target.initialType}"
     is BiliPaiNavKey.ArticleDetail -> "article_${target.articleId}"
+    is BiliPaiNavKey.SubscriptionArticle -> "subscription_article_${target.articleKey}"
     is BiliPaiNavKey.ArticleCollection -> target.collectionId.takeIf { it > 0L }?.let { "article_collection_$it" }
     is BiliPaiNavKey.DynamicDetail -> "dynamic_${target.dynamicId}"
     is BiliPaiNavKey.CommentDetail -> "comment_detail_${target.oid}_${target.rootId}"

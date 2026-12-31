@@ -26,6 +26,18 @@ data class SavedSubscriptionFeed(
     val group: String = "",
 )
 
+data class RenameSubscriptionCategoryResult(
+    val targetName: String,
+    val merged: Boolean,
+    val movedFeedCount: Int,
+)
+
+data class DeletedSubscriptionCategorySnapshot(
+    val name: String,
+    val previousIndex: Int,
+    val affectedFeedIds: Set<String>,
+)
+
 object SubscriptionFeedStore {
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
     private val _revision = MutableStateFlow(0)
@@ -34,6 +46,10 @@ object SubscriptionFeedStore {
 
     suspend fun list(context: Context): List<SavedSubscriptionFeed> = mutex.withLock {
         withContext(Dispatchers.IO) { read(context) }
+    }
+
+    suspend fun listCategories(context: Context): List<String> = mutex.withLock {
+        withContext(Dispatchers.IO) { readCategories(context) }
     }
 
     /** 同步读取：仅供无法改为挂起调用的同步路径（如 FeedSourceCatalog）使用；写路径一律走 suspend。 */
@@ -214,6 +230,200 @@ object SubscriptionFeedStore {
         }
     }
 
+    /** 新建分类，并可选地将指定订阅源归入该分类。 */
+    suspend fun createCategory(
+        context: Context,
+        name: String,
+        feedIds: Set<String> = emptySet(),
+    ): Result<String> {
+        val normalized = name.trim()
+        if (normalized.isEmpty()) {
+            return Result.failure(IllegalArgumentException("分类名称不能为空"))
+        }
+        return mutex.withLock {
+            withContext(Dispatchers.IO) {
+                val currentFeeds = read(context)
+                val currentCategories = resolveOrderedSubscriptionCategories(
+                    feedGroups = currentFeeds.map { it.group },
+                    savedCategories = readCategories(context),
+                )
+                if (normalized in currentCategories) {
+                    return@withContext Result.failure(IllegalArgumentException("分类「$normalized」已存在"))
+                }
+                val updatedCategories = currentCategories + normalized
+                val updatedFeeds = if (feedIds.isNotEmpty()) {
+                    applyBatchGroup(currentFeeds, feedIds, normalized)
+                } else {
+                    currentFeeds
+                }
+                writeCategoriesOnly(context, updatedCategories)
+                if (updatedFeeds != currentFeeds) {
+                    writeFeedsOnly(context, updatedFeeds)
+                }
+                _revision.update { it + 1 }
+                Result.success(normalized)
+            }
+        }
+    }
+
+    /** 重命名分类；若目标名称已存在则自动合并两个分类。 */
+    suspend fun renameCategory(
+        context: Context,
+        oldName: String,
+        newName: String,
+    ): Result<RenameSubscriptionCategoryResult> {
+        val normalizedOld = oldName.trim()
+        val normalizedNew = newName.trim()
+        if (normalizedOld.isEmpty()) {
+            return Result.failure(IllegalArgumentException("无法重命名未分类"))
+        }
+        if (normalizedNew.isEmpty()) {
+            return Result.failure(IllegalArgumentException("分类名称不能为空"))
+        }
+        if (normalizedOld == normalizedNew) {
+            return Result.success(
+                RenameSubscriptionCategoryResult(
+                    targetName = normalizedNew,
+                    merged = false,
+                    movedFeedCount = 0,
+                )
+            )
+        }
+        return mutex.withLock {
+            withContext(Dispatchers.IO) {
+                val currentFeeds = read(context)
+                val currentCategories = resolveOrderedSubscriptionCategories(
+                    feedGroups = currentFeeds.map { it.group },
+                    savedCategories = readCategories(context),
+                )
+                val (updatedFeeds, updatedCategories, result) = applyRenameSubscriptionCategory(
+                    feeds = currentFeeds,
+                    categories = currentCategories,
+                    oldName = normalizedOld,
+                    newName = normalizedNew,
+                )
+                writeCategoriesOnly(context, updatedCategories)
+                if (updatedFeeds != currentFeeds) {
+                    writeFeedsOnly(context, updatedFeeds)
+                }
+                _revision.update { it + 1 }
+                Result.success(result)
+            }
+        }
+    }
+
+    /** 解散分类：不删除订阅源，仅将该分类下的订阅源移回未分类；返回快照以支持撤销。 */
+    suspend fun deleteCategory(
+        context: Context,
+        name: String,
+    ): DeletedSubscriptionCategorySnapshot {
+        val normalized = name.trim()
+        return mutex.withLock {
+            withContext(Dispatchers.IO) {
+                val currentFeeds = read(context)
+                val currentCategories = resolveOrderedSubscriptionCategories(
+                    feedGroups = currentFeeds.map { it.group },
+                    savedCategories = readCategories(context),
+                )
+                val (updatedFeeds, updatedCategories, snapshot) = applyDeleteSubscriptionCategory(
+                    feeds = currentFeeds,
+                    categories = currentCategories,
+                    name = normalized,
+                )
+                writeCategoriesOnly(context, updatedCategories)
+                if (updatedFeeds != currentFeeds) {
+                    writeFeedsOnly(context, updatedFeeds)
+                }
+                _revision.update { it + 1 }
+                snapshot
+            }
+        }
+    }
+
+    /** 撤销解散分类：恢复分类顺序及原属订阅源。 */
+    suspend fun restoreDeletedCategory(
+        context: Context,
+        snapshot: DeletedSubscriptionCategorySnapshot,
+    ) {
+        val normalized = snapshot.name.trim()
+        if (normalized.isEmpty()) return
+        mutex.withLock {
+            withContext(Dispatchers.IO) {
+                val currentFeeds = read(context)
+                val currentCategories = resolveOrderedSubscriptionCategories(
+                    feedGroups = currentFeeds.map { it.group },
+                    savedCategories = readCategories(context),
+                )
+                val (updatedFeeds, updatedCategories) = applyRestoreDeletedCategory(
+                    feeds = currentFeeds,
+                    categories = currentCategories,
+                    snapshot = snapshot,
+                )
+                writeCategoriesOnly(context, updatedCategories)
+                if (updatedFeeds != currentFeeds) {
+                    writeFeedsOnly(context, updatedFeeds)
+                }
+                _revision.update { it + 1 }
+            }
+        }
+    }
+
+    /** 调整分类显示顺序（direction < 0 上移，> 0 下移）。 */
+    suspend fun moveCategory(
+        context: Context,
+        name: String,
+        direction: Int,
+    ): Boolean {
+        val normalized = name.trim()
+        if (normalized.isEmpty() || direction == 0) return false
+        return mutex.withLock {
+            withContext(Dispatchers.IO) {
+                val currentFeeds = read(context)
+                val currentCategories = resolveOrderedSubscriptionCategories(
+                    feedGroups = currentFeeds.map { it.group },
+                    savedCategories = readCategories(context),
+                )
+                val updated = applyMoveSubscriptionCategory(currentCategories, normalized, direction)
+                if (updated == currentCategories) return@withContext false
+                writeCategoriesOnly(context, updated)
+                _revision.update { it + 1 }
+                true
+            }
+        }
+    }
+
+    /** 将指定分类下的成员集合同步为 selectedFeedIds：新增勾选项移入该分类，取消勾选的原成员移回未分类。 */
+    suspend fun setCategoryFeeds(
+        context: Context,
+        category: String,
+        selectedFeedIds: Set<String>,
+    ): Int {
+        val normalized = category.trim()
+        if (normalized.isEmpty()) return 0
+        return mutex.withLock {
+            withContext(Dispatchers.IO) {
+                val currentFeeds = read(context)
+                val updatedFeeds = applySetCategoryFeeds(currentFeeds, normalized, selectedFeedIds)
+                val changed = currentFeeds.zip(updatedFeeds).count { it.first != it.second }
+                val currentCategories = resolveOrderedSubscriptionCategories(
+                    feedGroups = currentFeeds.map { it.group },
+                    savedCategories = readCategories(context),
+                )
+                val needsCategoryEntry = normalized !in currentCategories
+                if (needsCategoryEntry) {
+                    writeCategoriesOnly(context, currentCategories + normalized)
+                }
+                if (changed > 0) {
+                    writeFeedsOnly(context, updatedFeeds)
+                }
+                if (changed > 0 || needsCategoryEntry) {
+                    _revision.update { it + 1 }
+                }
+                changed
+            }
+        }
+    }
+
     /** url 的 32 位哈希；与现有条目冲突时追加序号，避免两个订阅共用 id 造成连删/筛选串台。 */
     private fun uniqueFeedId(url: String, usedIds: Set<String>): String {
         val base = url.hashCode().toUInt().toString(16)
@@ -227,16 +437,50 @@ object SubscriptionFeedStore {
     }
 
     private fun write(context: Context, feeds: List<SavedSubscriptionFeed>) {
+        writeFeedsOnly(context, feeds)
+        _revision.update { it + 1 }
+    }
+
+    private fun writeFeedsOnly(context: Context, feeds: List<SavedSubscriptionFeed>) {
         val file = file(context)
         file.baseFile.parentFile?.mkdirs()
         val stream = file.startWrite()
         try {
             stream.writer(Charsets.UTF_8).apply { write(json.encodeToString(feeds)); flush() }
             file.finishWrite(stream)
-            _revision.update { it + 1 }
         } catch (error: Exception) {
             file.failWrite(stream)
             throw error
+        }
+    }
+
+    private fun writeCategoriesOnly(context: Context, categories: List<String>) {
+        val sanitized = categories.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        val file = categoriesFile(context)
+        file.baseFile.parentFile?.mkdirs()
+        val stream = file.startWrite()
+        try {
+            stream.writer(Charsets.UTF_8).apply { write(json.encodeToString(sanitized)); flush() }
+            file.finishWrite(stream)
+        } catch (error: Exception) {
+            file.failWrite(stream)
+            throw error
+        }
+    }
+
+    private fun readCategories(context: Context): List<String> {
+        val file = categoriesFile(context)
+        if (!file.baseFile.exists()) return emptyList()
+        return runCatching {
+            file.openRead().bufferedReader().use {
+                json.decodeFromString<List<String>>(it.readText())
+            }.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        }.getOrElse { error ->
+            com.android.purebilibili.core.util.Logger.w(
+                "SubscriptionFeedStore",
+                "分类列表解析失败，暂按默认顺序处理: ${error.message.orEmpty()}"
+            )
+            emptyList()
         }
     }
 
@@ -260,6 +504,140 @@ object SubscriptionFeedStore {
 
     private fun file(context: Context): AtomicFile =
         AtomicFile(File(context.filesDir, "plugin/subscription_feeds.json"))
+
+    private fun categoriesFile(context: Context): AtomicFile =
+        AtomicFile(File(context.filesDir, "plugin/subscription_categories.json"))
+}
+
+fun resolveOrderedSubscriptionCategories(
+    feedGroups: Iterable<String>,
+    savedCategories: List<String>,
+): List<String> {
+    val result = linkedSetOf<String>()
+    savedCategories.forEach { raw ->
+        val trimmed = raw.trim()
+        if (trimmed.isNotEmpty()) result += trimmed
+    }
+    feedGroups.asSequence()
+        .map { it.trim() }
+        .filter { it.isNotEmpty() && it !in result }
+        .distinct()
+        .sorted()
+        .forEach { result += it }
+    return result.toList()
+}
+
+internal fun applyRenameSubscriptionCategory(
+    feeds: List<SavedSubscriptionFeed>,
+    categories: List<String>,
+    oldName: String,
+    newName: String,
+): Triple<List<SavedSubscriptionFeed>, List<String>, RenameSubscriptionCategoryResult> {
+    val normalizedOld = oldName.trim()
+    val normalizedNew = newName.trim()
+    val existedBefore = normalizedNew in categories || feeds.any { it.group.trim() == normalizedNew }
+    var moved = 0
+    val updatedFeeds = feeds.map { feed ->
+        if (feed.group.trim() == normalizedOld) {
+            moved += 1
+            feed.copy(group = normalizedNew)
+        } else {
+            feed
+        }
+    }
+    val updatedCategories = buildList {
+        categories.forEach { category ->
+            when (category) {
+                normalizedOld -> if (!existedBefore && normalizedNew !in this) add(normalizedNew)
+                else -> if (category !in this) add(category)
+            }
+        }
+        if (normalizedNew !in this) add(normalizedNew)
+    }
+    return Triple(
+        updatedFeeds,
+        updatedCategories,
+        RenameSubscriptionCategoryResult(
+            targetName = normalizedNew,
+            merged = existedBefore,
+            movedFeedCount = moved,
+        ),
+    )
+}
+
+internal fun applyDeleteSubscriptionCategory(
+    feeds: List<SavedSubscriptionFeed>,
+    categories: List<String>,
+    name: String,
+): Triple<List<SavedSubscriptionFeed>, List<String>, DeletedSubscriptionCategorySnapshot> {
+    val normalized = name.trim()
+    val previousIndex = categories.indexOf(normalized).coerceAtLeast(0)
+    val affectedIds = linkedSetOf<String>()
+    val updatedFeeds = feeds.map { feed ->
+        if (feed.group.trim() == normalized) {
+            affectedIds += feed.id
+            feed.copy(group = "")
+        } else {
+            feed
+        }
+    }
+    val updatedCategories = categories.filterNot { it == normalized }
+    return Triple(
+        updatedFeeds,
+        updatedCategories,
+        DeletedSubscriptionCategorySnapshot(
+            name = normalized,
+            previousIndex = previousIndex,
+            affectedFeedIds = affectedIds,
+        ),
+    )
+}
+
+internal fun applyRestoreDeletedCategory(
+    feeds: List<SavedSubscriptionFeed>,
+    categories: List<String>,
+    snapshot: DeletedSubscriptionCategorySnapshot,
+): Pair<List<SavedSubscriptionFeed>, List<String>> {
+    val normalized = snapshot.name.trim()
+    val updatedFeeds = feeds.map { feed ->
+        if (feed.id in snapshot.affectedFeedIds) feed.copy(group = normalized) else feed
+    }
+    val mutableCategories = categories.filterNot { it == normalized }.toMutableList()
+    val insertAt = snapshot.previousIndex.coerceIn(0, mutableCategories.size)
+    mutableCategories.add(insertAt, normalized)
+    return updatedFeeds to mutableCategories
+}
+
+internal fun applyMoveSubscriptionCategory(
+    categories: List<String>,
+    name: String,
+    direction: Int,
+): List<String> {
+    val index = categories.indexOf(name)
+    if (index < 0) return categories
+    val targetIndex = (index + if (direction < 0) -1 else 1).coerceIn(0, categories.lastIndex)
+    if (targetIndex == index) return categories
+    val mutable = categories.toMutableList()
+    val item = mutable.removeAt(index)
+    mutable.add(targetIndex, item)
+    return mutable
+}
+
+internal fun applySetCategoryFeeds(
+    feeds: List<SavedSubscriptionFeed>,
+    category: String,
+    selectedFeedIds: Set<String>,
+): List<SavedSubscriptionFeed> {
+    val normalized = category.trim()
+    return feeds.map { feed ->
+        val shouldBelong = feed.id in selectedFeedIds
+        val currentlyBelongs = feed.group.trim() == normalized
+        when {
+            shouldBelong && !currentlyBelongs -> feed.copy(group = normalized)
+            !shouldBelong && currentlyBelongs -> feed.copy(group = "")
+            else -> feed
+        }
+    }
 }
 
 internal fun applyGroupEnabled(
