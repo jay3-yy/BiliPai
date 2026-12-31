@@ -21,7 +21,7 @@ ksp {
 }
 
 dependencies {
-    val roomVersion = "2.8.4"
+    val roomVersion = "2.8.5"
     api(project(":core-data"))
     implementation(platform(libs.androidx.compose.bom))
     implementation("androidx.compose.runtime:runtime")

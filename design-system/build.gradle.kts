@@ -53,7 +53,7 @@ dependencies {
     api(project(":design-tokens"))
     api(platform(libs.androidx.compose.bom))
     api("androidx.compose.ui:ui")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.1")
     api("androidx.compose.foundation:foundation")
     api("androidx.compose.animation:animation")
     api(project(":material-icons"))

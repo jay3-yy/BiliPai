@@ -67,7 +67,7 @@ composeCompiler {
 
 dependencies {
     implementation(platform(libs.androidx.compose.bom))
-    implementation("androidx.activity:activity-compose:1.13.0")
+    implementation("androidx.activity:activity-compose:1.13.1")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.wear.compose:compose-foundation:1.5.0")

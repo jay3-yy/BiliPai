@@ -20,9 +20,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import org.jetbrains.kotlin.psi.KtAnnotationEntry;
 import org.jetbrains.kotlin.psi.KtExpression;
 import org.jetbrains.kotlin.psi.KtNamedFunction;
+import org.jetbrains.uast.UAnnotation;
 import org.jetbrains.uast.UElement;
 import org.jetbrains.uast.UMethod;
 
@@ -69,7 +69,7 @@ public final class OversizedComposableDetector extends Detector implements Sourc
                 if (!(source instanceof KtNamedFunction ktFunction)) {
                     return;
                 }
-                if (!isComposable(ktFunction)) {
+                if (!isComposable(node)) {
                     return;
                 }
                 KtExpression body = ktFunction.getBodyExpression();
@@ -118,10 +118,9 @@ public final class OversizedComposableDetector extends Detector implements Sourc
         };
     }
 
-    private static boolean isComposable(KtNamedFunction fn) {
-        for (KtAnnotationEntry entry : fn.getAnnotationEntries()) {
-            var shortName = entry.getShortName();
-            if (shortName != null && "Composable".equals(shortName.asString())) {
+    private static boolean isComposable(UMethod node) {
+        for (UAnnotation annotation : node.getUAnnotations()) {
+            if ("androidx.compose.runtime.Composable".equals(annotation.getQualifiedName())) {
                 return true;
             }
         }

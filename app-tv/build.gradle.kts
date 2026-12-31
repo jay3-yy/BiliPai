@@ -57,7 +57,7 @@ dependencies {
     implementation(project(":core-player"))
     implementation(project(":danmaku-engine"))
     implementation(platform(libs.androidx.compose.bom))
-    implementation("androidx.activity:activity-compose:1.13.0")
+    implementation("androidx.activity:activity-compose:1.13.1")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.ui:ui")
     // 与移动端同一图标源（卡片统计行 PlayCircleOutline/Subtitles 等），保证两端外观一致。
@@ -70,9 +70,9 @@ dependencies {
     implementation("androidx.tv:tv-material:1.0.0")
     // 动态取色：与移动端同一 Palette 库，从壁纸/封面提取强调色。
     implementation("androidx.palette:palette-ktx:1.0.0")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.0")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.0")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-savedstate:2.11.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.1")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-savedstate:2.11.1")
     implementation("androidx.media3:media3-ui:1.11.2")
     implementation("io.coil-kt.coil3:coil-compose:3.7.0")
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.7.0")
