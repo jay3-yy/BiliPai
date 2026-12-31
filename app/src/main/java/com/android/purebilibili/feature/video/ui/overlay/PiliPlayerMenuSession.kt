@@ -10,6 +10,8 @@ import android.content.ContextWrapper
 import android.os.Build
 import android.os.SystemClock
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import com.android.purebilibili.core.ui.components.appVerticalScroll as verticalScroll
 import com.android.purebilibili.core.ui.AppAlertDialog as AlertDialog
 import com.android.purebilibili.core.ui.components.AppOutlinedTextField as OutlinedTextField
 import com.android.purebilibili.core.ui.components.AppText as Text
@@ -310,7 +312,7 @@ fun rememberPiliPlayerMenuSession(
             onDismissRequest = { editUrls = false },
             title = { Text(stringResource(R.string.w9v_edit_play_urls)) },
             text = {
-                Column {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
                     Text(title)
                     com.android.purebilibili.core.ui.ProvideAppHapticScene(com.android.purebilibili.core.ui.AppHapticScene.TEXT) {
                         OutlinedTextField(editedVideo, { editedVideo = it }, label = { Text("VIDEO URL") })
@@ -321,8 +323,8 @@ fun rememberPiliPlayerMenuSession(
                 }
             },
             confirmButton = {
-                TextButton(enabled = isEditablePlaybackUrl(editedVideo) && isEditablePlaybackUrl(editedAudio, true), onClick = {
-                    if (identity != currentIdentity) return@TextButton
+                com.android.purebilibili.core.ui.AppDialogAction(enabled = isEditablePlaybackUrl(editedVideo) && isEditablePlaybackUrl(editedAudio, true), onClick = {
+                    if (identity != currentIdentity) return@AppDialogAction
                     runCatching {
                         val replacement = actions.onReplacePlaybackSources
                         if (replacement != null) replacement(identity.first, identity.second, editedVideo.trim(), editedAudio.trim())
@@ -332,7 +334,7 @@ fun rememberPiliPlayerMenuSession(
                     }
                 }) { Text(stringResource(R.string.w9v_apply)) }
             },
-            dismissButton = { TextButton(onClick = { editUrls = false }) { Text(stringResource(R.string.w9v_cancel)) } },
+            dismissButton = { com.android.purebilibili.core.ui.AppDialogAction(onClick = { editUrls = false }) { Text(stringResource(R.string.w9v_cancel)) } },
         )
     }
     if (showReport) {

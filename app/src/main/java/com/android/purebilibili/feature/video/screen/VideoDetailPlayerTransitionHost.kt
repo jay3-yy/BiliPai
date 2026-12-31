@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -42,6 +43,84 @@ internal data class ContinuousPlayerHostLayout(
 
 // 视口宽度 override 的量化步长：消费方策略全部断点式，量化后过渡期状态稳定。
 private const val VIEWPORT_WIDTH_OVERRIDE_QUANTIZE_STEP_DP = 16
+
+/**
+ * 手机退出横屏收起（Collapsing）时的 GPU 变换支持句柄。
+ * 使用普通可变字段而非 Compose State，只在 graphicsLayer 绘制阶段读取，零组合期开销。
+ */
+internal class ContinuousPlayerCollapseMotionSupport {
+    var surfaceTransformSupported: Boolean = false
+    var videoAspect: Float = 0f
+    var inlineTopInsetPx: Float = 0f
+    var awaitingLandscapeRotation: Boolean = false
+}
+
+internal val LocalContinuousPlayerCollapseMotionSupport =
+    compositionLocalOf<ContinuousPlayerCollapseMotionSupport?> { null }
+
+internal data class ContinuousPlayerCollapseLayerFrame(
+    val scale: Float,
+    val translationYPx: Float,
+    val chromeAlpha: Float,
+    val backdropAlpha: Float,
+) {
+    companion object {
+        val Identity = ContinuousPlayerCollapseLayerFrame(
+            scale = 1f,
+            translationYPx = 0f,
+            chromeAlpha = 1f,
+            backdropAlpha = 0f,
+        )
+    }
+}
+
+/**
+ * 计算手机退出横屏（Collapsing，progress 1f -> 0f）的纯 GPU 图层帧：
+ * 播放器一次性按最终内联高度布局（零逐帧 Re-measure/Re-layout），
+ * 仅在 TextureView 且未开启减少动态效果时，通过 graphicsLayer 从竖屏居中落回顶部槽位。
+ */
+internal fun resolveContinuousPlayerCollapseLayerFrame(
+    progress: Float,
+    inlineHeightPx: Float,
+    fullscreenHeightPx: Float,
+    reducedMotion: Boolean,
+    surfaceTransformSupported: Boolean,
+): ContinuousPlayerCollapseLayerFrame {
+    val p = progress.coerceIn(0f, 1f)
+    if (reducedMotion || !surfaceTransformSupported || p <= 0.001f ||
+        inlineHeightPx <= 1f || fullscreenHeightPx <= inlineHeightPx + 1f
+    ) {
+        return ContinuousPlayerCollapseLayerFrame.Identity
+    }
+    // 内联槽位位于顶部（中心 inlineHeight/2），全屏过渡起点位于竖屏中央（中心 fullscreenHeight/2）。
+    val startTranslationY = ((fullscreenHeightPx - inlineHeightPx) * 0.5f).coerceAtLeast(0f)
+    val startScale = (1f + (fullscreenHeightPx / inlineHeightPx - 1f) * 0.14f).coerceIn(1f, 1.24f)
+    return ContinuousPlayerCollapseLayerFrame(
+        scale = 1f + (startScale - 1f) * p,
+        translationYPx = startTranslationY * p,
+        chromeAlpha = ((1f - p - 0.18f) / 0.82f).coerceIn(0f, 1f),
+        backdropAlpha = p,
+    )
+}
+
+internal fun Modifier.continuousPlayerCollapseLayer(
+    progressProvider: () -> Float,
+    fullscreenHeightProvider: () -> Float,
+    reducedMotionProvider: () -> Boolean,
+    surfaceTransformSupportedProvider: () -> Boolean,
+): Modifier = graphicsLayer {
+    val frame = resolveContinuousPlayerCollapseLayerFrame(
+        progress = progressProvider(),
+        inlineHeightPx = size.height,
+        fullscreenHeightPx = fullscreenHeightProvider(),
+        reducedMotion = reducedMotionProvider(),
+        surfaceTransformSupported = surfaceTransformSupportedProvider(),
+    )
+    transformOrigin = TransformOrigin.Center
+    scaleX = frame.scale
+    scaleY = frame.scale
+    translationY = frame.translationYPx
+}
 
 internal data class ContinuousPlayerFullscreenExtras(
     val danmakuComposerVisible: Boolean,

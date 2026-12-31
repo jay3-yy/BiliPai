@@ -1002,7 +1002,8 @@ private fun LiveRoomScreen(
                     isOverlay = isOverlay,
                     compact = landscapeInteractionAvailable,
                     landscapeInteractionVisible = landscapeInteractionVisible,
-                    active = liveChatWorkActive && !miniPlayerManager.isMiniMode && !pipPresentation,
+                    active = liveChatWorkActive && !miniPlayerManager.isMiniMode && !pipPresentation &&
+                        !isFullscreen && liveLayoutMode != LiveRoomLayoutMode.LandscapeOverlay,
                     onUserClick = onUserClick,
                     openDanmakuInput = { openDanmakuInput() },
                     addLiveBlockKeyword = ::addLiveBlockKeyword,
@@ -1015,6 +1016,7 @@ private fun LiveRoomScreen(
                     LiveSuperChatSection(
                         items = superChatItems,
                         active = chatState.selectedTab == 1 && liveChatWorkActive &&
+                            !isFullscreen && liveLayoutMode != LiveRoomLayoutMode.LandscapeOverlay &&
                             (!landscapeInteractionAvailable || !chatState.collapsed),
                         listState = chatState.superChats,
                         onCountdownPauseChange = onSuperChatCountdownPauseChange,

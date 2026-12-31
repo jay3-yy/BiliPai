@@ -12,10 +12,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 
 private const val IN_WINDOW_FULLSCREEN_CORNER_DP = 12f
@@ -42,6 +48,7 @@ internal data class LargeScreenFullscreenLayerFrame(
     val scaleY: Float,
     val cornerRadiusDp: Float,
     val clip: Boolean,
+    val clipRect: Rect? = null,
 ) {
     companion object {
         val Identity = LargeScreenFullscreenLayerFrame(
@@ -51,19 +58,57 @@ internal data class LargeScreenFullscreenLayerFrame(
             scaleY = 1f,
             cornerRadiusDp = 0f,
             clip = false,
+            clipRect = null,
         )
     }
 }
 
+private fun resolveLargeScreenUniformEnterScale(
+    inlineBounds: Rect,
+    windowSize: Size,
+    videoAspect: Float,
+): Float {
+    if (videoAspect > 0.05f) {
+        val inlineVideoW = minOf(inlineBounds.width, inlineBounds.height * videoAspect)
+        val windowVideoW = minOf(windowSize.width, windowSize.height * videoAspect)
+        if (windowVideoW > 1f) {
+            return (inlineVideoW / windowVideoW).coerceIn(0.2f, 1f)
+        }
+    }
+    return maxOf(
+        inlineBounds.width / windowSize.width,
+        inlineBounds.height / windowSize.height,
+    ).coerceIn(0.2f, 1f)
+}
+
+private fun resolveLargeScreenUniformExitScale(
+    inlineBounds: Rect,
+    windowSize: Size,
+    videoAspect: Float,
+): Float {
+    if (videoAspect > 0.05f) {
+        val inlineVideoW = minOf(inlineBounds.width, inlineBounds.height * videoAspect)
+        val windowVideoW = minOf(windowSize.width, windowSize.height * videoAspect)
+        if (inlineVideoW > 1f) {
+            return (windowVideoW / inlineVideoW).coerceIn(1f, 3f)
+        }
+    }
+    return minOf(
+        windowSize.width / inlineBounds.width,
+        windowSize.height / inlineBounds.height,
+    ).coerceIn(1f, 3f)
+}
+
 /**
  * 计算大屏窗口内全屏进场（内联槽位 → 全窗）的纯图层几何帧。
- * 两轴按实际矩形宽高分别缩放，且不逐帧重测播放器或控制栏。
+ * 使用等比缩放 + 动态视口裁切矩形，避免槽位与全窗宽高比差异引起画面压扁或拉长，且不逐帧重测播放器。
  */
 internal fun resolveLargeScreenFullscreenEnterFrame(
     inlineBounds: Rect?,
     windowSize: Size,
     progress: Float,
     reducedMotion: Boolean,
+    videoAspect: Float = 0f,
 ): LargeScreenFullscreenLayerFrame {
     val p = progress.coerceIn(0f, 1f)
     if (reducedMotion || p >= 0.999f || inlineBounds == null ||
@@ -72,32 +117,49 @@ internal fun resolveLargeScreenFullscreenEnterFrame(
     ) {
         return LargeScreenFullscreenLayerFrame.Identity
     }
-    val startScaleX = inlineBounds.width / windowSize.width
-    val startScaleY = inlineBounds.height / windowSize.height
+    val startScale = resolveLargeScreenUniformEnterScale(inlineBounds, windowSize, videoAspect)
+    val scale = startScale + (1f - startScale) * p
+    val visLeft = inlineBounds.left * (1f - p)
+    val visTop = inlineBounds.top * (1f - p)
+    val visRight = inlineBounds.right + (windowSize.width - inlineBounds.right) * p
+    val visBottom = inlineBounds.bottom + (windowSize.height - inlineBounds.bottom) * p
+    val visCenterX = (visLeft + visRight) / 2f
+    val visCenterY = (visTop + visBottom) / 2f
     val targetCenterX = windowSize.width / 2f
     val targetCenterY = windowSize.height / 2f
-    val currentCenterX = inlineBounds.center.x + (targetCenterX - inlineBounds.center.x) * p
-    val currentCenterY = inlineBounds.center.y + (targetCenterY - inlineBounds.center.y) * p
+    val localHalfW = ((visRight - visLeft) / scale) / 2f
+    val localHalfH = ((visBottom - visTop) / scale) / 2f
+    val clipRect = Rect(
+        left = (targetCenterX - localHalfW).coerceIn(0f, windowSize.width),
+        top = (targetCenterY - localHalfH).coerceIn(0f, windowSize.height),
+        right = (targetCenterX + localHalfW).coerceIn(0f, windowSize.width),
+        bottom = (targetCenterY + localHalfH).coerceIn(0f, windowSize.height),
+    )
     val cornerDp = IN_WINDOW_FULLSCREEN_CORNER_DP * (1f - p)
+    val needsClip = cornerDp > 0.1f ||
+        clipRect.width < windowSize.width - 0.5f ||
+        clipRect.height < windowSize.height - 0.5f
     return LargeScreenFullscreenLayerFrame(
-        translationXPx = currentCenterX - targetCenterX,
-        translationYPx = currentCenterY - targetCenterY,
-        scaleX = startScaleX + (1f - startScaleX) * p,
-        scaleY = startScaleY + (1f - startScaleY) * p,
+        translationXPx = visCenterX - targetCenterX,
+        translationYPx = visCenterY - targetCenterY,
+        scaleX = scale,
+        scaleY = scale,
         cornerRadiusDp = cornerDp,
-        clip = cornerDp > 0.1f,
+        clip = needsClip,
+        clipRect = if (needsClip) clipRect else null,
     )
 }
 
 /**
  * 计算大屏窗口内全屏退场（全窗 → 内联槽位）的纯图层几何帧。
- * 播放器以内联槽位中心为原点，从全窗矩形缩回目标槽位。
+ * 播放器以内联槽位中心等比缩回目标槽位，不产生非等比拉伸。
  */
 internal fun resolveLargeScreenFullscreenExitFrame(
     inlineBounds: Rect?,
     windowSize: Size,
     progress: Float,
     reducedMotion: Boolean,
+    videoAspect: Float = 0f,
 ): LargeScreenFullscreenLayerFrame {
     val p = progress.coerceIn(0f, 1f)
     if (reducedMotion || p >= 0.999f || inlineBounds == null ||
@@ -106,8 +168,8 @@ internal fun resolveLargeScreenFullscreenExitFrame(
     ) {
         return LargeScreenFullscreenLayerFrame.Identity
     }
-    val startScaleX = windowSize.width / inlineBounds.width
-    val startScaleY = windowSize.height / inlineBounds.height
+    val startScale = resolveLargeScreenUniformExitScale(inlineBounds, windowSize, videoAspect)
+    val scale = startScale + (1f - startScale) * p
     val startCenterX = windowSize.width / 2f
     val startCenterY = windowSize.height / 2f
     val currentCenterX = startCenterX + (inlineBounds.center.x - startCenterX) * p
@@ -115,8 +177,8 @@ internal fun resolveLargeScreenFullscreenExitFrame(
     return LargeScreenFullscreenLayerFrame(
         translationXPx = currentCenterX - inlineBounds.center.x,
         translationYPx = currentCenterY - inlineBounds.center.y,
-        scaleX = startScaleX + (1f - startScaleX) * p,
-        scaleY = startScaleY + (1f - startScaleY) * p,
+        scaleX = scale,
+        scaleY = scale,
         cornerRadiusDp = 0f,
         clip = false,
     )
@@ -140,7 +202,8 @@ internal fun shouldEnableLargeScreenInWindowFullscreenHost(
     isInPipMode: Boolean,
     isPortraitFullscreen: Boolean = false,
     isHingeSplitPane: Boolean = false,
-): Boolean = useLargeScreenLayout &&
+    allowSingleColumnInWindow: Boolean = false,
+): Boolean = (useLargeScreenLayout || allowSingleColumnInWindow) &&
     !isOrientationDrivenFullscreen &&
     !isTabletopPosture &&
     !isInPipMode &&
@@ -207,6 +270,7 @@ internal class LargeScreenInWindowFullscreenMotionState(
     // SurfaceView renders in an independent BLAST layer; Compose graphicsLayer scale/clip
     // can leave its SurfaceControl stuck at the inline pane bounds on Android 14/15.
     var surfaceTransformSupported by mutableStateOf(false)
+    var videoAspect by mutableStateOf(0f)
 
     fun beginTransition(): Long = ++transitionGeneration
 
@@ -299,6 +363,21 @@ internal fun rememberLargeScreenInWindowFullscreenMotionState(
     return state
 }
 
+private class LargeScreenFullscreenClipRectShape(
+    private val rect: Rect,
+    private val cornerRadiusDp: Float,
+) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val radiusPx = with(density) { cornerRadiusDp.dp.toPx() }.coerceAtLeast(0f)
+        return Outline.Rounded(
+            RoundRect(
+                rect = rect,
+                cornerRadius = CornerRadius(radiusPx, radiusPx),
+            ),
+        )
+    }
+}
+
 internal fun Modifier.largeScreenFullscreenEnterLayer(
     state: LargeScreenInWindowFullscreenMotionState,
     inlineBoundsProvider: () -> Rect?,
@@ -317,6 +396,7 @@ internal fun Modifier.largeScreenFullscreenEnterLayer(
                 windowSize = size,
                 progress = 0f,
                 reducedMotion = false,
+                videoAspect = state.videoAspect,
             )
         LargeScreenFullscreenLayerPhase.Animated ->
             resolveLargeScreenFullscreenEnterFrame(
@@ -324,6 +404,7 @@ internal fun Modifier.largeScreenFullscreenEnterLayer(
                 windowSize = size,
                 progress = state.progress.value,
                 reducedMotion = false,
+                videoAspect = state.videoAspect,
             )
         LargeScreenFullscreenLayerPhase.Identity -> LargeScreenFullscreenLayerFrame.Identity
     }
@@ -334,7 +415,9 @@ internal fun Modifier.largeScreenFullscreenEnterLayer(
     scaleY = frame.scaleY
     clip = frame.clip
     if (frame.clip) {
-        shape = RoundedCornerShape(frame.cornerRadiusDp.dp)
+        shape = frame.clipRect?.let { rect ->
+            LargeScreenFullscreenClipRectShape(rect, frame.cornerRadiusDp)
+        } ?: RoundedCornerShape(frame.cornerRadiusDp.dp)
     }
 }
 
@@ -357,6 +440,7 @@ internal fun Modifier.largeScreenFullscreenExitLayer(
                 windowSize = windowSizeProvider(),
                 progress = 0f,
                 reducedMotion = false,
+                videoAspect = state.videoAspect,
             )
         LargeScreenFullscreenLayerPhase.Animated ->
             resolveLargeScreenFullscreenExitFrame(
@@ -364,6 +448,7 @@ internal fun Modifier.largeScreenFullscreenExitLayer(
                 windowSize = state.frozenWindowSize,
                 progress = state.progress.value,
                 reducedMotion = false,
+                videoAspect = state.videoAspect,
             )
         LargeScreenFullscreenLayerPhase.Identity -> LargeScreenFullscreenLayerFrame.Identity
     }

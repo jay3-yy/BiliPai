@@ -75,6 +75,7 @@ internal class LargeScreenVideoTransitionGeometry {
         private set
 
     fun recordRoot(coordinates: LayoutCoordinates) {
+        if (coordinates.size.width <= 0 || coordinates.size.height <= 0) return
         root = coordinates
         rootSize = Size(coordinates.size.width.toFloat(), coordinates.size.height.toFloat())
         updateOrigin()

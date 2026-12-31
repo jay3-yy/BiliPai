@@ -939,10 +939,20 @@ internal fun SubReplyDetailContent(
             ) {
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                     val maxThreadIndent = resolveMaxSubReplyThreadIndent(maxWidth)
+                    val subReplySortTransitionModifier =
+                        com.android.purebilibili.core.ui.components.rememberListSortBlurTransitionModifier(
+                            sortKey = sortMode,
+                            scopeKey = rootReply?.rpid,
+                            direction = com.android.purebilibili.core.ui.components.resolveListSortDirection(
+                                descending = sortMode == SubReplySortMode.TIME,
+                            ),
+                            loading = isLoading,
+                        )
                     LazyColumn(
                     state = listState,
                     modifier = listModifier
                         .fillMaxSize()
+                        .then(subReplySortTransitionModifier)
                         .testTag(SUB_REPLY_DETAIL_LIST_TAG),
                     contentPadding = PaddingValues(bottom = layoutPolicy.listBottomPaddingDp.dp)
                 ) {

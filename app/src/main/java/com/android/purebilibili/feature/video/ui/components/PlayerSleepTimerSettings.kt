@@ -100,7 +100,6 @@ internal fun PlayerSleepTimerSettings(
         var remainder by remember { mutableIntStateOf(((minutes ?: 0) % 60).coerceIn(0, 59)) }
         AlertDialog(
             onDismissRequest = { custom = false },
-            modifier = Modifier.width(320.dp),
             title = { Text(stringResource(R.string.w10v_custom_timer)) },
             text = {
                 Row(
@@ -123,9 +122,9 @@ internal fun PlayerSleepTimerSettings(
                     )
                 }
             },
-            dismissButton = { TextButton({ custom = false }) { Text(stringResource(R.string.w10v_cancel)) } },
+            dismissButton = { com.android.purebilibili.core.ui.AppDialogAction(onClick = { custom = false }) { Text(stringResource(R.string.w10v_cancel)) } },
             confirmButton = {
-                TextButton({
+                com.android.purebilibili.core.ui.AppDialogAction(onClick = {
                     custom = false
                     onMinutesChange((hours * 60 + remainder).takeIf { it > 0 })
                 }) { Text(stringResource(R.string.w10v_confirm_btn)) }

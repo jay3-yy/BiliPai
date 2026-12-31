@@ -98,17 +98,20 @@ internal fun TextLayoutResult.replyLinkAt(
     }
 }
 
-/** 链接短按与评论长按共用一次手势；移动超出阈值后交给列表滚动。 */
+/** 链接短按与可选长按共用一次手势；移动超出阈值后交给列表滚动。 */
 internal suspend fun PointerInputScope.detectReplyLinkGestures(
     linkAt: (Offset) -> LinkAnnotation?,
     onLinkClick: (LinkAnnotation) -> Unit,
-    onLongPress: () -> Unit,
+    onLongPress: (() -> Unit)? = null,
 ) {
     awaitEachGesture {
         val down = awaitFirstDown(pass = PointerEventPass.Initial)
         val link = linkAt(down.position) ?: return@awaitEachGesture
-        // 触摸链接由本手势按字符与占位框精确分发，语义树仍保留完整 LinkAnnotation 信息。
-        down.consume()
+        // 有显式长按回调时消费 down 防止父级 clickable 重复触发长按与涟漪；
+        // 未提供长按回调时不消费 down，保留列表滚动与原生文本划选的接管能力。
+        if (onLongPress != null) {
+            down.consume()
+        }
         var released = false
         var cancelled = false
         var upPosition = down.position
@@ -119,23 +122,29 @@ internal suspend fun PointerInputScope.detectReplyLinkGestures(
                 cancelled = change == null || event.changes.any { it.id != down.id && it.pressed } ||
                     (change.position - down.position).getDistance() > viewConfiguration.touchSlop
                 if (!cancelled && change != null && !change.pressed) {
-                    upPosition = change.position
-                    released = true
-                    change.consume()
+                    if (!change.isConsumed) {
+                        upPosition = change.position
+                        released = true
+                        change.consume()
+                    } else {
+                        cancelled = true
+                    }
                 }
             }
             true
         } == true
         if (!finished) {
-            onLongPress()
-            // 长按打开菜单后的抬起不能再次打开链接。
-            while (true) {
-                val change = awaitPointerEvent(PointerEventPass.Initial)
-                    .changes.firstOrNull { it.id == down.id }
-                change?.consume()
-                if (change == null || !change.pressed) break
+            if (onLongPress != null) {
+                onLongPress()
+                // 长按打开菜单后的抬起不能再次打开链接。
+                while (true) {
+                    val change = awaitPointerEvent(PointerEventPass.Initial)
+                        .changes.firstOrNull { it.id == down.id }
+                    change?.consume()
+                    if (change == null || !change.pressed) break
+                }
             }
-        } else if (released && linkAt(upPosition) == link) {
+        } else if (released && !cancelled && linkAt(upPosition) == link) {
             onLinkClick(link)
         }
     }

@@ -112,8 +112,8 @@ internal fun LiveBlockEditor(
             )
         },
         confirmButton = {
-            AppTextButton(enabled = valid && !saving, onClick = {
-                if (saving) return@AppTextButton
+            com.android.purebilibili.core.ui.AppDialogAction(enabled = valid && !saving, onClick = {
+                if (saving) return@AppDialogAction
                 saving = true
                 scope.launch {
                     try {
@@ -142,7 +142,7 @@ internal fun LiveBlockEditor(
             }
         },
         dismissButton = {
-            AppTextButton(enabled = !saving, onClick = dismiss) { AppText(stringResource(R.string.common_cancel)) }
+            com.android.purebilibili.core.ui.AppDialogAction(enabled = !saving, onClick = dismiss) { AppText(stringResource(R.string.common_cancel)) }
         },
     )
 }

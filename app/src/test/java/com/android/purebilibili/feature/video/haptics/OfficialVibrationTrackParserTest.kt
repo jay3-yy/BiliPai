@@ -1,8 +1,10 @@
 package com.android.purebilibili.feature.video.haptics
 
+import android.os.VibrationEffect
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -194,11 +196,87 @@ class OfficialVibrationTrackParserTest {
         assertEquals(0.9f, picked.intensity, 0.001f)
 
         // Forward jump skips without bursting
-        assertNull(cursor.nextEventOrNull(positionMs = 3500L, isPlaying = true))
+        assertEquals(OfficialVibrationCursorStep.Seeked, cursor.step(positionMs = 3500L, isPlaying = true))
         // Backward seek repositions without bursting old event
-        assertNull(cursor.nextEventOrNull(positionMs = 2900L, isPlaying = true))
-        val afterSeek = cursor.nextEventOrNull(positionMs = 3020L, isPlaying = true)
-        assertNotNull(afterSeek)
-        assertEquals(3000L, afterSeek.timeMs)
+        assertEquals(OfficialVibrationCursorStep.Seeked, cursor.step(positionMs = 2900L, isPlaying = true))
+        val afterSeek = assertIs<OfficialVibrationCursorStep.Trigger>(
+            cursor.step(positionMs = 3020L, isPlaying = true),
+        )
+        assertEquals(3000L, afterSeek.event.timeMs)
+    }
+
+    @Test
+    fun buildsApi26To35WaveformSpecPreservingContourAndCappingSegments() {
+        val transient = OfficialVibrationEvent(
+            timeMs = 0L,
+            durationMs = 0L,
+            isContinuous = false,
+            intensity = 0.8f,
+            sharpness = 0.6f,
+        )
+        assertNull(buildOfficialVibrationWaveformSpec(transient))
+
+        val flatNoCurve = transient.copy(isContinuous = true, durationMs = 300L)
+        assertNull(buildOfficialVibrationWaveformSpec(flatNoCurve))
+
+        val curved = OfficialVibrationEvent(
+            timeMs = 0L,
+            durationMs = 450L,
+            isContinuous = true,
+            intensity = 0.9f,
+            sharpness = 0.5f,
+            curvePoints = listOf(
+                OfficialVibrationCurvePoint(0L, 0.2f, 0.3f),
+                OfficialVibrationCurvePoint(150L, 0.9f, 0.7f),
+                OfficialVibrationCurvePoint(300L, 0.3f, 0.4f),
+            ),
+        )
+        val waveform = buildOfficialVibrationWaveformSpec(curved)
+        assertNotNull(waveform)
+        assertEquals(waveform.timings.size, waveform.amplitudes.size)
+        assertTrue(waveform.timings.size >= 2)
+        assertTrue(waveform.timings.sum() <= 450L)
+        assertTrue(waveform.amplitudes.all { it in 0..255 })
+        assertTrue(waveform.amplitudes.max() > waveform.amplitudes.min())
+
+        // 超密曲线应被安全降采样，不超过 64 段
+        val densePoints = List(120) { index ->
+            OfficialVibrationCurvePoint(
+                offsetMs = index * 20L,
+                intensity = if (index % 2 == 0) 0.25f else 0.85f,
+                sharpness = 0.5f,
+            )
+        }
+        val denseWaveform = buildOfficialVibrationWaveformSpec(
+            curved.copy(durationMs = 2400L, curvePoints = densePoints),
+        )
+        assertNotNull(denseWaveform)
+        assertTrue(denseWaveform.timings.size <= 65)
+    }
+
+    @Test
+    fun resolvesTransientPrimitivesBySharpnessAndFallsBackCleanly() {
+        val allPrimitives = setOf(
+            VibrationEffect.Composition.PRIMITIVE_TICK,
+            VibrationEffect.Composition.PRIMITIVE_CLICK,
+            VibrationEffect.Composition.PRIMITIVE_LOW_TICK,
+            VibrationEffect.Composition.PRIMITIVE_THUD,
+        )
+        val sharpEvent = OfficialVibrationEvent(0L, 0L, isContinuous = false, intensity = 0.75f, sharpness = 0.85f)
+        val midEvent = OfficialVibrationEvent(0L, 0L, isContinuous = false, intensity = 0.75f, sharpness = 0.50f)
+        val lowEvent = OfficialVibrationEvent(0L, 0L, isContinuous = false, intensity = 0.75f, sharpness = 0.15f)
+
+        val sharpStep = assertNotNull(resolveOfficialVibrationTransientPrimitive(sharpEvent, allPrimitives))
+        val midStep = assertNotNull(resolveOfficialVibrationTransientPrimitive(midEvent, allPrimitives))
+        val lowStep = assertNotNull(resolveOfficialVibrationTransientPrimitive(lowEvent, allPrimitives))
+
+        assertEquals(VibrationEffect.Composition.PRIMITIVE_TICK, sharpStep.primitiveId)
+        assertEquals(VibrationEffect.Composition.PRIMITIVE_CLICK, midStep.primitiveId)
+        assertEquals(VibrationEffect.Composition.PRIMITIVE_THUD, lowStep.primitiveId)
+        assertEquals(0.75f, sharpStep.scale, 0.001f)
+
+        // 连续事件与空原语集合返回 null
+        assertNull(resolveOfficialVibrationTransientPrimitive(sharpEvent.copy(isContinuous = true), allPrimitives))
+        assertNull(resolveOfficialVibrationTransientPrimitive(sharpEvent, emptySet()))
     }
 }

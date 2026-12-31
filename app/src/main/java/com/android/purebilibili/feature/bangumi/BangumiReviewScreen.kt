@@ -362,9 +362,21 @@ fun BangumiReviewScreen(
                     modifier = Modifier.weight(1f).clipToBounds(),
                     enabled = contentActive,
                 ) {
+                    val reviewSortTransitionModifier =
+                        com.android.purebilibili.core.ui.components.rememberListSortBlurTransitionModifier(
+                            sortKey = sort,
+                            scopeKey = mediaId to reviewType,
+                            direction = com.android.purebilibili.core.ui.components.resolveListSortDirection(
+                                descending = sort == 1,
+                            ),
+                            loading = loading,
+                        )
                     LazyColumn(
                         state = listState,
-                        modifier = Modifier.fillMaxSize().nestedScroll(headerScroll),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(reviewSortTransitionModifier)
+                            .nestedScroll(headerScroll),
                         contentPadding = PaddingValues(bottom = paddingValues.calculateBottomPadding() + 100.dp),
                     ) {
                         item(key = "review_header_space") {

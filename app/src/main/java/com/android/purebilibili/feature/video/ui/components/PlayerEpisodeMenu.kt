@@ -159,8 +159,8 @@ fun PlayerEpisodeMenu(
     PlayerEpisodeSelectionHost(title = stringResource(if (pages.size > 1) R.string.w9v_part_short else R.string.w9v_collection_short), isFullscreen = isFullscreen,
         playerBounds = playerBounds, onDismiss = onDismiss, inlinePanel = inlinePanel) { requestPanelDismiss ->
         StatusBarScrollToTopHandler(overlay = true, onScrollToTop = scrollToTop)
-        Row(Modifier.fillMaxWidth().height(45.dp).horizontalScroll(rememberScrollState())
-            .padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).horizontalScroll(rememberScrollState())
+            .padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(if (pages.size > 1) R.string.w9v_part_short else R.string.w9v_collection_short), style = MaterialTheme.typography.titleMedium)
             if (ugcSeason != null && isSubscribed != null && onSubscriptionChange != null) {
                 PanelAction(if (isSubscribed) Icons.Default.NotificationsOff else Icons.Default.NotificationsActive,

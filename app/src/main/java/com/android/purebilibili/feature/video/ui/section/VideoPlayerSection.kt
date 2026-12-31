@@ -1536,6 +1536,7 @@ private fun VideoPlayerSectionContent(
     )
     val haptic = hapticsAndDrawerState.haptic
     val seekSceneHaptic = hapticsAndDrawerState.seekSceneHaptic
+    val seekAdaptiveTickHaptic = hapticsAndDrawerState.seekAdaptiveTickHaptic
     val playerRichHaptic = hapticsAndDrawerState.playerRichHaptic
     val lockHaptic = hapticsAndDrawerState.lockHaptic
     val danmakuManager = hapticsAndDrawerState.danmakuManager
@@ -1926,6 +1927,7 @@ private fun VideoPlayerSectionContent(
                 fullscreenSwipeEpisodeContextState = fullscreenSwipeEpisodeContextState,
                 haptic = haptic,
                 seekSceneHaptic = seekSceneHaptic,
+                seekAdaptiveTickHaptic = seekAdaptiveTickHaptic,
                 danmakuManager = danmakuManager,
                 danmakuTapEnabledState = danmakuTapEnabledState,
                 danmakuTapCoordinates = danmakuTapCoordinates,
@@ -2339,6 +2341,7 @@ private fun Modifier.withVideoPlayerSectionGestures(
     fullscreenSwipeEpisodeContextState: State<FullscreenSwipeEpisodeContext>,
     haptic: androidx.compose.ui.hapticfeedback.HapticFeedback,
     seekSceneHaptic: androidx.compose.ui.hapticfeedback.HapticFeedback,
+    seekAdaptiveTickHaptic: () -> Unit,
     danmakuManager: com.android.purebilibili.feature.video.danmaku.DanmakuManager,
     danmakuTapEnabledState: State<Boolean>,
     danmakuTapCoordinates: MutableState<LayoutCoordinates?>,
@@ -2390,6 +2393,11 @@ private fun Modifier.withVideoPlayerSectionGestures(
     val latestZoomSnappedToFill by rememberUpdatedState(onZoomSnappedToFill)
     val latestCancelZoomSettle by rememberUpdatedState(onCancelZoomSettle)
     val latestAnimateZoomRelease by rememberUpdatedState(onAnimateZoomRelease)
+    val zoomDetentRichHaptic = com.android.purebilibili.core.ui.rememberRichHapticFeedback(
+        com.android.purebilibili.core.ui.AppHapticScene.PLAYER_GESTURES,
+    )
+    val latestZoomDetentRichHaptic by rememberUpdatedState(zoomDetentRichHaptic)
+    val latestSeekAdaptiveTickHaptic by rememberUpdatedState(seekAdaptiveTickHaptic)
     return this
     .videoPlayerMultiTouchGestures(
         currentPlaybackIdentity = currentPlaybackIdentity,
@@ -2439,6 +2447,14 @@ private fun Modifier.withVideoPlayerSectionGestures(
                     )
                     latestZoomSnappedToFill()
                 },
+                onZoomDetentCrossed = { cue ->
+                    latestZoomDetentRichHaptic(
+                        when (cue) {
+                            PlayerPinchDetentCue.ResetToOriginal -> com.android.purebilibili.core.ui.AppRichHapticPattern.SEEK_SNAP
+                            PlayerPinchDetentCue.MaxBoundary -> com.android.purebilibili.core.ui.AppRichHapticPattern.BOUNDARY_SNAP
+                        },
+                    )
+                },
                 onCancelZoomSettle = { latestCancelZoomSettle() },
                 onAnimateZoomRelease = { s, x, y -> latestAnimateZoomRelease(s, x, y) },
             )
@@ -2471,6 +2487,7 @@ private fun Modifier.withVideoPlayerSectionGestures(
         fullscreenSwipeEpisodeContextState = fullscreenSwipeEpisodeContextState,
         haptic = haptic,
         seekSceneHaptic = seekSceneHaptic,
+        seekAdaptiveTickHaptic = { latestSeekAdaptiveTickHaptic() },
         danmakuManager = danmakuManager,
         getActivity = getActivity,
         finishLongPressSpeedGesture = finishLongPressSpeedGesture,
@@ -2637,6 +2654,7 @@ private fun BoxScope.VideoPlayerOutputAndCoverStage(
         isInPipMode = isInPipMode,
         isPortraitFullscreen = isPortraitFullscreen,
         viewportPlacement = viewportPlacement,
+        hasCurrentOutputFrameState = revealState.hasCurrentOutputFrameState,
     )
     val renderedOutput = remember(playerState.player, currentPlaybackIdentity) { RenderedVideoOutput() }
     val ownsDirectOutput = shouldBindDirectPlayerView && !state.isAudioOnly &&
@@ -3349,17 +3367,21 @@ private fun rememberVideoPlayerRevealAndSurfaceState(
     )
     val useTextureSurface = shouldUsePlayerPageTexture(
         hdr = requiresHdrSurface,
-        // 平板分栏与竖屏同窗全屏共用同一纹理输出，避免独立 SurfaceView 留在旧位置或进出闪烁。
+        // 平板分栏、竖屏同窗全屏以及手机连续横竖屏切换共用同一 SDR TextureView 输出：
+        // 支持纯 GPU 旋转/缩放变形与切换前同步抓帧垫底，避免跨宿主迁移 SurfaceView 闪黑；HDR 仍由 !hdr 严格保留 SurfaceView。
         inWindowFullscreenHost = !shouldUseAnime4kPipeline && (
             LocalLargeScreenInWindowFullscreenMotion.current != null ||
-                com.android.purebilibili.feature.video.screen.LocalPortraitInWindowFullscreenMotion.current != null
+                com.android.purebilibili.feature.video.screen.LocalPortraitInWindowFullscreenMotion.current != null ||
+                com.android.purebilibili.feature.video.screen.LocalContinuousPlayerCollapseMotionSupport.current != null
             ),
         glassSupported = pageGlassSupported,
         existingTextureRequest = shouldUseTextureSurfaceForFlip(
             isFlippedHorizontal = effectiveFlippedHorizontal,
             isFlippedVertical = effectiveFlippedVertical,
-            liveBackPreview = liveBackPreview || (!isFullscreen && hasUsedLiveBackPreviewTexture),
-            navigationTransformEnabled = useTextureSurfaceForNavigation && !isFullscreen,
+            // 整个 SDR 详情会话保持已选定的 TextureView，进出全屏不再翻转回 SurfaceView，
+            // 避免触发 key(useTextureSurface) 走 onRelease 销毁重建 PlayerView 导致短暂黑屏。
+            liveBackPreview = liveBackPreview || hasUsedLiveBackPreviewTexture,
+            navigationTransformEnabled = useTextureSurfaceForNavigation,
             requiresHdrSurfaceOutput = requiresHdrSurface,
         ),
     )
@@ -4938,6 +4960,7 @@ private fun Modifier.withPlayerDragGestures(
     fullscreenSwipeEpisodeContextState: State<FullscreenSwipeEpisodeContext>,
     haptic: HapticFeedback,
     seekSceneHaptic: HapticFeedback,
+    seekAdaptiveTickHaptic: () -> Unit,
     danmakuManager: DanmakuManager,
     getActivity: () -> Activity?,
     finishLongPressSpeedGesture: () -> Unit,
@@ -5544,9 +5567,7 @@ private fun Modifier.withPlayerDragGestures(
                                         currentTargetMs = seekTargetTime
                                     )
                                 ) {
-                                    seekSceneHaptic.performHapticFeedback(
-                                        androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove
-                                    )
+                                    seekAdaptiveTickHaptic()
                                     lastSeekHapticTargetMs = seekTargetTime
                                 }
                                 sharedSeekSession = updatePlaybackSeekInteraction(
@@ -6112,6 +6133,24 @@ private fun VideoPlayerOutputFrameEffects(
         }
     }
 
+    DisposableEffect(playerViewRef, player, currentPlaybackIdentity) {
+        val view = playerViewRef ?: return@DisposableEffect onDispose { }
+        val attachListener = object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) = Unit
+
+            override fun onViewDetachedFromWindow(v: View) {
+                // movableContentOf 跨宿主迁移或窗口脱离会销毁底层 TextureView/SurfaceView 渲染面：
+                // 必须同步清零输出帧标记，避免目标宿主误用旧宿主的脏 true 提前撤掉交接垫底帧。
+                if (shouldInvalidateOutputFrameOnViewDetach(latestAnime4kPipelineRequested)) {
+                    renderedOutput.identity = null
+                    hasCurrentOutputFrame = false
+                }
+            }
+        }
+        view.addOnAttachStateChangeListener(attachListener)
+        onDispose { view.removeOnAttachStateChangeListener(attachListener) }
+    }
+
     DisposableEffect(player, currentPlaybackIdentity) {
         val listener = object : Player.Listener {
             override fun onRenderedFirstFrame() {
@@ -6284,8 +6323,9 @@ internal fun VideoPlayerNativeOutput(
         onReset = { view ->
             cancelPlayerViewViewportRefresh(view)
             measuredPlayerViewportSize.value = IntSize.Zero
+            val alreadyCapturedSyncHandoff = portraitHandoff?.matchingFrame(playerState.player) != null
             val texture = view.videoSurfaceView as? TextureView
-            if (hasCurrentOutputFrame && texture?.isAvailable == true &&
+            if (!alreadyCapturedSyncHandoff && hasCurrentOutputFrame && texture?.isAvailable == true &&
                 texture.width > 0 && texture.height > 0
             ) {
                 val ratio = minOf(1f, 640f / maxOf(texture.width, texture.height))
@@ -7339,6 +7379,7 @@ private fun rememberVideoPlayerPlaybackObservationState(
 private class VideoPlayerHapticsAndDrawerState(
     val haptic: androidx.compose.ui.hapticfeedback.HapticFeedback,
     val seekSceneHaptic: androidx.compose.ui.hapticfeedback.HapticFeedback,
+    val seekAdaptiveTickHaptic: () -> Unit,
     val playerRichHaptic: (com.android.purebilibili.core.ui.AppRichHapticPattern) -> Unit,
     val lockHaptic: (com.android.purebilibili.core.util.HapticType) -> Unit,
     val danmakuManager: com.android.purebilibili.feature.video.danmaku.DanmakuManager,
@@ -7384,6 +7425,12 @@ private fun rememberVideoPlayerHapticsAndDrawerState(
 ): VideoPlayerHapticsAndDrawerState {
     val haptic = com.android.purebilibili.core.ui.rememberAppHapticFeedback(com.android.purebilibili.core.ui.AppHapticScene.PLAYER_GESTURES)
     val seekSceneHaptic = com.android.purebilibili.core.ui.rememberAppHapticFeedback(com.android.purebilibili.core.ui.AppHapticScene.PLAYER_SEEK)
+    val seekAdaptiveTickHaptic = com.android.purebilibili.core.ui.rememberVelocityAdaptiveTickHaptic(
+        scene = com.android.purebilibili.core.ui.AppHapticScene.PLAYER_SEEK,
+        pattern = com.android.purebilibili.core.ui.AppRichHapticPattern.SEEK_TICK,
+        minIntervalMs = com.android.purebilibili.feature.video.ui.overlay.SEEK_ADAPTIVE_TICK_MIN_INTERVAL_MS,
+        crispIntervalMs = com.android.purebilibili.feature.video.ui.overlay.SEEK_ADAPTIVE_TICK_CRISP_INTERVAL_MS,
+    )
     val playerRichHaptic = com.android.purebilibili.core.ui.rememberRichHapticFeedback(com.android.purebilibili.core.ui.AppHapticScene.PLAYER_GESTURES)
     val lockHaptic = rememberHapticFeedback(com.android.purebilibili.core.ui.AppHapticScene.PLAYER_GESTURES)
     val danmakuManager = rememberDanmakuManager(bvid)
@@ -7460,6 +7507,7 @@ private fun rememberVideoPlayerHapticsAndDrawerState(
     return VideoPlayerHapticsAndDrawerState(
         haptic = haptic,
         seekSceneHaptic = seekSceneHaptic,
+        seekAdaptiveTickHaptic = seekAdaptiveTickHaptic,
         playerRichHaptic = playerRichHaptic,
         lockHaptic = lockHaptic,
         danmakuManager = danmakuManager,

@@ -56,7 +56,7 @@ fun ChapterListPanel(
         draggable = true, useGlassSurface = useGlassSurface,
     ) { requestDismiss ->
         Row(
-            modifier.fillMaxWidth().height(45.dp).padding(horizontal = 16.dp),
+            modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -67,7 +67,7 @@ fun ChapterListPanel(
                 } else {
                     ChapterBarPosition.TOP
                 }
-                androidx.compose.material3.TextButton(
+                com.android.purebilibili.core.ui.components.AppTextButton(
                     onClick = {
                         selectionHaptic(HapticType.LIGHT)
                         onChapterBarPositionChange(nextPosition)

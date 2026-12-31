@@ -358,7 +358,7 @@ internal fun BangumiPlayerView(
             isFlippedHorizontal = features.isFlippedHorizontal,
             isFlippedVertical = features.isFlippedVertical,
             requiresHdrSurfaceOutput = requiresHdrSurface,
-        ) || (bangumiFreeDragDestination && !isFullscreen && !features.isInPipMode && !features.isAudioOnly),
+        ) || (bangumiFreeDragDestination && !features.isInPipMode && !features.isAudioOnly),
     )
     val shouldRenderAnime4kPipeline = shouldUseAnime4kPipeline &&
         videoSizeState.first > 0 &&
@@ -475,7 +475,18 @@ internal fun BangumiPlayerView(
 
     val seekHaptic = rememberHapticFeedback(com.android.purebilibili.core.ui.AppHapticScene.PLAYER_SEEK)
     val latestSeekHaptic by rememberUpdatedState(seekHaptic)
-    val seekHaptics = remember(exoPlayer, epId, cid) { SeekTickHapticPolicy() }
+    val seekAdaptiveTickHaptic = com.android.purebilibili.core.ui.rememberVelocityAdaptiveTickHaptic(
+        scene = com.android.purebilibili.core.ui.AppHapticScene.PLAYER_SEEK,
+        pattern = com.android.purebilibili.core.ui.AppRichHapticPattern.SEEK_TICK,
+        minIntervalMs = com.android.purebilibili.feature.video.ui.overlay.SEEK_ADAPTIVE_TICK_MIN_INTERVAL_MS,
+        crispIntervalMs = com.android.purebilibili.feature.video.ui.overlay.SEEK_ADAPTIVE_TICK_CRISP_INTERVAL_MS,
+    )
+    val latestSeekAdaptiveTickHaptic by rememberUpdatedState(seekAdaptiveTickHaptic)
+    val seekHaptics = remember(exoPlayer, epId, cid) {
+        SeekTickHapticPolicy(
+            minIntervalMs = com.android.purebilibili.feature.video.ui.overlay.SEEK_ADAPTIVE_TICK_MIN_INTERVAL_MS,
+        )
+    }
 
     // 手势状态
     var gestureMode by remember { mutableStateOf(BangumiGestureMode.None) }
@@ -883,7 +894,7 @@ internal fun BangumiPlayerView(
                                     if (seekDelta != null) {
                                         seekPreviewPosition = (seekGestureStartPosition + seekDelta).coerceIn(0L, duration)
                                         if (seekHaptics.update(seekPreviewPosition, SystemClock.uptimeMillis())) {
-                                            latestSeekHaptic(HapticType.GESTURE_STEP)
+                                            latestSeekAdaptiveTickHaptic()
                                         }
                                     }
                                 }

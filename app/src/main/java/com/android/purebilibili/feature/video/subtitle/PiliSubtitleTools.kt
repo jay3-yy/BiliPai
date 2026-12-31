@@ -401,7 +401,7 @@ fun rememberPiliSubtitleTools(
     )
     if (showTiming) AlertDialog(
         onDismissRequest = { showTiming = false }, title = { Text(stringResource(R.string.w10b_subtitle_offset_title)) },
-        text = { Column {
+        text = { Column(Modifier.verticalScroll(rememberScrollState())) {
             Text(stringResource(R.string.w10b_subtitle_offset_desc_fmt, session.timeOffsetMs))
             Slider(session.timeOffsetMs.toFloat(), { session.timeOffsetMs = it.roundToInt().toLong() }, valueRange = -60_000f..60_000f)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -409,7 +409,7 @@ fun rememberPiliSubtitleTools(
                 TextButton({ session.timeOffsetMs = 0L }) { Text(stringResource(R.string.w10b_reset)) }
                 TextButton({ session.timeOffsetMs = (session.timeOffsetMs + 100L).coerceAtMost(60_000L) }) { Text("+100 ms") }
             }
-        } }, confirmButton = { TextButton({ showTiming = false }) { Text(stringResource(R.string.w10b_done)) } }
+        } }, confirmButton = { com.android.purebilibili.core.ui.AppDialogAction(onClick = { showTiming = false }) { Text(stringResource(R.string.w10b_done)) } }
     )
     if (showExport) AlertDialog(
         onDismissRequest = { showExport = false }, title = { Text(stringResource(R.string.w10b_save_subtitle_title)) },

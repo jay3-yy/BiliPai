@@ -53,6 +53,7 @@ import com.android.purebilibili.feature.video.ui.components.DanmakuSendDialog
 import com.android.purebilibili.feature.video.ui.overlay.resolveLandscapeEndDrawerLayoutPolicy
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.offset
 import android.content.Context
 import android.content.ContextWrapper
@@ -1815,14 +1816,35 @@ fun BangumiPlayerScreen(
             player = exoPlayer,
             collapseProgress = statusBarCollapseProgress,
         )
-        // 半折、全展和单列在同一个子组合内交接播放视图。全屏继续在自己的槽位绑定输出。
+        // 全屏、半折、大屏与竖屏共用同一个 movableContentOf 播放器槽位，彻底避免进出全屏重建 PlayerView/Surface/弹幕；
+        // 非折痕路径下全屏改为盖在常驻详情正文树之上，挂起底层测量/绘制/图片与动画工作，消除退出横屏整树重建掉帧。
+        val latestPlayerContentView = rememberUpdatedState<@Composable (Boolean, InlineVideoStatusBarState?) -> Unit> { fs, backdrop ->
+            playerContentView(fs, backdrop)
+        }
+        val sharedBangumiPlayer = remember {
+            movableContentOf<Boolean, InlineVideoStatusBarState?> { fs, backdrop ->
+                latestPlayerContentView.value(fs, backdrop)
+            }
+        }
+        val latestBangumiFullscreen = rememberUpdatedState(isFullscreen)
+        val latestStatusBarBackdrop = rememberUpdatedState(statusBarBackdrop)
+        val inlineGuardedBangumiPlayer: @Composable () -> Unit = remember(sharedBangumiPlayer) {
+            {
+                if (!latestBangumiFullscreen.value) {
+                    val backdrop = latestStatusBarBackdrop.value
+                    sharedBangumiPlayer(false, backdrop.takeIf { it.enabled })
+                }
+            }
+        }
+        var retainedBangumiLargeScreenLayout by remember(seasonId) { mutableStateOf(useLargeScreenLayout) }
+        if (!isFullscreen) {
+            retainedBangumiLargeScreenLayout = useLargeScreenLayout
+        }
+        val suspendBangumiInlineTree = isFullscreen &&
+            bangumiInWindowFullscreenMotion.direction !=
+                com.android.purebilibili.feature.video.screen.LargeScreenFullscreenMorphDirection.Entering
+
         BoxWithConstraints(modifier = Modifier.fillMaxSize().then(largeScreenInsets)) {
-            val latestInlinePlayerContent = rememberUpdatedState<@Composable () -> Unit> {
-                playerContentView(false, statusBarBackdrop.takeIf { it.enabled })
-            }
-            val inlinePlayer = remember {
-                movableContentOf { latestInlinePlayerContent.value() }
-            }
             if (bangumiSplitPanes) {
                 com.android.purebilibili.feature.video.ui.overlay.PlayerHingePaneLayout(
                     modifier = Modifier.fillMaxSize(),
@@ -1843,7 +1865,10 @@ fun BangumiPlayerScreen(
                                         } else Modifier
                                     )
                             ) {
-                                if (isFullscreen) playerContentView(true) else inlinePlayer()
+                                sharedBangumiPlayer(
+                                    isFullscreen,
+                                    if (isFullscreen) null else statusBarBackdrop.takeIf { it.enabled },
+                                )
                             }
                             if (!isFullscreen) {
                                 InlineVideoStatusBarBackdrop(
@@ -1857,155 +1882,187 @@ fun BangumiPlayerScreen(
                     },
                     secondaryContent = if (isFullscreen) null else { { supportingContent(BangumiPlayerContentMode.Tabs) } },
                 )
-            } else if (isFullscreen) {
-                // 全屏播放
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .largeScreenFullscreenEnterLayer(
-                            state = bangumiInWindowFullscreenMotion,
-                            inlineBoundsProvider = { bangumiLargeScreenGeometry.playerBoundsInRoot },
-                        ),
-                ) {
-                    playerContentView(true)
-                }
-            } else if (useLargeScreenLayout) {
-                // 与视频详情共用窗口几何；玻璃与 MD3/Miuix 原生路径仅改变各自材质。
-                BangumiLargeScreenLayout(
-                    windowWidthDp = maxWidth.value,
-                    windowHeightDp = maxHeight.value,
-                    modifier = Modifier.fillMaxSize(),
-                    playerSlotModifier = Modifier
-                        .onGloballyPositioned(bangumiLargeScreenGeometry::recordPlayer)
-                        .largeScreenFullscreenExitLayer(
-                            state = bangumiInWindowFullscreenMotion,
-                            inlineBoundsProvider = { bangumiLargeScreenGeometry.playerBoundsInRoot },
-                            windowSizeProvider = { bangumiLargeScreenGeometry.rootSize },
-                        ),
-                    transitionChromeAlphaProvider = { bangumiInWindowFullscreenMotion.exitChromeAlpha() },
-                    playerContent = inlinePlayer,
-                    supportingContent = supportingContent,
-                )
             } else {
-                // 竖屏：播放器 + 内容 (支持下滑收起播放器 & 自由跟手返回)
-                val bangumiFreeDragRegion = com.android.purebilibili.navigation3.LocalVideoFreeDragRegionState.current
-                val bangumiFreeDragNestedScrollObserver = remember(bangumiFreeDragRegion) {
-                    bangumiFreeDragRegion?.let {
-                        com.android.purebilibili.navigation3.createVideoFreeDragNestedScrollObserver(it)
-                    }
-                }
-                var bangumiPlayerBottomPx by remember { mutableIntStateOf(0) }
-                val playerExpandedForFreeDrag by remember {
-                    derivedStateOf { collapseProgressProvider() <= 0.01f }
-                }
-                val bangumiFreeDragAllowed = bangumiFreeDragRegion != null &&
-                    !isFullscreen &&
-                    !isInPipMode &&
-                    !commentPanelVisible &&
-                    !showDanmakuSend
-                SideEffect {
-                    bangumiFreeDragRegion?.let { region ->
-                        region.enabled = bangumiFreeDragAllowed
-                        region.playerBottomPx = bangumiPlayerBottomPx
-                        region.allowHorizontalSwipe = bangumiFreeDragAllowed
-                        region.allowPullDown = bangumiFreeDragAllowed && playerExpandedForFreeDrag
-                        region.allowBottomSwipeUp = bangumiFreeDragAllowed
-                    }
-                }
-                DisposableEffect(bangumiFreeDragRegion) {
-                    onDispose { bangumiFreeDragRegion?.clear() }
-                }
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .then(
-                            if (bangumiFreeDragNestedScrollObserver != null) {
-                                Modifier.nestedScroll(bangumiFreeDragNestedScrollObserver)
-                            } else Modifier
-                        )
-                        .nestedScroll(nestedScrollConnection)
-                ) {
-                    // 状态栏区域：展开时跟随视频沉浸模糊，下滑折叠时在 draw 阶段平滑过渡到折叠顶栏底色并停用模糊，避免顶部残留模糊带
-                    val collapsedBarSurface = MaterialTheme.colorScheme.surface
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(portraitPlayerTopPadding)
-                            .background(Color.Black)
+                Box(modifier = Modifier.fillMaxSize()) {
+                    // 底层：常驻非全屏正文树，全屏铺满后跳过测量、布局、绘制、语义与后台视觉工作。
+                    androidx.compose.runtime.CompositionLocalProvider(
+                        com.android.purebilibili.core.ui.components.LocalPageImageLoadingAllowed provides
+                            (com.android.purebilibili.core.ui.components.LocalPageImageLoadingAllowed.current && !isFullscreen),
+                        com.android.purebilibili.core.ui.LocalVisualWorkAllowed provides
+                            (com.android.purebilibili.core.ui.LocalVisualWorkAllowed.current && !isFullscreen),
+                        com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed provides
+                            (com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed.current && !isFullscreen),
                     ) {
-                        InlineVideoStatusBarBackdrop(
-                            state = statusBarBackdrop,
-                            residentCover = statusBarBackdrop.coverImage,
-                            openingCover = null,
-                            darkStatusBarIcons = null,
-                        )
-                        Spacer(
+                        Box(
                             modifier = Modifier
-                                .matchParentSize()
-                                .drawBehind {
-                                    val ratio = collapseProgressProvider().coerceIn(0f, 1f)
-                                    if (ratio > 0f) {
-                                        drawRect(
-                                            color = Color.Black,
-                                            alpha = (ratio * 0.85f).coerceIn(0f, 1f),
-                                        )
-                                    }
-                                    val surfaceAlpha = ((ratio - 0.2f) / 0.8f).coerceIn(0f, 1f)
-                                    if (surfaceAlpha > 0f) {
-                                        drawRect(
-                                            color = collapsedBarSurface,
-                                            alpha = surfaceAlpha,
-                                        )
-                                    }
-                                }
-                        )
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .onGloballyPositioned { coordinates ->
-                                bangumiPlayerBottomPx = (coordinates.positionInRoot().y + coordinates.size.height).roundToInt()
-                            }
-                            .layout { measurable, constraints ->
-                                val heightPx = lerp(
-                                    playerHeight,
-                                    collapsedPlayerHeight,
-                                    collapseProgressProvider(),
-                                ).roundToPx().coerceAtLeast(0)
-                                val placeable = measurable.measure(
-                                    constraints.copy(minHeight = heightPx, maxHeight = heightPx)
+                                .fillMaxSize()
+                                .then(
+                                    if (suspendBangumiInlineTree) {
+                                        Modifier
+                                            .layout { _, _ -> layout(0, 0) {} }
+                                            .clearAndSetSemantics { }
+                                    } else if (isFullscreen) {
+                                        Modifier.clearAndSetSemantics { }
+                                    } else {
+                                        Modifier
+                                    },
+                                ),
+                        ) {
+                            if (retainedBangumiLargeScreenLayout) {
+                                // 与视频详情共用窗口几何；玻璃与 MD3/Miuix 原生路径仅改变各自材质。
+                                BangumiLargeScreenLayout(
+                                    windowWidthDp = this@BoxWithConstraints.maxWidth.value,
+                                    windowHeightDp = this@BoxWithConstraints.maxHeight.value,
+                                    modifier = Modifier.fillMaxSize(),
+                                    playerSlotModifier = Modifier
+                                        .onGloballyPositioned(bangumiLargeScreenGeometry::recordPlayer)
+                                        .largeScreenFullscreenExitLayer(
+                                            state = bangumiInWindowFullscreenMotion,
+                                            inlineBoundsProvider = { bangumiLargeScreenGeometry.playerBoundsInRoot },
+                                            windowSizeProvider = { bangumiLargeScreenGeometry.rootSize },
+                                        ),
+                                    transitionChromeAlphaProvider = { bangumiInWindowFullscreenMotion.exitChromeAlpha() },
+                                    playerContent = inlineGuardedBangumiPlayer,
+                                    supportingContent = supportingContent,
                                 )
-                                layout(placeable.width, heightPx) {
-                                    placeable.placeRelative(0, 0)
+                            } else {
+                                // 竖屏：播放器 + 内容 (支持下滑收起播放器 & 自由跟手返回)
+                                val bangumiFreeDragRegion = com.android.purebilibili.navigation3.LocalVideoFreeDragRegionState.current
+                                val bangumiFreeDragNestedScrollObserver = remember(bangumiFreeDragRegion) {
+                                    bangumiFreeDragRegion?.let {
+                                        com.android.purebilibili.navigation3.createVideoFreeDragNestedScrollObserver(it)
+                                    }
+                                }
+                                var bangumiPlayerBottomPx by remember { mutableIntStateOf(0) }
+                                val playerExpandedForFreeDrag by remember {
+                                    derivedStateOf { collapseProgressProvider() <= 0.01f }
+                                }
+                                val bangumiFreeDragAllowed = bangumiFreeDragRegion != null &&
+                                    !isFullscreen &&
+                                    !isInPipMode &&
+                                    !commentPanelVisible &&
+                                    !showDanmakuSend
+                                SideEffect {
+                                    bangumiFreeDragRegion?.let { region ->
+                                        region.enabled = bangumiFreeDragAllowed
+                                        region.playerBottomPx = bangumiPlayerBottomPx
+                                        region.allowHorizontalSwipe = bangumiFreeDragAllowed
+                                        region.allowPullDown = bangumiFreeDragAllowed && playerExpandedForFreeDrag
+                                        region.allowBottomSwipeUp = bangumiFreeDragAllowed
+                                    }
+                                }
+                                DisposableEffect(bangumiFreeDragRegion) {
+                                    onDispose { bangumiFreeDragRegion?.clear() }
+                                }
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .then(
+                                            if (bangumiFreeDragNestedScrollObserver != null) {
+                                                Modifier.nestedScroll(bangumiFreeDragNestedScrollObserver)
+                                            } else Modifier
+                                        )
+                                        .nestedScroll(nestedScrollConnection)
+                                ) {
+                                    // 状态栏区域：展开时跟随视频沉浸模糊，下滑折叠时在 draw 阶段平滑过渡到折叠顶栏底色并停用模糊，避免顶部残留模糊带
+                                    val collapsedBarSurface = MaterialTheme.colorScheme.surface
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(portraitPlayerTopPadding)
+                                            .background(Color.Black)
+                                    ) {
+                                        InlineVideoStatusBarBackdrop(
+                                            state = statusBarBackdrop,
+                                            residentCover = statusBarBackdrop.coverImage,
+                                            openingCover = null,
+                                            darkStatusBarIcons = null,
+                                        )
+                                        Spacer(
+                                            modifier = Modifier
+                                                .matchParentSize()
+                                                .drawBehind {
+                                                    val ratio = collapseProgressProvider().coerceIn(0f, 1f)
+                                                    if (ratio > 0f) {
+                                                        drawRect(
+                                                            color = Color.Black,
+                                                            alpha = (ratio * 0.85f).coerceIn(0f, 1f),
+                                                        )
+                                                    }
+                                                    val surfaceAlpha = ((ratio - 0.2f) / 0.8f).coerceIn(0f, 1f)
+                                                    if (surfaceAlpha > 0f) {
+                                                        drawRect(
+                                                            color = collapsedBarSurface,
+                                                            alpha = surfaceAlpha,
+                                                        )
+                                                    }
+                                                }
+                                        )
+                                    }
+
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .onGloballyPositioned { coordinates ->
+                                                bangumiPlayerBottomPx = (coordinates.positionInRoot().y + coordinates.size.height).roundToInt()
+                                            }
+                                            .layout { measurable, constraints ->
+                                                val heightPx = lerp(
+                                                    playerHeight,
+                                                    collapsedPlayerHeight,
+                                                    collapseProgressProvider(),
+                                                ).roundToPx().coerceAtLeast(0)
+                                                val placeable = measurable.measure(
+                                                    constraints.copy(minHeight = heightPx, maxHeight = heightPx)
+                                                )
+                                                layout(placeable.width, heightPx) {
+                                                    placeable.placeRelative(0, 0)
+                                                }
+                                            }
+                                            .background(Color.Black)
+                                            // 上方状态栏背景已占位；所有材质共用这次消费，原生组件参数保持不变。
+                                            .consumeWindowInsets(PaddingValues(top = portraitPlayerTopPadding))
+                                    ) {
+                                        inlineGuardedBangumiPlayer()
+
+                                        if (showCollapsedPlayerBar) {
+                                            BangumiCollapsedPlayerBar(
+                                                scrollRatio = 0f,
+                                                scrollRatioProvider = collapseProgressProvider,
+                                                topInset = 0.dp,
+                                                isPlaying = collapsedPlayerAction == CollapsedPlayerAction.Pause,
+                                                isCompleted = collapsedPlayerAction == CollapsedPlayerAction.Replay,
+                                                hasPlayed = collapsedPlayerAction != CollapsedPlayerAction.Start,
+                                                onBack = onBack,
+                                                onPlayClick = {
+                                                    inlinePlayerCollapseState.restore()
+                                                    exoPlayer?.let(::togglePlayerPlaybackFromUserAction)
+                                                },
+                                                modifier = Modifier.matchParentSize()
+                                            )
+                                        }
+                                    }
+
+                                    // 内容区域
+                                    supportingContent(BangumiPlayerContentMode.Tabs)
                                 }
                             }
-                            .background(Color.Black)
-                            // 上方状态栏背景已占位；所有材质共用这次消费，原生组件参数保持不变。
-                            .consumeWindowInsets(PaddingValues(top = portraitPlayerTopPadding))
-                    ) {
-                        inlinePlayer()
-
-                        if (showCollapsedPlayerBar) {
-                            BangumiCollapsedPlayerBar(
-                                scrollRatio = 0f,
-                                scrollRatioProvider = collapseProgressProvider,
-                                topInset = 0.dp,
-                                isPlaying = collapsedPlayerAction == CollapsedPlayerAction.Pause,
-                                isCompleted = collapsedPlayerAction == CollapsedPlayerAction.Replay,
-                                hasPlayed = collapsedPlayerAction != CollapsedPlayerAction.Start,
-                                onBack = onBack,
-                                onPlayClick = {
-                                    inlinePlayerCollapseState.restore()
-                                    exoPlayer?.let(::togglePlayerPlaybackFromUserAction)
-                                },
-                                modifier = Modifier.matchParentSize()
-                            )
                         }
                     }
 
-                    // 内容区域
-                    supportingContent(BangumiPlayerContentMode.Tabs)
+                    // 顶层：全屏播放宿主，与内联复用同一个 sharedBangumiPlayer（零 Surface 重建）。
+                    if (isFullscreen) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .largeScreenFullscreenEnterLayer(
+                                    state = bangumiInWindowFullscreenMotion,
+                                    inlineBoundsProvider = { bangumiLargeScreenGeometry.playerBoundsInRoot },
+                                ),
+                        ) {
+                            sharedBangumiPlayer(true, null)
+                        }
+                    }
                 }
             }
         }

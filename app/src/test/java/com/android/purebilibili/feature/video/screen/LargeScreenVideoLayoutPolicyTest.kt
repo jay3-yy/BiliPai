@@ -575,6 +575,62 @@ class LargeScreenVideoLayoutPolicyTest {
                 isHingeSplitPane = true,
             ),
         )
+        // 单列不旋屏折叠屏/平板开启 allowSingleColumnInWindow 时同样启用同窗等比缩放
+        assertTrue(
+            shouldEnableLargeScreenInWindowFullscreenHost(
+                useLargeScreenLayout = false,
+                isOrientationDrivenFullscreen = false,
+                isTabletopPosture = false,
+                isInPipMode = false,
+                allowSingleColumnInWindow = true,
+            ),
+        )
+        assertFalse(
+            shouldEnableLargeScreenInWindowFullscreenHost(
+                useLargeScreenLayout = false,
+                isOrientationDrivenFullscreen = true,
+                isTabletopPosture = false,
+                isInPipMode = false,
+                allowSingleColumnInWindow = true,
+            ),
+        )
+    }
+
+    @Test
+    fun inWindowFullscreenEnterAndExitUseUniformScaleWithoutAspectDistortion() {
+        val inlineBounds = Rect(0f, 120f, 1600f, 1020f)
+        val windowSize = Size(2560f, 1600f)
+
+        val enterStart = resolveLargeScreenFullscreenEnterFrame(
+            inlineBounds = inlineBounds,
+            windowSize = windowSize,
+            progress = 0f,
+            reducedMotion = false,
+            videoAspect = 16f / 9f,
+        )
+        assertEquals(enterStart.scaleX, enterStart.scaleY, 0.0001f)
+        assertTrue(enterStart.scaleX in 0.2f..1f)
+        assertTrue(enterStart.clip)
+        assertTrue(enterStart.clipRect != null)
+
+        val enterEnd = resolveLargeScreenFullscreenEnterFrame(
+            inlineBounds = inlineBounds,
+            windowSize = windowSize,
+            progress = 1f,
+            reducedMotion = false,
+            videoAspect = 16f / 9f,
+        )
+        assertEquals(LargeScreenFullscreenLayerFrame.Identity, enterEnd)
+
+        val exitStart = resolveLargeScreenFullscreenExitFrame(
+            inlineBounds = inlineBounds,
+            windowSize = windowSize,
+            progress = 0f,
+            reducedMotion = false,
+            videoAspect = 16f / 9f,
+        )
+        assertEquals(exitStart.scaleX, exitStart.scaleY, 0.0001f)
+        assertTrue(exitStart.scaleX > 1f)
     }
 
     @Test

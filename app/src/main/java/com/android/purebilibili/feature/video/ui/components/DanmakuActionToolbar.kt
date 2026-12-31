@@ -146,7 +146,9 @@ internal fun DanmakuActionToolbar(
                     )
                     if (voteCount > 0) AppText(
                         text = countLabel,
+                        style = com.android.purebilibili.core.ui.components.appTabularNumberTextStyle(),
                         fontSize = 9.sp,
+                        lineHeight = 11.sp,
                         maxLines = 1,
                         tapToCopyEnabled = false,
                         modifier = Modifier.align(Alignment.TopEnd).padding(top = 1.dp),

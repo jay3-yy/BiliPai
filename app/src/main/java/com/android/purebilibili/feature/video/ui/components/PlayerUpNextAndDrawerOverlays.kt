@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -52,6 +53,9 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -483,6 +487,7 @@ internal fun FullscreenSwipeUpRelatedDrawer(
                                                 text = stringResource(R.string.w10v_playing_short),
                                                 color = MaterialTheme.colorScheme.onPrimary,
                                                 fontSize = 9.sp,
+                                                lineHeight = 12.sp,
                                                 fontWeight = FontWeight.SemiBold,
                                             )
                                         }
@@ -490,21 +495,37 @@ internal fun FullscreenSwipeUpRelatedDrawer(
                                         Box(
                                             modifier = Modifier
                                                 .align(Alignment.TopEnd)
-                                                .padding(5.dp)
-                                                .clip(RoundedCornerShape(999.dp))
-                                                .background(Color.Black.copy(alpha = 0.68f))
-                                                .clickable {
+                                                .defaultMinSize(
+                                                    minWidth = 36.dp,
+                                                    minHeight = 36.dp,
+                                                )
+                                                .semantics {
+                                                    contentDescription = "移除 ${item.title}"
+                                                }
+                                                .clickable(
+                                                    role = Role.Button,
+                                                ) {
                                                     menuHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                     onRemoveQueueItem(index)
                                                 }
-                                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                                .padding(5.dp),
+                                            contentAlignment = Alignment.TopEnd,
                                         ) {
-                                            AppText(
-                                                text = "×",
-                                                color = Color.White,
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.Bold,
-                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(999.dp))
+                                                    .background(Color.Black.copy(alpha = 0.68f))
+                                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                AppText(
+                                                    text = "×",
+                                                    color = Color.White,
+                                                    fontSize = 11.sp,
+                                                    lineHeight = 13.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                )
+                                            }
                                         }
                                     }
                                     FeedVideoStatusBadges(
@@ -524,7 +545,9 @@ internal fun FullscreenSwipeUpRelatedDrawer(
                                             AppText(
                                                 text = FormatUtils.formatDuration(item.duration.toInt()),
                                                 color = Color.White,
+                                                style = com.android.purebilibili.core.ui.components.appTabularNumberTextStyle(),
                                                 fontSize = 10.sp,
+                                                lineHeight = 12.sp,
                                                 fontWeight = FontWeight.Medium,
                                             )
                                         }
@@ -604,7 +627,9 @@ internal fun FullscreenSwipeUpRelatedDrawer(
                                             AppText(
                                                 text = FormatUtils.formatDuration(video.duration),
                                                 color = Color.White,
+                                                style = com.android.purebilibili.core.ui.components.appTabularNumberTextStyle(),
                                                 fontSize = 10.sp,
+                                                lineHeight = 12.sp,
                                                 fontWeight = FontWeight.Medium,
                                             )
                                         }

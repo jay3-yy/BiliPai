@@ -25,6 +25,7 @@ import com.android.purebilibili.core.store.FullscreenActionCountSettings
 import com.android.purebilibili.core.store.FullscreenTopBarItem
 import com.android.purebilibili.core.store.FullscreenTopBarSettings
 import com.android.purebilibili.core.ui.components.AppText
+import com.android.purebilibili.core.ui.components.withTabularNumbers
 import com.android.purebilibili.core.util.FormatUtils
 
 internal val PlayerActionCountTopOverflow = 6.dp
@@ -68,7 +69,7 @@ internal fun CountedPlayerAction(
                 blurRadius = 2.dp.toPx(),
             )
         },
-    )
+    ).withTabularNumbers()
     Box(modifier) {
         content()
         if (count != null) {

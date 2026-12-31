@@ -730,32 +730,19 @@ internal fun ExternalPlaylistQueueSheet(
         ExternalPlaylistQueueSheetPresentation.MODAL -> {
             AppModalBottomSheet(
                 onDismissRequest = onDismiss,
-                containerColor = Color.Transparent,
-                windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0)
+                shape = sheetShape,
+                containerColor = AppSurfaceTokens.surface(),
+                windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
             ) {
-                AppSurface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(sheetShape)
-                        .unifiedBlur(hazeState = hazeState, shape = sheetShape),
-                    shape = sheetShape,
-                    color = AppSurfaceTokens.surface().copy(alpha = 0.80f),
-                    tonalElevation = 0.dp,
-                    border = BorderStroke(
-                        width = 0.6.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
-                    )
-                ) {
-                    ExternalPlaylistQueueSheetContent(
-                        title = title,
-                        playlist = playlist,
-                        currentIndex = currentIndex,
-                        listMaxHeight = listMaxHeight,
-                        bottomSpacerHeight = bottomSpacerHeight,
-                        onVideoSelected = onVideoSelected,
-                        onDismiss = onDismiss,
-                    )
-                }
+                ExternalPlaylistQueueSheetContent(
+                    title = title,
+                    playlist = playlist,
+                    currentIndex = currentIndex,
+                    listMaxHeight = listMaxHeight,
+                    bottomSpacerHeight = bottomSpacerHeight,
+                    onVideoSelected = onVideoSelected,
+                    onDismiss = onDismiss,
+                )
             }
         }
     }

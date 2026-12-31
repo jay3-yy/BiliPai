@@ -92,12 +92,15 @@ internal fun rememberLiveCardContainerTransition(
     DisposableEffect(systemSource, graphicsContext) {
         onDispose { releaseLayerIfIdle() }
     }
+    val anchorShape = remember(cornerRadius) {
+        androidx.compose.foundation.shape.RoundedCornerShape(cornerRadius)
+    }
     return LiveCardContainerTransition(
         modifier = Modifier
             .onGloballyPositioned { systemSource.coordinates = it }
             .videoCardSourceAnchor(
                 systemSource.identity,
-                androidx.compose.foundation.shape.RoundedCornerShape(cornerRadius),
+                anchorShape,
             )
             .then(
                 if (captureNativeLayer) {

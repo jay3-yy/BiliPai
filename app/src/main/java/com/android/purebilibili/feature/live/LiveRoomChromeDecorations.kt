@@ -333,10 +333,10 @@ internal fun LiveHeaderAudiencePill(
         if (onlineBadgeText.isNotBlank()) {
             Box(
                 modifier = Modifier
-                    .height(28.dp)
+                    .heightIn(min = 28.dp)
                     .clip(CircleShape)
                     .background(LiveHeaderChipSurface)
-                    .padding(horizontal = 9.dp),
+                    .padding(horizontal = 9.dp, vertical = 4.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 AppText(

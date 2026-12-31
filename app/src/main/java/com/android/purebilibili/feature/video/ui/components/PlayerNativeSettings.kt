@@ -136,8 +136,8 @@ internal fun PlayerNativeSettingsHost(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(45.dp)
-                        .padding(horizontal = 6.dp),
+                        .heightIn(min = 48.dp)
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(title, style = MaterialTheme.typography.titleMedium)

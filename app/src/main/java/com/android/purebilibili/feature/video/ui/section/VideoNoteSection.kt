@@ -1014,7 +1014,7 @@ fun VideoNoteDeleteConfirmDialog(
 /** 官方等级徽章素材（与 PiliPlus 同源）：硬核会员显示 lv6_s，等级超过 6 按 6 处理。 */
 private fun noteLevelBadgeRes(note: VideoNotePublicPreview): Int? {
     return when {
-        note.authorSenior -> com.android.purebilibili.R.drawable.lv6_s
+        note.authorSenior && note.authorLevel >= 6 -> com.android.purebilibili.R.drawable.lv6_s
         note.authorLevel <= 0 -> null
         note.authorLevel >= 6 -> com.android.purebilibili.R.drawable.lv6
         else -> when (note.authorLevel) {

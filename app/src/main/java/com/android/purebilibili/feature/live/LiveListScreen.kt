@@ -1658,22 +1658,15 @@ private fun LiveListErrorState(
     message: String,
     onRetry: () -> Unit
 ) {
-    val palette = rememberLiveChromePalette()
-    Column(
-        modifier = Modifier.fillMaxWidth().height(240.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        AppText(
-            text = message,
-            color = palette.primaryText,
-            style = MaterialTheme.typography.bodyLarge,
-        )
-        Spacer(Modifier.height(AppSpacingTokens.Medium))
-        AppOutlinedButton(onClick = onRetry) {
-            AppText(stringResource(R.string.common_retry))
-        }
-    }
+    com.android.purebilibili.core.ui.components.AppErrorState(
+        title = message,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 240.dp),
+        presentation = com.android.purebilibili.core.ui.components.AppContentStatePresentation.INLINE,
+        primaryAction = com.android.purebilibili.core.ui.components.AppContentStateAction(
+            label = stringResource(R.string.common_retry),
+            onClick = onRetry,
+        ),
+    )
 }
 
 @Composable

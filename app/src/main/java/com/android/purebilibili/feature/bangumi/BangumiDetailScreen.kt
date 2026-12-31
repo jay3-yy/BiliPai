@@ -1636,13 +1636,23 @@ internal fun EpisodeSelectionSheet(
                 )
             }
             StatusBarScrollableContent(episodeGridState, overlay = true)
+            val episodeSortTransitionModifier =
+                com.android.purebilibili.core.ui.components.rememberListSortBlurTransitionModifier(
+                    sortKey = episodesDescending,
+                    scopeKey = detail.seasonId to safeSelectedSectionIndex,
+                    direction = com.android.purebilibili.core.ui.components.resolveListSortDirection(
+                        descending = episodesDescending,
+                    ),
+                )
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(172.dp),
                 state = episodeGridState,
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.weight(1f)
+                modifier = Modifier
+                    .weight(1f)
+                    .then(episodeSortTransitionModifier)
             ) {
                 items(
                     count = displayEpisodes.size,

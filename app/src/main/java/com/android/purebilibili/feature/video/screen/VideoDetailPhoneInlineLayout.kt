@@ -9,7 +9,6 @@ import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.displayCutout
@@ -44,10 +43,13 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -59,7 +61,10 @@ import com.android.purebilibili.core.ui.AppSurfaceTokens
 import com.android.purebilibili.core.ui.LocalAppThemeConfig
 import com.android.purebilibili.core.ui.LocalComponentMotionEnabled
 import com.android.purebilibili.core.ui.LocalSystemReduceMotion
+import com.android.purebilibili.core.ui.LocalVisualWorkAllowed
+import com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed
 import com.android.purebilibili.core.ui.components.AppGlassMenuSource
+import com.android.purebilibili.core.ui.components.LocalPageImageLoadingAllowed
 import com.android.purebilibili.core.ui.rememberAppPlayerChromeProfile
 import com.android.purebilibili.core.ui.transition.LocalMiuixVideoCardTransitionState
 import com.android.purebilibili.core.ui.transition.MiuixVideoCardTransitionState
@@ -104,6 +109,81 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
+ * 手机单列非物理遮挡铰链场景下，内联与横屏全屏 / PiP 共用同一父容器内的播放器宿主，
+ * 进出全屏仅切换布局约束而不跨父节点搬运 AndroidView，彻底避免 TextureView/SurfaceView detach 断流。
+ * 平板分栏与物理遮挡铰链分屏继续由顶层全屏宿主接管。
+ */
+internal fun shouldHostPhoneFullscreenInSameParent(
+    retainedInlineUseTabletLayout: Boolean,
+    fullscreenOccludingHingePresent: Boolean,
+): Boolean = !retainedInlineUseTabletLayout && !fullscreenOccludingHingePresent
+
+private object PhoneDetailStageSlot {
+    const val PLAYER = "phone_detail_player"
+    const val BACKDROP = "phone_detail_backdrop"
+    const val BODY = "phone_detail_body"
+}
+
+/**
+ * 手机单列布局：在同一个父 Layout 下统一摆放播放器、过渡黑幕与正文区。
+ * - 非全屏：先测播放器实际高度（含折叠与下拉缩放），再将正文紧贴摆放于播放器下缘（同帧零缝隙），
+ *   过渡黑幕铺满全屏但不挤占播放器高度（修复此前在 Column 中 fillMaxSize 黑幕把播放器压为 0px 的缺陷）。
+ * - 同父容器全屏/PiP：播放器直接按整窗 fixed 约束测量，永不脱离原父节点；
+ *   正文区在 [suspendBody] 为 true 时完全跳过测量与放置。
+ */
+@Composable
+private fun PhoneVideoDetailStageLayout(
+    fullscreenPlayerFillParent: Boolean,
+    suspendBody: Boolean,
+    elevatePlayer: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val lastInlinePlayerHeightPx = remember { IntArray(1) }
+    Layout(
+        content = content,
+        modifier = modifier,
+    ) { measurables, constraints ->
+        val maxW = constraints.maxWidth.coerceAtLeast(0)
+        val maxH = constraints.maxHeight.coerceAtLeast(0)
+        val playerMeasurable = measurables.firstOrNull { it.layoutId == PhoneDetailStageSlot.PLAYER }
+        val backdropMeasurable = measurables.firstOrNull { it.layoutId == PhoneDetailStageSlot.BACKDROP }
+        val bodyMeasurable = measurables.firstOrNull { it.layoutId == PhoneDetailStageSlot.BODY }
+
+        val playerConstraints = if (fullscreenPlayerFillParent) {
+            Constraints.fixed(maxW, maxH)
+        } else {
+            constraints.copy(minWidth = maxW, maxWidth = maxW, minHeight = 0, maxHeight = maxH)
+        }
+        val playerPlaceable = playerMeasurable?.measure(playerConstraints)
+        if (!fullscreenPlayerFillParent) {
+            lastInlinePlayerHeightPx[0] = playerPlaceable?.height ?: 0
+        }
+        val backdropPlaceable = backdropMeasurable?.measure(Constraints.fixed(maxW, maxH))
+        val bodyTopY = if (fullscreenPlayerFillParent) {
+            lastInlinePlayerHeightPx[0].coerceIn(0, maxH)
+        } else {
+            (playerPlaceable?.height ?: 0).coerceIn(0, maxH)
+        }
+        val bodyPlaceable = if (suspendBody || bodyMeasurable == null) {
+            null
+        } else {
+            bodyMeasurable.measure(Constraints.fixed(maxW, (maxH - bodyTopY).coerceAtLeast(0)))
+        }
+
+        layout(maxW, maxH) {
+            bodyPlaceable?.placeRelative(x = 0, y = bodyTopY, zIndex = 0f)
+            backdropPlaceable?.placeRelative(x = 0, y = 0, zIndex = 1f)
+            playerPlaceable?.placeRelative(
+                x = 0,
+                y = 0,
+                zIndex = if (fullscreenPlayerFillParent || elevatePlayer) 2f else 0f,
+            )
+        }
+    }
+}
+
+/**
  * Compact parameter bundle for [VideoDetailPhoneInlineLayout] to keep
  * [VideoDetailScreenStateHolder] and its route sheet main slot well below ART's huge-method cutoff.
  */
@@ -136,12 +216,16 @@ internal class VideoDetailPhoneInlineLayoutParams(
     val useOfficialInlinePortraitDetailExperience: Boolean,
     val suppressPhoneDetailBodyForDirectPortrait: Boolean,
     val isFullscreenMode: Boolean,
+    val phoneFullscreenInSameParentActive: Boolean = false,
     val isLandscape: Boolean,
     val isPortraitFullscreen: Boolean,
     val isPipMode: Boolean,
     val useTabletLayout: Boolean,
     val portraitFullscreenGeometry: PortraitInWindowFullscreenGeometry? = null,
     val portraitFullscreenMotion: PortraitInWindowFullscreenMotionState? = null,
+    val phoneLandscapeRotationState: PhoneInWindowLandscapeRotationState? = null,
+    val largeScreenGeometry: LargeScreenVideoTransitionGeometry? = null,
+    val largeScreenFullscreenMotion: LargeScreenInWindowFullscreenMotionState? = null,
     val videoCardTransitionDensity: Density,
     val returnMediaGeometry: VideoDetailReturnMediaGeometry,
     val introListState: LazyListState,
@@ -193,6 +277,7 @@ internal class VideoDetailPhoneInlineLayoutParams(
     val continuousPlayerContent: @Composable (ContinuousPlayerHostLayout) -> Unit,
     val inlinePlayerAlpha: State<Float>,
     val inlinePlayerScale: State<Float>,
+    val fullscreenPlayerUnitState: State<Float> = inlinePlayerAlpha,
     val darkStatusBarIcons: MutableState<Boolean>?,
     val videoCardDetailChromeAlphaProvider: () -> Float,
     val miuixVisualAssetsActive: Boolean,
@@ -331,17 +416,55 @@ internal fun BoxScope.VideoDetailPhoneInlineLayout(
         }
     }
 
-    Column(
+    val phoneFullscreenInSameParentActive = params.phoneFullscreenInSameParentActive
+    val suspendPhoneBodyForFullscreen = phoneFullscreenInSameParentActive &&
+        params.largeScreenFullscreenMotion?.direction != LargeScreenFullscreenMorphDirection.Entering
+    val collapseMotionSupport = LocalContinuousPlayerCollapseMotionSupport.current
+    val reducedMotionForTransition = LocalSystemReduceMotion.current
+    val stageFullscreenPlayerHeight = if (params.isFullscreenMode) {
+        screenHeightDp.coerceAtLeast(1.dp)
+    } else {
+        screenWidthDp.coerceAtLeast(1.dp)
+    }
+    val stageFullscreenHeightPx = with(params.videoCardTransitionDensity) { stageFullscreenPlayerHeight.toPx() }
+    val stageInlineHeightPx = with(params.videoCardTransitionDensity) {
+        (phonePlayerCollapse.expandedViewportHeight + playerTopInset).toPx()
+    }
+    val elevatePlayerForPortraitExit = params.portraitFullscreenMotion?.let { motion ->
+        motion.isMorphing || (motion.previousPortraitFullscreen == true && !params.isPortraitFullscreen)
+    } == true
+    val elevatePlayerForLandscapeCollapse = params.continuousFullscreenTransitionEnabled &&
+        params.isContinuousPlayerMorphing &&
+        !reducedMotionForTransition &&
+        collapseMotionSupport?.surfaceTransformSupported == true
+    val elevatePlayerForLandscapeEnter = params.phoneLandscapeRotationState?.isActive == true
+    val elevatePlayerForSingleColumnInWindowExit = params.largeScreenFullscreenMotion?.direction ==
+        LargeScreenFullscreenMorphDirection.Exiting
+    val elevateInlinePlayer = elevatePlayerForPortraitExit ||
+        elevatePlayerForLandscapeCollapse ||
+        elevatePlayerForLandscapeEnter ||
+        elevatePlayerForSingleColumnInWindowExit
+
+    PhoneVideoDetailStageLayout(
+        fullscreenPlayerFillParent = phoneFullscreenInSameParentActive,
+        suspendBody = suspendPhoneBodyForFullscreen,
+        elevatePlayer = elevateInlinePlayer,
         modifier = Modifier
             .fillMaxSize()
             .then(
-                if (freeDragNestedScrollObserver != null) {
+                if (!phoneFullscreenInSameParentActive && freeDragNestedScrollObserver != null) {
                     Modifier.nestedScroll(freeDragNestedScrollObserver)
                 } else {
                     Modifier
                 }
             )
-            .nestedScroll(nestedScrollConnection),
+            .then(
+                if (!phoneFullscreenInSameParentActive) {
+                    Modifier.nestedScroll(nestedScrollConnection)
+                } else {
+                    Modifier
+                }
+            ),
     ) {
         // 安卓共享容器负责来源卡片的交接，播放器以当前视口参与形变。
         val miuixReturnState = LocalMiuixVideoCardTransitionState.current
@@ -527,27 +650,88 @@ internal fun BoxScope.VideoDetailPhoneInlineLayout(
             phoneTheaterController = phoneTheaterController,
             topOverscrollZoomState = topOverscrollZoomState,
             miuixLandingState = miuixLandingState,
+            phoneFullscreenInSameParentActive = phoneFullscreenInSameParentActive,
+            elevatePlayerForLandscapeEnter = elevatePlayerForLandscapeEnter,
+            elevatePlayerForLandscapeCollapse = elevatePlayerForLandscapeCollapse,
+            modifier = Modifier.layoutId(PhoneDetailStageSlot.PLAYER),
         )
 
-        VideoDetailPhoneBodyRevealContainer(
-            params = params,
-            phonePlayerCollapse = phonePlayerCollapse,
-            isPhoneTheaterActive = isPhoneTheaterActive,
-            phoneTheaterController = phoneTheaterController,
-            commentPullToRefreshEnabled = commentPullToRefreshEnabled,
-            miuixLandingState = miuixLandingState,
-        )
+        if (!phoneFullscreenInSameParentActive &&
+            (elevatePlayerForPortraitExit || elevatePlayerForLandscapeCollapse || elevatePlayerForLandscapeEnter)
+        ) {
+            Box(
+                modifier = Modifier
+                    .layoutId(PhoneDetailStageSlot.BACKDROP)
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val portraitAlpha = if (elevatePlayerForPortraitExit) {
+                            params.portraitFullscreenMotion.exitBackdropAlpha()
+                        } else 0f
+                        val collapseAlpha = if (elevatePlayerForLandscapeCollapse) {
+                            resolveContinuousPlayerCollapseLayerFrame(
+                                progress = params.continuousPlayerProgress.value,
+                                inlineHeightPx = stageInlineHeightPx,
+                                fullscreenHeightPx = stageFullscreenHeightPx,
+                                reducedMotion = reducedMotionForTransition,
+                                surfaceTransformSupported = collapseMotionSupport.surfaceTransformSupported,
+                            ).backdropAlpha
+                        } else 0f
+                        val enterAlpha = params.phoneLandscapeRotationState?.takeIf { it.isActive }?.let { state ->
+                            resolvePhoneLandscapeRotationFrame(
+                                inlineBounds = state.frozenInlineBounds,
+                                windowSize = state.frozenWindowSize,
+                                progress = state.progress.value,
+                                targetDegrees = state.targetDegrees,
+                                reducedMotion = reducedMotionForTransition,
+                                inlineTopInsetPx = state.frozenInlineTopInsetPx,
+                                videoAspect = state.frozenVideoAspect,
+                            ).backdropAlpha
+                        } ?: 0f
+                        alpha = maxOf(portraitAlpha, collapseAlpha, enterAlpha)
+                    }
+                    .background(Color.Black),
+            )
+        }
+
+        CompositionLocalProvider(
+            LocalPageImageLoadingAllowed provides
+                (LocalPageImageLoadingAllowed.current && !phoneFullscreenInSameParentActive),
+            LocalVisualWorkAllowed provides
+                (LocalVisualWorkAllowed.current && !phoneFullscreenInSameParentActive),
+            LocalChromeBackdropRecordingAllowed provides
+                (LocalChromeBackdropRecordingAllowed.current && !phoneFullscreenInSameParentActive),
+        ) {
+            VideoDetailPhoneBodyRevealContainer(
+                params = params,
+                phonePlayerCollapse = phonePlayerCollapse,
+                playerTopInset = playerTopInset,
+                screenWidthDp = screenWidthDp,
+                screenHeightDp = screenHeightDp,
+                isPhoneTheaterActive = isPhoneTheaterActive,
+                phoneTheaterController = phoneTheaterController,
+                commentPullToRefreshEnabled = commentPullToRefreshEnabled,
+                miuixLandingState = miuixLandingState,
+                modifier = Modifier
+                    .layoutId(PhoneDetailStageSlot.BODY)
+                    .then(
+                        if (phoneFullscreenInSameParentActive) Modifier.clearAndSetSemantics { }
+                        else Modifier
+                    ),
+            )
+        }
     }
 
-    VideoDetailPhoneReturnSourceCardChrome(
-        uiState = params.uiState,
-        miuixVisualAssetsActive = params.miuixVisualAssetsActive,
-        suppressPhoneDetailBodyForDirectPortrait = params.suppressPhoneDetailBodyForDirectPortrait,
-        videoCardDepthBackgroundState = params.videoCardDepthBackgroundState,
-        returnMediaGeometry = params.returnMediaGeometry,
-        isCommittedCardReturn = params.isCommittedCardReturn,
-        modifier = Modifier.align(Alignment.TopStart),
-    )
+    if (!phoneFullscreenInSameParentActive) {
+        VideoDetailPhoneReturnSourceCardChrome(
+            uiState = params.uiState,
+            miuixVisualAssetsActive = params.miuixVisualAssetsActive,
+            suppressPhoneDetailBodyForDirectPortrait = params.suppressPhoneDetailBodyForDirectPortrait,
+            videoCardDepthBackgroundState = params.videoCardDepthBackgroundState,
+            returnMediaGeometry = params.returnMediaGeometry,
+            isCommittedCardReturn = params.isCommittedCardReturn,
+            modifier = Modifier.align(Alignment.TopStart),
+        )
+    }
 }
 
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -566,6 +750,10 @@ private fun VideoDetailPhonePlayerAmbientHost(
     phoneTheaterController: TabletTheaterModeController?,
     topOverscrollZoomState: VideoDetailTopOverscrollZoomState,
     miuixLandingState: MiuixVideoCardTransitionState,
+    phoneFullscreenInSameParentActive: Boolean,
+    elevatePlayerForLandscapeEnter: Boolean,
+    elevatePlayerForLandscapeCollapse: Boolean,
+    modifier: Modifier = Modifier,
 ) {
     val toolbarStage by rememberCollapsedToolbarStage(
         layoutCollapseProgress, phonePlayerCollapse.collapsedViewportHeight.value,
@@ -691,163 +879,256 @@ private fun VideoDetailPhonePlayerAmbientHost(
         videoCardTransitionDensity = params.videoCardTransitionDensity,
     )
 
-    val elevatePlayerForPortraitExit = params.portraitFullscreenMotion?.let { motion ->
-        motion.isMorphing || (motion.previousPortraitFullscreen == true && !params.isPortraitFullscreen)
-    } == true
-
-    if (elevatePlayerForPortraitExit && params.portraitFullscreenMotion != null) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .zIndex(1f)
-                .graphicsLayer {
-                    alpha = params.portraitFullscreenMotion.exitBackdropAlpha()
-                }
-                .background(Color.Black),
-        )
+    val collapseMotionSupport = LocalContinuousPlayerCollapseMotionSupport.current
+    val resolvedInlineTopInsetPx = if (!params.useOfficialInlinePortraitDetailExperience) {
+        with(params.videoCardTransitionDensity) { playerTopInset.toPx() }
+    } else 0f
+    SideEffect {
+        collapseMotionSupport?.inlineTopInsetPx = resolvedInlineTopInsetPx
+    }
+    val reducedMotionForCollapse = LocalSystemReduceMotion.current
+    val fullscreenHeightPx = with(params.videoCardTransitionDensity) { fullscreenPlayerHeight.toPx() }
+    val fullscreenViewportWidthState = remember { mutableStateOf(screenWidthDp) }
+    SideEffect {
+        if (!phoneFullscreenInSameParentActive &&
+            abs(fullscreenViewportWidthState.value.value - screenWidthDp.value) > 0.5f
+        ) {
+            fullscreenViewportWidthState.value = screenWidthDp
+        }
     }
 
     PlayerAmbientLayout(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(if (elevatePlayerForPortraitExit) Modifier.zIndex(2f) else Modifier),
-        fullscreen = params.isFullscreenMode,
-        playerModifier = playerContainerModifier
-            .fillMaxWidth()
-            .then(
-                if (phonePlayerCollapse.hidePausedPlayerForComments && !expandPlayerForSharedReturn) {
-                    Modifier.clipToBounds()
-                } else {
-                    Modifier
-                }
-            )
-            .continuousPlayerViewportHeight(
-                progressProvider = { params.continuousPlayerProgress.value },
-                inlineHeightProvider = { inlinePlayerHeight.value },
-                fullscreenHeight = fullscreenPlayerHeight,
-                enabled = params.continuousFullscreenTransitionEnabled,
-                preferLayoutWidthInline = usePhoneInlineAspect,
-                inlineVideoAspectRatioProvider = {
-                    val height = displayedExpandedHeight.value.value
-                    if (height > 0f) params.effectiveLayoutWidthDp / height else PHONE_DETAIL_VIDEO_ASPECT_RATIO
-                },
-                inlineTopInset = if (!params.useOfficialInlinePortraitDetailExperience) {
-                    playerTopInset
-                } else {
-                    0.dp
-                },
-                removedInlineTopInsetProvider = phoneReturnGeometry.removedPlayerTopInsetProvider,
-            )
-            .then(
-                if (params.portraitFullscreenMotion != null && params.portraitFullscreenGeometry != null) {
-                    Modifier.portraitFullscreenExitLayer(
-                        state = params.portraitFullscreenMotion,
-                        inlineBoundsProvider = { params.portraitFullscreenGeometry.playerBoundsInRoot },
-                        windowSizeProvider = { params.portraitFullscreenGeometry.rootSize },
-                    )
-                } else {
-                    Modifier
-                }
-            )
-            .onSizeChanged { params.returnMediaGeometry.viewportSize.value = it }
-            .videoDetailPhoneReturnBacking(
-                phoneReturnGeometry = phoneReturnGeometry,
-                isNowPlayingSource = miuixLandingState.sourceChromeSnapshot?.isNowPlayingBar == true,
-                hasResidentCoverRequest = residentCoverImageRequest != null,
-                returnMediaFrameProvider = returnMediaFrameProvider,
-            )
-            .onSettledVideoPlayerPositioned(
-                freezeProvider = {
-                    shouldFreezeVideoDetailPlayerBounds(
-                        continuousPlayerMorphing = params.isContinuousPlayerMorphing,
-                        ownsCardTransition = params.entryOwnsMiuixCardTransition,
-                        committedCardReturn = params.isCommittedCardReturn,
-                        exposure = params.videoCardDepthBackgroundState.exposureProvider(),
-                    ) || params.portraitFullscreenMotion?.isMorphing == true
-                },
-            ) { layoutCoordinates ->
-                if (!params.isFullscreenMode && !params.isPortraitFullscreen && !params.isPipMode) {
-                    params.portraitFullscreenGeometry?.recordPlayer(layoutCoordinates)
-                }
-                val position = layoutCoordinates.positionInWindow()
-                val rootPosition = layoutCoordinates.positionInRoot()
-                val size = layoutCoordinates.size
-                val nextBounds = android.graphics.Rect(
-                    position.x.toInt(),
-                    position.y.toInt(),
-                    position.x.toInt() + size.width,
-                    position.y.toInt() + size.height,
-                )
-                val nextRootBottomPx = (rootPosition.y + size.height).roundToInt()
-                val shouldTrackPlayerBottom = !params.isFullscreenMode &&
-                    !params.isLandscape &&
-                    params.continuousPlayerPhase == ContinuousPlayerTransitionPhase.Inline
-                if (
-                    shouldTrackPlayerBottom &&
-                    (
-                        params.videoPlayerRootBottomPx.intValue == 0 ||
-                            abs(params.videoPlayerRootBottomPx.intValue - nextRootBottomPx) > 3
-                        )
-                ) {
-                    params.videoPlayerRootBottomPx.intValue = nextRootBottomPx
-                }
-                if (!hasMeaningfulVideoPlayerBoundsChange(params.videoPlayerBounds.value, nextBounds)) {
-                    return@onSettledVideoPlayerPositioned
-                }
-                params.videoPlayerBounds.value = nextBounds
-            },
-    ) {
-        VideoDetailPhoneReturnCover(
-            residentCoverImageRequest = residentCoverImageRequest,
-            phoneReturnGeometry = phoneReturnGeometry,
-            returnMediaFrameProvider = returnMediaFrameProvider,
-            onDecoded = params.onDecodedResidentReturnCover,
-            onCoverImageDecoded = if (params.currentBvid == params.bvid) {
-                { image -> residentStatusBarCover.value = InlineStatusBarImage(image) }
-            } else null,
-            modifier = Modifier
+        modifier = modifier.then(
+            if (phoneFullscreenInSameParentActive) Modifier.fillMaxSize() else Modifier.fillMaxWidth()
+        ),
+        fullscreen = params.isFullscreenMode || phoneFullscreenInSameParentActive,
+        playerModifier = if (phoneFullscreenInSameParentActive) {
+            Modifier
                 .fillMaxSize()
-                .zIndex(1f)
-                .videoDetailTopOverscrollZoom(topOverscrollZoomState),
-        )
+                .onSizeChanged { size ->
+                    if (size.width > 0) {
+                        val measuredWidth = with(params.videoCardTransitionDensity) { size.width.toDp() }
+                        if (abs(measuredWidth.value - fullscreenViewportWidthState.value.value) > 0.5f) {
+                            fullscreenViewportWidthState.value = measuredWidth
+                        }
+                    }
+                }
+                .then(
+                    if (params.largeScreenFullscreenMotion != null && params.largeScreenGeometry != null) {
+                        Modifier.largeScreenFullscreenEnterLayer(
+                            state = params.largeScreenFullscreenMotion,
+                            inlineBoundsProvider = { params.largeScreenGeometry.playerBoundsInRoot },
+                        )
+                    } else {
+                        Modifier
+                    }
+                )
+        } else {
+            playerContainerModifier
+                .fillMaxWidth()
+                .then(
+                    if (phonePlayerCollapse.hidePausedPlayerForComments &&
+                        !expandPlayerForSharedReturn &&
+                        !elevatePlayerForLandscapeEnter
+                    ) {
+                        Modifier.clipToBounds()
+                    } else {
+                        Modifier
+                    }
+                )
+                .continuousPlayerViewportHeight(
+                    progressProvider = { params.continuousPlayerProgress.value },
+                    inlineHeightProvider = { inlinePlayerHeight.value },
+                    fullscreenHeight = fullscreenPlayerHeight,
+                    // 退出横屏收起改为纯 GPU graphicsLayer（零逐帧 Re-measure/Re-layout），高度固定为最终内联槽位。
+                    enabled = false,
+                    preferLayoutWidthInline = usePhoneInlineAspect,
+                    inlineVideoAspectRatioProvider = {
+                        val height = displayedExpandedHeight.value.value
+                        if (height > 0f) params.effectiveLayoutWidthDp / height else PHONE_DETAIL_VIDEO_ASPECT_RATIO
+                    },
+                    inlineTopInset = if (!params.useOfficialInlinePortraitDetailExperience) {
+                        playerTopInset
+                    } else {
+                        0.dp
+                    },
+                    removedInlineTopInsetProvider = phoneReturnGeometry.removedPlayerTopInsetProvider,
+                )
+                .continuousPlayerCollapseLayer(
+                    progressProvider = {
+                        if (params.continuousFullscreenTransitionEnabled && params.isContinuousPlayerMorphing) {
+                            params.continuousPlayerProgress.value
+                        } else 0f
+                    },
+                    fullscreenHeightProvider = { fullscreenHeightPx },
+                    reducedMotionProvider = { reducedMotionForCollapse },
+                    surfaceTransformSupportedProvider = {
+                        collapseMotionSupport?.surfaceTransformSupported == true
+                    },
+                )
+                .then(
+                    if (params.phoneLandscapeRotationState != null) {
+                        Modifier.phoneLandscapeRotationLayer(
+                            state = params.phoneLandscapeRotationState,
+                            reducedMotionProvider = { reducedMotionForCollapse },
+                        )
+                    } else {
+                        Modifier
+                    }
+                )
+                .then(
+                    if (params.portraitFullscreenMotion != null && params.portraitFullscreenGeometry != null) {
+                        Modifier.portraitFullscreenExitLayer(
+                            state = params.portraitFullscreenMotion,
+                            inlineBoundsProvider = { params.portraitFullscreenGeometry.playerBoundsInRoot },
+                            windowSizeProvider = { params.portraitFullscreenGeometry.rootSize },
+                        )
+                    } else {
+                        Modifier
+                    }
+                )
+                .then(
+                    if (params.largeScreenFullscreenMotion != null && params.largeScreenGeometry != null) {
+                        Modifier.largeScreenFullscreenExitLayer(
+                            state = params.largeScreenFullscreenMotion,
+                            inlineBoundsProvider = { params.largeScreenGeometry.playerBoundsInRoot },
+                            windowSizeProvider = { params.largeScreenGeometry.rootSize },
+                        )
+                    } else {
+                        Modifier
+                    }
+                )
+                .onSizeChanged { params.returnMediaGeometry.viewportSize.value = it }
+                .videoDetailPhoneReturnBacking(
+                    phoneReturnGeometry = phoneReturnGeometry,
+                    isNowPlayingSource = miuixLandingState.sourceChromeSnapshot?.isNowPlayingBar == true,
+                    hasResidentCoverRequest = residentCoverImageRequest != null,
+                    returnMediaFrameProvider = returnMediaFrameProvider,
+                )
+                .onSettledVideoPlayerPositioned(
+                    freezeProvider = {
+                        shouldFreezeVideoDetailPlayerBounds(
+                            continuousPlayerMorphing = params.isContinuousPlayerMorphing,
+                            ownsCardTransition = params.entryOwnsMiuixCardTransition,
+                            committedCardReturn = params.isCommittedCardReturn,
+                            exposure = params.videoCardDepthBackgroundState.exposureProvider(),
+                        ) || params.portraitFullscreenMotion?.isMorphing == true ||
+                            params.phoneLandscapeRotationState?.isActive == true
+                    },
+                ) { layoutCoordinates ->
+                    if (!params.isFullscreenMode && !params.isPortraitFullscreen && !params.isPipMode) {
+                        params.portraitFullscreenGeometry?.recordPlayer(layoutCoordinates)
+                        params.largeScreenGeometry?.recordPlayer(layoutCoordinates)
+                    }
+                    val position = layoutCoordinates.positionInWindow()
+                    val rootPosition = layoutCoordinates.positionInRoot()
+                    val size = layoutCoordinates.size
+                    val nextBounds = android.graphics.Rect(
+                        position.x.toInt(),
+                        position.y.toInt(),
+                        position.x.toInt() + size.width,
+                        position.y.toInt() + size.height,
+                    )
+                    val nextRootBottomPx = (rootPosition.y + size.height).roundToInt()
+                    val shouldTrackPlayerBottom = !params.isFullscreenMode &&
+                        !params.isLandscape &&
+                        params.continuousPlayerPhase == ContinuousPlayerTransitionPhase.Inline
+                    if (
+                        shouldTrackPlayerBottom &&
+                        (
+                            params.videoPlayerRootBottomPx.intValue == 0 ||
+                                abs(params.videoPlayerRootBottomPx.intValue - nextRootBottomPx) > 3
+                            )
+                    ) {
+                        params.videoPlayerRootBottomPx.intValue = nextRootBottomPx
+                    }
+                    if (!hasMeaningfulVideoPlayerBoundsChange(params.videoPlayerBounds.value, nextBounds)) {
+                        return@onSettledVideoPlayerPositioned
+                    }
+                    params.videoPlayerBounds.value = nextBounds
+                }
+        },
+    ) {
+        // 播放器宿主始终固定在子槽位 0，全屏/内联切换不移出父节点也不触发位次变化。
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (covered) Modifier.clearAndSetSemantics { } else Modifier)
-                .videoDetailPhoneReturnPlayerLayout(phoneReturnGeometry)
+                .then(if (!phoneFullscreenInSameParentActive && covered) Modifier.clearAndSetSemantics { } else Modifier)
+                .then(
+                    if (!phoneFullscreenInSameParentActive) {
+                        Modifier
+                            .videoDetailPhoneReturnPlayerLayout(phoneReturnGeometry)
+                            .videoDetailTopOverscrollZoom(topOverscrollZoomState)
+                    } else {
+                        Modifier
+                    }
+                )
                 .zIndex(0f)
-                .videoDetailTopOverscrollZoom(topOverscrollZoomState)
                 .graphicsLayer {
-                    alpha = returnMediaFrameProvider().playerAlpha * phoneReturnGeometry.nowPlayingMediaAlphaProvider()
+                    alpha = if (phoneFullscreenInSameParentActive) {
+                        1f
+                    } else {
+                        returnMediaFrameProvider().playerAlpha * phoneReturnGeometry.nowPlayingMediaAlphaProvider()
+                    }
                 },
         ) {
             CompositionLocalProvider(
                 LocalTabletTheaterModeController provides phoneTheaterController,
-                LocalInlinePlayerCovered provides covered,
+                LocalInlinePlayerCovered provides (!phoneFullscreenInSameParentActive && covered),
             ) {
                 params.continuousPlayerContent(
-                    ContinuousPlayerHostLayout(
-                        modifier = Modifier.align(
-                            if (isPhoneTheaterActive) Alignment.Center else Alignment.TopCenter
-                        ),
-                        viewportWidth = screenWidthDp,
-                        viewportWidthProvider = if (params.continuousFullscreenTransitionEnabled) {
-                            null
-                        } else {
-                            { inlineViewportWidth.value }
-                        },
-                        alpha = params.inlinePlayerAlpha,
-                        scale = params.inlinePlayerScale,
-                        isFullscreen = false,
-                        contentTopInset = playerTopInset,
-                        statusBarBackdrop = statusBarBackdrop,
-                    )
+                    if (phoneFullscreenInSameParentActive) {
+                        ContinuousPlayerHostLayout(
+                            modifier = Modifier.fillMaxSize(),
+                            viewportWidth = screenWidthDp,
+                            viewportWidthProvider = { fullscreenViewportWidthState.value },
+                            alpha = params.fullscreenPlayerUnitState,
+                            scale = params.fullscreenPlayerUnitState,
+                            isFullscreen = true,
+                            contentTopInset = 0.dp,
+                            statusBarBackdrop = null,
+                        )
+                    } else {
+                        ContinuousPlayerHostLayout(
+                            modifier = Modifier.align(
+                                if (isPhoneTheaterActive) Alignment.Center else Alignment.TopCenter
+                            ),
+                            viewportWidth = screenWidthDp,
+                            viewportWidthProvider = if (params.continuousFullscreenTransitionEnabled) {
+                                null
+                            } else {
+                                { inlineViewportWidth.value }
+                            },
+                            alpha = params.inlinePlayerAlpha,
+                            scale = params.inlinePlayerScale,
+                            isFullscreen = false,
+                            contentTopInset = playerTopInset,
+                            statusBarBackdrop = statusBarBackdrop,
+                        )
+                    }
                 )
             }
         }
-        // 入场常驻封面与挂载后的播放面共用一条状态栏背景。
-        if (!params.suppressPhoneDetailBodyForDirectPortrait &&
-            !params.isFullscreenMode && !params.isPortraitFullscreen && !params.isPipMode
+        if (!phoneFullscreenInSameParentActive) {
+            VideoDetailPhoneReturnCover(
+                residentCoverImageRequest = residentCoverImageRequest,
+                phoneReturnGeometry = phoneReturnGeometry,
+                returnMediaFrameProvider = returnMediaFrameProvider,
+                onDecoded = params.onDecodedResidentReturnCover,
+                onCoverImageDecoded = if (params.currentBvid == params.bvid) {
+                    { image -> residentStatusBarCover.value = InlineStatusBarImage(image) }
+                } else null,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .zIndex(1f)
+                    .videoDetailTopOverscrollZoom(topOverscrollZoomState),
+            )
+        }
+        // 入场常驻封面与挂载后的播放面共用一条状态栏背景；横屏旋转进出过渡期隐藏，防止模糊条随视频歪转。
+        if (!phoneFullscreenInSameParentActive &&
+            !params.suppressPhoneDetailBodyForDirectPortrait &&
+            !params.isFullscreenMode && !params.isPortraitFullscreen && !params.isPipMode &&
+            !elevatePlayerForLandscapeEnter && !elevatePlayerForLandscapeCollapse
         ) {
             InlineVideoStatusBarBackdrop(
                 state = statusBarBackdrop,
@@ -865,15 +1146,17 @@ private fun VideoDetailPhonePlayerAmbientHost(
                     .graphicsLayer { alpha = params.videoCardDetailChromeAlphaProvider() },
             )
         }
-        VideoDetailPhoneReturnCoverChrome(
-            miuixVisualAssetsActive = params.miuixVisualAssetsActive,
-            miuixLandingState = miuixLandingState,
-            videoCardDepthBackgroundState = params.videoCardDepthBackgroundState,
-            phoneReturnGeometry = phoneReturnGeometry,
-            isCommittedCardReturn = params.isCommittedCardReturn,
-            modifier = Modifier.fillMaxSize(),
-        )
-        if (toolbarStage != CollapsedToolbarStage.Hidden) {
+        if (!phoneFullscreenInSameParentActive) {
+            VideoDetailPhoneReturnCoverChrome(
+                miuixVisualAssetsActive = params.miuixVisualAssetsActive,
+                miuixLandingState = miuixLandingState,
+                videoCardDepthBackgroundState = params.videoCardDepthBackgroundState,
+                phoneReturnGeometry = phoneReturnGeometry,
+                isCommittedCardReturn = params.isCommittedCardReturn,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        if (!phoneFullscreenInSameParentActive && toolbarStage != CollapsedToolbarStage.Hidden) {
             CollapsedPlayerNavigationBar(
                 collapseProgress = layoutCollapseProgress,
                 player = params.playerState.player,
@@ -897,19 +1180,34 @@ private fun VideoDetailPhonePlayerAmbientHost(
 private fun VideoDetailPhoneBodyRevealContainer(
     params: VideoDetailPhoneInlineLayoutParams,
     phonePlayerCollapse: VideoDetailPhonePlayerCollapse,
+    playerTopInset: Dp,
+    screenWidthDp: Dp,
+    screenHeightDp: Dp,
     isPhoneTheaterActive: Boolean,
     phoneTheaterController: TabletTheaterModeController?,
     commentPullToRefreshEnabled: Boolean,
     miuixLandingState: MiuixVideoCardTransitionState,
+    modifier: Modifier = Modifier,
 ) {
     val isLeaving = params.useReturningVideoDetailVisualState
+    val collapseMotionSupport = LocalContinuousPlayerCollapseMotionSupport.current
+    val reducedMotionForCollapse = LocalSystemReduceMotion.current
+    val fullscreenPlayerHeight = if (params.isFullscreenMode) {
+        screenHeightDp.coerceAtLeast(1.dp)
+    } else {
+        screenWidthDp.coerceAtLeast(1.dp)
+    }
+    val fullscreenHeightPx = with(params.videoCardTransitionDensity) { fullscreenPlayerHeight.toPx() }
+    val inlineHeightPx = with(params.videoCardTransitionDensity) {
+        (phonePlayerCollapse.expandedViewportHeight + playerTopInset).toPx()
+    }
     val freezePredictiveBackContent = shouldFreezeVideoDetailSecondaryContentDuringBackGesture(
         isCommittedCardReturn = params.isCommittedCardReturn,
         isExitTransitionInProgress = params.isExitTransitionInProgress,
         predictiveBackFrozen = LocalVideoDetailPredictiveBackFrozen.current,
     )
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .videoDetailBacking(
                 if (params.suppressPhoneDetailBodyForDirectPortrait) {
@@ -949,8 +1247,38 @@ private fun VideoDetailPhoneBodyRevealContainer(
                     else params.liveReturnMorph || params.detailShellSharedBoundsEnabled) &&
                         !holdFullyOpaque
                 val portraitExitChromeAlpha = params.portraitFullscreenMotion?.exitChromeAlpha() ?: 1f
+                val landscapeCollapseChromeAlpha = if (
+                    params.continuousFullscreenTransitionEnabled && params.isContinuousPlayerMorphing
+                ) {
+                    resolveContinuousPlayerCollapseLayerFrame(
+                        progress = params.continuousPlayerProgress.value,
+                        inlineHeightPx = inlineHeightPx,
+                        fullscreenHeightPx = fullscreenHeightPx,
+                        reducedMotion = reducedMotionForCollapse,
+                        surfaceTransformSupported = collapseMotionSupport?.surfaceTransformSupported == true,
+                    ).chromeAlpha
+                } else 1f
+                val landscapeEnterChromeAlpha = params.phoneLandscapeRotationState?.takeIf { it.isActive }?.let { state ->
+                    resolvePhoneLandscapeRotationFrame(
+                        inlineBounds = state.frozenInlineBounds,
+                        windowSize = state.frozenWindowSize,
+                        progress = state.progress.value,
+                        targetDegrees = state.targetDegrees,
+                        reducedMotion = reducedMotionForCollapse,
+                        inlineTopInsetPx = state.frozenInlineTopInsetPx,
+                        videoAspect = state.frozenVideoAspect,
+                    ).chromeAlpha
+                } ?: 1f
+                val singleColumnInWindowExitChromeAlpha =
+                    params.largeScreenFullscreenMotion?.exitChromeAlpha() ?: 1f
+                val exitChromeAlpha = minOf(
+                    portraitExitChromeAlpha,
+                    landscapeCollapseChromeAlpha,
+                    landscapeEnterChromeAlpha,
+                    singleColumnInWindowExitChromeAlpha,
+                )
                 if (freezePredictiveBackContent) {
-                    alpha = portraitExitChromeAlpha
+                    alpha = exitChromeAlpha
                     scaleX = 1f
                     scaleY = 1f
                     clip = false
@@ -967,7 +1295,7 @@ private fun VideoDetailPhoneBodyRevealContainer(
                         isCommittedCardReturn = params.isCommittedCardReturn,
                         preserveNativeViewport = params.scopedHeroDriver.enabled,
                     )
-                    alpha = frame.alpha * portraitExitChromeAlpha
+                    alpha = frame.alpha * exitChromeAlpha
                     scaleX = if (params.scopedHeroDriver.enabled) 1f else frame.scale
                     scaleY = if (params.scopedHeroDriver.enabled) 1f else frame.scale
                     transformOrigin = TransformOrigin(0.5f, 0f)
@@ -983,7 +1311,7 @@ private fun VideoDetailPhoneBodyRevealContainer(
                         liveReturnMorph = false,
                         isQuickReturn = params.isQuickReturningFromDetail,
                         morphDepthProgress = params.videoCardDepthBackgroundState.progressProvider(),
-                    ) * portraitExitChromeAlpha
+                    ) * exitChromeAlpha
                 }
             },
     ) {

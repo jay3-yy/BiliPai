@@ -6,6 +6,7 @@ import android.content.res.Configuration
 import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import android.view.TextureView
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -127,6 +128,28 @@ internal fun PausedVideoSurfaceSizeEffect(player: Player, view: PlayerView?, ide
     }
 }
 
+internal const val FULLSCREEN_TEXTURE_NATURAL_RENDER_GRACE_PLAYING_MS = 450L
+internal const val FULLSCREEN_TEXTURE_NATURAL_RENDER_GRACE_PAUSED_MS = 180L
+
+internal fun resolveFullscreenTextureNaturalRenderGraceMs(
+    playWhenReady: Boolean,
+): Long = if (playWhenReady) {
+    FULLSCREEN_TEXTURE_NATURAL_RENDER_GRACE_PLAYING_MS
+} else {
+    FULLSCREEN_TEXTURE_NATURAL_RENDER_GRACE_PAUSED_MS
+}
+
+internal fun shouldSkipRedundantFullscreenTextureRebind(
+    isTextureSurface: Boolean,
+    isSurfaceAvailable: Boolean,
+    playerAlreadyBound: Boolean,
+    hasCurrentOutputFrame: Boolean,
+    isPlaybackBufferingOrIdle: Boolean = false,
+): Boolean {
+    if (!isTextureSurface || !playerAlreadyBound) return false
+    return hasCurrentOutputFrame || !isSurfaceAvailable || isPlaybackBufferingOrIdle
+}
+
 @Composable
 internal fun VideoPlayerOutputRebindEffects(
     bvid: String,
@@ -141,6 +164,7 @@ internal fun VideoPlayerOutputRebindEffects(
     isInPipMode: Boolean,
     isPortraitFullscreen: Boolean,
     viewportPlacement: PlayerViewportPlacement,
+    hasCurrentOutputFrameState: State<Boolean>? = null,
 ) {
     val playerViewRef by playerViewState
     val anime4kInputSurface by anime4kInputSurfaceState
@@ -233,6 +257,41 @@ internal fun VideoPlayerOutputRebindEffects(
         if (shouldUseAnime4kPipeline) {
             videoOutputRouter.rebindDirectSurfaceIfNeeded(expectedViewport)
         } else {
+            val activeTexture = activeView.videoSurfaceView as? TextureView
+            val playerAlreadyBound = activeView.player === playerState.player
+            if (activeTexture != null && playerAlreadyBound && hasCurrentOutputFrameState != null) {
+                // TextureView 随 movableContentOf 迁入新宿主时，先刷新目标视口，再等待 PlayerView 内部
+                // onSurfaceTextureAvailable 自动交接新纹理并自然出帧；即使刚 reattach 时 isAvailable
+                // 仍为 false 也不抢跑调用 setVideoTextureView，避免把刚接上或即将出帧的解码输出打黑。
+                schedulePlayerViewViewportRefresh(
+                    playerView = activeView,
+                    resizeMode = activeView.resizeMode,
+                    expectedWidth = expectedViewport.width,
+                    expectedHeight = expectedViewport.height,
+                    videoWidth = playerState.player.videoSize.width,
+                    videoHeight = playerState.player.videoSize.height,
+                    force = true,
+                )
+                val graceTimeoutMs = resolveFullscreenTextureNaturalRenderGraceMs(
+                    playWhenReady = playerState.player.playWhenReady,
+                )
+                val renderedNaturally = hasCurrentOutputFrameState.value ||
+                    withTimeoutOrNull(graceTimeoutMs) {
+                        snapshotFlow { hasCurrentOutputFrameState.value }.first { it }
+                    } == true
+                val latestPlayer = playerState.player
+                if (shouldSkipRedundantFullscreenTextureRebind(
+                        isTextureSurface = true,
+                        isSurfaceAvailable = activeTexture.isAvailable,
+                        playerAlreadyBound = activeView.player === latestPlayer,
+                        hasCurrentOutputFrame = renderedNaturally,
+                        isPlaybackBufferingOrIdle = latestPlayer.playbackState == Player.STATE_BUFFERING ||
+                            latestPlayer.playbackState == Player.STATE_IDLE,
+                    )
+                ) {
+                    return@LaunchedEffect
+                }
+            }
             rebindPlayerSurfaceIfNeeded(
                 playerView = activeView,
                 player = playerState.player,

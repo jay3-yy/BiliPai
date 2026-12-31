@@ -227,16 +227,17 @@ fun BoxScope.GestureLevelOverlayHost(
         (glass && !com.android.purebilibili.core.ui.LocalComponentMotionEnabled.current)
     val brightnessColor = colorResource(R.color.player_brightness_accent)
     val colorScheme = MaterialTheme.colorScheme
-    val miuixColorScheme = MiuixTheme.colorScheme
-    val spec = remember(style, kind, quantizedPercent, colorScheme, miuixColorScheme, brightnessColor) {
+    val miuixContainerColor = com.android.purebilibili.core.ui.AppSurfaceTokens.surfaceContainerHigh()
+    val miuixContentColor = com.android.purebilibili.core.ui.AppSurfaceTokens.onSurface()
+    val spec = remember(style, kind, quantizedPercent, colorScheme, miuixContainerColor, miuixContentColor, brightnessColor) {
         resolveGestureLevelOverlaySpec(
             style = style,
             kind = kind,
             percent = quantizedPercent,
             brightnessColor = brightnessColor,
             colorScheme = colorScheme,
-            miuixContainerColor = miuixColorScheme.surfaceContainerHigh,
-            miuixContentColor = miuixColorScheme.onSurface
+            miuixContainerColor = miuixContainerColor,
+            miuixContentColor = miuixContentColor
         )
     }
     val icon = resolveGestureLevelIcon(style = style, kind = kind, percent = quantizedPercent)
@@ -1369,12 +1370,12 @@ private fun MiuixGestureLevelSlider(
     progress: Float,
     modifier: Modifier = Modifier
 ) {
-    val colors = MiuixTheme.colorScheme
+    val primaryColor = com.android.purebilibili.core.ui.AppSurfaceTokens.primary()
     // This is feedback for the player's gesture, so disable slider input while
     // retaining a readable active appearance over video.
     val sliderColors = SliderDefaults.sliderColors(
         disabledForegroundColor = if (spec.kind == GestureLevelKind.Brightness) spec.fillColor
-            else androidx.compose.ui.graphics.lerp(colors.primary, Color.White, 0.30f),
+            else androidx.compose.ui.graphics.lerp(primaryColor, Color.White, 0.30f),
         disabledBackgroundColor = Color.White.copy(alpha = 0.14f),
         disabledThumbColor = Color.White
     )
@@ -1522,16 +1523,17 @@ fun GestureLevelOverlayContent(
     val motionSpec = remember { resolveVideoGestureMotionSpec() }
     val brightnessColor = colorResource(R.color.player_brightness_accent)
     val colorScheme = MaterialTheme.colorScheme
-    val miuixColorScheme = MiuixTheme.colorScheme
-    val spec = remember(style, kind, percent, colorScheme, miuixColorScheme, brightnessColor) {
+    val miuixContainerColor = com.android.purebilibili.core.ui.AppSurfaceTokens.surfaceContainerHigh()
+    val miuixContentColor = com.android.purebilibili.core.ui.AppSurfaceTokens.onSurface()
+    val spec = remember(style, kind, percent, colorScheme, miuixContainerColor, miuixContentColor, brightnessColor) {
         resolveGestureLevelOverlaySpec(
             style = style,
             kind = kind,
             percent = percent,
             brightnessColor = brightnessColor,
             colorScheme = colorScheme,
-            miuixContainerColor = miuixColorScheme.surfaceContainerHigh,
-            miuixContentColor = miuixColorScheme.onSurface
+            miuixContainerColor = miuixContainerColor,
+            miuixContentColor = miuixContentColor
         )
     }
     val progress by animateFloatAsState(

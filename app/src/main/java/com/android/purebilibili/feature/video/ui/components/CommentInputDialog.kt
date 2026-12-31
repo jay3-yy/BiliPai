@@ -1131,8 +1131,8 @@ fun CommentInputDialog(
                                         contentColor = resolveFilledButtonContentColor(MaterialTheme.colorScheme), // 应该是粉色
                                         disabledContainerColor = AppContentColors.accent().copy(alpha = 0.3f)
                                     ),
-                                    contentPadding = PaddingValues(horizontal = layoutPolicy.sendButtonHorizontalPaddingDp.dp, vertical = 0.dp),
-                                    modifier = Modifier.height(36.dp)
+                                    contentPadding = PaddingValues(horizontal = layoutPolicy.sendButtonHorizontalPaddingDp.dp, vertical = 6.dp),
+                                    modifier = Modifier.heightIn(min = 36.dp)
                                 ) {
                                     if (isSending) {
                                         AppCircularProgressIndicator(

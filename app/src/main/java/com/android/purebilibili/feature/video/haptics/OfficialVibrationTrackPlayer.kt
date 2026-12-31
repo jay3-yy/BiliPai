@@ -41,10 +41,17 @@ class OfficialVibrationTrackPlayer(
     private val positionProvider: () -> Long?,
     private val isPlayingProvider: () -> Boolean,
 ) {
-    private val vibrator: Vibrator? by lazy { resolveVibrator(context) }
-    private val envelopeCapabilities: OfficialVibrationEnvelopeCapabilities? by lazy {
-        resolveEnvelopeCapabilities(vibrator)
-    }
+    private data class HardwareCapabilities(
+        val vibrator: Vibrator,
+        val hasAmplitudeControl: Boolean,
+        val supportedPrimitives: Set<Int>,
+        val envelopeCapabilities: OfficialVibrationEnvelopeCapabilities?,
+    )
+
+    @Volatile
+    private var cachedCapabilities: HardwareCapabilities? = null
+    @Volatile
+    private var capabilitiesResolved: Boolean = false
 
     private var activeVideoKey: String? = null
     private var loadedUrl: String? = null
@@ -80,8 +87,6 @@ class OfficialVibrationTrackPlayer(
     fun load(bvid: String, cid: Long, rawUrl: String?) {
         val url = normalizeVibrationUrl(rawUrl) ?: return
         if (bvid.isBlank() || cid <= 0L) return
-        val deviceVibrator = vibrator ?: return
-        if (!deviceVibrator.hasVibrator()) return
 
         val videoKey = "$bvid:$cid"
         if (activeVideoKey == videoKey && loadedUrl == url) return
@@ -91,6 +96,7 @@ class OfficialVibrationTrackPlayer(
         loadedUrl = url
 
         loadJob = scope.launch {
+            val capabilities = getOrResolveCapabilities() ?: return@launch
             val (masterEnabled, trackEnabled) = runCatching {
                 SettingsManager.getHapticFeedbackEnabled(context).first() to
                     SettingsManager.getOfficialVibrationTrackEnabled(context).first()
@@ -110,7 +116,18 @@ class OfficialVibrationTrackPlayer(
             }
             Logger.d(TAG, "Loaded ${events.size} official vibration events for $videoKey")
             cursor = OfficialVibrationTimelineCursor(events)
-            startSyncLoop(videoKey)
+            startSyncLoop(videoKey, capabilities)
+        }
+    }
+
+    private suspend fun getOrResolveCapabilities(): HardwareCapabilities? {
+        if (capabilitiesResolved) return cachedCapabilities
+        return withContext(Dispatchers.IO) {
+            if (!capabilitiesResolved) {
+                cachedCapabilities = resolveHardwareCapabilities(context)
+                capabilitiesResolved = true
+            }
+            cachedCapabilities
         }
     }
 
@@ -137,20 +154,26 @@ class OfficialVibrationTrackPlayer(
         cancelHardwareVibration()
     }
 
-    private fun startSyncLoop(videoKey: String) {
+    private fun startSyncLoop(videoKey: String, capabilities: HardwareCapabilities) {
         syncJob?.cancel()
         syncJob = scope.launch {
+            var wasPlaying = false
             while (isActive && activeVideoKey == videoKey) {
                 val activeCursor = cursor ?: break
                 val inBackground = BackgroundManager.isInBackground
                 val playing = !inBackground && hapticEnabled && officialTrackEnabled && isPlayingProvider()
                 if (!playing) {
+                    if (wasPlaying) {
+                        wasPlaying = false
+                        cancelHardwareVibration()
+                    }
                     delay(IDLE_POLL_INTERVAL_MS)
                     continue
                 }
+                wasPlaying = true
                 if (notifiedVideoKey != videoKey) {
                     notifiedVideoKey = videoKey
-                    val message = if (envelopeCapabilities != null) {
+                    val message = if (capabilities.envelopeCapabilities != null) {
                         "已启用官方振动轨（逐点包络）"
                     } else {
                         "已启用官方振动轨"
@@ -159,8 +182,10 @@ class OfficialVibrationTrackPlayer(
                 }
                 val positionMs = positionProvider()
                 if (positionMs != null) {
-                    activeCursor.nextEventOrNull(positionMs = positionMs, isPlaying = true)?.let { event ->
-                        playEvent(event)
+                    when (val step = activeCursor.step(positionMs = positionMs, isPlaying = true)) {
+                        is OfficialVibrationCursorStep.Trigger -> playEvent(step.event, capabilities)
+                        OfficialVibrationCursorStep.Seeked -> cancelHardwareVibration()
+                        OfficialVibrationCursorStep.Idle -> Unit
                     }
                 }
                 delay(SYNC_POLL_INTERVAL_MS)
@@ -168,13 +193,13 @@ class OfficialVibrationTrackPlayer(
         }
     }
 
-    private fun playEvent(event: OfficialVibrationEvent) {
-        val deviceVibrator = vibrator ?: return
-        if (!deviceVibrator.hasVibrator()) return
+    private fun playEvent(event: OfficialVibrationEvent, capabilities: HardwareCapabilities) {
+        val deviceVibrator = capabilities.vibrator
         val effect = buildMediaVibrationEffect(
             event = event,
-            vibrator = deviceVibrator,
-            envelopeCapabilities = envelopeCapabilities,
+            hasAmplitudeControl = capabilities.hasAmplitudeControl,
+            supportedPrimitives = capabilities.supportedPrimitives,
+            envelopeCapabilities = capabilities.envelopeCapabilities,
         ) ?: return
 
         runCatching {
@@ -196,7 +221,39 @@ class OfficialVibrationTrackPlayer(
     }
 
     private fun cancelHardwareVibration() {
-        runCatching { vibrator?.cancel() }
+        runCatching { cachedCapabilities?.vibrator?.cancel() }
+    }
+
+    private fun resolveHardwareCapabilities(appContext: Context): HardwareCapabilities? {
+        val deviceVibrator = resolveVibrator(appContext)?.takeIf { it.hasVibrator() } ?: return null
+        val supportedPrimitives = resolveSupportedPrimitives(deviceVibrator)
+        val envelopeCapabilities = resolveEnvelopeCapabilities(deviceVibrator)
+        val hasAmplitudeControl = runCatching { deviceVibrator.hasAmplitudeControl() }.getOrDefault(false)
+        return HardwareCapabilities(
+            vibrator = deviceVibrator,
+            hasAmplitudeControl = hasAmplitudeControl,
+            supportedPrimitives = supportedPrimitives,
+            envelopeCapabilities = envelopeCapabilities,
+        )
+    }
+}
+
+private fun resolveSupportedPrimitives(vibrator: Vibrator): Set<Int> {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return emptySet()
+    val candidates = buildList {
+        add(VibrationEffect.Composition.PRIMITIVE_CLICK)
+        add(VibrationEffect.Composition.PRIMITIVE_TICK)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            add(VibrationEffect.Composition.PRIMITIVE_LOW_TICK)
+            add(VibrationEffect.Composition.PRIMITIVE_THUD)
+        }
+    }
+    val flags = runCatching { vibrator.arePrimitivesSupported(*candidates.toIntArray()) }.getOrNull()
+        ?: return emptySet()
+    return buildSet {
+        candidates.forEachIndexed { index, primitive ->
+            if (index < flags.size && flags[index]) add(primitive)
+        }
     }
 }
 
@@ -214,7 +271,8 @@ private fun resolveEnvelopeCapabilities(vibrator: Vibrator?): OfficialVibrationE
 
 private fun buildMediaVibrationEffect(
     event: OfficialVibrationEvent,
-    vibrator: Vibrator,
+    hasAmplitudeControl: Boolean,
+    supportedPrimitives: Set<Int>,
     envelopeCapabilities: OfficialVibrationEnvelopeCapabilities?,
 ): VibrationEffect? {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA && envelopeCapabilities != null) {
@@ -231,8 +289,28 @@ private fun buildMediaVibrationEffect(
             if (built != null) return built
         }
     }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !event.isContinuous) {
+        val primitiveStep = resolveOfficialVibrationTransientPrimitive(event, supportedPrimitives)
+        if (primitiveStep != null) {
+            val composed = runCatching {
+                VibrationEffect.startComposition()
+                    .addPrimitive(primitiveStep.primitiveId, primitiveStep.scale)
+                    .compose()
+            }.getOrNull()
+            if (composed != null) return composed
+        }
+    }
+    if (hasAmplitudeControl && event.isContinuous) {
+        val waveformSpec = buildOfficialVibrationWaveformSpec(event)
+        if (waveformSpec != null) {
+            val waveform = runCatching {
+                VibrationEffect.createWaveform(waveformSpec.timings, waveformSpec.amplitudes, -1)
+            }.getOrNull()
+            if (waveform != null) return waveform
+        }
+    }
     val durationMs = if (event.isContinuous) event.durationMs.coerceIn(20L, 5000L) else TRANSIENT_DURATION_MS
-    val amplitude = if (vibrator.hasAmplitudeControl()) {
+    val amplitude = if (hasAmplitudeControl) {
         (event.intensity.coerceIn(0f, 1f) * 255f).roundToInt().coerceIn(1, 255)
     } else {
         VibrationEffect.DEFAULT_AMPLITUDE

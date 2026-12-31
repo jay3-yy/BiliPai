@@ -365,9 +365,9 @@ fun BottomControlBar(
                     onSpeedClick = onSpeedClick,
                     onQualityClick = onQualityClick,
                     speedModifier = anchor(PlayerControlAnchor.SPEED, "player_speed_action")
-                        .appElasticPress(enabled = glass, immediatePress = true),
+                        .appElasticPress(enabled = false, immediatePress = false),
                     qualityModifier = anchor(PlayerControlAnchor.QUALITY, "player_quality_action")
-                        .appElasticPress(enabled = glass, immediatePress = true),
+                        .appElasticPress(enabled = false, immediatePress = false),
                     danmakuEnabled = danmakuEnabled,
                     onDanmakuToggle = onDanmakuToggle,
                     onSendDanmakuClick = onSendDanmakuClick,

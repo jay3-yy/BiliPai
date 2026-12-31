@@ -534,5 +534,220 @@ class VideoPlayerSurfacePolicyTest {
                 isPortraitWindow = true,
             )
         )
+        // 手机等待横屏旋转的过渡帧仍处竖屏窗口，不得提前触发 SurfaceView 重建导致双重黑闪。
+        assertFalse(
+            resolveSurfaceViewFullscreenRebuildKey(
+                useTextureSurface = false,
+                isInWindowFullscreenHost = false,
+                companionFillsWindow = null,
+                isFullscreen = true,
+                isPortraitWindow = true,
+                awaitingLandscapeRotation = true,
+            )
+        )
+    }
+
+    @Test
+    fun `fullscreen handoff frame stays mounted until target host renders first frame`() {
+        // 仍在触发切换的旧宿主（尚未旋屏到位），即使旧表面仍有帧也绝不提前撤图
+        assertEquals(
+            HandoffFrameClearDecision.KEEP_AWAITING_TARGET_HOST,
+            resolveHandoffFrameClearDecision(
+                capturedInFullscreen = false,
+                currentFullscreen = false,
+                hasCurrentOutputFrame = true,
+                isPlaying = true,
+                hasValidSurface = true,
+            ),
+        )
+        // 已切到目标宿主但新表面尚未出画，继续垫底
+        assertEquals(
+            HandoffFrameClearDecision.KEEP_AWAITING_FIRST_FRAME,
+            resolveHandoffFrameClearDecision(
+                capturedInFullscreen = false,
+                currentFullscreen = true,
+                hasCurrentOutputFrame = false,
+                isPlaying = true,
+                hasValidSurface = true,
+            ),
+        )
+        // 目标宿主真实出画后，允许跨绘制边界撤图
+        assertEquals(
+            HandoffFrameClearDecision.CLEAR_AFTER_DRAW,
+            resolveHandoffFrameClearDecision(
+                capturedInFullscreen = false,
+                currentFullscreen = true,
+                hasCurrentOutputFrame = true,
+                isPlaying = true,
+                hasValidSurface = true,
+            ),
+        )
+        // 暂停态下目标宿主纹理表面有效时也可在短稳定后撤图，不长期遮挡
+        assertEquals(
+            HandoffFrameClearDecision.CLEAR_AFTER_DRAW,
+            resolveHandoffFrameClearDecision(
+                capturedInFullscreen = true,
+                currentFullscreen = false,
+                hasCurrentOutputFrame = false,
+                isPlaying = false,
+                hasValidSurface = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `redundant texture rebind is skipped when natural render succeeds, surface is pending, or buffering`() {
+        assertTrue(
+            shouldSkipRedundantFullscreenTextureRebind(
+                isTextureSurface = true,
+                isSurfaceAvailable = true,
+                playerAlreadyBound = true,
+                hasCurrentOutputFrame = true,
+            ),
+        )
+        // 刚 reattach 尚未完成首次硬件绘制创建 SurfaceTexture 时，不得抢跑调用 setVideoTextureView
+        assertTrue(
+            shouldSkipRedundantFullscreenTextureRebind(
+                isTextureSurface = true,
+                isSurfaceAvailable = false,
+                playerAlreadyBound = true,
+                hasCurrentOutputFrame = false,
+            ),
+        )
+        // 缓冲/空闲态未出帧属于正常等待，不得反复重置解码器输出面
+        assertTrue(
+            shouldSkipRedundantFullscreenTextureRebind(
+                isTextureSurface = true,
+                isSurfaceAvailable = true,
+                playerAlreadyBound = true,
+                hasCurrentOutputFrame = false,
+                isPlaybackBufferingOrIdle = true,
+            ),
+        )
+        // 就绪态且纹理已可用但宽限期后仍未出帧时，才触发兜底重绑
+        assertFalse(
+            shouldSkipRedundantFullscreenTextureRebind(
+                isTextureSurface = true,
+                isSurfaceAvailable = true,
+                playerAlreadyBound = true,
+                hasCurrentOutputFrame = false,
+                isPlaybackBufferingOrIdle = false,
+            ),
+        )
+        // 未绑定播放器或 SurfaceView 路径仍交由标准重绑处理
+        assertFalse(
+            shouldSkipRedundantFullscreenTextureRebind(
+                isTextureSurface = true,
+                isSurfaceAvailable = false,
+                playerAlreadyBound = false,
+                hasCurrentOutputFrame = false,
+            ),
+        )
+        assertFalse(
+            shouldSkipRedundantFullscreenTextureRebind(
+                isTextureSurface = false,
+                isSurfaceAvailable = true,
+                playerAlreadyBound = true,
+                hasCurrentOutputFrame = true,
+            ),
+        )
+        assertEquals(
+            FULLSCREEN_TEXTURE_NATURAL_RENDER_GRACE_PLAYING_MS,
+            resolveFullscreenTextureNaturalRenderGraceMs(playWhenReady = true),
+        )
+        assertEquals(
+            FULLSCREEN_TEXTURE_NATURAL_RENDER_GRACE_PAUSED_MS,
+            resolveFullscreenTextureNaturalRenderGraceMs(playWhenReady = false),
+        )
+    }
+
+    @Test
+    fun `fullscreen host switch captures handoff before detach and view detach invalidates direct frame`() {
+        // 横竖屏物理旋转或切换宿主时（非竖屏全屏、非 PiP）都应先抓帧垫底
+        assertTrue(
+            shouldCaptureHandoffOnFullscreenHostChange(
+                previousFullscreenHostActive = false,
+                currentFullscreenHostActive = true,
+                isPortraitFullscreen = false,
+                isInPipMode = false,
+            ),
+        )
+        assertTrue(
+            shouldCaptureHandoffOnFullscreenHostChange(
+                previousFullscreenHostActive = true,
+                currentFullscreenHostActive = false,
+                isPortraitFullscreen = false,
+                isInPipMode = false,
+            ),
+        )
+        // 同宿主或竖屏全屏/PiP 不触发内联交接抓帧
+        assertFalse(
+            shouldCaptureHandoffOnFullscreenHostChange(
+                previousFullscreenHostActive = true,
+                currentFullscreenHostActive = true,
+                isPortraitFullscreen = false,
+                isInPipMode = false,
+            ),
+        )
+        assertFalse(
+            shouldCaptureHandoffOnFullscreenHostChange(
+                previousFullscreenHostActive = false,
+                currentFullscreenHostActive = true,
+                isPortraitFullscreen = true,
+                isInPipMode = false,
+            ),
+        )
+        assertFalse(
+            shouldCaptureHandoffOnFullscreenHostChange(
+                previousFullscreenHostActive = false,
+                currentFullscreenHostActive = true,
+                isPortraitFullscreen = false,
+                isInPipMode = true,
+            ),
+        )
+        // 手机单列同父容器全屏不跨节点搬运 AndroidView，无需抓帧垫底
+        assertFalse(
+            shouldCaptureHandoffOnFullscreenHostChange(
+                previousFullscreenHostActive = false,
+                currentFullscreenHostActive = true,
+                isPortraitFullscreen = false,
+                isInPipMode = false,
+                usesSameParentFullscreenHost = true,
+            ),
+        )
+        // 仅手机单列非物理遮挡铰链启用同父容器全屏；平板分栏与折痕分屏保持顶层全屏宿主
+        assertTrue(
+            com.android.purebilibili.feature.video.screen.shouldHostPhoneFullscreenInSameParent(
+                retainedInlineUseTabletLayout = false,
+                fullscreenOccludingHingePresent = false,
+            ),
+        )
+        assertFalse(
+            com.android.purebilibili.feature.video.screen.shouldHostPhoneFullscreenInSameParent(
+                retainedInlineUseTabletLayout = true,
+                fullscreenOccludingHingePresent = false,
+            ),
+        )
+        assertFalse(
+            com.android.purebilibili.feature.video.screen.shouldHostPhoneFullscreenInSameParent(
+                retainedInlineUseTabletLayout = false,
+                fullscreenOccludingHingePresent = true,
+            ),
+        )
+        // 直出管线 detach 必须清零输出帧；Anime4K 独立 GL 管线不因 PlayerView detach 误清
+        assertTrue(shouldInvalidateOutputFrameOnViewDetach(isAnime4kPipelineRequested = false))
+        assertFalse(shouldInvalidateOutputFrameOnViewDetach(isAnime4kPipelineRequested = true))
+    }
+
+    @Test
+    fun `captureFromActiveTexture rejects detached PlayerView`() {
+        val state = PortraitTransitionHandoffState()
+        val playerView = mockk<PlayerView>(relaxed = true)
+        val player = mockk<Player>(relaxed = true)
+        every { playerView.isAttachedToWindow } returns false
+        every { playerView.player } returns player
+        state.activePlayerView = playerView
+
+        assertFalse(state.captureFromActiveTexture(player, capturedInFullscreen = false))
     }
 }

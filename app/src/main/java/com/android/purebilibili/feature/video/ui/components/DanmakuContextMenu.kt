@@ -13,7 +13,9 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.android.purebilibili.core.ui.components.appVerticalScroll as verticalScroll
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppIconButton
@@ -204,12 +206,19 @@ fun DanmakuContextMenu(
     } else {
         Dialog(
             onDismissRequest = onDismiss,
-            properties = DialogProperties(usePlatformDefaultWidth = false)
+            properties = DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false,
+            )
         ) {
             com.android.purebilibili.core.ui.ModalWindowBlurBehindEffect()
+            com.android.purebilibili.core.ui.AppPopupStatusPillHost()
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .safeDrawingPadding()
+                    .imePadding()
+                    .padding(horizontal = 20.dp)
                     .clickable(
                         interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                         indication = null,
@@ -225,20 +234,39 @@ fun DanmakuContextMenu(
                     label = "MenuTransition"
                 ) { page ->
                     when (page) {
-                        DanmakuContextMenuPage.REPORT -> Column(
-                            Modifier.width(300.dp).background(MaterialTheme.colorScheme.surface).padding(12.dp)
+                        DanmakuContextMenuPage.REPORT -> com.android.purebilibili.core.ui.AppPopupSurface(
+                            type = com.android.purebilibili.core.ui.AppPopupSurfaceType.DIALOG,
+                            modifier = Modifier
+                                .widthIn(min = 280.dp, max = 360.dp)
+                                .fillMaxWidth()
+                                .clickable(
+                                    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                                    indication = null,
+                                    onClick = {},
+                                ),
+                            shape = com.android.purebilibili.core.ui.AppShapes.container(
+                                com.android.purebilibili.core.ui.ContainerLevel.Dialog,
+                            ),
+                            containerColor = MaterialTheme.colorScheme.surface,
                         ) {
-                            AppTextButton(onClick = { currentPage = DanmakuContextMenuPage.MAIN }) {
-                                AppText(stringResource(R.string.w9v_back))
-                            }
-                            DanmakuReportForm(canBlockUser = canBlockUser, onSubmit = { reason, explanation, block ->
-                                if (onReportWithDetails != null) onReportWithDetails(reason, explanation, block)
-                                else {
-                                    onReport(reason)
-                                    if (block) onBlockUser()
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(16.dp)
+                            ) {
+                                AppTextButton(onClick = { currentPage = DanmakuContextMenuPage.MAIN }) {
+                                    AppText(stringResource(R.string.w9v_back))
                                 }
-                                onDismiss()
-                            })
+                                DanmakuReportForm(canBlockUser = canBlockUser, onSubmit = { reason, explanation, block ->
+                                    if (onReportWithDetails != null) onReportWithDetails(reason, explanation, block)
+                                    else {
+                                        onReport(reason)
+                                        if (block) onBlockUser()
+                                    }
+                                    onDismiss()
+                                })
+                            }
                         }
                         DanmakuContextMenuPage.RECALL_CONFIRM -> RecallConfirmMenu(
                             previewText = resolveDanmakuRecallConfirmationPreview(text),

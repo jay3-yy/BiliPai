@@ -804,7 +804,7 @@ internal fun VideoSettingsPanel(
                         else -> null
                     }
                     submenuTitle?.let { title ->
-                        Box(Modifier.fillMaxWidth().height(45.dp), contentAlignment = Alignment.Center) {
+                        Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
                             AppText(title, style = com.android.purebilibili.core.ui.appSectionLabelTextStyle())
                         }
                     }

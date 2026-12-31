@@ -396,6 +396,13 @@ private fun FullscreenPlayerOverlayContent(
     var swipeExitAccumulatedY by remember { mutableFloatStateOf(0f) }
     val haptic = com.android.purebilibili.core.ui.rememberAppHapticFeedback(com.android.purebilibili.core.ui.AppHapticScene.PLAYER_GESTURES)
     val seekSceneHaptic = com.android.purebilibili.core.ui.rememberAppHapticFeedback(com.android.purebilibili.core.ui.AppHapticScene.PLAYER_SEEK)
+    val seekAdaptiveTickHaptic = com.android.purebilibili.core.ui.rememberVelocityAdaptiveTickHaptic(
+        scene = com.android.purebilibili.core.ui.AppHapticScene.PLAYER_SEEK,
+        pattern = com.android.purebilibili.core.ui.AppRichHapticPattern.SEEK_TICK,
+        minIntervalMs = SEEK_ADAPTIVE_TICK_MIN_INTERVAL_MS,
+        crispIntervalMs = SEEK_ADAPTIVE_TICK_CRISP_INTERVAL_MS,
+    )
+    val latestSeekAdaptiveTickHaptic by rememberUpdatedState(seekAdaptiveTickHaptic)
     val playerInteractionSettings by remember(context) {
         SettingsManager.getPlayerInteractionSettings(context)
     }.collectAsStateWithLifecycle(
@@ -1075,9 +1082,7 @@ private fun FullscreenPlayerOverlayContent(
                                             currentTargetMs = seekPreviewPosition
                                         )
                                     ) {
-                                        seekSceneHaptic.performHapticFeedback(
-                                            androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove
-                                        )
+                                        latestSeekAdaptiveTickHaptic()
                                         lastSeekHapticTargetMs = seekPreviewPosition
                                     }
                                 }

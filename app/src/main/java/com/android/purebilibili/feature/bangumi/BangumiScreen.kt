@@ -337,7 +337,7 @@ private fun BangumiHubScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .responsiveContentWidth()
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
                             miuixBackdrop = chromeBackdrop,
                         )
                     }
@@ -347,13 +347,11 @@ private fun BangumiHubScreen(
     ) { contentPadding ->
         val listTopPadding = contentPadding.calculateTopPadding()
         val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        // 听视频小横条悬浮时统一上浮避让（与首页/稍后再看一致）
-        val nowPlayingAvoidance = if (com.android.purebilibili.core.ui.rememberNowPlayingBarOverlayVisible()) {
-            com.android.purebilibili.core.ui.NowPlayingBarOverlayAvoidancePadding
-        } else {
-            0.dp
-        }
-        val bangumiListBottomPadding = maxOf(navBarBottom, 16.dp) + 80.dp + nowPlayingAvoidance
+        // 统一跟随根级 LocalBottomBarContentPadding（已含底栏与听视频迷你条避让高度）
+        val bangumiListBottomPadding = maxOf(
+            navBarBottom + 16.dp,
+            com.android.purebilibili.core.ui.LocalBottomBarContentPadding.current + 16.dp,
+        )
         Box(
             modifier = Modifier.fillMaxSize(),
         ) {
@@ -429,7 +427,10 @@ private fun BangumiHubScreen(
                     .align(Alignment.BottomEnd)
                     .padding(
                         end = 20.dp,
-                        bottom = maxOf(navBarBottom, 16.dp) + 20.dp + nowPlayingAvoidance,
+                        bottom = maxOf(
+                            navBarBottom + 20.dp,
+                            com.android.purebilibili.core.ui.LocalBottomBarContentPadding.current + 20.dp,
+                        ),
                     ),
             )
         }

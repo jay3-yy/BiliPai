@@ -106,7 +106,7 @@ fun PlayerSubtitleSettingsPanel(
                 .navigationBarsPadding()
                 .padding(horizontal = 14.dp, vertical = 4.dp),
         ) {
-            Box(Modifier.fillMaxWidth().height(45.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
                 Text(SUBTITLE_APPEARANCE_TITLE, style = MaterialTheme.typography.titleSmall)
             }
             com.android.purebilibili.feature.video.subtitle.PiliStyledSubtitleText(
@@ -320,7 +320,7 @@ private fun SubtitleColorPreference(label: String, value: Int, onChange: (Int) -
                 }
             }
         },
-        confirmButton = { TextButton(enabled = parsed != null, onClick = { parsed?.let(onChange); editing = false }) { Text(stringResource(R.string.w9v_save)) } },
-        dismissButton = { TextButton(onClick = { editing = false }) { Text(stringResource(R.string.w9v_cancel)) } },
+        confirmButton = { com.android.purebilibili.core.ui.AppDialogAction(enabled = parsed != null, onClick = { parsed?.let(onChange); editing = false }) { Text(stringResource(R.string.w9v_save)) } },
+        dismissButton = { com.android.purebilibili.core.ui.AppDialogAction(onClick = { editing = false }) { Text(stringResource(R.string.w9v_cancel)) } },
     )
 }

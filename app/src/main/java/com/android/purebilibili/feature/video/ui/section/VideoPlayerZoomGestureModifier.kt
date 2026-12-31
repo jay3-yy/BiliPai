@@ -33,6 +33,46 @@ import com.android.purebilibili.feature.video.ui.gesture.resolveTwoFingerGesture
 import com.android.purebilibili.feature.video.ui.pager.resolvePortraitZoomedPan
 import kotlin.math.abs
 
+internal enum class PlayerPinchDetentCue {
+    ResetToOriginal,
+    MaxBoundary,
+}
+
+/**
+ * 双指缩放阻尼磁吸点策略：
+ * - 放大离开 1.0x（>=1.06x）后再捏回 <=1.0x 时触发一次归位磁吸；
+ * - 首次触及 5.0x 上限进入橡皮筋区时触发一次撞边；
+ * - 起手即在边界或滞回区间微抖时不重复触发。
+ */
+internal class PlayerPinchDetentHapticPolicy {
+    private var latchedAtOriginal: Boolean = true
+    private var latchedAtMax: Boolean = false
+
+    fun start(initialScale: Float) {
+        latchedAtOriginal = initialScale <= 1.06f
+        latchedAtMax = initialScale >= 4.82f
+    }
+
+    fun update(previousScale: Float, newScale: Float): PlayerPinchDetentCue? {
+        if (!previousScale.isFinite() || !newScale.isFinite()) return null
+        if (latchedAtOriginal && newScale >= 1.06f) {
+            latchedAtOriginal = false
+        }
+        if (latchedAtMax && newScale <= 4.82f) {
+            latchedAtMax = false
+        }
+        if (!latchedAtOriginal && previousScale > 1.0f && newScale <= 1.0f) {
+            latchedAtOriginal = true
+            return PlayerPinchDetentCue.ResetToOriginal
+        }
+        if (!latchedAtMax && previousScale < 5.0f && newScale >= 5.0f) {
+            latchedAtMax = true
+            return PlayerPinchDetentCue.MaxBoundary
+        }
+        return null
+    }
+}
+
 internal data class VideoPlayerMultiTouchCallbacks(
     val getScale: () -> Float,
     val setScale: (Float) -> Unit,
@@ -53,6 +93,7 @@ internal data class VideoPlayerMultiTouchCallbacks(
     val onChapterSeek: (positionMs: Long, feedbackText: String) -> Unit,
     val isPinchZoomSnapAndBadgeEnabled: () -> Boolean,
     val onZoomSnappedToFill: () -> Unit,
+    val onZoomDetentCrossed: (PlayerPinchDetentCue) -> Unit = {},
     val onCancelZoomSettle: () -> Unit = {},
     val onAnimateZoomRelease: ((targetScale: Float, targetPanX: Float, targetPanY: Float) -> Unit)? = null,
 )
@@ -178,6 +219,7 @@ internal fun Modifier.videoPlayerMultiTouchGestures(
             var lastShownTwoFingerSpeed = Float.NaN
             var twoFingerStartedAtMs = 0L
             var twoFingerCentroidX = -1f
+            val detentPolicy = PlayerPinchDetentHapticPolicy()
 
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -206,7 +248,9 @@ internal fun Modifier.videoPlayerMultiTouchGestures(
 
                 if (!observedMultiTouch) {
                     observedMultiTouch = true
-                    startedZoomed = isPlayerViewportZoomed(callbacks.getScale())
+                    val initialScale = callbacks.getScale()
+                    startedZoomed = isPlayerViewportZoomed(initialScale)
+                    detentPolicy.start(initialScale)
                     callbacks.setMultiTouchActive(true)
                     if (callbacks.isLongPressing()) callbacks.onFinishLongPress()
                     if (chapterSkipEnabled) {
@@ -285,6 +329,7 @@ internal fun Modifier.videoPlayerMultiTouchGestures(
                 if (zoomFactor == 1f && panDelta == Offset.Zero) continue
                 val oldScale = callbacks.getScale()
                 val updatedScale = applyPlayerPinchRubberBandScale(oldScale, zoomFactor)
+                detentPolicy.update(oldScale, updatedScale)?.let(callbacks.onZoomDetentCrossed)
                 val (nextX, nextY) = resolvePlayerPinchPan(
                     currentPan = Offset(callbacks.getPanX(), callbacks.getPanY()),
                     previousCentroid = event.calculateCentroid() - panDelta,

@@ -31,14 +31,19 @@ internal class PortraitTransitionHandoffState {
         val player: Player,
         val mediaId: String?,
         val image: ImageBitmap,
+        val capturedInFullscreen: Boolean? = null,
     )
 
     var activePlayerView: PlayerView? = null
     var handoffFrame by mutableStateOf<Frame?>(null)
         private set
 
-    fun captureFromActiveTexture(player: Player): Boolean {
+    fun captureFromActiveTexture(
+        player: Player,
+        capturedInFullscreen: Boolean? = null,
+    ): Boolean {
         val view = activePlayerView ?: return false
+        if (!view.isAttachedToWindow) return false
         if (view.player !== player) return false
         if (player.videoSize.width <= 0 || player.videoSize.height <= 0) return false
         val texture = view.videoSurfaceView as? TextureView ?: return false
@@ -55,24 +60,70 @@ internal class PortraitTransitionHandoffState {
             player = player,
             mediaId = player.currentMediaItem?.mediaId,
             image = bitmap.asImageBitmap(),
+            capturedInFullscreen = capturedInFullscreen,
         )
         return true
     }
 
-    fun matchingFrame(player: Player): ImageBitmap? {
+    fun matchingFrameEntry(player: Player): Frame? {
         val frame = handoffFrame ?: return null
         if (frame.player !== player) return null
         val currentMediaId = player.currentMediaItem?.mediaId
         if (frame.mediaId != null && currentMediaId != null && frame.mediaId != currentMediaId) {
             return null
         }
-        return frame.image
+        return frame
     }
+
+    fun matchingFrame(player: Player): ImageBitmap? = matchingFrameEntry(player)?.image
 
     fun clear() {
         handoffFrame = null
     }
 }
+
+internal enum class HandoffFrameClearDecision {
+    /** 仍在触发切换时的旧宿主（如等待系统旋屏），必须保留垫底帧，不得提前清除。 */
+    KEEP_AWAITING_TARGET_HOST,
+    /** 已落入目标宿主但新 Surface 尚未出画，继续垫底。 */
+    KEEP_AWAITING_FIRST_FRAME,
+    /** 目标宿主已真实出画（或暂停态新表面已稳定），可跨绘制边界后清除。 */
+    CLEAR_AFTER_DRAW,
+}
+
+internal fun resolveHandoffFrameClearDecision(
+    capturedInFullscreen: Boolean?,
+    currentFullscreen: Boolean,
+    hasCurrentOutputFrame: Boolean,
+    isPlaying: Boolean,
+    hasValidSurface: Boolean,
+): HandoffFrameClearDecision {
+    if (capturedInFullscreen != null && capturedInFullscreen == currentFullscreen) {
+        return HandoffFrameClearDecision.KEEP_AWAITING_TARGET_HOST
+    }
+    if (hasCurrentOutputFrame) {
+        return HandoffFrameClearDecision.CLEAR_AFTER_DRAW
+    }
+    if (!isPlaying && hasValidSurface) {
+        return HandoffFrameClearDecision.CLEAR_AFTER_DRAW
+    }
+    return HandoffFrameClearDecision.KEEP_AWAITING_FIRST_FRAME
+}
+
+internal fun shouldCaptureHandoffOnFullscreenHostChange(
+    previousFullscreenHostActive: Boolean,
+    currentFullscreenHostActive: Boolean,
+    isPortraitFullscreen: Boolean,
+    isInPipMode: Boolean,
+    usesSameParentFullscreenHost: Boolean = false,
+): Boolean = previousFullscreenHostActive != currentFullscreenHostActive &&
+    !usesSameParentFullscreenHost &&
+    !isPortraitFullscreen &&
+    !isInPipMode
+
+internal fun shouldInvalidateOutputFrameOnViewDetach(
+    isAnime4kPipelineRequested: Boolean,
+): Boolean = !isAnime4kPipelineRequested
 
 internal val LocalPortraitTransitionHandoff =
     staticCompositionLocalOf<PortraitTransitionHandoffState?> { null }

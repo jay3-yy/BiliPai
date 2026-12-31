@@ -167,13 +167,20 @@ internal fun CommunityDanmakuPackDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
     ) {
         ModalWindowBlurBehindEffect()
+        com.android.purebilibili.core.ui.AppPopupStatusPillHost()
         AppSurface(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp),
+                .safeDrawingPadding()
+                .imePadding()
+                .padding(horizontal = 20.dp)
+                .widthIn(max = 560.dp)
+                .fillMaxWidth(),
             color = panelColors.panelColor,
             shape = AppShapes.container(ContainerLevel.Floating),
             tonalElevation = 16.dp,

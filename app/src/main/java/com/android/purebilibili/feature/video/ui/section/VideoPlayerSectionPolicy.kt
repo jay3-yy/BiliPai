@@ -2226,9 +2226,11 @@ internal fun resolveSurfaceViewFullscreenRebuildKey(
     companionFillsWindow: Boolean?,
     isFullscreen: Boolean,
     isPortraitWindow: Boolean = false,
+    awaitingLandscapeRotation: Boolean = false,
 ): Boolean {
     if (useTextureSurface) return false
     if (companionFillsWindow != null) return companionFillsWindow
+    if (awaitingLandscapeRotation && !isInWindowFullscreenHost) return false
     return (isInWindowFullscreenHost || isPortraitWindow) && isFullscreen
 }
 

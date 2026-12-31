@@ -570,9 +570,10 @@ internal fun CollectionEpisodeRow(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp, vertical = 5.dp)
-                    .height(45.dp)
+                    .heightIn(min = 44.dp)
                     .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 episode.pages.forEachIndexed { pageIndex, page ->
                     AppText(

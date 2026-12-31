@@ -3525,9 +3525,22 @@ private fun VideoPageItem(
 
     // 手势调整进度状态
     var isSeekGesture by remember { mutableStateOf(false) }
-    // 中央横滑调进度的刻度触感：拖起轻振，跨过整秒时短振，快速滑动按 60ms 限频。
+    // 中央横滑调进度的刻度触感：拖起轻振，跨过整秒时走速度自适应衰减刻度。
     val seekGestureHaptic = rememberHapticFeedback(AppHapticScene.PLAYER_SEEK)
-    val seekGestureHapticPolicy = remember { SeekTickHapticPolicy() }
+    val portraitZoomDetentRichHaptic = com.android.purebilibili.core.ui.rememberRichHapticFeedback(AppHapticScene.PLAYER_GESTURES)
+    val latestPortraitZoomDetentRichHaptic by rememberUpdatedState(portraitZoomDetentRichHaptic)
+    val seekAdaptiveTickHaptic = com.android.purebilibili.core.ui.rememberVelocityAdaptiveTickHaptic(
+        scene = AppHapticScene.PLAYER_SEEK,
+        pattern = com.android.purebilibili.core.ui.AppRichHapticPattern.SEEK_TICK,
+        minIntervalMs = com.android.purebilibili.feature.video.ui.overlay.SEEK_ADAPTIVE_TICK_MIN_INTERVAL_MS,
+        crispIntervalMs = com.android.purebilibili.feature.video.ui.overlay.SEEK_ADAPTIVE_TICK_CRISP_INTERVAL_MS,
+    )
+    val latestSeekAdaptiveTickHaptic by rememberUpdatedState(seekAdaptiveTickHaptic)
+    val seekGestureHapticPolicy = remember {
+        SeekTickHapticPolicy(
+            minIntervalMs = com.android.purebilibili.feature.video.ui.overlay.SEEK_ADAPTIVE_TICK_MIN_INTERVAL_MS,
+        )
+    }
     var seekStartPosition by remember { mutableLongStateOf(0L) }
     var seekTargetPosition by remember { mutableLongStateOf(0L) }
     var isLongPressing by remember { mutableStateOf(false) }
@@ -3896,6 +3909,16 @@ private fun VideoPageItem(
                 portraitLockHaptic(HapticType.MEDIUM)
                 showPortraitFeedback(context.getString(R.string.w10v_zoom_fill_toast))
             },
+            onZoomDetentCrossed = { cue ->
+                latestPortraitZoomDetentRichHaptic(
+                    when (cue) {
+                        com.android.purebilibili.feature.video.ui.section.PlayerPinchDetentCue.ResetToOriginal ->
+                            com.android.purebilibili.core.ui.AppRichHapticPattern.SEEK_SNAP
+                        com.android.purebilibili.feature.video.ui.section.PlayerPinchDetentCue.MaxBoundary ->
+                            com.android.purebilibili.core.ui.AppRichHapticPattern.BOUNDARY_SNAP
+                    },
+                )
+            },
             onCancelZoomSettle = { zoomController.cancelSettle() },
             onAnimateZoomRelease = { targetScale, targetPanX, targetPanY ->
                 zoomController.animateTo(targetScale, targetPanX, targetPanY)
@@ -3918,7 +3941,13 @@ private fun VideoPageItem(
             setSeekStartPosition = { seekStartPosition = it },
             getSeekTargetPosition = { seekTargetPosition },
             setSeekTargetPosition = { seekTargetPosition = it },
-            triggerSeekHaptic = { seekGestureHaptic(it) },
+            triggerSeekHaptic = { type ->
+                if (type == HapticType.GESTURE_STEP) {
+                    latestSeekAdaptiveTickHaptic()
+                } else {
+                    seekGestureHaptic(type)
+                }
+            },
             triggerLockHaptic = { portraitLockHaptic(it) },
         )
     }

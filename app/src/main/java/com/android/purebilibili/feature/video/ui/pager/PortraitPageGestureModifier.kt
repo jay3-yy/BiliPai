@@ -60,6 +60,7 @@ internal data class PortraitPageGestureCallbacks(
         containerHeightPx: Float,
     ) -> Unit = { _, _, _, _ -> },
     val onZoomSnappedToFill: () -> Unit = {},
+    val onZoomDetentCrossed: (com.android.purebilibili.feature.video.ui.section.PlayerPinchDetentCue) -> Unit = {},
     val onCancelZoomSettle: () -> Unit = {},
     val onAnimateZoomRelease: ((targetScale: Float, targetPanX: Float, targetPanY: Float) -> Unit)? = null,
     val onToggleOverlay: (Boolean) -> Unit,
@@ -114,6 +115,7 @@ internal fun Modifier.portraitPageGestures(
                 var totalZoom = 1f
                 var totalPan = Offset.Zero
                 val touchSlop = viewConfiguration.touchSlop
+                val detentPolicy = com.android.purebilibili.feature.video.ui.section.PlayerPinchDetentHapticPolicy()
 
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -138,6 +140,7 @@ internal fun Modifier.portraitPageGestures(
 
                     if (!observedMultiTouch) {
                         observedMultiTouch = true
+                        detentPolicy.start(callbacks.getScale())
                         if (callbacks.isLongPressing()) callbacks.onCancelLongPress()
                         continue
                     }
@@ -165,6 +168,7 @@ internal fun Modifier.portraitPageGestures(
                     }
                     if (zoomFactor == 1f && panDelta == Offset.Zero) continue
                     val updatedScale = applyPlayerPinchRubberBandScale(oldScale, zoomFactor)
+                    detentPolicy.update(oldScale, updatedScale)?.let(callbacks.onZoomDetentCrossed)
                     val (nextX, nextY) = resolvePlayerPinchPan(
                         currentPan = Offset(callbacks.getPanX(), callbacks.getPanY()),
                         previousCentroid = event.calculateCentroid() - panDelta,

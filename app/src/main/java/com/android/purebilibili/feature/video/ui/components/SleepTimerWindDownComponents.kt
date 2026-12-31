@@ -292,7 +292,7 @@ internal fun SleepTimerGoodnightOverlay(
             }
         },
         confirmButton = {
-            AppTextButton(
+            com.android.purebilibili.core.ui.AppDialogAction(
                 onClick = {
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onExtend15Minutes()
@@ -302,7 +302,7 @@ internal fun SleepTimerGoodnightOverlay(
             }
         },
         dismissButton = {
-            AppTextButton(onClick = onDismiss) {
+            com.android.purebilibili.core.ui.AppDialogAction(onClick = onDismiss) {
                 AppText(stringResource(R.string.w10v_sleep_timer_keep_paused))
             }
         },

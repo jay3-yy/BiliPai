@@ -415,7 +415,7 @@ fun CommentSearchSheet(
                             AppText(
                                 text = stringResource(R.string.w10v_search_loaded_sub),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = AppContentColors.secondaryText().copy(alpha = 0.45f),
+                                color = AppContentColors.secondaryText().copy(alpha = 0.78f),
                             )
                         }
                     }
@@ -436,7 +436,7 @@ fun CommentSearchSheet(
                             AppText(
                                 text = stringResource(R.string.w10v_search_scroll_more_hint),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = AppContentColors.secondaryText().copy(alpha = 0.45f),
+                                color = AppContentColors.secondaryText().copy(alpha = 0.78f),
                             )
                         }
                     }

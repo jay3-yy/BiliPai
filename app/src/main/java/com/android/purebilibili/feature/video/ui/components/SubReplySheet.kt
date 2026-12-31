@@ -111,7 +111,10 @@ fun SubReplySheet(
             }
         }
         val panelColor = rememberVideoCommentAppearance().panelColor
-        val useMiuixSheet = LocalAppUiStyle.current == AppUiStyle.MIUIX
+        val useMiuixSheet = com.android.purebilibili.core.ui.resolveAppModalBottomSheetUsesMiuixWindowHost(
+            uiStyle = LocalAppUiStyle.current,
+            popupGlassEnabled = com.android.purebilibili.core.ui.LocalAppThemeConfig.current.popupGlassEnabled,
+        )
         com.android.purebilibili.core.ui.AppModalBottomSheet(
             onDismissRequest = onDismiss,
             dismissOnBackPress = false,

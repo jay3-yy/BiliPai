@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.video.haptics
 
+import android.os.VibrationEffect
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -9,6 +10,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
 const val MAX_OFFICIAL_VIBRATION_TRACK_BYTES: Int = 4 * 1024 * 1024
@@ -45,6 +47,33 @@ data class OfficialVibrationEnvelopePoint(
     val sharpness: Float,
     val durationMs: Long,
 )
+
+/** Amplitude-modulated waveform ready for API 26–35 `VibrationEffect.createWaveform`. */
+data class OfficialVibrationWaveformSpec(
+    val timings: LongArray,
+    val amplitudes: IntArray,
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is OfficialVibrationWaveformSpec) return false
+        return timings.contentEquals(other.timings) && amplitudes.contentEquals(other.amplitudes)
+    }
+
+    override fun hashCode(): Int = 31 * timings.contentHashCode() + amplitudes.contentHashCode()
+}
+
+/** Single hardware primitive step for API 30+ transient playback. */
+data class OfficialVibrationPrimitiveStep(
+    val primitiveId: Int,
+    val scale: Float,
+)
+
+/** Step outcome from advancing [OfficialVibrationTimelineCursor]. */
+sealed interface OfficialVibrationCursorStep {
+    data object Idle : OfficialVibrationCursorStep
+    data object Seeked : OfficialVibrationCursorStep
+    data class Trigger(val event: OfficialVibrationEvent) : OfficialVibrationCursorStep
+}
 
 /** Normalized event parsed from an official `.ahap` or RichTap `.he` (v1/v2) timeline. */
 data class OfficialVibrationEvent(
@@ -337,6 +366,123 @@ fun buildOfficialVibrationEnvelopeSpec(
     )
 }
 
+private const val MAX_WAVEFORM_SEGMENTS = 64
+private const val MIN_WAVEFORM_SEGMENT_MS = 15L
+private const val MAX_WAVEFORM_DURATION_MS = 5000L
+
+/**
+ * Converts a continuous curved [OfficialVibrationEvent] into a multi-segment amplitude waveform
+ * for API 26–35 devices with amplitude control, preserving rise/fall contour instead of flattening
+ * to a single constant `createOneShot`. Returns `null` when a simple one-shot is sufficient.
+ */
+fun buildOfficialVibrationWaveformSpec(
+    event: OfficialVibrationEvent,
+): OfficialVibrationWaveformSpec? {
+    if (!event.isContinuous || event.curvePoints.size < 2) return null
+    val totalCapMs = event.durationMs.coerceIn(20L, MAX_WAVEFORM_DURATION_MS)
+    val rawPoints = event.curvePoints
+    val sampled = if (rawPoints.size <= MAX_WAVEFORM_SEGMENTS) {
+        rawPoints
+    } else {
+        val step = (rawPoints.size - 1).toDouble() / (MAX_WAVEFORM_SEGMENTS - 1).toDouble()
+        List(MAX_WAVEFORM_SEGMENTS) { idx ->
+            rawPoints[(idx * step).roundToLong().toInt().coerceIn(0, rawPoints.lastIndex)]
+        }
+    }
+
+    val timings = ArrayList<Long>(sampled.size)
+    val amplitudes = ArrayList<Int>(sampled.size)
+    var remainingMs = totalCapMs
+
+    val leadSilenceMs = sampled.first().offsetMs.coerceAtLeast(0L)
+    if (leadSilenceMs >= MIN_WAVEFORM_SEGMENT_MS && leadSilenceMs < remainingMs) {
+        timings.add(leadSilenceMs)
+        amplitudes.add(0)
+        remainingMs -= leadSilenceMs
+    }
+
+    for (index in 0 until sampled.lastIndex) {
+        if (remainingMs < MIN_WAVEFORM_SEGMENT_MS) break
+        val current = sampled[index]
+        val next = sampled[index + 1]
+        val rawSegMs = (next.offsetMs - current.offsetMs).coerceAtLeast(MIN_WAVEFORM_SEGMENT_MS)
+        val segMs = rawSegMs.coerceAtMost(remainingMs)
+        val avgIntensity = ((current.intensity.coerceIn(0f, 1f) + next.intensity.coerceIn(0f, 1f)) * 0.5f)
+        val amp = intensityToWaveformAmplitude(avgIntensity)
+        appendWaveformSegment(timings, amplitudes, segMs, amp)
+        remainingMs -= segMs
+    }
+
+    val tailIntensity = sampled.last().intensity.coerceIn(0f, 1f)
+    if (remainingMs >= MIN_WAVEFORM_SEGMENT_MS && tailIntensity > 0f) {
+        appendWaveformSegment(timings, amplitudes, remainingMs, intensityToWaveformAmplitude(tailIntensity))
+    }
+
+    if (timings.size < 2 || amplitudes.all { it == 0 }) return null
+    return OfficialVibrationWaveformSpec(
+        timings = timings.toLongArray(),
+        amplitudes = amplitudes.toIntArray(),
+    )
+}
+
+private fun intensityToWaveformAmplitude(intensity: Float): Int {
+    val clamped = intensity.coerceIn(0f, 1f)
+    if (clamped <= 0f) return 0
+    return (clamped * 255f).roundToInt().coerceIn(1, 255)
+}
+
+private fun appendWaveformSegment(
+    timings: MutableList<Long>,
+    amplitudes: MutableList<Int>,
+    durationMs: Long,
+    amplitude: Int,
+) {
+    if (durationMs <= 0L) return
+    if (amplitudes.isNotEmpty() && amplitudes.last() == amplitude) {
+        timings[timings.lastIndex] = timings.last() + durationMs
+    } else {
+        timings.add(durationMs)
+        amplitudes.add(amplitude)
+    }
+}
+
+/**
+ * Selects a crisp hardware composition primitive for transient events on API 30+ devices,
+ * matching event sharpness (`TICK` for crisp highs, `CLICK` for mid impacts, `THUD`/`LOW_TICK` for lows).
+ */
+fun resolveOfficialVibrationTransientPrimitive(
+    event: OfficialVibrationEvent,
+    supportedPrimitives: Set<Int>,
+): OfficialVibrationPrimitiveStep? {
+    if (event.isContinuous || supportedPrimitives.isEmpty()) return null
+    val sharpness = event.sharpness.coerceIn(0f, 1f)
+    val candidates = when {
+        sharpness >= 0.65f -> intArrayOf(
+            VibrationEffect.Composition.PRIMITIVE_TICK,
+            VibrationEffect.Composition.PRIMITIVE_CLICK,
+            VibrationEffect.Composition.PRIMITIVE_LOW_TICK,
+            VibrationEffect.Composition.PRIMITIVE_THUD,
+        )
+        sharpness <= 0.30f -> intArrayOf(
+            VibrationEffect.Composition.PRIMITIVE_THUD,
+            VibrationEffect.Composition.PRIMITIVE_LOW_TICK,
+            VibrationEffect.Composition.PRIMITIVE_CLICK,
+            VibrationEffect.Composition.PRIMITIVE_TICK,
+        )
+        else -> intArrayOf(
+            VibrationEffect.Composition.PRIMITIVE_CLICK,
+            VibrationEffect.Composition.PRIMITIVE_TICK,
+            VibrationEffect.Composition.PRIMITIVE_LOW_TICK,
+            VibrationEffect.Composition.PRIMITIVE_THUD,
+        )
+    }
+    val chosen = candidates.firstOrNull { it in supportedPrimitives } ?: return null
+    return OfficialVibrationPrimitiveStep(
+        primitiveId = chosen,
+        scale = event.intensity.coerceIn(0.12f, 1f),
+    )
+}
+
 private fun JsonObject.stringField(key: String): String? =
     (this[key] as? JsonPrimitive)?.contentOrNull
 
@@ -364,9 +510,9 @@ class OfficialVibrationTimelineCursor(
         lastPositionMs = null
     }
 
-    fun nextEventOrNull(positionMs: Long, isPlaying: Boolean): OfficialVibrationEvent? {
+    fun step(positionMs: Long, isPlaying: Boolean): OfficialVibrationCursorStep {
         if (!isPlaying || events.isEmpty() || positionMs < 0L) {
-            return null
+            return OfficialVibrationCursorStep.Idle
         }
 
         val previous = lastPositionMs
@@ -375,16 +521,21 @@ class OfficialVibrationTimelineCursor(
         if (previous == null) {
             val windowStart = max(0L, positionMs - initialToleranceMs)
             nextIndex = firstIndexAtOrAfter(windowStart)
-            return consumeDueEvents(positionMs)
+            return consumeDueEvents(positionMs)?.let { OfficialVibrationCursorStep.Trigger(it) }
+                ?: OfficialVibrationCursorStep.Idle
         }
 
         if (positionMs < previous - seekBackThresholdMs || positionMs > previous + maxForwardStepMs) {
             nextIndex = firstIndexAtOrAfter(positionMs)
-            return null
+            return OfficialVibrationCursorStep.Seeked
         }
 
-        return consumeDueEvents(positionMs)
+        return consumeDueEvents(positionMs)?.let { OfficialVibrationCursorStep.Trigger(it) }
+            ?: OfficialVibrationCursorStep.Idle
     }
+
+    fun nextEventOrNull(positionMs: Long, isPlaying: Boolean): OfficialVibrationEvent? =
+        (step(positionMs, isPlaying) as? OfficialVibrationCursorStep.Trigger)?.event
 
     private fun consumeDueEvents(positionMs: Long): OfficialVibrationEvent? {
         var best: OfficialVibrationEvent? = null

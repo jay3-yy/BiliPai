@@ -1410,13 +1410,20 @@ private fun DanmakuBlockManagerDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        )
     ) {
         com.android.purebilibili.core.ui.ModalWindowBlurBehindEffect()
+        com.android.purebilibili.core.ui.AppPopupStatusPillHost()
         AppSurface(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp),
+                .safeDrawingPadding()
+                .imePadding()
+                .padding(horizontal = 20.dp)
+                .widthIn(max = 560.dp)
+                .fillMaxWidth(),
             color = panelColors.panelColor,
             shape = AppShapes.container(ContainerLevel.Floating),
             tonalElevation = 16.dp,
@@ -1430,10 +1437,10 @@ private fun DanmakuBlockManagerDialog(
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         AppText(
                             text = stringResource(R.string.vp_dm_block_manager),
                             color = panelColors.titleColor,

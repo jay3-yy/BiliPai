@@ -45,6 +45,7 @@ import com.android.purebilibili.feature.video.ambient.BindPlayerAmbient
 import com.android.purebilibili.feature.video.ambient.PlayerAmbientGlow
 import com.android.purebilibili.feature.video.player.MiniPlayerManager
 import com.android.purebilibili.feature.video.screen.LocalCompanionVideoFillsWindow
+import com.android.purebilibili.feature.video.screen.LocalContinuousPlayerCollapseMotionSupport
 import com.android.purebilibili.feature.video.screen.LocalLargeScreenInWindowFullscreenMotion
 import com.android.purebilibili.feature.video.screen.LocalPortraitInWindowFullscreenMotion
 import com.android.purebilibili.feature.video.state.VideoPlayerState
@@ -137,13 +138,18 @@ internal fun VideoPlayerOutputStage(
     }
     val fullscreenMotion = LocalLargeScreenInWindowFullscreenMotion.current
     val portraitFullscreenMotion = LocalPortraitInWindowFullscreenMotion.current
+    val collapseMotionSupport = LocalContinuousPlayerCollapseMotionSupport.current
     SideEffect {
         val transformSupported = params.useTextureSurface && !params.shouldUseAnime4kPipeline
         fullscreenMotion?.surfaceTransformSupported = transformSupported
         portraitFullscreenMotion?.surfaceTransformSupported = transformSupported
+        collapseMotionSupport?.surfaceTransformSupported = transformSupported
         val videoSize = playerState.player.videoSize
         if (videoSize.width > 0 && videoSize.height > 0) {
-            portraitFullscreenMotion?.videoAspect = videoSize.width.toFloat() / videoSize.height.toFloat()
+            val aspect = videoSize.width.toFloat() / videoSize.height.toFloat()
+            fullscreenMotion?.videoAspect = aspect
+            portraitFullscreenMotion?.videoAspect = aspect
+            collapseMotionSupport?.videoAspect = aspect
         }
     }
 
@@ -220,6 +226,7 @@ internal fun VideoPlayerOutputStage(
         companionFillsWindow = LocalCompanionVideoFillsWindow.current,
         isFullscreen = params.isFullscreen,
         isPortraitWindow = isPortraitWindow,
+        awaitingLandscapeRotation = collapseMotionSupport?.awaitingLandscapeRotation == true,
     )
     var lastSurfaceViewFullscreenKey by remember { mutableStateOf(surfaceViewFullscreenKey) }
     var awaitingSurfaceRebuildFirstFrame by remember { mutableStateOf(false) }
@@ -370,18 +377,55 @@ internal fun VideoPlayerOutputStage(
             )
 
             val syncPortraitHandoff = LocalPortraitTransitionHandoff.current
-            val syncPortraitHandoffFrame = if (!params.isPortraitFullscreen && !params.isInPipMode &&
+            val syncPortraitHandoffEntry = if (!params.isPortraitFullscreen && !params.isInPipMode &&
                 !params.isAudioOnly && !params.requiresHdrSurface && !params.shouldUseAnime4kPipeline
             ) {
-                syncPortraitHandoff?.matchingFrame(playerState.player)
+                syncPortraitHandoff?.matchingFrameEntry(playerState.player)
             } else {
                 null
             }
-            LaunchedEffect(syncPortraitHandoff, syncPortraitHandoffFrame, params.hasCurrentOutputFrame) {
-                if (syncPortraitHandoff != null && syncPortraitHandoffFrame != null && params.hasCurrentOutputFrame) {
-                    androidx.compose.runtime.withFrameNanos { }
-                    androidx.compose.runtime.withFrameNanos { }
-                    syncPortraitHandoff.clear()
+            val syncPortraitHandoffFrame = syncPortraitHandoffEntry?.image
+            val clearDecision = if (syncPortraitHandoffEntry != null) {
+                resolveHandoffFrameClearDecision(
+                    capturedInFullscreen = syncPortraitHandoffEntry.capturedInFullscreen,
+                    currentFullscreen = params.isFullscreen,
+                    hasCurrentOutputFrame = params.hasCurrentOutputFrame,
+                    isPlaying = params.playing,
+                    hasValidSurface = hasValidVideoSurface(playerViewRef),
+                )
+            } else null
+            LaunchedEffect(syncPortraitHandoff, syncPortraitHandoffEntry, clearDecision) {
+                if (syncPortraitHandoff == null || syncPortraitHandoffEntry == null) return@LaunchedEffect
+                when (clearDecision) {
+                    HandoffFrameClearDecision.CLEAR_AFTER_DRAW -> {
+                        if (!params.hasCurrentOutputFrameState.value && !params.playing) {
+                            delay(80L)
+                        }
+                        androidx.compose.runtime.withFrameNanos { }
+                        androidx.compose.runtime.withFrameNanos { }
+                        // applyChanges 阶段 PlayerView detach 后会把 hasCurrentOutputFrame 归零；
+                        // 撤图前按最新表面状态二次确认，防止旧宿主脏 true 把垫底帧提前撤掉。
+                        val canClearNow = resolveHandoffFrameClearDecision(
+                            capturedInFullscreen = syncPortraitHandoffEntry.capturedInFullscreen,
+                            currentFullscreen = params.isFullscreen,
+                            hasCurrentOutputFrame = params.hasCurrentOutputFrameState.value,
+                            isPlaying = params.playing,
+                            hasValidSurface = hasValidVideoSurface(playerViewRef),
+                        ) == HandoffFrameClearDecision.CLEAR_AFTER_DRAW
+                        if (canClearNow && syncPortraitHandoff.handoffFrame === syncPortraitHandoffEntry) {
+                            syncPortraitHandoff.clear()
+                        }
+                    }
+                    HandoffFrameClearDecision.KEEP_AWAITING_TARGET_HOST,
+                    HandoffFrameClearDecision.KEEP_AWAITING_FIRST_FRAME,
+                    -> {
+                        // 超时安全兜底，防止系统拒绝旋转或异常停帧导致静态交接图长期覆盖。
+                        delay(900L)
+                        if (syncPortraitHandoff.handoffFrame === syncPortraitHandoffEntry) {
+                            syncPortraitHandoff.clear()
+                        }
+                    }
+                    null -> Unit
                 }
             }
             (syncPortraitHandoffFrame ?: portraitExitPreview(params) ?: params.outputHandoffFrame)?.let { frame ->

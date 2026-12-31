@@ -320,4 +320,62 @@ class ContinuousPlayerTransitionPolicyTest {
             resolveSettledContinuousPlayerPhase(isFullscreenMode = false, isLandscape = true),
         )
     }
+
+    @Test
+    fun landscapeCollapseLayerFrameUsesUniformGpuTransformAndSkipsSurfaceViewOrReducedMotion() {
+        val start = resolveContinuousPlayerCollapseLayerFrame(
+            progress = 1f,
+            inlineHeightPx = 600f,
+            fullscreenHeightPx = 2200f,
+            reducedMotion = false,
+            surfaceTransformSupported = true,
+        )
+        assertTrue(start.scale > 1f)
+        assertTrue(start.translationYPx > 0f)
+        assertEquals(0f, start.chromeAlpha, 0.001f)
+        assertEquals(1f, start.backdropAlpha, 0.001f)
+
+        val mid = resolveContinuousPlayerCollapseLayerFrame(
+            progress = 0.4f,
+            inlineHeightPx = 600f,
+            fullscreenHeightPx = 2200f,
+            reducedMotion = false,
+            surfaceTransformSupported = true,
+        )
+        assertTrue(mid.scale in 1f..start.scale)
+        assertTrue(mid.translationYPx in 0f..start.translationYPx)
+        assertTrue(mid.chromeAlpha in 0.01f..0.99f)
+        assertEquals(0.4f, mid.backdropAlpha, 0.001f)
+
+        assertEquals(
+            ContinuousPlayerCollapseLayerFrame.Identity,
+            resolveContinuousPlayerCollapseLayerFrame(
+                progress = 1f,
+                inlineHeightPx = 600f,
+                fullscreenHeightPx = 2200f,
+                reducedMotion = false,
+                surfaceTransformSupported = false,
+            ),
+        )
+        assertEquals(
+            ContinuousPlayerCollapseLayerFrame.Identity,
+            resolveContinuousPlayerCollapseLayerFrame(
+                progress = 1f,
+                inlineHeightPx = 600f,
+                fullscreenHeightPx = 2200f,
+                reducedMotion = true,
+                surfaceTransformSupported = true,
+            ),
+        )
+        assertEquals(
+            ContinuousPlayerCollapseLayerFrame.Identity,
+            resolveContinuousPlayerCollapseLayerFrame(
+                progress = 0f,
+                inlineHeightPx = 600f,
+                fullscreenHeightPx = 2200f,
+                reducedMotion = false,
+                surfaceTransformSupported = true,
+            ),
+        )
+    }
 }
