@@ -111,6 +111,12 @@ export function buildSampleContext(mount) {
   if (slot === 'search.source') {
     return { query: 'BiliPai', page: 1, pageSize: 10 }
   }
+  if (slot === 'media.detail') {
+    return { detailId: 'demo_series_1', itemTitle: '示例剧集', mediaKind: 'series', meta: {} }
+  }
+  if (slot === 'media.resolve') {
+    return { mediaId: 'demo_ep_1', itemTitle: '第 1 话', mediaKind: 'vod', isLive: false, meta: {} }
+  }
   if (slot === 'player.control') {
     return {
       event: 'player.position',
@@ -166,6 +172,10 @@ export function filterContextByPermissions(input, permissions = {}) {
     if (
       key === 'target' || key === 'callback' || key === 'keyLabel' ||
       ['channelId', 'page', 'pageSize', 'cursor', 'filter', 'query', 'event', 'rate', 'isPlaying'].includes(key)
+    ) out[key] = value
+    else if (
+      ['detailId', 'mediaId', 'episodeId', 'mediaKind', 'isLive', 'preferredQuality', 'meta', 'itemTitle'].includes(key) &&
+      permissions.externalPlayback
     ) out[key] = value
     else if ((key === 'draft' || key === 'selection') && permissions.draftRead) out[key] = value
     else if (key === 'replyTo' && (permissions.draftRead || scopes.has('comments'))) out[key] = value
@@ -258,8 +268,36 @@ function validateUrlAgainstAllowlist(rawUrl, allowedDomains) {
   }
   if (parsed.username || parsed.password) throw new Error('URL 不能带用户凭据')
   const host = parsed.hostname.toLowerCase().replace(/\.+$/, '')
-  if (!allowedDomains.has(host)) {
+  let matched = false
+  for (const pattern of allowedDomains) {
+    if (pattern.startsWith('*.')) {
+      if (host.endsWith('.' + pattern.slice(2))) { matched = true; break }
+    } else if (host === pattern) {
+      matched = true; break
+    }
+  }
+  if (!matched) {
     throw new Error(`域名 ${host} 未在 permissions.networkDomains 中声明`)
+  }
+  return parsed
+}
+
+function validatePublicMediaUrl(rawUrl) {
+  let parsed
+  try {
+    parsed = new URL(String(rawUrl))
+  } catch {
+    throw new Error(`无效媒体流 URL: ${rawUrl}`)
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    throw new Error(`媒体流仅允许 HTTP/HTTPS: ${rawUrl}`)
+  }
+  if (parsed.username || parsed.password) throw new Error('媒体流 URL 不能带用户凭据')
+  const host = parsed.hostname.toLowerCase().replace(/\.+$/, '')
+  if (!host || host === 'localhost' || host === '0.0.0.0' || host === '::1' ||
+      /(^|\.)(localhost|local|internal|home\.arpa|lan)$/.test(host) ||
+      /^(127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host)) {
+    throw new Error(`已拦截指向本机或内网的媒体流地址: ${host}`)
   }
   return parsed
 }
@@ -404,9 +442,49 @@ function validateSlotOutput(slot, output, permissions = {}, allowedDomainsOverri
     if (!output || !Array.isArray(output.items)) throw new Error(`${slot} 必须返回 { items: BpxFeedItem[] }`)
     for (const item of output.items) {
       if (!item || typeof item.title !== 'string' || !item.title.trim()) throw new Error('条目缺少 title')
-      if (item.coverUrl) validateUrlAgainstAllowlist(item.coverUrl, effectiveDomains)
+      if (item.coverUrl) {
+        if (permissions.externalPlayback) validatePublicMediaUrl(item.coverUrl)
+        else validateUrlAgainstAllowlist(item.coverUrl, effectiveDomains)
+      }
       if (item.openUri) checkActionPermissions({ openUri: item.openUri }, permissions)
       if (item.bvid && !/^BV[0-9A-Za-z]{10}$/.test(item.bvid)) throw new Error(`无效的视频 BV 号: ${item.bvid}`)
+      if (item.playable || item.mediaId || item.detailId || (Array.isArray(item.streams) && item.streams.length > 0)) {
+        if (!permissions.externalPlayback) throw new Error('返回外部媒体条目必须声明 permissions.externalPlayback = true')
+      }
+      for (const s of Array.isArray(item.streams) ? item.streams : []) {
+        validatePublicMediaUrl(s.url)
+        if (s.audioUrl) validatePublicMediaUrl(s.audioUrl)
+      }
+    }
+    return
+  }
+  if (slot === 'media.detail') {
+    if (!permissions.externalPlayback) throw new Error('media.detail 必须声明 permissions.externalPlayback = true')
+    if (!output || typeof output.title !== 'string' || !output.title.trim()) throw new Error('media.detail 缺少 title')
+    if (output.coverUrl) validatePublicMediaUrl(output.coverUrl)
+    if (output.backdropUrl) validatePublicMediaUrl(output.backdropUrl)
+    for (const g of Array.isArray(output.groups) ? output.groups : []) {
+      for (const ep of Array.isArray(g?.episodes) ? g.episodes : []) {
+        if (!ep || typeof ep.title !== 'string' || !ep.title.trim()) throw new Error('选集条目缺少 title')
+        for (const s of Array.isArray(ep.streams) ? ep.streams : []) {
+          validatePublicMediaUrl(s.url)
+          if (s.audioUrl) validatePublicMediaUrl(s.audioUrl)
+        }
+      }
+    }
+    return
+  }
+  if (slot === 'media.resolve') {
+    if (!permissions.externalPlayback) throw new Error('media.resolve 必须声明 permissions.externalPlayback = true')
+    if (!output || !Array.isArray(output.streams) || output.streams.length === 0) {
+      throw new Error('media.resolve 必须返回非空 streams 数组')
+    }
+    for (const s of output.streams) {
+      validatePublicMediaUrl(s.url)
+      if (s.audioUrl) validatePublicMediaUrl(s.audioUrl)
+    }
+    for (const sub of Array.isArray(output.subtitles) ? output.subtitles : []) {
+      if (sub?.url) validatePublicMediaUrl(sub.url)
     }
     return
   }

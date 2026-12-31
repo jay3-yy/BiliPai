@@ -3,7 +3,7 @@ export const eventNames = [
   'installed', 'updated', 'enabled', 'settingsChanged', 'restored', 'accountChanged', 'resumed',
   'player.started', 'player.position', 'player.paused', 'player.ended', 'player.rateChanged',
 ]
-export const referenceAppVersionCode = 706
+export const referenceAppVersionCode = 708
 export const currentBpxVersion = 2
 export const registryVersion = 1
 export const videoScopes = ['metadata', 'subtitles', 'comments', 'candidates', 'historySummary', 'playbackPosition']
@@ -16,6 +16,8 @@ export const defaultHandlers = Object.freeze({
   'home.lens': 'rerankCandidates',
   'channel.feed': 'loadChannelFeed',
   'search.source': 'search',
+  'media.detail': 'loadMediaDetail',
+  'media.resolve': 'resolveMedia',
   'community.craft': 'enhanceComments',
 })
 export const declarativeSlots = ['feed.pipe', 'theme.skin', 'comment.composer']

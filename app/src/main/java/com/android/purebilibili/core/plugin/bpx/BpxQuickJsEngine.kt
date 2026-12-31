@@ -31,6 +31,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.Headers
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -42,6 +43,7 @@ data class BpxHttpResponse(
     val body: String,
     val headers: Map<String, String> = emptyMap(),
     val ok: Boolean = status in 200..299,
+    val finalUrl: String? = null,
 )
 
 /**
@@ -70,6 +72,7 @@ internal interface BpxHttpExecutor {
         headers: Map<String, String>,
         allowedDomains: Set<String>,
         calls: SandboxHttpCalls,
+        followRedirects: Boolean = false,
     ): BpxHttpResponse = when (method.trim().uppercase().ifEmpty { "GET" }) {
         "GET" -> get(url, headers, allowedDomains, calls)
         "POST" -> post(url, body.orEmpty(), headers, allowedDomains, calls)
@@ -91,7 +94,7 @@ internal const val BPX_NETWORK_ERROR_PREFIX = SandboxHostBase.NETWORK_ERROR_PREF
 
 internal class OkHttpBpxHttpExecutor(
     private val clientProvider: () -> OkHttpClient,
-    private val maxResponseBytes: Int = 2 * 1024 * 1024,
+    private val maxResponseBytes: Int = 6 * 1024 * 1024,
     private val maxSseTotalBytes: Long = 4L * 1024L * 1024L,
     private val maxSseEvents: Int = 4096,
 ) : BpxHttpExecutor {
@@ -118,49 +121,85 @@ internal class OkHttpBpxHttpExecutor(
         headers: Map<String, String>,
         allowedDomains: Set<String>,
         calls: SandboxHttpCalls,
+        followRedirects: Boolean,
     ): BpxHttpResponse = withContext(Dispatchers.IO) {
-        BpxNetworkGuard.validateUrl(url, allowedDomains)
-        val normalizedMethod = method.trim().uppercase().ifEmpty { "GET" }
-        require(normalizedMethod in ALLOWED_HTTP_METHODS) {
-            "不支持的 HTTP 方法: $normalizedMethod（仅支持 GET / POST / PUT / PATCH / DELETE / HEAD）"
+        var currentUrl = url.trim()
+        var currentMethod = method.trim().uppercase().ifEmpty { "GET" }
+        var currentBody = body
+        var currentHeaders = headers
+        require(currentMethod in ALLOWED_HTTP_METHODS) {
+            "不支持的 HTTP 方法: $currentMethod（仅支持 GET / POST / PUT / PATCH / DELETE / HEAD）"
         }
-        val okHeaders = buildHeaders(headers)
-        val contentType = okHeaders["Content-Type"] ?: "application/json; charset=utf-8"
-        val reqBuilder = Request.Builder()
-            .url(url.trim())
-            .headers(okHeaders)
-        when (normalizedMethod) {
-            "GET" -> reqBuilder.get()
-            "HEAD" -> reqBuilder.head()
-            "POST" -> reqBuilder.post(body.orEmpty().toRequestBody(contentType.toMediaTypeOrNull()))
-            "PUT" -> reqBuilder.put(body.orEmpty().toRequestBody(contentType.toMediaTypeOrNull()))
-            "PATCH" -> reqBuilder.patch(body.orEmpty().toRequestBody(contentType.toMediaTypeOrNull()))
-            "DELETE" -> if (!body.isNullOrEmpty()) {
-                reqBuilder.delete(body.toRequestBody(contentType.toMediaTypeOrNull()))
-            } else {
-                reqBuilder.delete()
-            }
-        }
-        try {
-            calls.execute(clientProvider().newCall(reqBuilder.build())) { resp ->
-                val respBody = if (normalizedMethod == "HEAD") {
-                    ""
+        var hops = 0
+        while (true) {
+            BpxNetworkGuard.validateUrl(currentUrl, allowedDomains)
+            val okHeaders = buildHeaders(currentHeaders)
+            val contentType = okHeaders["Content-Type"] ?: "application/json; charset=utf-8"
+            val reqBuilder = Request.Builder()
+                .url(currentUrl)
+                .headers(okHeaders)
+            when (currentMethod) {
+                "GET" -> reqBuilder.get()
+                "HEAD" -> reqBuilder.head()
+                "POST" -> reqBuilder.post(currentBody.orEmpty().toRequestBody(contentType.toMediaTypeOrNull()))
+                "PUT" -> reqBuilder.put(currentBody.orEmpty().toRequestBody(contentType.toMediaTypeOrNull()))
+                "PATCH" -> reqBuilder.patch(currentBody.orEmpty().toRequestBody(contentType.toMediaTypeOrNull()))
+                "DELETE" -> if (!currentBody.isNullOrEmpty()) {
+                    reqBuilder.delete(currentBody.toRequestBody(contentType.toMediaTypeOrNull()))
                 } else {
-                    SandboxHostBase.readBoundedUtf8(resp.body.source(), maxResponseBytes)
+                    reqBuilder.delete()
                 }
-                BpxHttpResponse(
-                    status = resp.code,
-                    body = respBody,
-                    headers = resp.headers.toMap(),
-                )
             }
-        } catch (err: IOException) {
-            throw SandboxHostBase.wrapNetworkFailure(err)
+            val (response, redirectTarget) = try {
+                calls.execute(clientProvider().newCall(reqBuilder.build())) { resp ->
+                    val location = resp.header("Location")?.trim()
+                    val isRedirect = followRedirects &&
+                        resp.code in REDIRECT_STATUS_CODES &&
+                        !location.isNullOrEmpty() &&
+                        hops < MAX_REDIRECT_HOPS
+                    if (isRedirect) {
+                        val resolved = currentUrl.toHttpUrlOrNull()?.resolve(location)?.toString()
+                            ?: throw IllegalArgumentException("无效的重定向目标: $location")
+                        null to (resolved to resp.code)
+                    } else {
+                        val respBody = if (currentMethod == "HEAD") {
+                            ""
+                        } else {
+                            SandboxHostBase.readBoundedUtf8(resp.body.source(), maxResponseBytes)
+                        }
+                        BpxHttpResponse(
+                            status = resp.code,
+                            body = respBody,
+                            headers = resp.headers.toMap(),
+                            finalUrl = currentUrl,
+                        ) to null
+                    }
+                }
+            } catch (err: IOException) {
+                throw SandboxHostBase.wrapNetworkFailure(err)
+            }
+            if (response != null) return@withContext response
+            val (nextUrl, statusCode) = requireNotNull(redirectTarget)
+            val prevHost = currentUrl.toHttpUrlOrNull()?.host?.lowercase()
+            val nextHost = nextUrl.toHttpUrlOrNull()?.host?.lowercase()
+            if (prevHost != null && nextHost != null && prevHost != nextHost) {
+                currentHeaders = currentHeaders.filterKeys { !it.equals("Authorization", ignoreCase = true) }
+            }
+            if (statusCode == 303 || ((statusCode == 301 || statusCode == 302) && currentMethod == "POST")) {
+                currentMethod = "GET"
+                currentBody = null
+            }
+            currentUrl = nextUrl
+            hops++
         }
+        @Suppress("UNREACHABLE_CODE")
+        error("unreachable")
     }
 
     companion object {
         internal val ALLOWED_HTTP_METHODS = setOf("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD")
+        private val REDIRECT_STATUS_CODES = setOf(301, 302, 303, 307, 308)
+        private const val MAX_REDIRECT_HOPS = 5
     }
 
     override suspend fun streamSse(
@@ -374,7 +413,16 @@ internal class BpxQuickJsEngine(
                 val method = (initObj?.get("method") as? JsonPrimitive)?.content ?: "GET"
                 val body = (initObj?.get("body") as? JsonPrimitive)?.content
                 val headers = parseHeadersMap(initObj?.get("headers")?.toString())
-                val resp = httpExecutor.request(url, method, body, headers, request.allowedDomains, calls)
+                val followRedirects = (initObj?.get("followRedirects") as? JsonPrimitive)?.content?.equals("true", ignoreCase = true) == true
+                val resp = httpExecutor.request(
+                    url = url,
+                    method = method,
+                    body = body,
+                    headers = headers,
+                    allowedDomains = request.allowedDomains,
+                    calls = calls,
+                    followRedirects = followRedirects,
+                )
                 json.encodeToString(resp)
             }
             asyncFunction("httpStreamSse") { args ->

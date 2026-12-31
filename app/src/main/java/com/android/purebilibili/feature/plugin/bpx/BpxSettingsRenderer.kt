@@ -7,6 +7,7 @@ package com.android.purebilibili.feature.plugin.bpx
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -14,9 +15,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -152,11 +156,12 @@ fun BpxSettingsModalSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(max = maxSheetHeight)
-                .padding(horizontal = 20.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .imePadding(),
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 20.dp, end = 12.dp, bottom = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -189,7 +194,8 @@ fun BpxSettingsModalSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f, fill = false)
-                    .appVerticalScroll(rememberScrollState()),
+                    .appVerticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp),
             ) {
                 BpxSettingsForm(
                     fields = fields,
@@ -202,20 +208,37 @@ fun BpxSettingsModalSheet(
                         }
                     },
                 )
+                Spacer(modifier = Modifier.height(12.dp))
             }
 
+            AppPreferenceDivider()
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 4.dp, bottom = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                AppTextButton(
+                AppSurface(
                     onClick = onDismiss,
-                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(999.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 46.dp),
                 ) {
-                    AppText("取消")
+                    Box(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        AppText(
+                            text = "取消",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Medium,
+                            color = AppContentColors.primaryText(),
+                        )
+                    }
                 }
                 AppPrimaryButton(
                     text = "保存配置",
@@ -228,7 +251,9 @@ fun BpxSettingsModalSheet(
                             onSave(snapshot)
                         }
                     },
-                    modifier = Modifier.weight(1.4f),
+                    modifier = Modifier
+                        .weight(1.6f)
+                        .heightIn(min = 46.dp),
                 )
             }
         }

@@ -919,9 +919,8 @@ class BpxV2CorePolicyTest {
     }
 
     @Test
-    fun builtinCatalog_excludesRemovedKeyboardExtension() {
-        assertTrue(BpxBuiltinCatalog.entries.none { it.id == "demo.composer.quick_keyboard" })
-        assertTrue(BpxBuiltinCatalog.entries.any { it.id == "demo.composer.comment_formatter" })
+    fun builtinCatalog_isEmptyAfterRemovingSamples() {
+        assertTrue(BpxBuiltinCatalog.entries.isEmpty())
     }
 
     @Test

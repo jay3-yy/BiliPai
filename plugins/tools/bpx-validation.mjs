@@ -299,7 +299,9 @@ function inspect(rawSource, fileLabel, rawBytes) {
       Array.isArray(permissions.networkDomains) && permissions.networkDomains.length > 0) {
     warn('MANAGED_AI_DUAL_FLOW', '同时声明托管 AI、字幕读取与外部联网，宿主将在安装与执行时提示双通道风险')
   }
-  if (permissions.externalPlayback) warn('RESERVED_PERMISSION', 'externalPlayback 是预留字段，当前不授予播放能力')
+  if (permissions.externalPlayback && (format !== 'js' || manifest.bpxVersion !== 2)) {
+    error('BPX_V2_REQUIRED', 'permissions.externalPlayback 仅支持 BPX v2 脚本扩展')
+  }
   if (permissions.videoContext !== undefined && (!Array.isArray(permissions.videoContext) ||
       permissions.videoContext.some(k => !videoScopes.includes(k)))) {
     error('INVALID_CONTEXT', 'videoContext 必须是已支持的权限数组', videoScopes.join(', '))
@@ -335,8 +337,11 @@ function inspect(rawSource, fileLabel, rawBytes) {
       if (format === 'json' && !declarativeSlots.includes(m?.slot)) {
         issues.push({ severity: 'error', code: 'SCRIPT_REQUIRED', message: '此插槽需要脚本处理函数' })
       }
-      if (['channel.feed', 'search.source', 'player.control'].includes(m?.slot) && (format !== 'js' || manifest.bpxVersion !== 2)) {
+      if (['channel.feed', 'search.source', 'media.detail', 'media.resolve', 'player.control'].includes(m?.slot) && (format !== 'js' || manifest.bpxVersion !== 2)) {
         issues.push({ severity: 'error', code: 'BPX_V2_REQUIRED', message: `${m.slot} 仅支持 BPX v2 脚本扩展` })
+      }
+      if (['media.detail', 'media.resolve'].includes(m?.slot) && !permissions.externalPlayback) {
+        error('MISSING_EXTERNAL_PLAYBACK', `声明 ${m.slot} 插槽必须同时启用 permissions.externalPlayback: true`)
       }
       if (m?.slot === 'action.menu') {
         const target = m.target == null || /^\s*$/.test(m.target) ? 'video_detail' : m.target
@@ -384,20 +389,48 @@ function inspect(rawSource, fileLabel, rawBytes) {
   }
   const domains = permissions.networkDomains === undefined ? [] : permissions.networkDomains
   const declaredDomains = new Set()
+  const disallowedWildcardBases = new Set([
+    'com.cn', 'net.cn', 'org.cn', 'gov.cn', 'edu.cn', 'ac.cn',
+    'co.uk', 'org.uk', 'co.jp', 'ne.jp', 'or.jp', 'com.hk',
+    'com.tw', 'com.au', 'co.kr', 'com.sg', 'com.br',
+  ])
+  const isValidDomainPattern = (raw) => {
+    const pattern = typeof raw === 'string' ? raw.toLowerCase().trim().replace(/\.+$/, '') : ''
+    if (!pattern || pattern.length > 253) return false
+    const isWildcard = pattern.startsWith('*.')
+    const hostPart = isWildcard ? pattern.slice(2) : pattern
+    if (!hostPart || hostPart.includes('*') || !/^[a-z0-9.-]+$/.test(hostPart)) return false
+    if (hostPart.startsWith('.') || hostPart.endsWith('.') || hostPart.includes('..')) return false
+    if (/^[\d.]+$/.test(hostPart)) return false
+    if (/(^|\.)(localhost|local|internal|home\.arpa|lan)$/.test(hostPart)) return false
+    const labels = hostPart.split('.')
+    if (labels.length < 2 || labels.some(l => !l || l.startsWith('-') || l.endsWith('-'))) return false
+    if (isWildcard && labels.length === 2 && disallowedWildcardBases.has(hostPart)) return false
+    return true
+  }
+  const matchesDeclaredDomain = (host) => {
+    for (const pattern of declaredDomains) {
+      if (pattern.startsWith('*.')) {
+        if (host.endsWith('.' + pattern.slice(2))) return true
+      } else if (host === pattern) {
+        return true
+      }
+    }
+    return false
+  }
   if (!Array.isArray(domains) || domains.length > 64) {
     error('INVALID_DOMAIN', 'networkDomains 必须为最多包含 64 项的数组')
   } else for (const domain of domains) {
-    const host = typeof domain === 'string' ? domain.toLowerCase().replace(/\.+$/, '') : ''
-    if (!host || domain.length > 253 || !/^[a-z0-9.-]+$/.test(host) || /^[\d.]+$/.test(host) ||
-        /(^|\.)(localhost|local|internal|home\.arpa|lan)$/.test(host)) {
-      error('INVALID_DOMAIN', '仅允许精确的公网域名', '禁止通配符、IP、内网地址和路径')
-    } else declaredDomains.add(host)
+    const pattern = typeof domain === 'string' ? domain.toLowerCase().trim().replace(/\.+$/, '') : ''
+    if (!isValidDomainPattern(pattern)) {
+      error('INVALID_DOMAIN', '仅允许精确公网域名或受控多级子域通配（如 *.example.com）', '禁止 *、顶级域通配、IP、内网地址和路径')
+    } else declaredDomains.add(pattern)
   }
   if (format === 'js') {
     // Links returned for display/copy do not request network access.
     for (const m of trimmed.matchAll(/\bBiliPai\.http\.(?:get|post|request|streamSse)\s*\(\s*["'\x60]https?:\/\/([a-zA-Z0-9.-]+)(?:[:/]|["'`])/g)) {
       const host = m[1].toLowerCase().replace(/\.+$/, '')
-      if (host && !declaredDomains.has(host)) {
+      if (host && !matchesDeclaredDomain(host)) {
         issues.push({ severity: 'error', code: 'UNDECLARED_DOMAIN', message: `请求了未声明域名 "${host}"`, hint: `将 "${host}" 加入 permissions.networkDomains` })
       }
     }

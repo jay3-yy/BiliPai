@@ -244,6 +244,8 @@ data class BpxPreviewPackage(
             "home.lens" -> localizedString(R.string.w17_bpx_mount_top, "首页推荐重排（home.lens）")
             "channel.feed" -> "独立频道内容源（channel.feed）"
             "search.source" -> "聚合搜索源（search.source）"
+            "media.detail" -> "外部媒体详情与选集（media.detail）"
+            "media.resolve" -> "外部媒体播放源解析（media.resolve）"
             "community.craft" -> localizedString(R.string.w17_bpx_mount_cmt, "评论区摘要与折叠（community.craft）")
             "comment.composer" -> "评论输入扩展键盘与表情包（comment.composer）"
             "theme.skin" -> localizedString(R.string.w17_bpx_mount_skin, "界面三材质配色主题（theme.skin）")
@@ -347,6 +349,7 @@ data class BpxSheetBlock(
     val managedAiTask: String? = null,
     val windowStartSec: Double? = null,
     val windowEndSec: Double? = null,
+    val tone: String? = null, // "neutral" | "info" | "success" | "warning" | "danger"
 )
 
 @Serializable
@@ -357,7 +360,45 @@ data class BpxSheetDocument(
     val navigation: String? = null, // "replace" | "push" | "pop"
 )
 
-// ============ P1 Channel Feed, Search Source & Controlled Player Control ============
+// ============ P1 Channel Feed, Search Source, Universal External Media & Controlled Player Control ============
+
+@Serializable
+data class BpxMediaStream(
+    val id: String = "default",
+    val title: String = "默认线路",
+    val url: String = "",
+    val audioUrl: String? = null,
+    val mimeType: String? = null,
+    val quality: String? = null,
+    val headers: Map<String, String> = emptyMap(),
+    val isLive: Boolean = false,
+    val expiresAtMs: Long? = null,
+)
+
+@Serializable
+data class BpxMediaSubtitleTrack(
+    val id: String = "sub",
+    val label: String = "字幕",
+    val language: String? = null,
+    val url: String? = null,
+    val mimeType: String? = null,
+    val cues: List<BpxExternalSubtitleCue> = emptyList(),
+    val isDefault: Boolean = false,
+)
+
+@Serializable
+data class BpxChannelCategory(
+    val id: String = "",
+    val title: String = "",
+)
+
+@Serializable
+data class BpxEpgItem(
+    val title: String = "",
+    val startTime: String? = null,
+    val endTime: String? = null,
+    val isCurrent: Boolean = false,
+)
 
 @Serializable
 data class BpxFeedItem(
@@ -370,8 +411,27 @@ data class BpxFeedItem(
     val bvid: String? = null,
     val durationSec: Long? = null,
     val badge: String? = null,
+    val badgeTone: String? = null, // "default" | "accent" | "live" | "warning" | "success"
     val publishedAt: String? = null,
-)
+    val mediaKind: String? = null, // "vod" | "live" | "series" | "audio" | "folder"
+    val mediaId: String? = null,
+    val detailId: String? = null,
+    val playable: Boolean = false,
+    val isLive: Boolean = false,
+    val epgNow: String? = null,
+    val aspectRatio: String? = null, // "16:9" | "2:3" | "1:1"
+    val streams: List<BpxMediaStream> = emptyList(),
+    val meta: Map<String, String> = emptyMap(),
+) {
+    val hasDirectStreams: Boolean
+        get() = streams.any { it.url.isNotBlank() }
+
+    val hasExternalDetail: Boolean
+        get() = !detailId.isNullOrBlank()
+
+    val isExternalPlayable: Boolean
+        get() = playable || hasDirectStreams || (!mediaId.isNullOrBlank() && detailId.isNullOrBlank())
+}
 
 @Serializable
 data class BpxChannelFeedResult(
@@ -379,6 +439,8 @@ data class BpxChannelFeedResult(
     val hasMore: Boolean = false,
     val nextCursor: String? = null,
     val emptyHint: String? = null,
+    val categories: List<BpxChannelCategory> = emptyList(),
+    val layout: String? = null, // "list" | "grid" | "poster"
 )
 
 @Serializable
@@ -386,6 +448,61 @@ data class BpxSearchSourceResult(
     val items: List<BpxFeedItem> = emptyList(),
     val hasMore: Boolean = false,
     val total: Int? = null,
+    val layout: String? = null,
+)
+
+@Serializable
+data class BpxMediaEpisode(
+    val id: String = "",
+    val title: String = "",
+    val subtitle: String? = null,
+    val badge: String? = null,
+    val durationSec: Long? = null,
+    val coverUrl: String? = null,
+    val mediaId: String? = null,
+    val isLive: Boolean = false,
+    val streams: List<BpxMediaStream> = emptyList(),
+    val meta: Map<String, String> = emptyMap(),
+)
+
+@Serializable
+data class BpxMediaEpisodeGroup(
+    val id: String = "default",
+    val title: String = "选集",
+    val episodes: List<BpxMediaEpisode> = emptyList(),
+)
+
+@Serializable
+data class BpxMediaDetailResult(
+    val id: String = "",
+    val title: String = "",
+    val subtitle: String? = null,
+    val description: String? = null,
+    val coverUrl: String? = null,
+    val backdropUrl: String? = null,
+    val authorName: String? = null,
+    val mediaKind: String? = null,
+    val statusText: String? = null,
+    val tags: List<String> = emptyList(),
+    val isLive: Boolean = false,
+    val epgList: List<BpxEpgItem> = emptyList(),
+    val groups: List<BpxMediaEpisodeGroup> = emptyList(),
+    val related: List<BpxFeedItem> = emptyList(),
+    val openUri: String? = null,
+    val meta: Map<String, String> = emptyMap(),
+)
+
+@Serializable
+data class BpxMediaResolveResult(
+    val title: String? = null,
+    val subtitle: String? = null,
+    val coverUrl: String? = null,
+    val isLive: Boolean = false,
+    val streams: List<BpxMediaStream> = emptyList(),
+    val subtitles: List<BpxMediaSubtitleTrack> = emptyList(),
+    val danmaku: List<BpxExternalDanmakuItem> = emptyList(),
+    val chapters: List<BpxPlayerMarkerItem> = emptyList(),
+    val defaultStreamIndex: Int = 0,
 )
 
 @Serializable
@@ -488,6 +605,7 @@ data class BpxActionMenuResult(
     val copyText: String? = null,
     val openUri: String? = null,
     val sheet: BpxSheetDocument? = null,
+    val haptic: String? = null, // "none" | "light" | "confirm" | "warning"
 )
 
 data class BpxDryRunReport(

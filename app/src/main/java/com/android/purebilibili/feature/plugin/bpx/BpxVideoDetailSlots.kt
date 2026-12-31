@@ -772,9 +772,16 @@ internal fun BpxResultSheet(
 @Composable
 private fun BpxCalloutBlock(block: BpxSheetBlock) {
     if (block.title.isNullOrBlank() && block.content.isNullOrBlank()) return
+    val (bgColor, titleColor) = when (block.tone?.trim()?.lowercase()) {
+        "info" -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.50f) to MaterialTheme.colorScheme.onPrimaryContainer
+        "success" -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f) to MaterialTheme.colorScheme.onTertiaryContainer
+        "danger" -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f) to MaterialTheme.colorScheme.onErrorContainer
+        "neutral" -> MaterialTheme.colorScheme.surfaceContainerHigh to AppContentColors.primaryText()
+        else -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f) to MaterialTheme.colorScheme.onSecondaryContainer
+    }
     AppSurface(
         shape = AppShapes.container(ContainerLevel.Card),
-        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+        color = bgColor,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
@@ -786,7 +793,7 @@ private fun BpxCalloutBlock(block: BpxSheetBlock) {
                     text = block.title,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    color = titleColor,
                 )
             }
             if (!block.content.isNullOrBlank()) {

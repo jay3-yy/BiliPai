@@ -18,15 +18,7 @@ data class BpxBuiltinExtensionEntry(
 )
 
 object BpxBuiltinCatalog {
-    val entries: List<BpxBuiltinExtensionEntry> = listOf(
-        BpxBuiltinExtensionEntry(
-            id = "demo.composer.comment_formatter",
-            name = "评论排版与防剧透助手",
-            description = "纯本地零联网脚本：时间轴换行排版、加剧透预警、清理多余标点，均需预览确认",
-            assetPath = "bpx_builtin/comment-formatter.bpx.js",
-            format = "js",
-        ),
-    )
+    val entries: List<BpxBuiltinExtensionEntry> = emptyList()
 
     suspend fun loadPreview(
         context: Context,

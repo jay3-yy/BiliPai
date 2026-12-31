@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.android.purebilibili.R
 import com.android.purebilibili.core.plugin.bpx.BpxCompatibility
+import com.android.purebilibili.core.plugin.bpx.BpxIptvPlaylistImporter
 import com.android.purebilibili.core.plugin.bpx.BpxOfflineCodec
 import com.android.purebilibili.core.plugin.bpx.BpxPreviewPackage
 import com.android.purebilibili.core.plugin.bpx.BpxRegistryExtensionEntry
@@ -44,6 +45,7 @@ import com.android.purebilibili.core.ui.AppDialogAction
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
 import com.android.purebilibili.core.ui.components.AppAdaptiveSwitch
+import com.android.purebilibili.core.ui.components.AppCircularProgressIndicator
 import com.android.purebilibili.core.ui.components.AppCompactInputField
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppIconButton
@@ -63,6 +65,8 @@ private val SLOT_FILTER_OPTIONS = listOf(
     "home.lens" to "推荐重排",
     "channel.feed" to "独立频道",
     "search.source" to "聚合搜索",
+    "media.detail" to "媒体详情",
+    "media.resolve" to "播放解析",
     "community.craft" to "评论增强",
     "comment.composer" to "评论扩展键盘",
     "feed.pipe" to "内容过滤",
@@ -157,7 +161,7 @@ fun BpxInstalledExtensionsCard(
                     onOpenSearch = onOpenSearch?.let { cb -> { cb(record) } },
                 )
                 if (index < extensions.lastIndex) {
-                    AppPreferenceDivider()
+                    AppPreferenceDivider(startIndent = 16.dp)
                 }
             }
         }
@@ -243,6 +247,12 @@ private fun BpxInstalledExtensionRow(
                             containerColor = MaterialTheme.colorScheme.errorContainer,
                             contentColor = MaterialTheme.colorScheme.onErrorContainer,
                         )
+                    } else if (!record.enabled) {
+                        BpxCompactBadge(
+                            text = "已停用",
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            contentColor = AppContentColors.secondaryText(),
+                        )
                     }
                 }
                 AppText(
@@ -259,7 +269,7 @@ private fun BpxInstalledExtensionRow(
             )
         }
 
-        AppPreferenceDivider()
+        AppPreferenceDivider(startIndent = 0.dp)
 
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
@@ -327,6 +337,7 @@ private fun BpxActionPillButton(
     containerColor: Color,
     contentColor: Color,
     enabled: Boolean = true,
+    isLoading: Boolean = false,
     onClick: () -> Unit,
 ) {
     AppSurface(
@@ -334,16 +345,29 @@ private fun BpxActionPillButton(
         enabled = enabled,
         shape = RoundedCornerShape(999.dp),
         color = containerColor,
+        modifier = Modifier.heightIn(min = 32.dp),
     ) {
-        AppText(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Medium,
-            color = if (enabled) contentColor else contentColor.copy(alpha = 0.45f),
-            maxLines = 1,
-            softWrap = false,
+        Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-        )
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (isLoading) {
+                AppCircularProgressIndicator(
+                    modifier = Modifier.size(12.dp),
+                    strokeWidth = 1.75.dp,
+                    color = contentColor,
+                )
+            }
+            AppText(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Medium,
+                color = if (enabled || isLoading) contentColor else contentColor.copy(alpha = 0.45f),
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
     }
 }
 
@@ -441,6 +465,10 @@ fun BpxRegistryCatalogSection(
                 installedById = installedById,
                 downloadingExtensionId = downloadingExtensionId,
                 onDownloadEntry = { entry -> onDownloadEntry(loaded, entry) },
+                onClearFilters = {
+                    searchQuery = ""
+                    selectedSlot = ""
+                },
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
         }
@@ -455,6 +483,7 @@ private fun BpxSingleRegistryCard(
     installedById: Map<String, InstalledBpxRecord>,
     downloadingExtensionId: String?,
     onDownloadEntry: (BpxRegistryExtensionEntry) -> Unit,
+    onClearFilters: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val q = searchQuery.trim()
@@ -519,12 +548,25 @@ private fun BpxSingleRegistryCard(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                 )
             } else if (filteredEntries.isEmpty()) {
-                AppText(
-                    text = "当前筛选条件下没有匹配的扩展",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = AppContentColors.secondaryText(),
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    AppText(
+                        text = "当前筛选条件下没有匹配的扩展",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = AppContentColors.secondaryText(),
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (q.isNotEmpty() || selectedSlot.isNotEmpty()) {
+                        AppTextButton(onClick = onClearFilters) {
+                            AppText("清除筛选", maxLines = 1, softWrap = false)
+                        }
+                    }
+                }
             } else {
                 filteredEntries.forEachIndexed { idx, entry ->
                     BpxRegistryEntryRow(
@@ -534,7 +576,7 @@ private fun BpxSingleRegistryCard(
                         onDownload = { onDownloadEntry(entry) },
                     )
                     if (idx < filteredEntries.lastIndex) {
-                        AppPreferenceDivider()
+                        AppPreferenceDivider(startIndent = 16.dp)
                     }
                 }
             }
@@ -630,6 +672,7 @@ private fun BpxRegistryEntryRow(
                 AppContentColors.primaryText()
             },
             enabled = blocked == null && !isFetching,
+            isLoading = isFetching,
             onClick = onDownload,
         )
     }
@@ -719,6 +762,209 @@ fun BpxPasteImportDialog(
         },
         dismissButton = {
             AppDialogAction(onClick = onDismiss) {
+                AppText("取消")
+            }
+        },
+    )
+}
+
+/**
+ * 直播源（M3U / TXT）一键导入弹窗：
+ * - 在线订阅：填写 HTTPS M3U / TXT 链接（支持主 + 备用双源，如 IPv4 + IPv6），生成带二级缓存的 BPX v2 扩展；
+ * - 本地文件：选择本机 `.m3u` / `.m3u8` / `.txt` 解析生成零列表联网权限的离线 BPX v2 扩展。
+ */
+@Composable
+fun BpxIptvImportDialog(
+    isImportingLocal: Boolean,
+    onDismiss: () -> Unit,
+    onPickLocalFile: (customName: String) -> Unit,
+    onPreviewReady: (BpxPreviewPackage) -> Unit,
+) {
+    val context = LocalContext.current
+    var useLocalFile by remember { mutableStateOf(false) }
+    var primaryUrl by remember { mutableStateOf("") }
+    var backupUrl by remember { mutableStateOf("") }
+    var customName by remember { mutableStateOf("") }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    AppAlertDialog(
+        onDismissRequest = {
+            if (!isImportingLocal) onDismiss()
+        },
+        title = { AppText("导入直播源（M3U / TXT）") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    BpxActionPillButton(
+                        label = "在线订阅链接",
+                        containerColor = if (!useLocalFile) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
+                        contentColor = if (!useLocalFile) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            AppContentColors.secondaryText()
+                        },
+                        enabled = !isImportingLocal,
+                        onClick = {
+                            useLocalFile = false
+                            errorMessage = null
+                        },
+                    )
+                    BpxActionPillButton(
+                        label = "本地 M3U / TXT",
+                        containerColor = if (useLocalFile) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
+                        contentColor = if (useLocalFile) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            AppContentColors.secondaryText()
+                        },
+                        enabled = !isImportingLocal,
+                        onClick = {
+                            useLocalFile = true
+                            errorMessage = null
+                        },
+                    )
+                }
+
+                if (!useLocalFile) {
+                    AppText(
+                        text = "支持 M3U 与 TXT（#genre#）直播源链接，自动合并同台多线路并启用分级缓存；仅放行你填写的 HTTPS 域名。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = AppContentColors.secondaryText(),
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        AppTextButton(
+                            onClick = {
+                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                val clipText = clipboard?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()?.trim().orEmpty()
+                                if (clipText.isBlank()) {
+                                    errorMessage = "剪贴板为空"
+                                } else {
+                                    primaryUrl = clipText
+                                    errorMessage = null
+                                }
+                            },
+                        ) {
+                            AppText("读取剪贴板")
+                        }
+                    }
+                    AppTextField(
+                        value = primaryUrl,
+                        onValueChange = {
+                            primaryUrl = it
+                            errorMessage = null
+                        },
+                        label = "主订阅链接（HTTPS）",
+                        placeholder = "https://.../iptv4.m3u 或 iptv4.txt",
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    AppTextField(
+                        value = backupUrl,
+                        onValueChange = {
+                            backupUrl = it
+                            errorMessage = null
+                        },
+                        label = "附加订阅链接（可选，如 IPv6）",
+                        placeholder = "同名频道自动合并为备用线路",
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    AppTextField(
+                        value = customName,
+                        onValueChange = { customName = it },
+                        label = "显示名称（可选）",
+                        placeholder = "留空自动按链接命名",
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else {
+                    AppText(
+                        text = "从本机选择 .m3u / .m3u8 / .txt 直播源文件，自动过滤无效与内网地址后生成离线频道扩展（翻页与搜索零联网）。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = AppContentColors.secondaryText(),
+                    )
+                    AppTextField(
+                        value = customName,
+                        onValueChange = { customName = it },
+                        label = "显示名称（可选）",
+                        placeholder = "留空自动按文件名命名",
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (isImportingLocal) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            AppCircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                            )
+                            AppText(
+                                text = "正在解析本地直播源文件…",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = AppContentColors.secondaryText(),
+                            )
+                        }
+                    }
+                }
+
+                errorMessage?.let { err ->
+                    AppText(
+                        text = err,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = AppContentColors.error(),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            if (!useLocalFile) {
+                AppDialogAction(
+                    onClick = {
+                        BpxIptvPlaylistImporter.buildSubscriptionPreview(
+                            primaryUrl = primaryUrl,
+                            backupUrl = backupUrl,
+                            customName = customName,
+                        ).onSuccess { preview ->
+                            onDismiss()
+                            onPreviewReady(preview)
+                        }.onFailure { err ->
+                            errorMessage = err.message ?: "无法生成直播源扩展"
+                        }
+                    },
+                    enabled = primaryUrl.isNotBlank(),
+                ) {
+                    AppText("生成并审查")
+                }
+            } else {
+                AppDialogAction(
+                    onClick = { onPickLocalFile(customName) },
+                    enabled = !isImportingLocal,
+                ) {
+                    AppText(if (isImportingLocal) "解析中…" else "选择本地文件")
+                }
+            }
+        },
+        dismissButton = {
+            AppDialogAction(
+                onClick = onDismiss,
+                enabled = !isImportingLocal,
+            ) {
                 AppText("取消")
             }
         },

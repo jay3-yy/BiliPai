@@ -30,6 +30,8 @@ object BpxOfflineCodec {
         "home.lens",
         "channel.feed",
         "search.source",
+        "media.detail",
+        "media.resolve",
         "community.craft",
         "comment.composer",
         "theme.skin",
@@ -194,10 +196,21 @@ object BpxOfflineCodec {
             val supportedEvents = bpxEventNames + bpxPlayerEventNames
             require(events.distinct().size == events.size && events.all { it in supportedEvents }) { "事件名重复或不支持" }
         }
-        val v2OnlySlots = setOf("channel.feed", "search.source", "player.control")
+        val v2OnlySlots = setOf("channel.feed", "search.source", "media.detail", "media.resolve", "player.control")
+        val externalPlaybackSlots = setOf("media.detail", "media.resolve")
         manifest.mounts.forEach { mount ->
             if (mount.slot in v2OnlySlots) {
                 require(format == "js" && manifest.bpxVersion == 2) { "${mount.slot} 仅支持 BPX v2 脚本扩展" }
+            }
+            if (mount.slot in externalPlaybackSlots) {
+                require(manifest.permissions.externalPlayback) {
+                    "声明 ${mount.slot} 插槽必须同时启用 permissions.externalPlayback"
+                }
+            }
+        }
+        if (manifest.permissions.externalPlayback) {
+            require(format == "js" && manifest.bpxVersion == 2) {
+                "permissions.externalPlayback 仅支持 BPX v2 脚本扩展"
             }
         }
         if (manifest.permissions.userDomains) {
@@ -217,14 +230,20 @@ object BpxOfflineCodec {
         require(manifest.permissions.networkDomains.size <= 64)
         require(manifest.mounts.all { it.entry.orEmpty().length <= 128 && it.slot.length <= 64 })
         manifest.permissions.networkDomains.forEach { domain ->
-            require(domain.length <= 253 && domain.matches(Regex("[A-Za-z0-9.-]+"))) {
-                localizedString(R.string.w17_bpx_exact_domain_fmt, "联网白名单必须为精确域名（禁止通配符）: $domain", domain)
-            }
+            val normalized = domain.lowercase().trim().trimEnd('.')
+            val base = normalized.removePrefix("*.")
             require(
-                !domain.all { it.isDigit() || it == '.' } &&
-                    domain.trimEnd('.').lowercase() !in localDomains && !BpxNetworkGuard.isBlockedHostName(domain)
+                !base.all { it.isDigit() || it == '.' } &&
+                    base !in localDomains && !BpxNetworkGuard.isBlockedHostName(base)
             ) {
                 "联网白名单禁止声明内网或本地主机: $domain"
+            }
+            require(BpxNetworkGuard.isValidNetworkDomainPattern(normalized)) {
+                localizedString(
+                    R.string.w17_bpx_exact_domain_fmt,
+                    "联网白名单必须为精确公网域名或受控子域通配（如 *.example.com）: $domain",
+                    domain,
+                )
             }
         }
         val seenKeys = HashSet<String>()

@@ -342,6 +342,7 @@ object BpxInstaller {
             BpxTransaction(root(context), extensionId).commit(null, null) { from, to -> reconcile(context, from, to) }
             File(File(context.applicationContext.filesDir, "bpx_storage"), old.manifest.id).deleteRecursively()
             BpxLocalStickerPackImporter.deletePackFilesForExtension(context, old.manifest.id)
+            BpxExternalMediaStore.clearExtension(context, old.manifest.id)
             BpxSandboxRuntime.invalidateCache(extensionId)
             BpxRuntimeLogStore.clear(extensionId)
             refreshState(context)

@@ -114,6 +114,12 @@ object BpxSandboxRuntime {
             "search.source" -> json.decodeFromString(BpxSearchSourceResult.serializer(), raw).also {
                 record.manifest.permissions.checkFeedItems(it.items, allowedDomains)
             }
+            "media.detail" -> json.decodeFromString(BpxMediaDetailResult.serializer(), raw).also {
+                record.manifest.permissions.checkMediaDetail(it, allowedDomains)
+            }
+            "media.resolve" -> json.decodeFromString(BpxMediaResolveResult.serializer(), raw).also {
+                record.manifest.permissions.checkMediaResolve(it, allowedDomains)
+            }
             "player.control" -> json.decodeFromString(BpxPlayerControlResult.serializer(), raw).also {
                 BpxPlayerControlPolicy.sanitizeAndValidate(record.manifest.permissions, it, durationSec = 0L)
             }
@@ -138,7 +144,7 @@ object BpxSandboxRuntime {
             }
             val args = record.manifest.permissions.filterContext(input).toString()
             val ttl = if (dry) 0L else when (slot) {
-                "home.lens", "channel.feed" -> 60_000L
+                "home.lens", "channel.feed", "media.detail" -> 60_000L
                 "search.source" -> 30_000L
                 "community.craft" -> 120_000L
                 "player.track" -> 300_000L
@@ -197,7 +203,7 @@ object BpxSandboxRuntime {
                 entryFunction = entryName, arg1Json = args, arg2Json = settings.toString(),
                 timeoutMs = if (dry) 6_000L else when (slot) {
                     "detail.companion" -> 25_000L
-                    "channel.feed" -> 15_000L
+                    "channel.feed", "media.detail", "media.resolve" -> 15_000L
                     "player.track" -> 12_000L
                     "action.menu", "comment.composer", "search.source" -> 10_000L
                     "player.control" -> 2_000L
@@ -269,6 +275,8 @@ object BpxSandboxRuntime {
         "player.control" -> "onPlayerEvent"
         "channel.feed" -> "loadChannelFeed"
         "search.source" -> "search"
+        "media.detail" -> "loadMediaDetail"
+        "media.resolve" -> "resolveMedia"
         "action.menu" -> "onAction"
         "comment.composer" -> "onComposerAction"
         else -> error("没有可执行的脚本插槽")
@@ -519,6 +527,66 @@ object BpxSandboxRuntime {
         }
     }
 
+    suspend fun runMediaDetail(
+        context: Context,
+        record: InstalledBpxRecord,
+        mount: BpxMount,
+        detailId: String,
+        mediaId: String? = null,
+        itemTitle: String? = null,
+        mediaKind: String? = null,
+        meta: Map<String, String> = emptyMap(),
+    ): Result<BpxMediaDetailResult> {
+        val req = buildJsonObject {
+            put("detailId", JsonPrimitive(detailId))
+            mediaId?.takeIf { it.isNotBlank() }?.let { put("mediaId", JsonPrimitive(it)) }
+            itemTitle?.takeIf { it.isNotBlank() }?.let { put("itemTitle", JsonPrimitive(it)) }
+            mediaKind?.takeIf { it.isNotBlank() }?.let { put("mediaKind", JsonPrimitive(it)) }
+            if (meta.isNotEmpty()) {
+                put("meta", buildJsonObject {
+                    meta.forEach { (k, v) -> put(k, JsonPrimitive(v)) }
+                })
+            }
+        }
+        return invoke(context, record, mount, req).mapCatching { raw ->
+            json.decodeFromString(BpxMediaDetailResult.serializer(), raw).also {
+                record.manifest.permissions.checkMediaDetail(it, effectiveDomains(record))
+            }
+        }
+    }
+
+    suspend fun runMediaResolve(
+        context: Context,
+        record: InstalledBpxRecord,
+        mount: BpxMount,
+        mediaId: String,
+        episodeId: String? = null,
+        itemTitle: String? = null,
+        mediaKind: String? = null,
+        isLive: Boolean = false,
+        preferredQuality: String? = null,
+        meta: Map<String, String> = emptyMap(),
+    ): Result<BpxMediaResolveResult> {
+        val req = buildJsonObject {
+            put("mediaId", JsonPrimitive(mediaId))
+            episodeId?.takeIf { it.isNotBlank() }?.let { put("episodeId", JsonPrimitive(it)) }
+            itemTitle?.takeIf { it.isNotBlank() }?.let { put("itemTitle", JsonPrimitive(it)) }
+            mediaKind?.takeIf { it.isNotBlank() }?.let { put("mediaKind", JsonPrimitive(it)) }
+            put("isLive", JsonPrimitive(isLive))
+            preferredQuality?.takeIf { it.isNotBlank() }?.let { put("preferredQuality", JsonPrimitive(it)) }
+            if (meta.isNotEmpty()) {
+                put("meta", buildJsonObject {
+                    meta.forEach { (k, v) -> put(k, JsonPrimitive(v)) }
+                })
+            }
+        }
+        return invoke(context, record, mount, req).mapCatching { raw ->
+            json.decodeFromString(BpxMediaResolveResult.serializer(), raw).also {
+                record.manifest.permissions.checkMediaResolve(it, effectiveDomains(record))
+            }
+        }
+    }
+
     suspend fun runAggregatedSearch(
         context: Context,
         query: String,
@@ -638,6 +706,17 @@ object BpxSandboxRuntime {
             put("query", JsonPrimitive("BiliPai"))
             put("page", JsonPrimitive(1))
             put("pageSize", JsonPrimitive(10))
+        }
+        "media.detail" -> buildJsonObject {
+            put("detailId", JsonPrimitive("demo_series_1"))
+            put("itemTitle", JsonPrimitive("示例剧集"))
+            put("mediaKind", JsonPrimitive("series"))
+        }
+        "media.resolve" -> buildJsonObject {
+            put("mediaId", JsonPrimitive("demo_ep_1"))
+            put("itemTitle", JsonPrimitive("第 1 话"))
+            put("mediaKind", JsonPrimitive("vod"))
+            put("isLive", JsonPrimitive(false))
         }
         "player.control" -> buildJsonObject {
             put("event", JsonPrimitive("player.position"))

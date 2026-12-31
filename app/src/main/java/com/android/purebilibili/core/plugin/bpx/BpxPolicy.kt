@@ -24,6 +24,8 @@ internal fun BpxPermissions.filterContext(input: JsonObject): JsonObject =
         when (key) {
             "target", "callback", "keyLabel", "channelId", "page", "pageSize", "cursor", "filter", "query",
             "event", "rate", "isPlaying" -> true
+            "detailId", "mediaId", "episodeId", "mediaKind", "isLive", "preferredQuality", "meta", "itemTitle" ->
+                externalPlayback
             "draft", "selection" -> draftRead
             "replyTo" -> draftRead || "comments" in videoContext
             "comments", "comment" -> "comments" in videoContext
@@ -134,18 +136,90 @@ internal fun BpxPermissions.checkSheet(
     }
 }
 
+private fun validateExternalMediaCover(raw: String, externalPlayback: Boolean, allowedDomains: Set<String>) {
+    if (externalPlayback) {
+        BpxNetworkGuard.validateMediaUrl(raw)
+    } else {
+        validateImageUrl(raw, allowedDomains)
+    }
+}
+
+internal fun BpxPermissions.checkMediaStreams(streams: List<BpxMediaStream>) {
+    if (streams.isEmpty()) return
+    require(externalPlayback) { "扩展未声明 permissions.externalPlayback，禁止返回外部播放流" }
+    require(streams.size <= 32) { "单次返回播放线路不能超过 32 条" }
+    for (stream in streams) {
+        require(stream.url.isNotBlank()) { "播放流缺少 url" }
+        BpxNetworkGuard.validateMediaUrl(stream.url)
+        stream.audioUrl?.takeIf { it.isNotBlank() }?.let { BpxNetworkGuard.validateMediaUrl(it) }
+        require(stream.headers.size <= 24) { "单条播放流自定义请求头过多" }
+    }
+}
+
 internal fun BpxPermissions.checkFeedItems(
     items: List<BpxFeedItem>,
     allowedDomainsOverride: Set<String>? = null,
 ) {
-    require(items.size <= 100) { "单次返回条目不能超过 100 条" }
+    require(items.size <= 200) { "单次返回条目不能超过 200 条" }
     val allowedDomains = allowedDomainsOverride
         ?: networkDomains.map { it.lowercase().trim().trimEnd('.') }.toSet()
     for (item in items) {
         require(item.title.isNotBlank()) { "条目缺少 title" }
-        item.coverUrl?.takeIf { it.isNotBlank() }?.let { validateImageUrl(it, allowedDomains) }
+        item.coverUrl?.takeIf { it.isNotBlank() }?.let {
+            validateExternalMediaCover(it, externalPlayback, allowedDomains)
+        }
         item.openUri?.takeIf { it.isNotBlank() }?.let { checkAction(BpxActionMenuResult(openUri = it)) }
         item.bvid?.takeIf { it.isNotBlank() }?.let { require(BPX_BVID_REGEX.matches(it.trim())) { "无效的视频 BV 号: $it" } }
+        if (item.playable || item.hasDirectStreams || !item.mediaId.isNullOrBlank() || !item.detailId.isNullOrBlank()) {
+            require(externalPlayback) { "扩展未声明 permissions.externalPlayback，禁止声明外部媒体条目" }
+        }
+        if (item.streams.isNotEmpty()) {
+            checkMediaStreams(item.streams)
+        }
+        require(item.meta.size <= 24) { "条目 meta 字段数量超过上限（24）" }
+    }
+}
+
+internal fun BpxPermissions.checkMediaDetail(
+    detail: BpxMediaDetailResult,
+    allowedDomainsOverride: Set<String>? = null,
+) {
+    require(externalPlayback) { "扩展未声明 permissions.externalPlayback" }
+    require(detail.title.isNotBlank()) { "媒体详情缺少 title" }
+    val allowedDomains = allowedDomainsOverride
+        ?: networkDomains.map { it.lowercase().trim().trimEnd('.') }.toSet()
+    detail.coverUrl?.takeIf { it.isNotBlank() }?.let { validateExternalMediaCover(it, true, allowedDomains) }
+    detail.backdropUrl?.takeIf { it.isNotBlank() }?.let { validateExternalMediaCover(it, true, allowedDomains) }
+    detail.openUri?.takeIf { it.isNotBlank() }?.let { checkAction(BpxActionMenuResult(openUri = it)) }
+    require(detail.groups.size <= 32) { "分季/分组数量不能超过 32" }
+    for (group in detail.groups) {
+        require(group.episodes.size <= 500) { "单个分组选集数不能超过 500" }
+        for (ep in group.episodes) {
+            require(ep.title.isNotBlank()) { "选集条目缺少 title" }
+            ep.coverUrl?.takeIf { it.isNotBlank() }?.let { validateExternalMediaCover(it, true, allowedDomains) }
+            if (ep.streams.isNotEmpty()) checkMediaStreams(ep.streams)
+            require(ep.meta.size <= 24) { "选集 meta 字段数量超过上限（24）" }
+        }
+    }
+    if (detail.related.isNotEmpty()) {
+        checkFeedItems(detail.related, allowedDomains)
+    }
+}
+
+internal fun BpxPermissions.checkMediaResolve(
+    resolved: BpxMediaResolveResult,
+    allowedDomainsOverride: Set<String>? = null,
+) {
+    require(externalPlayback) { "扩展未声明 permissions.externalPlayback" }
+    require(resolved.streams.isNotEmpty()) { "未解析到可播放流（streams 不能为空）" }
+    val allowedDomains = allowedDomainsOverride
+        ?: networkDomains.map { it.lowercase().trim().trimEnd('.') }.toSet()
+    resolved.coverUrl?.takeIf { it.isNotBlank() }?.let { validateExternalMediaCover(it, true, allowedDomains) }
+    checkMediaStreams(resolved.streams)
+    require(resolved.subtitles.size <= 32) { "外挂字幕轨数量不能超过 32" }
+    for (track in resolved.subtitles) {
+        require(track.label.isNotBlank()) { "字幕轨缺少 label" }
+        track.url?.takeIf { it.isNotBlank() }?.let { BpxNetworkGuard.validateMediaUrl(it) }
     }
 }
 

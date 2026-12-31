@@ -13,9 +13,10 @@ import okhttp3.OkHttpClient
 
 /**
  * BPX 外部扩展网络访问安全边界：
- * 1. 仅允许 HTTPS 协议；
- * 2. 精确校验 `permissions.networkDomains` 白名单（禁止通配符与子域越权）；
- * 3. 拦截回环、内网（RFC1918）、链路本地及本地域名，阻断 SSRF 探测。
+ * 1. 脚本 HTTP 请求仅允许 HTTPS 协议；
+ * 2. 校验 `permissions.networkDomains` 白名单（支持精确域名与受控公网通配子域 `*.example.com`）；
+ * 3. 拦截回环、内网（RFC1918）、链路本地及本地域名，阻断 SSRF 探测；
+ * 4. 媒体播放流地址经 `validateMediaUrl` 独立校验，阻断本地/内网/凭据注入。
  */
 internal object BpxNetworkGuard {
     private val blockedHostSuffixes = listOf(
@@ -26,7 +27,13 @@ internal object BpxNetworkGuard {
         ".lan",
     )
 
-    // Enforce address restrictions at connect time, including each fresh DNS lookup.
+    private val disallowedWildcardTwoLabelBases = setOf(
+        "com.cn", "net.cn", "org.cn", "gov.cn", "edu.cn", "ac.cn",
+        "co.uk", "org.uk", "co.jp", "ne.jp", "or.jp", "com.hk",
+        "com.tw", "com.au", "co.kr", "com.sg", "com.br",
+    )
+
+    // Enforce address restrictions at connect time, including each fresh DNS lookup on direct connections.
     fun restrict(builder: OkHttpClient.Builder): OkHttpClient.Builder {
         val delegate = buildAppDns()
         val proxySelector = NetworkModule.buildAppProxySelector()
@@ -36,10 +43,6 @@ internal object BpxNetworkGuard {
                 val url = chain.request().url
                 if (isBlockedHostName(url.host) || url.username.isNotEmpty() || url.password.isNotEmpty()) {
                     throw IOException("不支持的扩展请求地址")
-                }
-                // Remote DNS through a proxy cannot be checked by the local resolver.
-                if (proxySelector.select(url.toUri()).any { it.type() != Proxy.Type.DIRECT }) {
-                    throw IOException("代理连接无法校验扩展目标地址")
                 }
                 chain.proceed(chain.request())
             }
@@ -52,6 +55,74 @@ internal object BpxNetworkGuard {
                     return addresses
                 }
             })
+    }
+
+    /**
+     * 校验 `permissions.networkDomains` 规则条目：
+     * - 支持精确公网域名（如 `api.example.com`）；
+     * - 支持受控公网多级通配子域（如 `*.googlevideo.com`、`*.ytimg.com`）；
+     * - 禁止 `*`、顶级/公共二级后缀通配、IP 字面量与本机/内网域名。
+     */
+    fun isValidNetworkDomainPattern(rawPattern: String): Boolean {
+        val pattern = rawPattern.lowercase().trim().trimEnd('.')
+        if (pattern.isEmpty() || pattern.length > 253) return false
+        val isWildcard = pattern.startsWith("*.")
+        val hostPart = if (isWildcard) pattern.removePrefix("*.") else pattern
+        if (hostPart.isEmpty() || '*' in hostPart) return false
+        if (!hostPart.matches(Regex("[a-z0-9.-]+"))) return false
+        if (hostPart.startsWith('.') || hostPart.endsWith('.') || ".." in hostPart) return false
+        val isIpLiteral = hostPart.all { it.isDigit() || it == '.' } || hostPart.contains(':')
+        if (isIpLiteral) return false
+        if (isBlockedHostName(hostPart)) return false
+        val labels = hostPart.split('.')
+        if (labels.size < 2 || labels.any { it.isEmpty() || it.startsWith('-') || it.endsWith('-') }) return false
+        if (isWildcard && labels.size == 2 && hostPart in disallowedWildcardTwoLabelBases) return false
+        return true
+    }
+
+    fun isDomainAllowed(host: String, allowedDomains: Set<String>): Boolean {
+        val normalizedHost = host.lowercase().trim().trimEnd('.')
+        if (normalizedHost.isEmpty()) return false
+        for (raw in allowedDomains) {
+            val pattern = raw.lowercase().trim().trimEnd('.')
+            if (pattern.isEmpty()) continue
+            if (pattern.startsWith("*.")) {
+                if (isValidNetworkDomainPattern(pattern)) {
+                    val base = pattern.removePrefix("*.")
+                    if (normalizedHost.endsWith(".$base")) return true
+                }
+            } else if (normalizedHost == pattern) {
+                return true
+            }
+        }
+        return false
+    }
+
+    /**
+     * 校验外部媒体流 / 字幕地址（仅允许公网 HTTP/HTTPS，阻断本地文件、凭据与内网 SSRF）。
+     */
+    fun validateMediaUrl(rawUrl: String): URI {
+        val trimmed = rawUrl.trim()
+        require(trimmed.isNotEmpty()) { "媒体流 URL 不能为空" }
+        val uri = runCatching { URI(trimmed) }.getOrElse {
+            throw IllegalArgumentException("无效的媒体流 URL: $trimmed")
+        }
+        val scheme = uri.scheme?.lowercase()
+        require(scheme == "https" || scheme == "http") {
+            "媒体流仅支持 HTTP/HTTPS 协议: $trimmed"
+        }
+        val httpUrl = trimmed.toHttpUrlOrNull()
+            ?: throw IllegalArgumentException("无效的媒体流 URL: $trimmed")
+        require(httpUrl.username.isEmpty() && httpUrl.password.isEmpty()) {
+            "媒体流地址不允许包含账号凭据"
+        }
+        val host = uri.host?.lowercase()?.trim()?.trimEnd('.')
+            ?: throw SecurityException("媒体流 URL 缺少有效主机名")
+        require(httpUrl.host.lowercase().trimEnd('.') == host) { "媒体流域名格式不一致" }
+        if (isBlockedHostName(host)) {
+            throw SecurityException("已拦截指向本机或内网的媒体流地址: $host")
+        }
+        return uri
     }
 
     /**
@@ -108,8 +179,7 @@ internal object BpxNetworkGuard {
         if (isBlockedHostName(host)) {
             throw SecurityException("已拦截受限内网/本地主机请求: $host")
         }
-        val normalizedAllowlist = allowedDomains.map { it.lowercase().trim().trimEnd('.') }.toSet()
-        if (host !in normalizedAllowlist) {
+        if (!isDomainAllowed(host, allowedDomains)) {
             throw SecurityException("拦截未授权域名请求: $host（未在 permissions.networkDomains 中声明）")
         }
         require(trimmed.toHttpUrlOrNull()?.host?.trimEnd('.') == host) { "请求域名不一致" }

@@ -41,9 +41,9 @@ globalThis.BPX = {
 - 兼容版本仅新增可选字段。弃用时先在校验器和类型说明中给出替代方案，保留旧协议读取能力。破坏性变更须升级协议并提供迁移说明。当前没有 v1 停用日期。
 - 旧皮肤的 `PLAYER_CHROME` 映射到 `PLAYER_PROGRESS`。弹幕时间优先写 `timeSec`，旧 `timeMs` 仍可读取。请勿同时提供两种时间单位。
 
-## 十一个插槽
+## 十三个插槽
 
-脚本处理函数接收按权限裁剪的 `ctx` 和类型化 `settings`。下表前八项可以省略 `mount.entry`，也可指定自定义函数名。所有函数都放在 `handlers` 中。
+脚本处理函数接收按权限裁剪的 `ctx` 和类型化 `settings`。下表前十项可以省略 `mount.entry`，也可指定自定义函数名。所有函数都放在 `handlers` 中。
 
 | 插槽 | 默认入口与时限 | 输入与返回 |
 | --- | --- | --- |
@@ -52,8 +52,10 @@ globalThis.BPX = {
 | `player.track` | `loadTracks`，12 秒 | 视频元数据。返回章节 `markers[{startSec,endSec,label}]`、字幕 `subtitles[{fromSec,toSec,content}]` 或弹幕 `danmaku[{timeSec,text}]`。 |
 | `player.control` | `onPlayerEvent`，2 秒（离线） | 仅 BPX v2 脚本。订阅 `player.started`、`player.position`（每 5 秒节流）、`player.paused`、`player.ended`、`player.rateChanged`。返回 `{ action: "none" | "seek" | "setRate" | "pause" | "toast", seekSec?, playbackRate?, toast?, reason? }`。`seek`/`setRate`/`pause` 需声明 `permissions.playerControl: true`，倍速限制 `0.25..3.0` 并执行 1.5 秒冷却与 3 秒去重。 |
 | `home.lens` | `rerankCandidates`，2.5 秒 | 最多 60 条 `candidates` 和可选 `consumedBvids`。返回 `[{bvid,score,reasonBadge}]`。仅重排已有候选，不创建频道。 |
-| `channel.feed` | `loadChannelFeed`，15 秒 | 仅 BPX v2 脚本。接收 `{ channelId, page, pageSize, cursor?, filter? }`，返回 `{ items: BpxFeedItem[], hasMore?, nextCursor?, emptyHint? }`（最多 100 条；`coverUrl` 须匹配 `networkDomains`，`openUri` 须 `openExternalLink: true`，`bvid` 须为合法 BV 号）。 |
-| `search.source` | `search`，10 秒 | 仅 BPX v2 脚本。接收 `{ query, page, pageSize }`，返回 `{ items: BpxFeedItem[], hasMore?, total? }`（校验规则同 `channel.feed`）。 |
+| `channel.feed` | `loadChannelFeed`，15 秒 | 仅 BPX v2 脚本。接收 `{ channelId, page, pageSize, cursor?, filter? }`，返回 `{ items: BpxFeedItem[], categories?, layout?, hasMore?, nextCursor?, emptyHint? }`（最多 200 条）。宿主渲染全屏频道页（支持分类筛选、列表/网格/海报布局、常看收藏、断点续播与频道内搜索）。条目可返回 `bvid`、`openUri` 或声明 `externalPlayback: true` 后返回外部媒体字段（`mediaKind`、`mediaId`、`detailId`、`playable`、`isLive`、`epgNow`、`streams`、`meta`）。 |
+| `search.source` | `search`，10 秒 | 仅 BPX v2 脚本。接收 `{ query, page, pageSize }`，返回 `{ items: BpxFeedItem[], layout?, hasMore?, total? }`（校验规则同 `channel.feed`，支持直达站内外部媒体播放或详情）。 |
+| `media.detail` | `loadMediaDetail`，15 秒 | 仅 BPX v2 脚本，需 `permissions.externalPlayback: true`。接收 `{ detailId, mediaId?, itemTitle?, mediaKind?, meta? }`，返回 `{ id?, title, subtitle?, description?, coverUrl?, backdropUrl?, authorName?, mediaKind?, statusText?, tags?, isLive?, epgList?, groups, related?, openUri?, meta? }`，用于番剧多季选集、剧集与直播 EPG 节目单。 |
+| `media.resolve` | `resolveMedia`，15 秒（不缓存） | 仅 BPX v2 脚本，需 `permissions.externalPlayback: true`。接收 `{ mediaId, episodeId?, itemTitle?, mediaKind?, isLive?, preferredQuality?, meta? }`，返回 `{ title?, subtitle?, coverUrl?, isLive?, streams, subtitles?, danmaku?, chapters?, defaultStreamIndex? }`。支持多线路、音画分离（`url` + `audioUrl` 自动 `MergingMediaSource` 合成）、HLS/DASH/FLV/MP4、远程与内嵌字幕、外挂弹幕、章节打点，以及过期/断流自动重新解析。 |
 | `community.craft` | `enhanceComments`，2.5 秒 | 根据 `comments` 返回 `pinnedCard` 和 `foldRpids`。保留字符串形式的长评论 ID。 |
 | `comment.composer` | `composer.tabs`，脚本按键 10 秒 | JSON 支持键盘、颜文字和表情。JS 的 `action: "script"` 按键先用按键 `entry`，否则用挂载 `entry`，至少指定一处。返回 `insertText`、`replaceText`、`choices` 或 `toast`。只编辑草稿，发送由用户决定。 |
 | `feed.pipe` | 声明式 `rules` | 使用 hide、fold、badge、rewriteTitle。`fold` 与 `hide` 都会从主列表过滤命中项，`badge` 写入推荐理由。最多 256 条规则，条件深度最多 16，正则最多 512 字符。不调用 JS 批处理函数。 |
@@ -63,8 +65,8 @@ globalThis.BPX = {
 
 - `permissions.videoContext` 允许 `metadata`、`subtitles`、`comments`、`candidates`、`historySummary`、`playbackPosition`。只传当前入口可用的内容。`historySummary` 仅提供已消费的视频 ID 摘要。
 - 菜单 `target` 可选 `video_detail`（默认）、`video_card`、`related_video`、`comment`、`player_more`。评论入口需要 `comments` 才能读 `ctx.comment`，播放器入口需要 `playbackPosition` 才能读 `positionMs`。
-- `draftRead` 仅在用户点击评论脚本按键时提供 `draft` 与 `selection`。复制和打开 HTTPS 外链分别需要 `clipboardWrite`、`openExternalLink`。`managedAi`（目前支持 `["summarize_authorized_window"]`，要求应用版本码 ≥ 701 开放宿主推理）允许 `detail.companion` 返回 `type: "managedAi"` 区块，由宿主复用 BiliPai AI 配置并在用户确认后完成区间字幕摘要，脚本不接触模型密钥或任意提示词。`externalPlayback` 为预留权限。
-- `BiliPai.http.get/post/request` 异步返回 `{status,ok,body,headers}`，`request(url, { method?, body?, headers? })` 支持 `GET`/`POST`/`PUT`/`PATCH`/`DELETE`/`HEAD`。`streamSse(url, init, onEvent)` 通过回调传递 `{data}`，完成时不返回响应对象。`networkDomains` 最多 64 个精确公网域名；若需接入用户自建服务，可声明 `permissions.userDomains: true` 并搭配 `type: "url"` 设置项（无默认值），宿主仅对用户手动填写并校验通过的公网 HTTPS 域名放行。仅允许 HTTPS，禁止通配符、IP、内网和重定向。宿主不提供登录 Cookie。
+- `draftRead` 仅在用户点击评论脚本按键时提供 `draft` 与 `selection`。复制和打开 HTTPS 外链分别需要 `clipboardWrite`、`openExternalLink`。`managedAi`（目前支持 `["summarize_authorized_window"]`，要求应用版本码 ≥ 701 开放宿主推理）允许 `detail.companion` 返回 `type: "managedAi"` 区块，由宿主复用 BiliPai AI 配置并在用户确认后完成区间字幕摘要，脚本不接触模型密钥或任意提示词。`externalPlayback`（仅 BPX v2 脚本）授权扩展使用 `media.detail` / `media.resolve` 及在频道/搜索中返回可播放外部媒体条目，宿主经独立无 B 站凭证播放器渲染，支持画中画、手势、字幕、弹幕、换台与断点续播。
+- `BiliPai.http.get/post/request` 异步返回 `{status,ok,body,headers,finalUrl}`，`request(url, { method?, body?, headers?, followRedirects? })` 支持 `GET`/`POST`/`PUT`/`PATCH`/`DELETE`/`HEAD` 与可选受控重定向（最多 5 跳，逐跳校验白名单并跨域剥离 `Authorization`），单次响应体上限 6 MiB。`streamSse(url, init, onEvent)` 通过回调传递 `{data}`，完成时不返回响应对象。`networkDomains` 最多 64 项，支持精确公网域名与受控公网多级通配子域（如 `*.googlevideo.com`、`*.ytimg.com`，禁止 `*` 与顶级/公共二级后缀通配）；若需接入用户自建服务，可声明 `permissions.userDomains: true` 并搭配 `type: "url"` 设置项（无默认值），宿主仅对用户手动填写并校验通过的公网 HTTPS 域名放行。脚本 HTTP 仅允许 HTTPS 且阻断本机/内网 SSRF；外部媒体流 URL 独立允许公网 HTTP/HTTPS 且同样阻断本机/内网与凭据注入。宿主不提供 B 站登录 Cookie。
 - `BiliPai.html.parse(html, baseUri?)` 支持 `select`、`selectOne`。`BiliPai.crypto` 提供 md5、sha256、hmacSha256、base64Encode、base64Decode。`storage: true` 开放异步 `BiliPai.storage.get/set/remove/clear`，按账号与扩展隔离，单值最多 64 KiB，最多 128 个键。
 - 使用 `BiliPai.log` 或 `console` 记录非敏感信息。独立 QuickJS 进程限制为 24 MiB 内存、1 MiB 栈。没有浏览器 DOM、fetch、WebSocket 或 `BiliPai.ws`。
 - `settings` 控件支持 header、divider、switch、segment、select、slider、text、secret、url、stringList。用 `visibleWhen: {key, equals}` 控制显示。可编辑项的 key 唯一。`secret` 与 `url` 禁止默认值。密钥不写进源码或日志。

@@ -48,6 +48,7 @@ class BpxQuickJsEngineTest {
             headers: Map<String, String>,
             allowedDomains: Set<String>,
             calls: SandboxHttpCalls,
+            followRedirects: Boolean,
         ): BpxHttpResponse {
             BpxNetworkGuard.validateUrl(url, allowedDomains)
             val normalized = method.trim().uppercase()

@@ -22,12 +22,16 @@ interface BpxHttpResponse {
   body: string;
   /** Lowercased/normalized response headers. */
   headers: Record<string, string>;
+  /** Final URL after optional redirects. */
+  finalUrl?: string;
 }
 
 interface BpxHttpRequestInit {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD';
   body?: string;
   headers?: Record<string, string>;
+  /** Follow up to 5 HTTPS redirects (each hop validated against allowed domains). */
+  followRedirects?: boolean;
 }
 
 interface BpxSseInit {
@@ -133,6 +137,8 @@ type BpxSlotName =
   | 'home.lens'
   | 'channel.feed'
   | 'search.source'
+  | 'media.detail'
+  | 'media.resolve'
   | 'community.craft'
   | 'comment.composer'
   | 'feed.pipe'
@@ -572,7 +578,7 @@ type BpxSheetBlock =
   | { type: 'markdown'; content: string }
   | { type: 'timestamps'; items: BpxTimestampAnchor[] }
   | { type: 'kv'; rows: BpxKvRow[] }
-  | { type: 'callout'; title?: string; content: string }
+  | { type: 'callout'; title?: string; content: string; tone?: 'neutral' | 'info' | 'success' | 'warning' | 'danger' }
   | { type: 'table'; title?: string; headers?: string[]; tableRows: string[][] }
   | { type: 'form'; title?: string; formFields: BpxFormField[]; submitLabel?: string; callbackAction?: string }
   | { type: 'list'; title?: string; listItems: BpxListItem[] }
@@ -597,14 +603,53 @@ interface BpxSheetDocument {
   navigation?: 'replace' | 'push' | 'pop';
 }
 
-// ---- `channel.feed` & `search.source` ----
+// ---- `channel.feed`, `search.source`, `media.detail` & `media.resolve` ----
+
+interface BpxMediaStream {
+  id?: string;
+  title?: string;
+  /** Playable public HTTP/HTTPS media URL (HLS `.m3u8`, DASH `.mpd`, MP4, FLV, audio, etc.). */
+  url: string;
+  /** Optional separate audio stream URL merged with `url` via ExoPlayer MergingMediaSource (e.g. YouTube 1080p+/4K). */
+  audioUrl?: string;
+  mimeType?: string;
+  quality?: string;
+  headers?: Record<string, string>;
+  isLive?: boolean;
+  /** Optional stream expiration epoch millis; host re-invokes `media.resolve` when expired. */
+  expiresAtMs?: number;
+}
+
+interface BpxMediaSubtitleTrack {
+  id?: string;
+  label: string;
+  language?: string;
+  /** Remote VTT/SRT/TTML/ASS subtitle URL. */
+  url?: string;
+  mimeType?: string;
+  /** Optional inline cues rendered directly without an extra HTTP request. */
+  cues?: BpxExternalSubtitleCue[];
+  isDefault?: boolean;
+}
+
+interface BpxChannelCategory {
+  id: string;
+  title: string;
+}
+
+interface BpxEpgItem {
+  title: string;
+  startTime?: string;
+  endTime?: string;
+  isCurrent?: boolean;
+}
 
 interface BpxFeedItem {
   id?: string;
   title: string;
   subtitle?: string;
   authorName?: string;
-  /** HTTPS URL whose domain must be declared in `permissions.networkDomains`. */
+  /** HTTPS URL whose domain must be declared in `permissions.networkDomains` (or any public HTTP/HTTPS URL when `permissions.externalPlayback = true`). */
   coverUrl?: string;
   /** HTTPS URL requiring `permissions.openExternalLink = true`. */
   openUri?: string;
@@ -612,7 +657,19 @@ interface BpxFeedItem {
   bvid?: string;
   durationSec?: number;
   badge?: string;
+  /** Semantic badge color token mapped to host MD3 / Miuix / Liquid Glass palette. */
+  badgeTone?: 'default' | 'accent' | 'live' | 'warning' | 'success';
   publishedAt?: string;
+  /** Universal external media fields (requires `permissions.externalPlayback = true`). */
+  mediaKind?: 'vod' | 'live' | 'series' | 'audio' | 'folder';
+  mediaId?: string;
+  detailId?: string;
+  playable?: boolean;
+  isLive?: boolean;
+  epgNow?: string;
+  aspectRatio?: '16:9' | '2:3' | '1:1';
+  streams?: BpxMediaStream[];
+  meta?: Record<string, string>;
 }
 
 interface BpxChannelFeedContext {
@@ -628,6 +685,8 @@ interface BpxChannelFeedResult {
   hasMore?: boolean;
   nextCursor?: string;
   emptyHint?: string;
+  categories?: BpxChannelCategory[];
+  layout?: 'list' | 'grid' | 'poster';
 }
 
 interface BpxSearchSourceContext {
@@ -640,6 +699,75 @@ interface BpxSearchSourceResult {
   items: BpxFeedItem[];
   hasMore?: boolean;
   total?: number;
+  layout?: 'list' | 'grid' | 'poster';
+}
+
+interface BpxMediaEpisode {
+  id?: string;
+  title: string;
+  subtitle?: string;
+  badge?: string;
+  durationSec?: number;
+  coverUrl?: string;
+  mediaId?: string;
+  isLive?: boolean;
+  streams?: BpxMediaStream[];
+  meta?: Record<string, string>;
+}
+
+interface BpxMediaEpisodeGroup {
+  id?: string;
+  title: string;
+  episodes: BpxMediaEpisode[];
+}
+
+interface BpxMediaDetailContext {
+  detailId: string;
+  mediaId?: string;
+  itemTitle?: string;
+  mediaKind?: string;
+  meta?: Record<string, string>;
+}
+
+interface BpxMediaDetailResult {
+  id?: string;
+  title: string;
+  subtitle?: string;
+  description?: string;
+  coverUrl?: string;
+  backdropUrl?: string;
+  authorName?: string;
+  mediaKind?: 'vod' | 'live' | 'series' | 'audio' | 'folder';
+  statusText?: string;
+  tags?: string[];
+  isLive?: boolean;
+  epgList?: BpxEpgItem[];
+  groups?: BpxMediaEpisodeGroup[];
+  related?: BpxFeedItem[];
+  openUri?: string;
+  meta?: Record<string, string>;
+}
+
+interface BpxMediaResolveContext {
+  mediaId: string;
+  episodeId?: string;
+  itemTitle?: string;
+  mediaKind?: string;
+  isLive?: boolean;
+  preferredQuality?: string;
+  meta?: Record<string, string>;
+}
+
+interface BpxMediaResolveResult {
+  title?: string;
+  subtitle?: string;
+  coverUrl?: string;
+  isLive?: boolean;
+  streams: BpxMediaStream[];
+  subtitles?: BpxMediaSubtitleTrack[];
+  danmaku?: BpxExternalDanmakuItem[];
+  chapters?: BpxPlayerMarkerItem[];
+  defaultStreamIndex?: number;
 }
 
 // ---- `player.control` ----
@@ -669,6 +797,8 @@ interface BpxActionMenuResult {
   /** HTTPS URL only. Requires `permissions.openExternalLink = true`. */
   openUri?: string;
   sheet?: BpxSheetDocument;
+  /** Optional host linear-motor haptic cue mapped to BiliPai AppHapticScene. */
+  haptic?: 'none' | 'light' | 'confirm' | 'warning';
 }
 
 // ---- `player.track` ----
@@ -764,6 +894,16 @@ interface BpxHandlers {
     ctx: BpxSearchSourceContext,
     settings: BpxSettingsValues
   ) => BpxSearchSourceResult | Promise<BpxSearchSourceResult>;
+
+  loadMediaDetail?: (
+    ctx: BpxMediaDetailContext,
+    settings: BpxSettingsValues
+  ) => BpxMediaDetailResult | Promise<BpxMediaDetailResult>;
+
+  resolveMedia?: (
+    ctx: BpxMediaResolveContext,
+    settings: BpxSettingsValues
+  ) => BpxMediaResolveResult | Promise<BpxMediaResolveResult>;
 
   rerankCandidates?: (
     ctx: BpxHomeLensContext,

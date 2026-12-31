@@ -72,6 +72,8 @@ const handlerExample = {
   'player.control': 'return { action: "none" };',
   'channel.feed': 'return { items: [{ id: "1", title: "频道示例条目", bvid: "BV1xx411c7mD" }], hasMore: false };',
   'search.source': 'return { items: [{ id: "1", title: "搜索结果：" + (ctx.query || ""), bvid: "BV1xx411c7mD" }], hasMore: false, total: 1 };',
+  'media.detail': 'return { id: ctx.detailId || "demo", title: ctx.itemTitle || "示例剧集", groups: [{ id: "s1", title: "第 1 季", episodes: [{ id: "ep1", title: "第 1 话", mediaId: "ep1" }] }] };',
+  'media.resolve': 'return { title: ctx.itemTitle || "示例流", streams: [{ id: "hd", title: "超清", url: "https://example.com/demo.m3u8", mimeType: "application/x-mpegURL" }] };',
   'community.craft': 'return { pinnedCard: { title: "评论速览", summary: "共 " + ctx.comments.length + " 条评论" }, foldRpids: [] };',
   'action.menu': target === 'comment'
     ? 'return { toast: "评论字数 " + Array.from(ctx.comment.content).length };'
@@ -194,7 +196,7 @@ globalThis.BPX = {
       { slot: "${slot}", ${slot === 'action.menu' ? 'target: "' + target + '", ' : ''}id: "main", title: "${shortName}", entry: "handleSlot" }
     ],
     permissions: {
-      videoContext: ["${contextGrant}"]${slot === 'player.control' ? ',\n      playerControl: true' : ''}${events.length ? ',\n      events: ' + JSON.stringify(events) : ''}
+      videoContext: ["${contextGrant}"]${slot === 'player.control' ? ',\n      playerControl: true' : ''}${slot === 'media.detail' || slot === 'media.resolve' ? ',\n      externalPlayback: true' : ''}${events.length ? ',\n      events: ' + JSON.stringify(events) : ''}
     }
   },
   handlers: {

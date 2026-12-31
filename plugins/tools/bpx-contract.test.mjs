@@ -373,3 +373,60 @@ test('managedAi permission and managedAi sheet block enforce task and window rul
   assert.equal(dualChecked.ok, true)
   assert.ok(dualChecked.issues.some(i => i.code === 'MANAGED_AI_DUAL_FLOW' && i.severity === 'warning'))
 })
+
+test('externalPlayback, wildcard networkDomains, media.detail and media.resolve contracts work', async () => {
+  const vodSrc = readFileSync(join(cookbook, 'external-vod-template.bpx.js'), 'utf8')
+  const liveSrc = readFileSync(join(cookbook, 'iptv-live-template.bpx.js'), 'utf8')
+
+  const vodValid = validateBpxContent(vodSrc)
+  assert.equal(vodValid.ok, true, JSON.stringify(vodValid.issues))
+  assert.equal(vodValid.issues.length, 0)
+
+  const liveValid = validateBpxContent(liveSrc)
+  assert.equal(liveValid.ok, true, JSON.stringify(liveValid.issues))
+  assert.equal(liveValid.issues.length, 0)
+
+  const detailOut = await runBpxSource(vodSrc, { slot: 'media.detail' })
+  assert.equal(detailOut.ok, true)
+  assert.equal(detailOut.output.groups[0].episodes.length, 2)
+
+  const resolveOut = await runBpxSource(vodSrc, { slot: 'media.resolve' })
+  assert.equal(resolveOut.ok, true)
+  assert.equal(resolveOut.output.streams.length, 1)
+  assert.equal(resolveOut.output.subtitles.length, 1)
+
+  const liveOut = await runBpxSource(liveSrc, { slot: 'media.resolve' })
+  assert.equal(liveOut.ok, true)
+  assert.equal(liveOut.output.isLive, true)
+
+  // Missing externalPlayback on media.resolve must fail static validation
+  const missingPerm = vodSrc.replace('externalPlayback: true,', '')
+  const missingPermRes = validateBpxContent(missingPerm)
+  assert.equal(missingPermRes.ok, false)
+  assert.ok(missingPermRes.issues.some(i => i.code === 'MISSING_EXTERNAL_PLAYBACK'))
+
+  // Controlled wildcard subdomains pass; abusive wildcards fail
+  const wildcardOk = `
+    globalThis.BPX = {
+      manifest: {
+        bpxVersion: 2,
+        id: "test.local.wildcard_ok",
+        name: "WildcardOk",
+        version: "1.0.0",
+        author: { name: "T" },
+        mounts: [{ slot: "media.resolve", entry: "resolveMedia" }],
+        permissions: { externalPlayback: true, networkDomains: ["*.googlevideo.com", "youtubei.googleapis.com"] }
+      },
+      handlers: {
+        async resolveMedia() {
+          return { streams: [{ url: "https://rr1---sn-demo.googlevideo.com/videoplayback", audioUrl: "https://rr1---sn-demo.googlevideo.com/audio" }] };
+        }
+      }
+    };
+  `
+  assert.equal(validateBpxContent(wildcardOk).ok, true)
+  assert.equal((await runBpxSource(wildcardOk, { slot: 'media.resolve' })).ok, true)
+  assert.equal(validateBpxContent(wildcardOk.replace('*.googlevideo.com', '*.com')).ok, false)
+  assert.equal(validateBpxContent(wildcardOk.replace('*.googlevideo.com', '*.com.cn')).ok, false)
+  assert.equal(validateBpxContent(wildcardOk.replace('*.googlevideo.com', '*.local')).ok, false)
+})
