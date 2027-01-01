@@ -72,6 +72,8 @@ class RenderEngine(private val mController: DanmakuController) : ITouchDelegate 
 
     internal val activeItemCount: Int get() = onDrawingDanmakuCount
 
+    internal val hasValidLayoutSize: Boolean get() = mWidth > 0 && mHeight > 0
+
     internal var selectedData: DanmakuData? = null
 
     private val mSelectionFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -134,6 +136,30 @@ class RenderEngine(private val mController: DanmakuController) : ITouchDelegate 
                 mIncomingData.clear()
             }
         }
+    }
+
+    fun prefillItems(playTime: Long, items: List<DanmakuData>): Int {
+        if (!hasValidLayoutSize || items.isEmpty()) return 0
+        for (layer in mRenderLayers) {
+            try {
+                for (data in items) {
+                    if (data.layerType == layer.getLayerType()) mIncomingData.add(data)
+                }
+                if (mIncomingData.isNotEmpty()) {
+                    layer.prefillItems(playTime, mIncomingData) { wrapData(layer, it) }
+                }
+            } finally {
+                mIncomingData.clear()
+            }
+        }
+        var active = 0
+        for (layer in mRenderLayers) {
+            if (layer.getLayerType() != LAYER_TYPE_MASK) {
+                active += layer.getPreDrawItems().size
+            }
+        }
+        onDrawingDanmakuCount = active
+        return active
     }
 
     fun typesetting(playTime: Long, isPlaying: Boolean, configChanged: Boolean = false): Int {

@@ -87,6 +87,7 @@ class DanmakuController(private var mDanmakuView: View): ConfigChangeListener, I
                 mIsPlaying = true
                 renderClock.resume(SystemClock.uptimeMillis())
                 mDataManager.onPlay(playTime)
+                prefillAtLocked(playTime)
                 true
             }
         }
@@ -113,6 +114,7 @@ class DanmakuController(private var mDanmakuView: View): ConfigChangeListener, I
     fun stop() {
         synchronized(renderLock) {
             mIsPlaying = false
+            pendingPrefillPlayTimeMs = -1L
             renderClock.reset()
             densityTracker.reset()
             mDataManager.onStop()
@@ -129,6 +131,9 @@ class DanmakuController(private var mDanmakuView: View): ConfigChangeListener, I
      */
     fun clear(layerType: Int = LAYER_TYPE_UNDEFINE) {
         synchronized(renderLock) {
+            if (layerType == LAYER_TYPE_UNDEFINE) {
+                pendingPrefillPlayTimeMs = -1L
+            }
             mRenderEngine.clear(layerType)
         }
         if (layerType == LAYER_TYPE_UNDEFINE) {
@@ -184,6 +189,7 @@ class DanmakuController(private var mDanmakuView: View): ConfigChangeListener, I
             mDataManager.setData(dataList)
             if (current > 0) {
                 mDataManager.onPlay(current)
+                prefillAtLocked(current)
             }
             mIsPlaying
         }
@@ -204,6 +210,7 @@ class DanmakuController(private var mDanmakuView: View): ConfigChangeListener, I
         synchronized(renderLock) {
             densityTracker.reset()
             mDataManager.seekTo(playTime)
+            prefillAtLocked(playTime)
         }
         mDanmakuView.postInvalidateCompat()
     }
@@ -359,6 +366,33 @@ class DanmakuController(private var mDanmakuView: View): ConfigChangeListener, I
 
     private var lastLayoutWidth = -1
     private var lastLayoutHeight = -1
+    private var pendingPrefillPlayTimeMs = -1L
+
+    private fun prefillAtLocked(playTime: Long) {
+        if (playTime <= 0L || mRenderEngine.activeItemCount > 0) {
+            pendingPrefillPlayTimeMs = -1L
+            return
+        }
+        if (!mRenderEngine.hasValidLayoutSize) {
+            pendingPrefillPlayTimeMs = playTime
+            return
+        }
+        pendingPrefillPlayTimeMs = -1L
+        val maxDurationMs = maxOf(
+            config.scroll.moveTime,
+            config.top.showTimeMax,
+            config.bottom.showTimeMax,
+        )
+        val maxLookBehindMs = maxDurationMs * config.common.playSpeed.coerceAtLeast(1) / 100L
+        val backfill = mDataManager.queryActiveBackfill(playTime, maxLookBehindMs)
+        if (backfill.isNotEmpty()) {
+            mRenderEngine.prefillItems(playTime, backfill)
+        }
+        val activeMasks = mDataManager.queryMasks(playTime)
+        if (activeMasks.isNotEmpty()) {
+            mRenderEngine.addItems(playTime, activeMasks)
+        }
+    }
 
     internal fun onLayoutSizeChanged(width: Int, height: Int) {
         val changed = synchronized(renderLock) {
@@ -368,6 +402,9 @@ class DanmakuController(private var mDanmakuView: View): ConfigChangeListener, I
                 lastLayoutWidth = width
                 lastLayoutHeight = height
                 mRenderEngine.onLayoutSizeChanged(width, height)
+                if (pendingPrefillPlayTimeMs > 0L && width > 0 && height > 0) {
+                    prefillAtLocked(pendingPrefillPlayTimeMs)
+                }
                 mRenderEngine.typesetting(mDataManager.queryPlayTime(), false, true)
                 true
             }

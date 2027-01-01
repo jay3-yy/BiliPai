@@ -163,4 +163,46 @@ class PlaybackProgressManagerTest {
         assertEquals(45_000L, manager.getCachedPosition("BV1legacy"))
         assertEquals(2, manager.getCacheSize())
     }
+
+    @Test
+    fun `bangumi remembers last episode and progress with account isolation and bvid-less fallback`() {
+        var activeMid = 1001L
+        val manager = PlaybackProgressManager(accountMidProvider = { activeMid })
+
+        // 有 bvid 的番剧集：记住 season -> epId 及标准 bvid#cid 进度
+        manager.saveBangumiEpisodePosition(
+            seasonId = 5001L,
+            epId = 8003L,
+            bvid = "BV1bangumi",
+            cid = 9003L,
+            positionMs = 123_000L,
+            durationMs = 1_440_000L,
+        )
+        assertEquals(8003L, manager.getBangumiLastEpisode(5001L))
+        assertEquals(123_000L, manager.getBangumiEpisodePosition(epId = 8003L, bvid = "BV1bangumi", cid = 9003L))
+        assertEquals(123_000L, manager.getCachedPosition("BV1bangumi", 9003L))
+
+        // 无 bvid 的 PGC 番剧集：通过 epId 合成键正常记忆集数与进度
+        manager.saveBangumiEpisodePosition(
+            seasonId = 5002L,
+            epId = 8104L,
+            bvid = "",
+            cid = 9104L,
+            positionMs = 77_000L,
+            durationMs = 1_440_000L,
+        )
+        assertEquals(8104L, manager.getBangumiLastEpisode(5002L))
+        assertEquals(77_000L, manager.getBangumiEpisodePosition(epId = 8104L, bvid = "", cid = 9104L))
+
+        // 切号隔离，不串号
+        activeMid = 2002L
+        assertEquals(0L, manager.getBangumiLastEpisode(5001L))
+        assertEquals(0L, manager.getBangumiEpisodePosition(epId = 8003L, bvid = "BV1bangumi", cid = 9003L))
+        assertEquals(0L, manager.getBangumiLastEpisode(5002L))
+
+        // 切回原账号完整恢复
+        activeMid = 1001L
+        assertEquals(8003L, manager.getBangumiLastEpisode(5001L))
+        assertEquals(77_000L, manager.getBangumiEpisodePosition(epId = 8104L, bvid = "", cid = 9104L))
+    }
 }

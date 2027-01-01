@@ -8,12 +8,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -34,7 +36,10 @@ import com.android.purebilibili.core.ui.motion.AppMotionEasing
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
@@ -68,6 +73,25 @@ enum class ThemeSwitchTransitionStyle(
 
 internal const val THEME_SWITCH_RADIAL_REVEAL_DURATION_MS = 280
 internal const val THEME_SWITCH_CROSSFADE_DURATION_MS = 260
+internal const val THEME_SWITCH_COMMIT_WAIT_TIMEOUT_MS = 450L
+
+enum class ThemeSwitchTransitionDisabledReason {
+    SYSTEM_REDUCE_MOTION,
+    ANIMATIONS_DISABLED,
+}
+
+fun resolveThemeSwitchTransitionDisabledReason(
+    preferred: ThemeSwitchTransitionStyle,
+    animationsEnabled: Boolean,
+    systemReduceMotion: Boolean,
+): ThemeSwitchTransitionDisabledReason? {
+    if (preferred == ThemeSwitchTransitionStyle.NONE) return null
+    return when {
+        systemReduceMotion -> ThemeSwitchTransitionDisabledReason.SYSTEM_REDUCE_MOTION
+        !animationsEnabled -> ThemeSwitchTransitionDisabledReason.ANIMATIONS_DISABLED
+        else -> null
+    }
+}
 
 fun resolveEffectiveThemeSwitchTransitionStyle(
     preferred: ThemeSwitchTransitionStyle,
@@ -75,6 +99,17 @@ fun resolveEffectiveThemeSwitchTransitionStyle(
     systemReduceMotion: Boolean,
 ): ThemeSwitchTransitionStyle =
     if (!animationsEnabled || systemReduceMotion) ThemeSwitchTransitionStyle.NONE else preferred
+
+internal suspend fun awaitThemeStateCommit(
+    beforeKey: Any,
+    currentKeyFlow: Flow<Any>,
+    timeoutMs: Long = THEME_SWITCH_COMMIT_WAIT_TIMEOUT_MS,
+): Boolean {
+    if (beforeKey === Unit || timeoutMs <= 0L) return false
+    return withTimeoutOrNull(timeoutMs) {
+        currentKeyFlow.first { it != beforeKey }
+    } != null
+}
 
 fun resolveRadialRevealMaxRadius(
     origin: Offset,
@@ -129,6 +164,7 @@ fun ThemeSwitchSnapshotHost(
     preferredStyle: ThemeSwitchTransitionStyle,
     animationsEnabled: Boolean,
     systemReduceMotion: Boolean = LocalSystemReduceMotion.current,
+    themeStateKey: Any = Unit,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
@@ -139,6 +175,10 @@ fun ThemeSwitchSnapshotHost(
             systemReduceMotion = systemReduceMotion,
         )
     )
+    val themeKeyState = remember { mutableStateOf(themeStateKey) }
+    SideEffect {
+        themeKeyState.value = themeStateKey
+    }
     val scope: CoroutineScope = rememberCoroutineScope()
     val captureLayer = rememberGraphicsLayer()
 
@@ -204,6 +244,7 @@ fun ThemeSwitchSnapshotHost(
                         return@launch
                     }
 
+                    val beforeThemeKey = themeKeyState.value
                     snapshotBitmap = bitmap
                     activeStyle = style
                     anchorInWindow = anchor
@@ -212,6 +253,14 @@ fun ThemeSwitchSnapshotHost(
 
                     committed = true
                     onCommit()
+
+                    // 先等待 DataStore 写入与状态回推真正到达根部组合，避免仅等固定 2 帧就对着旧画面播空转场。
+                    if (beforeThemeKey !== Unit) {
+                        awaitThemeStateCommit(
+                            beforeKey = beforeThemeKey,
+                            currentKeyFlow = snapshotFlow { themeKeyState.value },
+                        )
+                    }
 
                     // 让新主题与玻璃着色器在静态快照遮罩下完成首帧布局与绘制后再开始揭示。
                     withFrameNanos { }

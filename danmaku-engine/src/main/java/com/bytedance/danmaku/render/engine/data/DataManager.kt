@@ -311,6 +311,41 @@ class DataManager(
         return mMaskQueryList
     }
 
+    /**
+     * Queries items whose `showAtTime` falls inside `[playTime - maxLookBehindMs, playTime)`
+     * so seek / hard-resync immediately populates active in-flight danmakus instead of showing
+     * a blank screen until future items arrive from the screen edge.
+     */
+    @UiThread
+    fun queryActiveBackfill(
+        playTime: Long,
+        maxLookBehindMs: Long,
+        maxCount: Int = 96,
+    ): List<DanmakuData> {
+        if (playTime <= 0L || maxLookBehindMs <= 0L || maxCount <= 0 || mList.isEmpty()) {
+            return emptyList()
+        }
+        val windowStart = (playTime - maxLookBehindMs).coerceAtLeast(0L)
+        val startIndex = lowerBound(windowStart)
+        val endIndex = lowerBound(playTime)
+        if (endIndex <= startIndex) return emptyList()
+        val total = endIndex - startIndex
+        val result = ArrayList<DanmakuData>(minOf(total, maxCount))
+        if (total <= maxCount) {
+            for (index in startIndex until endIndex) {
+                result.add(mList[index])
+            }
+        } else {
+            // 均匀抽样覆盖整个在途时间窗，让左中右屏均有自然分布且不超时。
+            val step = total.toDouble() / maxCount.toDouble()
+            for (slot in 0 until maxCount) {
+                val index = (startIndex + (slot * step).toInt()).coerceIn(startIndex, endIndex - 1)
+                result.add(mList[index])
+            }
+        }
+        return result
+    }
+
     @UiThread
     fun getRemainDanmakuCount(): Int {
         return mList.size - mCurrentIndex + mMasks.size - mMaskIndex

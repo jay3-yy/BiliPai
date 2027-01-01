@@ -54,6 +54,16 @@ interface IRenderLayer {
         addItems(playTime, list.map(createItem))
     }
 
+    /**
+     * Populates items that should already be visible on screen at [playTime] after a seek or
+     * hard resync, preserving natural in-flight positions and collision rules.
+     */
+    fun prefillItems(
+        playTime: Long,
+        list: List<DanmakuData>,
+        createItem: (DanmakuData) -> DrawItem<DanmakuData>,
+    ) {}
+
     fun releaseItem(item: DrawItem<DanmakuData>)
 
     fun typesetting(playTime: Long, isPlaying: Boolean, configChanged: Boolean = false): Int

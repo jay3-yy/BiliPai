@@ -22,6 +22,8 @@ class PlaybackProgressManager internal constructor(
         private const val TAG = "PlaybackProgressManager"
         private const val PREFS_NAME = "video_progress"
         private const val GUEST_SCOPE_PREFIX = "guest:"
+        private const val BANGUMI_SEASON_EP_KEY_PREFIX = "bangumi_season_ep:"
+        private const val BANGUMI_EPISODE_KEY_PREFIX = "bangumi_ep:"
         private const val MIN_PROGRESS_TO_SAVE = 5_000L
         private const val MAX_CACHED_PROGRESS_ENTRIES = 4096
 
@@ -135,6 +137,82 @@ class PlaybackProgressManager internal constructor(
     }
 
     fun getCachedPosition(bvid: String): Long = getCachedPosition(bvid, cid = 0L)
+
+    @Synchronized
+    fun saveBangumiLastEpisode(
+        seasonId: Long,
+        epId: Long,
+        expectedScope: WriteScope? = null,
+    ) {
+        if (seasonId <= 0L || epId <= 0L) return
+        val accountMid = effectiveAccountMid()
+        if (expectedScope != null &&
+            (expectedScope.historyMid != accountMid || expectedScope.session != sessionProvider())
+        ) return
+        val editor = prefs?.edit()
+        val key = buildScopedProgressKey(accountMid, "$BANGUMI_SEASON_EP_KEY_PREFIX$seasonId", 0L)
+        rememberPosition(key, epId)
+        editor?.putLong(key, epId)
+        evictOldestIfNeeded(editor)
+        editor?.apply()
+    }
+
+    fun getBangumiLastEpisode(seasonId: Long): Long {
+        if (seasonId <= 0L) return 0L
+        return getCachedPosition("$BANGUMI_SEASON_EP_KEY_PREFIX$seasonId", cid = 0L)
+    }
+
+    @Synchronized
+    fun saveBangumiEpisodePosition(
+        seasonId: Long,
+        epId: Long,
+        bvid: String,
+        cid: Long,
+        positionMs: Long,
+        durationMs: Long = 0L,
+        expectedScope: WriteScope? = null,
+    ) {
+        if (seasonId > 0L && epId > 0L) {
+            saveBangumiLastEpisode(seasonId, epId, expectedScope)
+        }
+        if (bvid.isNotBlank()) {
+            savePosition(
+                bvid = bvid,
+                cid = cid,
+                positionMs = positionMs,
+                durationMs = durationMs,
+                expectedScope = expectedScope,
+            )
+        }
+        if (epId > 0L) {
+            savePosition(
+                bvid = "$BANGUMI_EPISODE_KEY_PREFIX$epId",
+                cid = 0L,
+                positionMs = positionMs,
+                durationMs = durationMs,
+                expectedScope = expectedScope,
+            )
+        }
+    }
+
+    fun getBangumiEpisodePosition(
+        epId: Long,
+        bvid: String = "",
+        cid: Long = 0L,
+    ): Long {
+        if (bvid.isNotBlank()) {
+            if (cid > 0L) {
+                val cidPos = getCachedPosition(bvid, cid)
+                if (cidPos > 0L) return cidPos
+            }
+            val bvidPos = getCachedPosition(bvid, 0L)
+            if (bvidPos > 0L) return bvidPos
+        }
+        if (epId > 0L) {
+            return getCachedPosition("$BANGUMI_EPISODE_KEY_PREFIX$epId", 0L)
+        }
+        return 0L
+    }
 
     @Synchronized
     fun clearPosition(bvid: String, cid: Long) {

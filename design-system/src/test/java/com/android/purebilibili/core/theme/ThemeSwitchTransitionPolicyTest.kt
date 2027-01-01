@@ -1,8 +1,15 @@
 package com.android.purebilibili.core.theme
 
 import androidx.compose.ui.geometry.Offset
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class ThemeSwitchTransitionPolicyTest {
 
@@ -74,5 +81,69 @@ class ThemeSwitchTransitionPolicyTest {
         assertEquals(1f, resolveSnapshotOverlayAlpha(ThemeSwitchTransitionStyle.RADIAL_REVEAL, 0.8f), 0.001f)
         assertEquals(0f, resolveSnapshotOverlayAlpha(ThemeSwitchTransitionStyle.RADIAL_REVEAL, 1f), 0.001f)
         assertEquals(0f, resolveSnapshotOverlayAlpha(ThemeSwitchTransitionStyle.NONE, 0f), 0.001f)
+    }
+
+    @Test
+    fun `disabled reason distinguishes reduce motion, animations off, and explicit none`() {
+        assertNull(
+            resolveThemeSwitchTransitionDisabledReason(
+                preferred = ThemeSwitchTransitionStyle.NONE,
+                animationsEnabled = false,
+                systemReduceMotion = true,
+            ),
+        )
+        assertEquals(
+            ThemeSwitchTransitionDisabledReason.SYSTEM_REDUCE_MOTION,
+            resolveThemeSwitchTransitionDisabledReason(
+                preferred = ThemeSwitchTransitionStyle.RADIAL_REVEAL,
+                animationsEnabled = false,
+                systemReduceMotion = true,
+            ),
+        )
+        assertEquals(
+            ThemeSwitchTransitionDisabledReason.ANIMATIONS_DISABLED,
+            resolveThemeSwitchTransitionDisabledReason(
+                preferred = ThemeSwitchTransitionStyle.CROSSFADE,
+                animationsEnabled = false,
+                systemReduceMotion = false,
+            ),
+        )
+        assertNull(
+            resolveThemeSwitchTransitionDisabledReason(
+                preferred = ThemeSwitchTransitionStyle.RADIAL_REVEAL,
+                animationsEnabled = true,
+                systemReduceMotion = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `awaitThemeStateCommit waits for delayed state change and times out safely when unchanged`() = runBlocking {
+        val stateFlow = MutableStateFlow<Any>("light")
+        val emitter = launch {
+            delay(40)
+            stateFlow.value = "dark"
+        }
+        val committed = awaitThemeStateCommit(
+            beforeKey = "light",
+            currentKeyFlow = stateFlow,
+            timeoutMs = 300L,
+        )
+        emitter.join()
+        assertTrue(committed)
+
+        val unchanged = awaitThemeStateCommit(
+            beforeKey = "dark",
+            currentKeyFlow = stateFlow,
+            timeoutMs = 40L,
+        )
+        assertFalse(unchanged)
+
+        val skippedWhenUnspecified = awaitThemeStateCommit(
+            beforeKey = Unit,
+            currentKeyFlow = stateFlow,
+            timeoutMs = 300L,
+        )
+        assertFalse(skippedWhenUnspecified)
     }
 }

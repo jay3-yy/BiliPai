@@ -57,6 +57,57 @@ class ScrollLine(controller: DanmakuController,
     }
 
     /**
+     * Places an already-in-flight danmaku directly at its pre-calculated [targetX] for seek
+     * backfill, enforcing non-overlap and catch-up safety against existing items in this line.
+     */
+    fun addPrefilledItem(
+        item: DrawItem<DanmakuData>,
+        targetX: Float,
+        showTimeMs: Long,
+        elapsedRealMs: Long,
+    ): Boolean {
+        if (width <= 0f || targetX + item.width <= 0f || targetX > width) return false
+        val margin = mConfig.scroll.itemMargin
+        val moveTime = mConfig.scroll.moveTime.coerceAtLeast(1L)
+        val remainingMs = (moveTime - elapsedRealMs).coerceAtLeast(0L)
+        val incomingSpeed = getItemSpeed(item)
+        for (index in 0 until mDrawingItems.size) {
+            val existing = mDrawingItems[index]
+            if (existing.isPaused) return false
+            // 1. 当前位置不能重叠或间距不足
+            val overlapsNow = targetX < existing.x + existing.width + margin &&
+                existing.x < targetX + item.width + margin
+            if (overlapsNow) return false
+            // 2. 追及保护：右侧更晚出发的弹幕不能在离开屏幕前追上左侧更早出发的弹幕
+            val existingRemainingMs = (moveTime - existing.showDuration).coerceAtLeast(0L)
+            val overlapHorizonMs = minOf(remainingMs, existingRemainingMs)
+            val existingSpeed = getItemSpeed(existing)
+            if (targetX > existing.x) {
+                val gapNow = targetX - (existing.x + existing.width)
+                if (incomingSpeed > existingSpeed &&
+                    gapNow - (incomingSpeed - existingSpeed) * overlapHorizonMs < margin
+                ) {
+                    return false
+                }
+            } else {
+                val gapNow = existing.x - (targetX + item.width)
+                if (existingSpeed > incomingSpeed &&
+                    gapNow - (existingSpeed - incomingSpeed) * overlapHorizonMs < margin
+                ) {
+                    return false
+                }
+            }
+        }
+        item.x = targetX
+        item.y = this.y
+        item.showTime = showTimeMs
+        item.showDuration = elapsedRealMs
+        beginItemTiming(item)
+        mDrawingItems.add(item)
+        return true
+    }
+
+    /**
      * Do the typesetting work
      * @param isPlaying move item forward if is playing
      * @param configChanged need to re-measure and re-layout items if config changed

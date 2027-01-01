@@ -20,12 +20,15 @@ object AppTypographyTokens {
  */
 object FeedContentTextRoles {
 
-    /** 紧凑卡片标题：行高 1.38。 */
-    fun titleCompact(base: TextStyle): TextStyle =
-        base.copy(lineHeight = base.fontSize * 1.38f)
+    /** 紧凑卡片标题：Medium 字重（高于作者与统计信息）、行高 1.38。 */
+    fun titleCompact(base: TextStyle): TextStyle = base.copy(
+        fontWeight = FontWeight.Medium,
+        lineHeight = base.fontSize * 1.38f,
+    )
 
-    /** 横向卡片标题：行高 1.42、字距 0.3。 */
+    /** 横向卡片标题：Medium 字重、行高 1.42、字距 0.3。 */
     fun titleStandard(base: TextStyle): TextStyle = base.copy(
+        fontWeight = FontWeight.Medium,
         lineHeight = base.fontSize * 1.42f,
         letterSpacing = 0.3.sp,
     )
@@ -36,12 +39,15 @@ object FeedContentTextRoles {
         lineHeight = base.fontSize * 1.38f,
     )
 
-    /** UP 主名称：行高 1.5。 */
-    fun author(base: TextStyle): TextStyle =
-        base.copy(lineHeight = base.fontSize * 1.5f)
+    /** UP 主名称：常规字重（低于标题）、行高 1.5。 */
+    fun author(base: TextStyle): TextStyle = base.copy(
+        fontWeight = FontWeight.Normal,
+        lineHeight = base.fontSize * 1.5f,
+    )
 
-    /** 统计数：tabular 数字。 */
+    /** 统计数：常规字重 + tabular 数字。 */
     fun statistic(base: TextStyle): TextStyle = base.copy(
+        fontWeight = FontWeight.Normal,
         fontFeatureSettings = AppTypographyTokens.TabularNumerals,
     )
 

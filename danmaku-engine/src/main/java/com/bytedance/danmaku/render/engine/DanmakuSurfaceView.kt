@@ -391,7 +391,14 @@ internal class DanmakuSurfaceView @JvmOverloads constructor(
 
     override fun onDetachedFromWindow() {
         hostVisible = false
+        surfaceReady = false
         removeCallbacks(syncPlaybackAnchorOnMain)
+        // 先获取 surfaceLock 屏障，确保渲染线程正在进行的 lockHardwareCanvas/unlockCanvasAndPost
+        // 在父窗口继续执行 SurfaceView.releaseSurfaces -> HardwareRenderer.destroy 前彻底完成。
+        synchronized(surfaceLock) {
+            surfaceReady = false
+        }
+        cancelRenderFrames()
         stopRenderThread()
         super.onDetachedFromWindow()
     }

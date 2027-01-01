@@ -259,7 +259,10 @@ internal class ByteDanceDanmakuEngine(
         controller.pause()
         controller.clear()
         controller.start(currentPositionMs)
-        if (!shouldResume) controller.pause()
+        if (!shouldResume) {
+            controller.pause()
+            controller.invalidateView()
+        }
     }
 
     override fun synchronizeTo(positionMs: Long) {

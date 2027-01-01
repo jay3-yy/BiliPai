@@ -61,6 +61,39 @@ internal class ReverseScrollLayer : IRenderLayer, ITouchDelegate, ConfigChangeLi
         createItem: (DanmakuData) -> DrawItem<DanmakuData>,
     ) = buffer.addData(playTime, list, createItem)
 
+    override fun prefillItems(
+        playTime: Long,
+        list: List<DanmakuData>,
+        createItem: (DanmakuData) -> DrawItem<DanmakuData>,
+    ) {
+        if (width <= 0 || lines.isEmpty() || list.isEmpty()) return
+        val moveTime = config.scroll.moveTime
+        if (moveTime <= 0L) return
+        val playSpeed = config.common.playSpeed.coerceAtLeast(1)
+        val viewportWidth = width.toFloat()
+        for (data in list) {
+            if (!data.isVisible) continue
+            val videoElapsedMs = playTime - data.showAtTime
+            if (videoElapsedMs <= 0L) continue
+            val elapsedRealMs = videoElapsedMs * 100L / playSpeed
+            if (elapsedRealMs <= 0L || elapsedRealMs >= moveTime) continue
+            val item = createItem(data)
+            val speed = (item.width + viewportWidth) / moveTime.toFloat()
+            val targetX = -item.width + speed * elapsedRealMs
+            var placed = false
+            for (index in 0 until lines.size) {
+                if (lines[index].addPrefilledItem(item, targetX, data.showAtTime, elapsedRealMs)) {
+                    controller.dispatchEventIfObserved(EVENT_DANMAKU_SHOW, item.data)
+                    placed = true
+                    break
+                }
+            }
+            if (!placed) {
+                cachePool.release(item)
+            }
+        }
+    }
+
     override fun releaseItem(item: DrawItem<DanmakuData>) {
         controller.dispatchEventIfObserved(EVENT_DANMAKU_DISMISS, item.data)
         cachePool.release(item)
@@ -189,6 +222,30 @@ private class ReverseScrollLine(
         item.x = -item.width
         item.y = y
         item.showTime = playTime
+        beginItemTiming(item)
+        mDrawingItems += item
+        return true
+    }
+
+    fun addPrefilledItem(
+        item: DrawItem<DanmakuData>,
+        targetX: Float,
+        showTimeMs: Long,
+        elapsedRealMs: Long,
+    ): Boolean {
+        if (width <= 0f || targetX >= width || targetX + item.width <= 0f) return false
+        val margin = mConfig.scroll.itemMargin
+        for (index in 0 until mDrawingItems.size) {
+            val existing = mDrawingItems[index]
+            if (existing.isPaused) return false
+            val overlapsNow = targetX < existing.x + existing.width + margin &&
+                existing.x < targetX + item.width + margin
+            if (overlapsNow) return false
+        }
+        item.x = targetX
+        item.y = y
+        item.showTime = showTimeMs
+        item.showDuration = elapsedRealMs
         beginItemTiming(item)
         mDrawingItems += item
         return true

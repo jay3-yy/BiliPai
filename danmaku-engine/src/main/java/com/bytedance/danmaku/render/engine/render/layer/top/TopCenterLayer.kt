@@ -82,6 +82,33 @@ class TopCenterLayer : IRenderLayer, ITouchDelegate, ConfigChangeListener {
         createItem: (DanmakuData) -> DrawItem<DanmakuData>,
     ) = mBuffer.addData(playTime, list, createItem)
 
+    override fun prefillItems(
+        playTime: Long,
+        list: List<DanmakuData>,
+        createItem: (DanmakuData) -> DrawItem<DanmakuData>,
+    ) {
+        if (mWidth <= 0 || mLines.isEmpty() || list.isEmpty() || !mConfig.common.topVisible) return
+        val maxDuration = mConfig.top.showTimeMax
+        if (maxDuration <= 0L) return
+        val playSpeed = mConfig.common.playSpeed.coerceAtLeast(1)
+        // 优先保留离目标时间点最近的顶部弹幕。
+        for (index in list.lastIndex downTo 0) {
+            val data = list[index]
+            if (!data.isVisible) continue
+            val videoElapsedMs = playTime - data.showAtTime
+            if (videoElapsedMs <= 0L) continue
+            val elapsedRealMs = videoElapsedMs * 100L / playSpeed
+            if (elapsedRealMs <= 0L || elapsedRealMs >= maxDuration) continue
+            val emptyLine = mLines.firstOrNull { it.getPreDrawItems().isEmpty() } ?: break
+            val item = createItem(data)
+            if (emptyLine.addPrefilledItem(item, data.showAtTime, elapsedRealMs)) {
+                mController.dispatchEventIfObserved(EVENT_DANMAKU_SHOW, item.data)
+            } else {
+                mCachePool.release(item)
+            }
+        }
+    }
+
     override fun releaseItem(item: DrawItem<DanmakuData>) {
         mController.dispatchEventIfObserved(EVENT_DANMAKU_DISMISS, item.data)
         mCachePool.release(item)

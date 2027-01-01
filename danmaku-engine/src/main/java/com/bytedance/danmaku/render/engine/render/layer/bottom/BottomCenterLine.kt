@@ -52,6 +52,23 @@ class BottomCenterLine(controller: DanmakuController,
         return true
     }
 
+    fun addPrefilledItem(
+        item: DrawItem<DanmakuData>,
+        showTimeMs: Long,
+        elapsedRealMs: Long,
+    ): Boolean {
+        if (width <= 0f || mDrawingItems.isNotEmpty() || elapsedRealMs >= mConfig.bottom.showTimeMax) {
+            return false
+        }
+        item.x = (width - item.width) / 2
+        item.y = this.y
+        item.showTime = showTimeMs
+        item.showDuration = elapsedRealMs
+        beginItemTiming(item)
+        mDrawingItems.add(item)
+        return true
+    }
+
     /**
      * Return the duration the item has been showed. The longer the duration, the easier it is
      * to be replaced by new item. If there is no item showing, return the [Long.MAX_VALUE]

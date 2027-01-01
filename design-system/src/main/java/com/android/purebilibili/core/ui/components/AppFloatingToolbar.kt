@@ -61,7 +61,10 @@ fun AppFloatingToolbar(
     if (LocalAppUiStyle.current == AppUiStyle.MIUIX) {
         FloatingToolbar(modifier = modifier, outSidePadding = PaddingValues()) {
             Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                modifier = Modifier
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 content = content,
             )
