@@ -32558,7 +32558,7 @@ SPLcom/android/purebilibili/core/theme/WallpaperColorCompatibilityKt;->access$se
 SPLcom/android/purebilibili/core/theme/WallpaperColorCompatibilityKt;->getLocalWallpaperColorCompatibility()Landroidx/compose/runtime/ProvidableCompositionLocal;
 SPLcom/android/purebilibili/core/theme/WallpaperColorCompatibilityKt;->readWallpaperColors(Landroid/content/Context;)Lcom/android/purebilibili/core/theme/WallpaperColorCompatibility;
 SPLcom/android/purebilibili/core/theme/WallpaperColorCompatibilityKt;->rememberWallpaperColorCompatibility(ZILandroidx/compose/runtime/Composer;I)Landroidx/compose/runtime/State;
-SPLcom/android/purebilibili/core/theme/WallpaperColorCompatibilityKt;->shouldUseWallpaperColorFallback(IILjava/lang/String;)Z
+SPLcom/android/purebilibili/core/theme/WallpaperColorCompatibilityKt;->shouldUseWallpaperColorFallback(IILjava/lang/String;Ljava/lang/Integer;)Z
 SPLcom/android/purebilibili/core/theme/WallpaperPaletteOverridePolicyKt;->applyWallpaperPaletteOverrides(Landroidx/compose/material3/ColorScheme;Lcom/android/purebilibili/core/store/WallpaperPaletteOverrides;Lcom/android/purebilibili/feature/settings/Md3ColorSource;Z)Landroidx/compose/material3/ColorScheme;
 SPLcom/android/purebilibili/core/ui/AdaptiveChromeKt$$ExternalSyntheticLambda0;-><init>()V
 SPLcom/android/purebilibili/core/ui/AdaptiveChromeKt$$ExternalSyntheticLambda11;-><init>()V
