@@ -4,6 +4,7 @@ import android.content.res.Configuration
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.unit.Density
@@ -18,11 +19,13 @@ import com.android.purebilibili.core.ui.LocalCommentReplyPreviewVisible
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.platform.app.InstrumentationRegistry
@@ -57,6 +60,87 @@ class ReplyMenuUiRegressionTest {
         rule.onNodeWithText("测试评论正文").performTouchInput { longClick() }
         rule.onNodeWithText(label(R.string.vp_cmt_act_check_fraud)).assertExists()
         threeDotOnlyActions().forEach { it.assertDoesNotExist() }
+    }
+
+    @Test
+    fun tappingNicknameOpensAuthorWithoutFiringCommentOrThreadClick() {
+        val avatars = mutableListOf<String>()
+        var commentClicks = 0
+        var threadClicks = 0
+        showComment(
+            onAvatarClick = { avatars += it },
+            onClick = { commentClicks++ },
+            onSubClick = { _, _ -> threadClicks++ },
+        )
+
+        rule.onNodeWithText("测试作者", useUnmergedTree = true).performTouchInput { click() }
+
+        rule.runOnIdle {
+            assertEquals(listOf("123"), avatars)
+            assertEquals(0, commentClicks)
+            assertEquals(0, threadClicks)
+        }
+    }
+
+    @Test
+    fun tappingNicknameWithInvalidMidDoesNotNavigateOrOpenRow() {
+        val avatars = mutableListOf<String>()
+        var commentClicks = 0
+        var threadClicks = 0
+        showComment(
+            item = ReplyItem(
+                rpid = 43L,
+                mid = 0L,
+                member = ReplyMember(mid = "invalid", uname = "无效作者"),
+                content = ReplyContent(message = "测试评论正文"),
+            ),
+            onAvatarClick = { avatars += it },
+            onClick = { commentClicks++ },
+            onSubClick = { _, _ -> threadClicks++ },
+        )
+
+        rule.onNodeWithText("无效作者", useUnmergedTree = true).performTouchInput { click() }
+
+        rule.runOnIdle {
+            assertTrue(avatars.isEmpty())
+            assertEquals(0, commentClicks)
+            assertEquals(0, threadClicks)
+        }
+    }
+
+    @Test
+    fun longPressOnNicknameKeepsCommentActionsMenu() {
+        showComment()
+        rule.onNodeWithText("测试作者", useUnmergedTree = true).performTouchInput { longClick() }
+        rule.onNodeWithText(label(R.string.vp_cmt_act_check_fraud)).assertExists()
+        threeDotOnlyActions().forEach { it.assertDoesNotExist() }
+    }
+
+    @Test
+    fun tappingAvatarStillOpensAuthorWithoutFiringCommentOrThreadClick() {
+        val avatars = mutableListOf<String>()
+        var commentClicks = 0
+        var threadClicks = 0
+        showComment(
+            onAvatarClick = { avatars += it },
+            onClick = { commentClicks++ },
+            onSubClick = { _, _ -> threadClicks++ },
+        )
+        val policy = resolveReplyItemLayoutPolicy()
+        val avatarCenter = with(rule.density) {
+            Offset(
+                x = (policy.horizontalPaddingDp.dp + policy.avatarSizeDp.dp / 2).toPx(),
+                y = (ReplyItemTopPadding + policy.avatarSizeDp.dp / 2).toPx(),
+            )
+        }
+
+        rule.onRoot().performTouchInput { click(avatarCenter) }
+
+        rule.runOnIdle {
+            assertEquals(listOf("123"), avatars)
+            assertEquals(0, commentClicks)
+            assertEquals(0, threadClicks)
+        }
     }
 
     @Test
@@ -204,6 +288,15 @@ class ReplyMenuUiRegressionTest {
         onDelete: (() -> Unit)? = null,
         onLike: (() -> Unit)? = null,
         onHate: (() -> Unit)? = null,
+        item: ReplyItem = ReplyItem(
+            rpid = 42L,
+            mid = 123L,
+            member = ReplyMember(mid = "123", uname = "测试作者"),
+            content = ReplyContent(message = "测试评论正文"),
+        ),
+        onClick: () -> Unit = {},
+        onSubClick: (ReplyItem, Long) -> Unit = { _, _ -> },
+        onAvatarClick: (String) -> Unit = {},
     ) {
         rule.setContent {
             MaterialTheme {
@@ -218,16 +311,11 @@ class ReplyMenuUiRegressionTest {
                         onDeleteClick = onDelete,
                         onLikeClick = onLike,
                         onHateClick = onHate,
-                        item = ReplyItem(
-                            rpid = 42L,
-                            mid = 123L,
-                            member = ReplyMember(mid = "123", uname = "测试作者"),
-                            content = ReplyContent(message = "测试评论正文"),
-                        ),
-                        onClick = {},
-                        onSubClick = { _, _ -> },
+                        item = item,
+                        onClick = onClick,
+                        onSubClick = onSubClick,
                         onCheckFraudClick = {},
-                        onAvatarClick = {},
+                        onAvatarClick = onAvatarClick,
                     )
                 }
             }
