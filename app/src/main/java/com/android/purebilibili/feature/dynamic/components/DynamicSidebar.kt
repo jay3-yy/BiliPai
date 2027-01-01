@@ -614,7 +614,7 @@ fun SidebarUserItem(
                     },
                     onLongClick = if (glassMenuAvailable || !menu.canHide) null else ({ showMenu = true })
                 )
-                .padding(vertical = AppSpacingTokens.Small) // 内部间距
+                .padding(vertical = AppSpacingTokens.ExtraSmall) // 内部间距
                 .graphicsLayer { alpha = animatedAlpha }
         ) {
             DynamicUserAvatarWithLiveBadge(
@@ -625,7 +625,7 @@ fun SidebarUserItem(
                     {
                         AppText(
                             text = displayName,
-                            fontSize = MaterialTheme.typography.labelSmall.fontSize,
+                            style = MaterialTheme.typography.labelSmall,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                             color = when {
                                 isSelected -> accentColor

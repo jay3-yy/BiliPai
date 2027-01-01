@@ -44,13 +44,16 @@ internal fun isManualWallpaperSeedCurrent(currentId: Int, savedId: Int?): Boolea
     private set
 
 /** A large hue mismatch is a compatibility heuristic, not proof that an overlay is stale.
- * Respect explicit preset palettes. Only wallpaper-selected palettes may use this fallback. */
+ * Respect explicit preset palettes. Only home_wallpaper's primary palette (color_index 0) may
+ * use this fallback: secondary/tertiary indexes and unknown metadata can be intentionally far
+ * from WallpaperColors.primaryColor, so they cannot prove the system palette is stale. */
 internal fun shouldUseWallpaperColorFallback(
     wallpaperArgb: Int,
     systemArgb: Int,
     colorSource: String?,
+    colorIndex: Int?,
 ): Boolean {
-    if (colorSource != "home_wallpaper") return false
+    if (colorSource != "home_wallpaper" || colorIndex != 0) return false
     val wallpaper = Hct.fromInt(wallpaperArgb)
     val system = Hct.fromInt(systemArgb)
     val distance = abs(wallpaper.hue - system.hue)
@@ -69,12 +72,13 @@ private fun readWallpaperColors(context: Context): WallpaperColorCompatibility {
     val candidates = listOfNotNull(colors.primaryColor, colors.secondaryColor, colors.tertiaryColor)
     val seed = if (Hct.fromInt(primary).chroma >= 12) primary else
         candidates.maxByOrNull { Hct.fromInt(it.toArgb()).chroma }?.toArgb() ?: primary
-    val colorSource = runCatching {
+    val metadata = runCatching {
         JSONObject(Settings.Secure.getString(context.contentResolver, "theme_customization_overlay_packages") ?: "{}")
-            .optString("android.theme.customization.color_source")
     }.getOrNull()
+    val colorSource = metadata?.optString("android.theme.customization.color_source")
+    val colorIndex = metadata?.optString("android.theme.customization.color_index")?.toIntOrNull()
     val useFallback = shouldUseWallpaperColorFallback(
-        seed, context.getColor(android.R.color.system_accent1_500), colorSource,
+        seed, context.getColor(android.R.color.system_accent1_500), colorSource, colorIndex,
     )
     return WallpaperColorCompatibility(id, if (useFallback) Color(seed) else null, true)
 }
