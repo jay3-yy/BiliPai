@@ -655,6 +655,36 @@ internal fun resolveSearchTypeTabLayoutSpec(widthDp: Int): SearchTypeTabLayoutSp
     }
 }
 
+// 底栏在搜索页再次点搜索只发起一次性编辑聚焦；初次进入由 startup autofocus 负责。
+@Composable
+internal fun SearchEditRequestFocusEffect(
+    editRequestKey: Int,
+    windowInteractive: () -> Boolean,
+    startupSettled: () -> Boolean,
+    focusRequester: androidx.compose.ui.focus.FocusRequester,
+) {
+    val keyboardController = LocalSoftwareKeyboardController.current
+    // 首次组合已有的 key 属于进入本页的启动/导航事件，不是重新编辑请求。
+    var handledKey by remember { mutableIntStateOf(editRequestKey) }
+    val interactive = windowInteractive()
+    val settled = startupSettled()
+    LaunchedEffect(editRequestKey, interactive, settled) {
+        if (editRequestKey <= handledKey || !interactive || !settled) {
+            return@LaunchedEffect
+        }
+        androidx.compose.runtime.withFrameNanos { }
+        // 等待帧期间状态可能已变：恢复后重读实时状态，已失焦就不消费请求。
+        if (!windowInteractive() || !startupSettled()) {
+            return@LaunchedEffect
+        }
+        if (runCatching { focusRequester.requestFocus() }.getOrDefault(false)) {
+            // 聚焦成功才算消费；等待帧期间失焦取消后恢复交互仍会补上这次请求。
+            handledKey = editRequestKey
+            keyboardController?.show()
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class, ExperimentalSharedTransitionApi::class)
 @Composable
 fun SearchScreen(
@@ -679,6 +709,7 @@ fun SearchScreen(
     entryMotionSource: SearchEntryMotionSource = SearchEntryMotionSource.NONE,
     entryMotionKey: Int = 0,
     onEntryMotionConsumed: (Int) -> Unit = {},
+    editRequestKey: Int = 0,
     isReturningFromVideoDetail: Boolean = false,
     isQuickReturningFromVideoDetail: Boolean = false,
     onVideoDetailReturnAnimationConsumed: () -> Unit = {},
@@ -709,8 +740,13 @@ fun SearchScreen(
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
-    val searchWindowInteractive = backEnabled && LocalWindowInfo.current.isWindowFocused &&
-        lifecycleState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+    val windowInfo = LocalWindowInfo.current
+    // 实时读取窗口/生命周期状态；等待帧恢复后不能依赖重组后的旧布尔值。
+    val searchWindowInteractiveProvider = {
+        backEnabled && windowInfo.isWindowFocused &&
+            lifecycleState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+    }
+    val searchWindowInteractive = searchWindowInteractiveProvider()
     var restoreVisibleSearchIme by rememberSaveable { mutableStateOf(false) }
     var pendingSearchImeRestore by remember { mutableStateOf(restoreVisibleSearchIme) }
     val configuration = LocalConfiguration.current
@@ -1295,6 +1331,12 @@ fun SearchScreen(
         if (searchFocusRequester.requestFocus()) keyboardController?.show()
         pendingSearchImeRestore = false
     }
+    SearchEditRequestFocusEffect(
+        editRequestKey = editRequestKey,
+        windowInteractive = searchWindowInteractiveProvider,
+        startupSettled = { startupSettled },
+        focusRequester = searchFocusRequester,
+    )
 
     //  [埋点] 页面浏览追踪
     LaunchedEffect(Unit) {

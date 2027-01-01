@@ -4,7 +4,9 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.PlatformTextInputInterceptor
 import androidx.compose.ui.test.hasSetTextAction
@@ -160,5 +162,176 @@ class SearchInputUiTest {
             assertNull(state.composition)
             assertEquals(1, sessionStarts)
         }
+    }
+
+    @Test
+    fun editRequestKeyFocusesOnceAfterInitialEntryAndKeepsExistingText() {
+        val state = TextFieldState(initialText = "动画")
+        val requestKey = mutableIntStateOf(1)
+        val windowInteractive = mutableStateOf(true)
+        val focusRequester = FocusRequester()
+        var sessionStarts = 0
+        lateinit var focusManager: FocusManager
+        val interceptor = PlatformTextInputInterceptor { _, _ ->
+            sessionStarts++
+            awaitCancellation()
+        }
+        rule.setContent {
+            focusManager = LocalFocusManager.current
+            MaterialTheme {
+                InterceptPlatformTextInput(interceptor) {
+                    SearchTopBar(
+                        textFieldState = state,
+                        onBack = {},
+                        onSearch = {},
+                        onClearQuery = {},
+                        focusRequester = focusRequester,
+                        autoFocusEnabled = false,
+                    )
+                    SearchEditRequestFocusEffect(
+                        editRequestKey = requestKey.intValue,
+                        windowInteractive = { windowInteractive.value },
+                        startupSettled = { true },
+                        focusRequester = focusRequester,
+                    )
+                }
+            }
+        }
+        rule.waitForIdle()
+        rule.onNode(hasSetTextAction()).assertIsNotFocused()
+        rule.runOnIdle { assertEquals(0, sessionStarts) }
+        rule.runOnIdle { requestKey.intValue = 2 }
+        rule.waitUntil { sessionStarts == 1 }
+        rule.onNode(hasSetTextAction()).assertIsFocused()
+        rule.runOnIdle {
+            focusManager.clearFocus(force = true)
+            windowInteractive.value = false
+        }
+        rule.runOnIdle { windowInteractive.value = true }
+        rule.onNode(hasSetTextAction()).assertIsNotFocused()
+        rule.runOnIdle {
+            assertEquals(1, sessionStarts)
+            assertEquals("动画", state.text.toString())
+            requestKey.intValue = 3
+        }
+        rule.waitUntil { sessionStarts == 2 }
+        rule.onNode(hasSetTextAction()).assertIsFocused()
+        rule.runOnIdle { assertEquals("动画", state.text.toString()) }
+    }
+
+    @Test
+    fun editRequestKeyWaitsForInteractiveWindowAndConsumesOnce() {
+        val state = TextFieldState(initialText = "保留")
+        val requestKey = mutableIntStateOf(1)
+        val windowInteractive = mutableStateOf(false)
+        val focusRequester = FocusRequester()
+        var sessionStarts = 0
+        lateinit var focusManager: FocusManager
+        val interceptor = PlatformTextInputInterceptor { _, _ ->
+            sessionStarts++
+            awaitCancellation()
+        }
+        rule.setContent {
+            focusManager = LocalFocusManager.current
+            MaterialTheme {
+                InterceptPlatformTextInput(interceptor) {
+                    SearchTopBar(
+                        textFieldState = state,
+                        onBack = {},
+                        onSearch = {},
+                        onClearQuery = {},
+                        focusRequester = focusRequester,
+                        autoFocusEnabled = false,
+                    )
+                    SearchEditRequestFocusEffect(
+                        editRequestKey = requestKey.intValue,
+                        windowInteractive = { windowInteractive.value },
+                        startupSettled = { true },
+                        focusRequester = focusRequester,
+                    )
+                }
+            }
+        }
+        rule.waitForIdle()
+        rule.runOnIdle { requestKey.intValue = 2 }
+        rule.waitForIdle()
+        rule.onNode(hasSetTextAction()).assertIsNotFocused()
+        rule.runOnIdle { assertEquals(0, sessionStarts) }
+        rule.runOnIdle { windowInteractive.value = true }
+        rule.waitUntil { sessionStarts == 1 }
+        rule.onNode(hasSetTextAction()).assertIsFocused()
+        rule.runOnIdle {
+            focusManager.clearFocus(force = true)
+            windowInteractive.value = false
+        }
+        rule.runOnIdle { windowInteractive.value = true }
+        rule.onNode(hasSetTextAction()).assertIsNotFocused()
+        rule.runOnIdle {
+            assertEquals(1, sessionStarts)
+            assertEquals("保留", state.text.toString())
+        }
+    }
+
+    @Test
+    fun pendingEditRequestSurvivesWindowLossDuringFocusFrame() {
+        val state = TextFieldState(initialText = "动画")
+        val requestKey = mutableIntStateOf(1)
+        val windowInteractive = mutableStateOf(true)
+        val focusRequester = FocusRequester()
+        var sessionStarts = 0
+        lateinit var focusManager: FocusManager
+        val interceptor = PlatformTextInputInterceptor { _, _ ->
+            sessionStarts++
+            awaitCancellation()
+        }
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            focusManager = LocalFocusManager.current
+            MaterialTheme {
+                InterceptPlatformTextInput(interceptor) {
+                    SearchTopBar(
+                        textFieldState = state,
+                        onBack = {},
+                        onSearch = {},
+                        onClearQuery = {},
+                        focusRequester = focusRequester,
+                        autoFocusEnabled = false,
+                    )
+                    SearchEditRequestFocusEffect(
+                        editRequestKey = requestKey.intValue,
+                        windowInteractive = { windowInteractive.value },
+                        startupSettled = { true },
+                        focusRequester = focusRequester,
+                    )
+                }
+            }
+        }
+        rule.mainClock.advanceTimeByFrame()
+        rule.runOnIdle { requestKey.intValue = 2 }
+        // 启动 effect 并让它停在等待帧上。
+        rule.mainClock.advanceTimeByFrame()
+        // 等待帧内窗口失焦：effect 被取消，但请求尚未消费。
+        rule.runOnIdle { windowInteractive.value = false }
+        rule.mainClock.advanceTimeByFrame()
+        rule.onNode(hasSetTextAction()).assertIsNotFocused()
+        rule.runOnIdle { assertEquals(0, sessionStarts) }
+        // 恢复交互必须补上这次请求且只消费一次。
+        rule.runOnIdle { windowInteractive.value = true }
+        repeat(4) { rule.mainClock.advanceTimeByFrame() }
+        rule.onNode(hasSetTextAction()).assertIsFocused()
+        rule.runOnIdle {
+            assertEquals(1, sessionStarts)
+            assertEquals("动画", state.text.toString())
+        }
+        // 已消费的请求不会因之后普通生命周期恢复再次抢焦点。
+        rule.runOnIdle {
+            focusManager.clearFocus(force = true)
+            windowInteractive.value = false
+        }
+        rule.mainClock.advanceTimeByFrame()
+        rule.runOnIdle { windowInteractive.value = true }
+        repeat(3) { rule.mainClock.advanceTimeByFrame() }
+        rule.onNode(hasSetTextAction()).assertIsNotFocused()
+        rule.runOnIdle { assertEquals(1, sessionStarts) }
     }
 }

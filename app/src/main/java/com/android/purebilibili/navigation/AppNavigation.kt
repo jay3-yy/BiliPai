@@ -1959,11 +1959,12 @@ fun AppNavigation(
             }
         }
         fun requestSearchFromBottomBar() {
-            if (isSearchInBottomBar && currentNavigation3Key is BiliPaiNavKey.Search) {
+            // 每次点击都是显式编辑请求；已在搜索页时交给 SearchScreen 消费，不重压路由/转场。
+            bottomBarSearchLaunchKey += 1
+            if (currentNavigation3Key is BiliPaiNavKey.Search) {
                 return
             }
             // 「底栏搜索联想」只控制胶囊上方的联想框，不改变胶囊展开与提交跳转。
-            bottomBarSearchLaunchKey += 1
             navigateToSearchFromBottomBar()
         }
         fun navigateToPortraitStoryInNavigation3(
@@ -4305,6 +4306,7 @@ fun AppNavigation(
                                 onInitialKeywordConsumed = consumeInitialSearchKeyword,
                                 entryMotionSource = searchEntryMotionSource,
                                 entryMotionKey = searchEntryMotionKey,
+                                editRequestKey = bottomBarSearchLaunchKey,
                                 onEntryMotionConsumed = { consumedKey ->
                                     if (consumedKey == searchEntryMotionKey) {
                                         searchEntryMotionSource = SearchEntryMotionSource.NONE
