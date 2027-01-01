@@ -36,6 +36,7 @@ open class DanmakuItem {
     var vipGradualColors: IntArray? = null
     var duplicateCount: Int = 0
     var isSelf: Boolean = false
+    var isLocalPreview: Boolean = false
     var isUpOwner: Boolean = false
     var bitmap: Bitmap? = null
     var bitmapWidth: Float = 0f
@@ -64,6 +65,7 @@ open class DanmakuItem {
         target.vipGradualColors = vipGradualColors?.copyOf()
         target.duplicateCount = duplicateCount
         target.isSelf = isSelf
+        target.isLocalPreview = isLocalPreview
         target.isUpOwner = isUpOwner
         target.bitmap = bitmap
         target.bitmapWidth = bitmapWidth

@@ -157,8 +157,10 @@ internal fun AppListScrollBar(
                 if (event.type == PointerEventType.Exit) {
                     hovered = false
                 } else {
-                    event.changes.firstOrNull { it.type == PointerType.Mouse }?.let { mouse ->
-                        val (x, y) = mouse.position
+                    event.changes.firstOrNull {
+                        it.type == PointerType.Mouse || it.type == PointerType.Stylus
+                    }?.let { pointerChange ->
+                        val (x, y) = pointerChange.position
                         hovered = x >= 0f && x < bounds.width && y >= 0f && y < bounds.height
                     }
                 }

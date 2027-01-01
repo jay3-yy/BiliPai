@@ -133,6 +133,7 @@ class DanmakuController(private var mDanmakuView: View): ConfigChangeListener, I
         synchronized(renderLock) {
             if (layerType == LAYER_TYPE_UNDEFINE) {
                 pendingPrefillPlayTimeMs = -1L
+                mDataManager.clearPausedPreviews()
             }
             mRenderEngine.clear(layerType)
         }
@@ -455,6 +456,9 @@ class DanmakuController(private var mDanmakuView: View): ConfigChangeListener, I
                     mProfiler.profilerDrawTimeCost(canvas, t0, t1, t2, t3, t4)
                 }
             } else {
+                if (mRenderEngine.hasValidLayoutSize) {
+                    mRenderEngine.addItems(playTime, mDataManager.queryPausedPreviews())
+                }
                 mRenderEngine.typesetting(playTime, false)
                 mRenderEngine.draw(canvas, contentAlpha)
             }

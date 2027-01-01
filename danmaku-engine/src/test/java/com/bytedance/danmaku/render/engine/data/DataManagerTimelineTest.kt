@@ -9,6 +9,51 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class DataManagerTimelineTest {
+    private fun preview(time: Long) = object : DanmakuData() {
+        override val isLocalPreview = true
+        init { showAtTime = time; layerType = LAYER_TYPE_SCROLL }
+    }
+
+    @Test
+    fun `paused frame drains only pending previews once without advancing the timeline`() {
+        val data = DataManager(DanmakuConfig(), clockMs = { 0L })
+        val ordinary = text(1_000)
+        val local = preview(1_000)
+        data.setData(listOf(ordinary))
+        data.onPlay(1_000)
+        data.onPause()
+        data.addFakeData(local)
+        assertEquals(listOf(local), data.queryPausedPreviews().toList())
+        assertTrue(data.queryPausedPreviews().isEmpty())
+        data.onPlay(1_000)
+        assertEquals(listOf(ordinary), data.queryDanmaku().toList())
+    }
+
+    @Test
+    fun `rebuild at paused playhead restores local sends once and permits later replay`() {
+        val data = DataManager(DanmakuConfig(), clockMs = { 0L })
+        val ordinary = text(0)
+        val first = preview(0)
+        val second = preview(0)
+        data.addFakeData(preview(0))
+        data.setData(listOf(first, ordinary, second, preview(500)))
+        assertEquals(listOf(first, second), data.queryPausedPreviews().toList())
+        assertTrue(data.queryPausedPreviews().isEmpty())
+        data.onPlay(0)
+        assertEquals(listOf(ordinary), data.queryDanmaku().toList())
+        data.clearPausedPreviews()
+        data.seekTo(0)
+        assertEquals(listOf(first, ordinary, second), data.queryDanmaku().toList())
+    }
+
+    @Test
+    fun `replacing content drops pending previews from the previous video`() {
+        val data = DataManager(DanmakuConfig(), clockMs = { 0L })
+        data.addFakeData(preview(0))
+        data.setData(listOf(text(0)))
+        assertTrue(data.queryPausedPreviews().isEmpty())
+    }
+
     private fun text(time: Long) = object : DanmakuData() {
         init { showAtTime = time; layerType = LAYER_TYPE_SCROLL }
     }

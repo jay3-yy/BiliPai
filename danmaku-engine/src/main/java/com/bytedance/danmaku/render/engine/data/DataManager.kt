@@ -52,12 +52,13 @@ class DataManager(
     private val mList = ArrayList<DanmakuData>()
     private val mQueryList = ArrayList<DanmakuData>()
     /**
-     * Fake items will be added to the return list in [queryDanmaku] immediately.
+     * The next playing or paused frame drains these items exactly once.
      * Even so, there is no guarantee that them will be displayed 100%,
      * as the render layers will discard data when the amount of data is too large.
      * See [LayerBuffer]
      */
     private val mFakeList = ArrayList<DanmakuData>()
+    private val pausedPreviews = HashSet<DanmakuData>()
     private val mMaskQueryList = ArrayList<DanmakuData>()
     private val mMasks = ArrayList<DanmakuData>()
     private var mMaskIndex = 0
@@ -117,6 +118,7 @@ class DataManager(
     fun setData(dataList: List<DanmakuData>) {
         // A replacement timeline owns replay, including any locally cached sends.
         mFakeList.clear()
+        pausedPreviews.clear()
         mList.clear()
         mMasks.clear()
         for (item in dataList) {
@@ -280,6 +282,26 @@ class DataManager(
         mStartPlayTime + ((now - mStartTimestamp) * mPlaySpeed / 100.0).toLong()
 
     @UiThread
+    internal fun queryPausedPreviews(): List<DanmakuData> {
+        mQueryList.clear()
+        if (mFakeList.isNotEmpty()) {
+            mQueryList.addAll(mFakeList)
+            mFakeList.clear()
+        }
+        // Backfill stops strictly before the playhead. A replacement timeline can
+        // contain local sends exactly at it, interleaved with unconsumed ordinary text.
+        var index = mCurrentIndex
+        while (index < mList.size) {
+            val item = mList[index++]
+            if (item.showAtTime != mCurrentPlayTime) break
+            if (item.isLocalPreview && pausedPreviews.add(item)) mQueryList.add(item)
+        }
+        return mQueryList
+    }
+
+    internal fun clearPausedPreviews() = pausedPreviews.clear()
+
+    @UiThread
     fun queryDanmaku(): List<DanmakuData> {
         if (!mIsPlaying) {
             return mQueryList.apply { clear() }
@@ -295,8 +317,11 @@ class DataManager(
             if (item.showAtTime > mCurrentPlayTime) {
                 break
             }
-            mQueryList.add(item)
+            if (!item.isLocalPreview || item !in pausedPreviews) mQueryList.add(item)
             mCurrentIndex++
+        }
+        if (pausedPreviews.isNotEmpty() && pausedPreviews.first().showAtTime < mCurrentPlayTime) {
+            pausedPreviews.clear()
         }
         mQueryList.addAll(queryMasks(mCurrentPlayTime))
         return mQueryList
@@ -382,6 +407,7 @@ class DataManager(
         mMaskIndex = 0
         mQueryList.clear()
         mFakeList.clear()
+        pausedPreviews.clear()
         mCurrentIndex = 0
         mStartPlayTime = 0L
         mStartTimestamp = 0L

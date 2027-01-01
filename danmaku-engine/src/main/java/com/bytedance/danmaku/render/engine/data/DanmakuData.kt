@@ -26,6 +26,7 @@ import com.bytedance.danmaku.render.engine.utils.LAYER_TYPE_UNDEFINE
 abstract class DanmakuData {
 
     open var showAtTime: Long = 0
+    open val isLocalPreview: Boolean get() = false
     open var layerType: Int = LAYER_TYPE_UNDEFINE
     open var drawType: Int = DRAW_TYPE_UNDEFINE
     /** Dynamic presentation state; hidden items retain their timing and layout. */

@@ -37,7 +37,7 @@ class BottomCenterLine(controller: DanmakuController,
             if (it.isPaused) {
                 return false
             }
-            if (it.showDuration < mConfig.bottom.showTimeMin) {
+            if (it.showDuration < mConfig.bottom.showTimeMin && item.data?.isLocalPreview != true) {
                 return false
             }
             mDrawingItems.clear()

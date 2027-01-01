@@ -486,33 +486,45 @@ private fun AppCascadingActionMenuBody(
         }
     }
     if (glassMenuAvailable) {
-        // 玻璃宿主按目标层级的尺寸变形。切换时卸载旧层级及其命中项，避免两层内容同时绘制。
-        key(parentActions) { levelContent(parentActions) }
+        // 玻璃宿主静止时只挂载当前层级；仅在跟手右滑返回期间临时挂载父/子双层并绘制景深视差。
+        CascadingMenuSwipeBackHost(
+            parentActions = parentActions,
+            onPopLevel = onPopLevel,
+            idleContent = { stack -> key(stack) { levelContent(stack) } },
+            levelContent = levelContent,
+        )
         return
     }
 
     val reduceMotion = LocalSystemReduceMotion.current || !LocalComponentMotionEnabled.current
     val cascadingSizeSpec = AppMotionTokens.standardSpec<IntSize>()
-    AnimatedContent(
-        targetState = parentActions,
-        transitionSpec = {
-            val sizeTransform = if (reduceMotion) {
-                SizeTransform(clip = false) { _, _ -> snap() }
-            } else {
-                SizeTransform(clip = false) { _, _ -> cascadingSizeSpec }
-            }
-            if (reduceMotion) {
-                EnterTransition.None togetherWith ExitTransition.None using sizeTransform
-            } else if (targetState.size >= initialState.size) {
-                (slideInHorizontally { it / 3 } + fadeIn()) togetherWith
-                    (slideOutHorizontally { -it / 4 } + fadeOut()) using sizeTransform
-            } else {
-                (slideInHorizontally { -it / 3 } + fadeIn()) togetherWith
-                    (slideOutHorizontally { it / 4 } + fadeOut()) using sizeTransform
-            }
+    CascadingMenuSwipeBackHost(
+        parentActions = parentActions,
+        onPopLevel = onPopLevel,
+        idleContent = { stack ->
+            AnimatedContent(
+                targetState = stack,
+                transitionSpec = {
+                    val sizeTransform = if (reduceMotion) {
+                        SizeTransform(clip = false) { _, _ -> snap() }
+                    } else {
+                        SizeTransform(clip = false) { _, _ -> cascadingSizeSpec }
+                    }
+                    if (reduceMotion) {
+                        EnterTransition.None togetherWith ExitTransition.None using sizeTransform
+                    } else if (targetState.size >= initialState.size) {
+                        (slideInHorizontally { it / 3 } + fadeIn()) togetherWith
+                            (slideOutHorizontally { -it / 4 } + fadeOut()) using sizeTransform
+                    } else {
+                        (slideInHorizontally { -it / 3 } + fadeIn()) togetherWith
+                            (slideOutHorizontally { it / 4 } + fadeOut()) using sizeTransform
+                    }
+                },
+                label = "AppWindowActionCascadingMenu",
+            ) { levelStack -> levelContent(levelStack) }
         },
-        label = "AppWindowActionCascadingMenu",
-    ) { levelStack -> levelContent(levelStack) }
+        levelContent = levelContent,
+    )
 }
 
 private fun AppWindowAction.toDropdownItem(onSelected: (AppWindowAction) -> Unit): DropdownItem = DropdownItem(

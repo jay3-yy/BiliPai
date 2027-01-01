@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.designsystem.R
 import com.android.purebilibili.core.ui.motion.AppMotionTokens
+import com.android.purebilibili.core.ui.motion.verticalPositionAutoAnimate
 import com.android.purebilibili.core.ui.rememberAppChevronUpIcon
 
 /**
@@ -32,13 +33,14 @@ fun AppBackToTopButton(
     buttonModifier: Modifier = Modifier,
     containerColor: Color = MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp),
     contentDescription: String = stringResource(R.string.ds_back_to_top),
+    autoAnimatePosition: Boolean = true,
 ) {
     val haptic = com.android.purebilibili.core.ui.rememberAppHapticFeedback(com.android.purebilibili.core.ui.AppHapticScene.NAVIGATION)
     val motionEnabled = com.android.purebilibili.core.ui.LocalComponentMotionEnabled.current &&
         !com.android.purebilibili.core.ui.LocalSystemReduceMotion.current
     AnimatedVisibility(
         visible = visible,
-        modifier = modifier,
+        modifier = modifier.verticalPositionAutoAnimate(enabled = autoAnimatePosition && visible),
         enter = if (motionEnabled) {
             fadeIn(animationSpec = AppMotionTokens.standardSpec()) +
             scaleIn(animationSpec = AppMotionTokens.standardSpec(), initialScale = 0.92f)

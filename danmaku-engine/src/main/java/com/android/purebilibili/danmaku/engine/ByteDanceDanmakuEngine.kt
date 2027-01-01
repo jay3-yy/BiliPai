@@ -14,6 +14,12 @@ import com.bytedance.danmaku.render.engine.utils.LAYER_TYPE_SCROLL
 import com.bytedance.danmaku.render.engine.utils.LAYER_TYPE_TOP_CENTER
 import java.util.function.LongSupplier
 
+internal fun pinnedLinesForArea(lineCount: Int): Int = when {
+    lineCount <= 0 -> 0
+    lineCount <= 4 -> 1
+    else -> lineCount / 2
+}
+
 internal class ByteDanceDanmakuEngine(
     private val host: DanmakuRenderHost
 ) : DanmakuEngine {
@@ -63,7 +69,7 @@ internal class ByteDanceDanmakuEngine(
             currentConfig.textColorOverride != config.textColorOverride
         configApplied = true
         currentConfig = config
-        val pinnedLineCount = if (config.lineCount <= 4) 0 else (config.lineCount / 2).coerceAtLeast(1)
+        val pinnedLineCount = pinnedLinesForArea(config.lineCount)
         controller.config.apply {
             if (common.alpha != config.alpha) common.alpha = config.alpha
             if (common.playSpeed != config.playSpeedPercent) common.playSpeed = config.playSpeedPercent
@@ -82,11 +88,7 @@ internal class ByteDanceDanmakuEngine(
             if (scroll.marginTop != config.topMarginPx) scroll.marginTop = config.topMarginPx
             if (top.lineHeight != config.lineHeightPx) top.lineHeight = config.lineHeightPx
             if (top.lineMargin != config.lineMarginPx) top.lineMargin = config.lineMarginPx
-            // The display-area setting is a total vertical budget. Splitting the
-            // line count into top and bottom layers made a 1/4 selection occupy
-            // roughly half the viewport (top + bottom each got half the budget).
-            // Keep pinned layers conservative so they cannot expand the selected
-            // band; scrolling remains the source of the configured line budget.
+            // Keep a single pinned row in small areas. The margins bound both layers.
             if (top.lineCount != pinnedLineCount) top.lineCount = pinnedLineCount
             if (top.marginTop != config.topMarginPx) top.marginTop = config.topMarginPx
             if (top.showTimeMin != config.pinnedDurationMs) top.showTimeMin = config.pinnedDurationMs
@@ -436,6 +438,7 @@ internal class EngineTextData(
     override val sourceItem: DanmakuItem,
     private val visibility: DanmakuVisibility
 ) : TextData(), SourceBackedDanmakuData {
+    override val isLocalPreview: Boolean get() = sourceItem.isLocalPreview
     override val isVisible: Boolean
         get() = visibility.isVisible(sourceItem.danmakuId, sourceItem.mergedOriginalText ?: sourceItem.text)
 }
