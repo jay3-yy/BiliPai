@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import java.io.StringReader
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import javax.xml.parsers.DocumentBuilderFactory
 import org.w3c.dom.Element
@@ -330,10 +331,78 @@ fun shouldBlockDanmakuByRules(
     rules: List<String>,
     userHash: String = ""
 ): Boolean {
-    if (content.isBlank() && userHash.isBlank() || rules.isEmpty()) return false
-    val matchers = compileDanmakuBlockRules(rules)
-    if (matchers.isEmpty()) return false
-    return matchers.any { it.matches(content, userHash) }
+    if ((content.isBlank() && userHash.isBlank()) || rules.isEmpty()) return false
+    return resolveCompiledDanmakuBlockRules(rules).matches(content, userHash)
+}
+
+internal class CompiledDanmakuBlockRules private constructor(
+    private val keywords: List<String>,
+    private val regexes: List<Regex>,
+    private val userHashesLower: Set<String>,
+) {
+    val isEmpty: Boolean
+        get() = keywords.isEmpty() && regexes.isEmpty() && userHashesLower.isEmpty()
+
+    fun matches(content: String, userHash: String = ""): Boolean {
+        if ((content.isBlank() && userHash.isBlank()) || isEmpty) return false
+        if (userHash.isNotBlank() && userHashesLower.isNotEmpty()) {
+            if (userHash.lowercase(Locale.ROOT) in userHashesLower) return true
+        }
+        for (keyword in keywords) {
+            if (content.contains(keyword, ignoreCase = true)) return true
+        }
+        for (regex in regexes) {
+            if (regex.containsMatchIn(content)) return true
+        }
+        return false
+    }
+
+    companion object {
+        val EMPTY = CompiledDanmakuBlockRules(emptyList(), emptyList(), emptySet())
+
+        fun compile(rules: List<String>): CompiledDanmakuBlockRules {
+            if (rules.isEmpty()) return EMPTY
+            val keywords = mutableListOf<String>()
+            val regexes = mutableListOf<Regex>()
+            val userHashes = HashSet<String>()
+            for (rule in rules) {
+                when (val matcher = resolveDanmakuBlockRuleMatcher(rule)) {
+                    is DanmakuKeywordMatcher -> keywords.add(matcher.keyword)
+                    is DanmakuRegexMatcher -> regexes.add(matcher.regex)
+                    is DanmakuUserHashMatcher -> userHashes.add(matcher.userHashRule.lowercase(Locale.ROOT))
+                    null -> Unit
+                }
+            }
+            if (keywords.isEmpty() && regexes.isEmpty() && userHashes.isEmpty()) return EMPTY
+            return CompiledDanmakuBlockRules(
+                keywords = keywords,
+                regexes = regexes,
+                userHashesLower = userHashes,
+            )
+        }
+    }
+}
+
+private class CachedCompiledDanmakuBlockRules(
+    val rules: List<String>,
+    val compiled: CompiledDanmakuBlockRules,
+)
+
+@Volatile
+private var lastCompiledDanmakuBlockRules: CachedCompiledDanmakuBlockRules? = null
+
+internal fun resolveCompiledDanmakuBlockRules(rules: List<String>): CompiledDanmakuBlockRules {
+    if (rules.isEmpty()) return CompiledDanmakuBlockRules.EMPTY
+    val cached = lastCompiledDanmakuBlockRules
+    if (cached != null && cached.rules == rules) {
+        return cached.compiled
+    }
+    val compiled = CompiledDanmakuBlockRules.compile(rules)
+    lastCompiledDanmakuBlockRules = CachedCompiledDanmakuBlockRules(
+        rules = rules.toList(),
+        compiled = compiled,
+    )
+    return compiled
 }
 
 internal fun shouldBlockDanmakuByMatchers(
@@ -406,13 +475,14 @@ private class CachedDanmakuBlockRuleMatcher(
     val matcher: DanmakuBlockRuleMatcher?
 )
 
-private const val MAX_DANMAKU_BLOCK_RULE_MATCHER_CACHE_SIZE = 1024
+private const val MAX_DANMAKU_BLOCK_RULE_MATCHER_CACHE_SIZE = 16_384
 
 private val DANMAKU_BLOCK_RULE_MATCHER_CACHE =
     ConcurrentHashMap<String, CachedDanmakuBlockRuleMatcher>()
 
 internal fun clearDanmakuBlockRuleMatcherCache() {
     DANMAKU_BLOCK_RULE_MATCHER_CACHE.clear()
+    lastCompiledDanmakuBlockRules = null
 }
 
 internal fun resolveDanmakuBlockRuleMatcher(rule: String): DanmakuBlockRuleMatcher? {

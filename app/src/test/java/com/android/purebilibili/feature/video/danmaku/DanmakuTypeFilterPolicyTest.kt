@@ -1,6 +1,7 @@
 package com.android.purebilibili.feature.video.danmaku
 
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -155,5 +156,43 @@ class DanmakuTypeFilterPolicyTest {
                 settings = settings
             )
         )
+    }
+
+    @Test
+    fun mergeLocalSentDanmakuIntoWindow_preservesLocalSentAcrossRebuildsWithoutDuplication() {
+        val serverEarly = com.android.purebilibili.danmaku.engine.DanmakuItem().apply {
+            showAtTime = 1_000L
+            text = "server-1"
+            isSelf = false
+        }
+        val serverLate = com.android.purebilibili.danmaku.engine.DanmakuItem().apply {
+            showAtTime = 3_000L
+            text = "server-2"
+            isSelf = false
+        }
+        val localSent = com.android.purebilibili.danmaku.engine.DanmakuItem().apply {
+            showAtTime = 2_000L
+            text = "『 hello 』"
+            textColor = 0xFFFFFFFF.toInt()
+            isSelf = true
+        }
+
+        val mergedOnce = mergeLocalSentDanmakuIntoWindow(
+            baseList = listOf(serverEarly, serverLate),
+            localSent = listOf(localSent),
+        )
+        assertEquals(listOf("server-1", "『 hello 』", "server-2"), mergedOnce.map { it.text })
+
+        val mergedTwice = mergeLocalSentDanmakuIntoWindow(
+            baseList = mergedOnce.map { it.copy() },
+            localSent = listOf(localSent),
+        )
+        assertEquals(listOf("server-1", "『 hello 』", "server-2"), mergedTwice.map { it.text })
+
+        val duplicateSameTimestamp = mergeLocalSentDanmakuIntoWindow(
+            baseList = mergedOnce,
+            localSent = listOf(localSent, localSent.copy()),
+        )
+        assertEquals(2, duplicateSameTimestamp.count { it.isSelf && it.text == "『 hello 』" })
     }
 }

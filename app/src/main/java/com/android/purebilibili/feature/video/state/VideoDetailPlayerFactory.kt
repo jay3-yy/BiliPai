@@ -31,6 +31,7 @@ internal fun ExoPlayer.Builder.applyAppPlaybackDefaults(
     wakeMode: Int = resolvePlaybackWakeMode(
         miniPlayerMode = SettingsManager.getMiniPlayerModeSync(context),
         stopPlaybackOnExit = SettingsManager.getStopPlaybackOnExitSync(context),
+        backgroundPlaybackEnabled = SettingsManager.getBackgroundPlaybackEnabledSync(context),
     ),
 ): ExoPlayer.Builder {
     val audioAttributes = AudioAttributes.Builder()

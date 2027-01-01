@@ -433,8 +433,17 @@ internal fun shouldTreatPlayerAsOwnedByPlaybackHandoff(
     isMiniMode: Boolean,
     isLeavingByNavigation: Boolean = false,
     isAudioNowPlayingActive: Boolean = false,
+    isInAppBackgroundAudioAllowed: Boolean = false,
 ): Boolean = isMiniPlayerActive && isPlayerManaged &&
-    (isMiniMode || (isLeavingByNavigation && isAudioNowPlayingActive))
+    (isMiniMode || (isLeavingByNavigation && (isAudioNowPlayingActive || isInAppBackgroundAudioAllowed)))
+
+internal fun shouldResumeSuspendedLocalPlayback(
+    playbackSessionActive: Boolean,
+    entryTransitionFinished: Boolean,
+    isOwnedByPlaybackHandoff: Boolean = false,
+    isOwnedByAudioMode: Boolean = false,
+): Boolean = isOwnedByAudioMode || isOwnedByPlaybackHandoff ||
+    (playbackSessionActive && entryTransitionFinished)
 
 /**
  * 进入新详情时，若全局小窗/外部 player 仍在播「另一支」视频，应立即静音停播，
@@ -472,6 +481,27 @@ internal fun resolveApiDimensionIsVertical(
     if (width <= 0 || height <= 0) return false
     val normalizedRotate = ((rotate % 360) + 360) % 360
     val shouldSwap = rotate == 1 || normalizedRotate == 90 || normalizedRotate == 270
+    val effectiveWidth = if (shouldSwap) height else width
+    val effectiveHeight = if (shouldSwap) width else height
+    return effectiveHeight > effectiveWidth
+}
+
+internal data class DecodedVideoOrientation(val bvid: String, val cid: Long, val vertical: Boolean) {
+    fun matches(info: com.android.purebilibili.data.model.response.ViewInfo?): Boolean =
+        info != null && bvid.isNotBlank() && cid > 0L && info.bvid == bvid && info.cid == cid
+
+    fun isPrimaryPage(info: com.android.purebilibili.data.model.response.ViewInfo?): Boolean =
+        matches(info) && (info?.pages.isNullOrEmpty() || info?.pages?.firstOrNull()?.cid == cid)
+}
+
+internal fun resolveDecodedVideoSizeIsVertical(
+    width: Int,
+    height: Int,
+    unappliedRotationDegrees: Int = 0,
+): Boolean {
+    if (width <= 0 || height <= 0) return false
+    val normalizedRotate = ((unappliedRotationDegrees % 360) + 360) % 360
+    val shouldSwap = normalizedRotate == 90 || normalizedRotate == 270
     val effectiveWidth = if (shouldSwap) height else width
     val effectiveHeight = if (shouldSwap) width else height
     return effectiveHeight > effectiveWidth
@@ -742,14 +772,20 @@ class VideoPlayerState(
         API,      // 来自 API dimension 字段
         PLAYER    // 来自播放器回调（精确）
     }
+    private val _decodedOrientation = MutableStateFlow<DecodedVideoOrientation?>(null)
+    internal val decodedOrientation = _decodedOrientation.asStateFlow()
+
+    private fun recordDecodedOrientation(size: androidx.media3.common.VideoSize) {
+        if (size.width <= 0 || size.height <= 0) return
+        val media = PlayerHistorySessions.forPlayer(player).boundMedia() ?: return
+        _decodedOrientation.value = DecodedVideoOrientation(
+            media.first, media.second,
+            resolveDecodedVideoSizeIsVertical(size.width, size.height, size.unappliedRotationDegrees),
+        )
+    }
+
     private val _verticalVideoSource = MutableStateFlow(VerticalVideoSource.UNKNOWN)
     val verticalVideoSource: StateFlow<VerticalVideoSource> = _verticalVideoSource.asStateFlow()
-    
-    // 🎵 缓存元数据用于状态更新
-    private var currentTitle: String = ""
-    private var currentArtist: String = ""
-    private var currentCoverUrl: String = ""
-    private var currentBitmap: Bitmap? = null
 
     private fun appendDiagnosticEvent(event: String) {
         val positionLabel = FormatUtils.formatDuration(player.currentPosition.coerceAtLeast(0L))
@@ -828,7 +864,12 @@ class VideoPlayerState(
                         height = videoSize.height
                     )
                 }
-                val isVertical = videoSize.height > videoSize.width
+                val isVertical = resolveDecodedVideoSizeIsVertical(
+                    width = videoSize.width,
+                    height = videoSize.height,
+                    unappliedRotationDegrees = videoSize.unappliedRotationDegrees,
+                )
+                recordDecodedOrientation(videoSize)
                 _isVerticalVideo.value = isVertical
                 _verticalVideoSource.value = VerticalVideoSource.PLAYER
                 
@@ -879,14 +920,9 @@ class VideoPlayerState(
                 "USER_DBG onIsPlayingChanged: isPlaying=$isPlaying, " +
                     "state=$currentPlaybackState, playWhenReady=$currentPlayWhenReady, pos=$currentPositionMs"
             )
-            // 当播放状态改变时，更新通知栏（主要是播放/暂停按钮）
-            if (currentTitle.isNotEmpty()) {
-                scope.launch(Dispatchers.Main) {
-                    if (miniPlayerManager.player === player) {
-                        miniPlayerManager.updateMediaMetadata(currentTitle, currentArtist, currentCoverUrl)
-                    }
-                }
-            }
+            // 通知栏的播放/暂停刷新由 MiniPlayerManager 自身的 playerListener 负责；
+            // 页面侧元数据收集在息屏/后台时会随生命周期暂停，不能在 onIsPlayingChanged 中
+            // 拿可能过期的旧曲目信息覆写 MiniPlayerManager。
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
@@ -994,6 +1030,11 @@ class VideoPlayerState(
             )
         }
 
+        override fun onRenderedFirstFrame() {
+            // 相同尺寸切集可能没有新的 onVideoSizeChanged。
+            recordDecodedOrientation(player.videoSize)
+        }
+
         override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
             networkFailureMedia?.let { history ->
                 val media = PlayerHistorySessions.forPlayer(player).boundMedia()
@@ -1005,6 +1046,11 @@ class VideoPlayerState(
             // 单曲重播也会回调到这里，但它没有换媒体源。若清掉首帧标志，封面状态机
             // 会重新盖住仍在输出的视频画面，而重复播放不一定再次派发首帧事件。
             if (shouldResetFirstFrameForMediaItemTransition(reason)) {
+                val next = PlayerHistorySessions.forPlayer(player).boundMedia()
+                val previous = _decodedOrientation.value
+                if (previous != null && (next == null || next.first != previous.bvid || next.second != previous.cid)) {
+                    resetVideoSize()
+                }
                 // 合集/页内换片：清掉旧 firstFrame，避免封面状态机误以为新片已出画。
                 _debugInfo.update { current ->
                     applyMediaTransitionFirstFrameReset(current = current)
@@ -1216,6 +1262,7 @@ class VideoPlayerState(
         // 初始检查
         val size = player.videoSize
         if (size.width > 0 && size.height > 0) {
+            recordDecodedOrientation(size)
             _videoSize.value = Pair(size.width, size.height)
             _debugInfo.update { current ->
                 applyPlaybackResolutionDebugInfo(
@@ -1224,7 +1271,11 @@ class VideoPlayerState(
                     height = size.height
                 )
             }
-            _isVerticalVideo.value = size.height > size.width
+            _isVerticalVideo.value = resolveDecodedVideoSizeIsVertical(
+                width = size.width,
+                height = size.height,
+                unappliedRotationDegrees = size.unappliedRotationDegrees,
+            )
             _verticalVideoSource.value = VerticalVideoSource.PLAYER
         }
         val initialPlaybackState = player.playbackState
@@ -1280,6 +1331,7 @@ class VideoPlayerState(
      * 注意：不重置 isPortraitFullscreen，允许连续切换视频时保持竖屏全屏模式
      */
     fun resetVideoSize() {
+        _decodedOrientation.value = null
         _videoSize.value = Pair(0, 0)
         _videoInputFormat.value = null
         _apiDimension.value = null
@@ -1309,11 +1361,6 @@ class VideoPlayerState(
     }
 
     fun updateMediaMetadata(title: String, artist: String, coverUrl: String) {
-        // 缓存元数据
-        currentTitle = title
-        currentArtist = artist
-        currentCoverUrl = coverUrl
-        
         // A covered detail keeps local metadata, but must not rewrite another player's session.
         if (miniPlayerManager.player === player) {
             miniPlayerManager.updateMediaMetadata(title, artist, coverUrl)
@@ -1859,21 +1906,34 @@ fun rememberVideoPlayerState(
     var suspendedByInactiveSession by remember(player) { mutableStateOf(false) }
     val audioNowPlayingActive by com.android.purebilibili.feature.audio.player.AudioNowPlayingSession
         .active.collectAsStateWithLifecycle()
+    val inAppBackgroundAudioAllowed =
+        !SettingsManager.getStopPlaybackOnExitSync(context) &&
+            !miniPlayerManager.getCurrentMode().supportsInAppMiniPlayer
     val ownedByPlaybackHandoff = shouldTreatPlayerAsOwnedByPlaybackHandoff(
         isMiniPlayerActive = miniPlayerManager.isActive,
         isPlayerManaged = miniPlayerManager.isPlayerManaged(player),
         isMiniMode = miniPlayerManager.isMiniMode,
         isLeavingByNavigation = miniPlayerManager.isLeavingByNavigation,
         isAudioNowPlayingActive = audioNowPlayingActive,
+        isInAppBackgroundAudioAllowed = inAppBackgroundAudioAllowed,
     )
     // 听视频接管同一个播放器时，退场详情不能暂停它或清空播放意图。
     val ownedByAudioMode = isInAudioMode && viewModel.currentPlayer === player
     LaunchedEffect(playbackSessionActive, player, ownedByPlaybackHandoff, ownedByAudioMode, entryTransitionFinished) {
         val audioModeOwnsPlayer = viewModel.isInAudioMode.value && viewModel.currentPlayer === player
+        val handoffOwnsPlayer = shouldTreatPlayerAsOwnedByPlaybackHandoff(
+            isMiniPlayerActive = miniPlayerManager.isActive,
+            isPlayerManaged = miniPlayerManager.isPlayerManaged(player),
+            isMiniMode = miniPlayerManager.isMiniMode,
+            isLeavingByNavigation = miniPlayerManager.isLeavingByNavigation,
+            isAudioNowPlayingActive = com.android.purebilibili.feature.audio.player.AudioNowPlayingSession.active.value,
+            isInAppBackgroundAudioAllowed = !SettingsManager.getStopPlaybackOnExitSync(context) &&
+                !miniPlayerManager.getCurrentMode().supportsInAppMiniPlayer,
+        )
         if (
             shouldSuspendLocalPlaybackWhenSessionInactive(
                 playbackSessionActive = playbackSessionActive,
-                isOwnedByPlaybackHandoff = ownedByPlaybackHandoff,
+                isOwnedByPlaybackHandoff = handoffOwnsPlayer,
                 isOwnedByAudioMode = audioModeOwnsPlayer,
             )
         ) {
@@ -1901,12 +1961,17 @@ fun rememberVideoPlayerState(
             }
             return@LaunchedEffect
         }
-        if (ownedByPlaybackHandoff && player.volume <= 0.001f) {
+        if (handoffOwnsPlayer && player.volume <= 0.001f) {
             // A transferred stream stays audible, but retains its current paused/playing state.
             PlayerVolumeController.applyPreferredVolume(player)
             holder.recordDiagnosticEvent("playbackHandoffOwnsSession -> restoreVolume")
         }
-        val playbackCanResume = audioModeOwnsPlayer || (playbackSessionActive && entryTransitionFinished)
+        val playbackCanResume = shouldResumeSuspendedLocalPlayback(
+            playbackSessionActive = playbackSessionActive,
+            entryTransitionFinished = entryTransitionFinished,
+            isOwnedByPlaybackHandoff = handoffOwnsPlayer,
+            isOwnedByAudioMode = audioModeOwnsPlayer,
+        )
         if (playbackCanResume) {
             playbackReturnState.resume(PlaybackPauseOwner.NAVIGATION)
         }
@@ -1979,8 +2044,14 @@ fun rememberVideoPlayerState(
 
         // 当前会话可在进场期间绑定和暂停准备；正式播放仍等待入场许可。
         viewModel.attachPlayer(player)
-        if (resumeSameRemoteItem && remoteResume?.sleepTimer != null) {
-            miniPlayerManager.setSleepTimer(player, remoteResume.sleepTimer)
+        if (
+            com.android.purebilibili.feature.audio.player.shouldRestoreRemoteSleepTimerOnVideoResume(
+                timer = remoteResume?.sleepTimer,
+                isSameVideo = resumeSameRemoteItem,
+                nowElapsedMs = android.os.SystemClock.elapsedRealtime(),
+            )
+        ) {
+            miniPlayerManager.setSleepTimer(player, remoteResume?.sleepTimer)
         }
         Logger.d(
             "VideoPlayerState",

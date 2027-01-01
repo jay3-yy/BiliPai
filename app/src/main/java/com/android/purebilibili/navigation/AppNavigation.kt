@@ -1958,14 +1958,6 @@ fun AppNavigation(
                 searchEntryMotionKey += 1
             }
         }
-        fun requestSearchFromBottomBar() {
-            if (isSearchInBottomBar && currentNavigation3Key is BiliPaiNavKey.Search) {
-                return
-            }
-            // 「底栏搜索联想」只控制胶囊上方的联想框，不改变胶囊展开与提交跳转。
-            bottomBarSearchLaunchKey += 1
-            navigateToSearchFromBottomBar()
-        }
         fun navigateToPortraitStoryInNavigation3(
             seed: PortraitStoryNavigationSeed,
             sourceRoute: String? = null,
@@ -2717,6 +2709,16 @@ fun AppNavigation(
         val subscriptionsScrollChannel = scrollChannels.subscriptionsScrollChannel
         val liveScrollChannel = scrollChannels.liveScrollChannel
         val watchLaterScrollChannel = scrollChannels.watchLaterScrollChannel
+        val searchReselectChannel = scrollChannels.searchReselectChannel
+        fun requestSearchFromBottomBar() {
+            if (isSearchInBottomBar && currentNavigation3Key is BiliPaiNavKey.Search) {
+                searchReselectChannel.trySend(Unit)
+                return
+            }
+            // 「底栏搜索联想」只控制胶囊上方的联想框，不改变胶囊展开与提交跳转。
+            bottomBarSearchLaunchKey += 1
+            navigateToSearchFromBottomBar()
+        }
         val historyListScopedSearchChannel = scrollChannels.historyListScopedSearchChannel
         val favoriteListScopedSearchChannel = scrollChannels.favoriteListScopedSearchChannel
         val watchLaterListScopedSearchChannel = scrollChannels.watchLaterListScopedSearchChannel
@@ -4088,6 +4090,7 @@ fun AppNavigation(
                     CommonListScreen(
                         viewModel = historyViewModel,
                         onBack = { performSystemBackAction() },
+                        onGoToLogin = { pushNavigation3Key(BiliPaiNavKey.Login) },
                         globalHazeState = mainHazeState,
                         scrollToTopChannel = historyScrollChannel,
                         isCurrentPage = isBottomPagerPageActive,
@@ -4284,6 +4287,8 @@ fun AppNavigation(
                         onBack = { pushNavigation3Target(BiliPaiNavKey.Home) },
                         onLoginClick = { pushNavigation3Key(BiliPaiNavKey.Login) },
                         onHomeClick = { pushNavigation3Target(BiliPaiNavKey.Home) },
+                        onOpenWatchLaterPage = { pushNavigation3Key(BiliPaiNavKey.WatchLater) },
+                        onOpenHistoryPage = { pushNavigation3Key(BiliPaiNavKey.History) },
                         publishSkinDecoration = dynamicPublishSkinDecoration,
                         globalHazeState = mainHazeState
                     )
@@ -4346,6 +4351,9 @@ fun AppNavigation(
                                 backEnabled = sourceVisible,
                                 publishBottomBarScroll = bottomBarCanMount && isBottomBarSearchSelected &&
                                     currentNavigation3Key == key,
+                                reselectChannel = scrollChannels.searchReselectChannel.takeIf {
+                                    currentNavigation3Key == key
+                                },
                                 onCheeseClick = { seasonId, epId ->
                                     pushNavigation3Key(
                                         BiliPaiNavKey.BangumiPlayer(
@@ -5089,6 +5097,7 @@ fun AppNavigation(
                     }
                     com.android.purebilibili.feature.watchlater.WatchLaterScreen(
                         onBack = { performSystemBackAction() },
+                        onGoToLogin = { pushNavigation3Key(BiliPaiNavKey.Login) },
                         initialSearchQuery = watchLaterSearchKey?.query.orEmpty(),
                         isSearchDestination = watchLaterSearchKey != null,
                         onOpenSearchDestination = if (watchLaterSearchKey == null) {
@@ -5208,6 +5217,7 @@ fun AppNavigation(
                     CommonListScreen(
                         viewModel = favoriteViewModel,
                         onBack = { performSystemBackAction() },
+                        onGoToLogin = { pushNavigation3Key(BiliPaiNavKey.Login) },
                         globalHazeState = mainHazeState,
                         scrollToTopChannel = if (key == BiliPaiNavKey.FavoriteSubscribed) {
                             favoriteSubscribedScrollChannel
@@ -5321,6 +5331,9 @@ fun AppNavigation(
                     CommonListScreen(
                         viewModel = likedVideosViewModel,
                         onBack = { performSystemBackAction() },
+                        onGoToLogin = { pushNavigation3Key(BiliPaiNavKey.Login) },
+                        onUpClick = { mid -> pushNavigation3Target(BiliPaiNavKey.Space(mid)) },
+                        isCurrentPage = top.yukonga.miuix.kmp.nav.core.LocalNavEntryContentVisible.current,
                         globalHazeState = mainHazeState,
                         onOpenAiAnalysis = {
                             com.android.purebilibili.feature.settings.AssistantPersonalContextEntryBus.stage(
@@ -5523,6 +5536,8 @@ fun AppNavigation(
                         CommonListScreen(
                             viewModel = viewModel,
                             onBack = { performSystemBackAction() },
+                            onGoToLogin = { pushNavigation3Key(BiliPaiNavKey.Login) },
+                            isCurrentPage = top.yukonga.miuix.kmp.nav.core.LocalNavEntryContentVisible.current,
                             favoriteCollectionSharedElementRoute = FavoriteCollectionRoute(
                                 type = seasonSeriesKey.type,
                                 id = seasonSeriesKey.id,
@@ -7355,6 +7370,7 @@ private class AppNavigationScrollChannels(
     val subscriptionsScrollChannel: kotlinx.coroutines.channels.Channel<Unit>,
     val liveScrollChannel: kotlinx.coroutines.channels.Channel<Unit>,
     val watchLaterScrollChannel: kotlinx.coroutines.channels.Channel<Unit>,
+    val searchReselectChannel: kotlinx.coroutines.channels.Channel<Unit>,
     val historyListScopedSearchChannel: kotlinx.coroutines.channels.Channel<String>,
     val favoriteListScopedSearchChannel: kotlinx.coroutines.channels.Channel<String>,
     val watchLaterListScopedSearchChannel: kotlinx.coroutines.channels.Channel<String>,
@@ -7374,6 +7390,7 @@ private fun rememberAppNavigationScrollChannels(): AppNavigationScrollChannels =
         subscriptionsScrollChannel = kotlinx.coroutines.channels.Channel(kotlinx.coroutines.channels.Channel.CONFLATED),
         liveScrollChannel = kotlinx.coroutines.channels.Channel(kotlinx.coroutines.channels.Channel.CONFLATED),
         watchLaterScrollChannel = kotlinx.coroutines.channels.Channel(kotlinx.coroutines.channels.Channel.CONFLATED),
+        searchReselectChannel = kotlinx.coroutines.channels.Channel(kotlinx.coroutines.channels.Channel.CONFLATED),
         historyListScopedSearchChannel = kotlinx.coroutines.channels.Channel(kotlinx.coroutines.channels.Channel.CONFLATED),
         favoriteListScopedSearchChannel = kotlinx.coroutines.channels.Channel(kotlinx.coroutines.channels.Channel.CONFLATED),
         watchLaterListScopedSearchChannel = kotlinx.coroutines.channels.Channel(kotlinx.coroutines.channels.Channel.CONFLATED),

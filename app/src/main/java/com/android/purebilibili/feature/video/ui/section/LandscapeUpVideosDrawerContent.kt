@@ -200,6 +200,9 @@ internal fun LandscapeUpVideosDrawerContent(
             }
         }
         else -> {
+            val currentItemIndex = remember(items, currentBvid) {
+                items.indexOfFirst { it.bvid == currentBvid }
+            }
             LazyColumn(
                 state = listState,
                 modifier = modifier.fillMaxSize(),
@@ -217,12 +220,26 @@ internal fun LandscapeUpVideosDrawerContent(
                             cid = 0L,
                         )
                     },
-                ) { _, video ->
+                ) { index, video ->
+                    val isCurrent = video.bvid == currentBvid
                     LandscapeUpVideoRow(
                         video = video,
                         layoutPolicy = layoutPolicy,
-                        isCurrent = video.bvid == currentBvid,
-                        onClick = { onVideoClick(video.bvid, null) },
+                        isCurrent = isCurrent,
+                        onClick = {
+                            if (isCurrent) return@LandscapeUpVideoRow
+                            val switchDirection = resolveVerticalDrawerItemSwitchDirection(
+                                targetIndex = index,
+                                currentIndex = currentItemIndex,
+                            )
+                            onVideoClick(
+                                video.bvid,
+                                com.android.purebilibili.feature.video.screen.buildVideoNavigationOptions(
+                                    coverUrl = FormatUtils.fixImageUrl(video.pic),
+                                    switchDirection = switchDirection.wireValue,
+                                ),
+                            )
+                        },
                     )
                 }
                 if (loadingMore) {
@@ -255,7 +272,7 @@ private fun LandscapeUpVideoRow(
         modifier = Modifier
             .fillMaxWidth()
             .height(layoutPolicy.videoItemHeightDp.dp)
-            .clickable(onClick = onClick)
+            .clickable(enabled = !isCurrent, onClick = onClick)
             .background(
                 if (isCurrent) AppContentColors.primaryText().copy(alpha = 0.1f) else Color.Transparent,
                 AppShapes.container(ContainerLevel.Tag),

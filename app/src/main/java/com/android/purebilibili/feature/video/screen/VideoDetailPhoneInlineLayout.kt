@@ -417,8 +417,9 @@ internal fun BoxScope.VideoDetailPhoneInlineLayout(
     }
 
     val phoneFullscreenInSameParentActive = params.phoneFullscreenInSameParentActive
-    val suspendPhoneBodyForFullscreen = phoneFullscreenInSameParentActive &&
-        params.largeScreenFullscreenMotion?.direction != LargeScreenFullscreenMorphDirection.Entering
+    val suspendPhoneBodyForFullscreen = params.largeScreenFullscreenMotion
+        ?.shouldSuspendInlineTree(fullscreenHostMounted = phoneFullscreenInSameParentActive)
+        ?: phoneFullscreenInSameParentActive
     val collapseMotionSupport = LocalContinuousPlayerCollapseMotionSupport.current
     val reducedMotionForTransition = LocalSystemReduceMotion.current
     val stageFullscreenPlayerHeight = if (params.isFullscreenMode) {
@@ -438,8 +439,8 @@ internal fun BoxScope.VideoDetailPhoneInlineLayout(
         !reducedMotionForTransition &&
         collapseMotionSupport?.surfaceTransformSupported == true
     val elevatePlayerForLandscapeEnter = params.phoneLandscapeRotationState?.isActive == true
-    val elevatePlayerForSingleColumnInWindowExit = params.largeScreenFullscreenMotion?.direction ==
-        LargeScreenFullscreenMorphDirection.Exiting
+    val elevatePlayerForSingleColumnInWindowExit =
+        params.largeScreenFullscreenMotion?.isExitingOrPendingExit() == true
     val elevateInlinePlayer = elevatePlayerForPortraitExit ||
         elevatePlayerForLandscapeCollapse ||
         elevatePlayerForLandscapeEnter ||
@@ -657,7 +658,12 @@ internal fun BoxScope.VideoDetailPhoneInlineLayout(
         )
 
         if (!phoneFullscreenInSameParentActive &&
-            (elevatePlayerForPortraitExit || elevatePlayerForLandscapeCollapse || elevatePlayerForLandscapeEnter)
+            (
+                elevatePlayerForPortraitExit ||
+                    elevatePlayerForLandscapeCollapse ||
+                    elevatePlayerForLandscapeEnter ||
+                    elevatePlayerForSingleColumnInWindowExit
+                )
         ) {
             Box(
                 modifier = Modifier
@@ -687,7 +693,10 @@ internal fun BoxScope.VideoDetailPhoneInlineLayout(
                                 videoAspect = state.frozenVideoAspect,
                             ).backdropAlpha
                         } ?: 0f
-                        alpha = maxOf(portraitAlpha, collapseAlpha, enterAlpha)
+                        val singleColumnExitAlpha = if (elevatePlayerForSingleColumnInWindowExit) {
+                            params.largeScreenFullscreenMotion.exitBackdropAlpha()
+                        } else 0f
+                        alpha = maxOf(portraitAlpha, collapseAlpha, enterAlpha, singleColumnExitAlpha)
                     }
                     .background(Color.Black),
             )
@@ -1013,6 +1022,7 @@ private fun VideoDetailPhonePlayerAmbientHost(
                             committedCardReturn = params.isCommittedCardReturn,
                             exposure = params.videoCardDepthBackgroundState.exposureProvider(),
                         ) || params.portraitFullscreenMotion?.isMorphing == true ||
+                            params.largeScreenFullscreenMotion?.isMorphingOrPending == true ||
                             params.phoneLandscapeRotationState?.isActive == true
                     },
                 ) { layoutCoordinates ->

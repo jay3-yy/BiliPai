@@ -666,6 +666,38 @@ internal fun resolveVideoDetailFullscreenMode(
     return isLandscape
 }
 
+internal fun resolveActiveVideoDimension(
+    info: com.android.purebilibili.data.model.response.ViewInfo?,
+    targetCid: Long,
+): com.android.purebilibili.data.model.response.Dimension? {
+    if (info == null) return null
+    if (targetCid > 0L) {
+        info.pages.firstOrNull { it.cid == targetCid }
+            ?.dimension
+            ?.takeIf { it.width > 0 && it.height > 0 }
+            ?.let { return it }
+    }
+    return info.dimension?.takeIf { it.width > 0 && it.height > 0 }
+}
+
+/**
+ * 解析当前视频的已知竖屏状态：
+ * 1. 播放器实际解码出的视频帧尺寸（真值，防止接口 dimension/rotate 异常导致误判）；
+ * 2. 当前分 P 或稿件接口返回的真实 dimension（覆盖路由传入的软提示）；
+ * 3. 路由携带的初始竖屏提示（仅在当前稿件尚未拿到真实尺寸前兜底）。
+ */
+internal fun resolveKnownVerticalVideo(
+    decodedPlayerVertical: Boolean?,
+    apiDimension: com.android.purebilibili.data.model.response.Dimension?,
+    isRouteInitialVideo: Boolean,
+    initialVerticalFromRoute: Boolean,
+): Boolean? = when {
+    decodedPlayerVertical != null -> decodedPlayerVertical
+    apiDimension != null && apiDimension.width > 0 && apiDimension.height > 0 -> apiDimension.isVertical
+    isRouteInitialVideo && initialVerticalFromRoute -> true
+    else -> null
+}
+
 internal fun shouldProvideFullscreenCommentPanel(
     isFullscreenMode: Boolean,
     isPipMode: Boolean,

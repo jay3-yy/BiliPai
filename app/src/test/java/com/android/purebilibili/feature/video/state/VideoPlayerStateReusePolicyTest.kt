@@ -7,6 +7,25 @@ import kotlin.test.assertTrue
 class VideoPlayerStateReusePolicyTest {
 
     @Test
+    fun `decoded orientation only belongs to the matching video and primary part can update cache`() {
+        val primary = DecodedVideoOrientation("B", 11L, vertical = true)
+        val otherPart = DecodedVideoOrientation("B", 22L, vertical = false)
+        val detail = com.android.purebilibili.data.model.response.ViewInfo(
+            bvid = "B", cid = 11L, pages = listOf(
+                com.android.purebilibili.data.model.response.Page(cid = 11L, page = 1, part = "P1"),
+                com.android.purebilibili.data.model.response.Page(cid = 22L, page = 2, part = "P2"),
+            ),
+        )
+        assertFalse(primary.isPrimaryPage(null))
+        assertFalse(primary.isPrimaryPage(detail.copy(bvid = "A")))
+        assertFalse(primary.matches(detail.copy(cid = 22L)))
+        assertTrue(primary.isPrimaryPage(detail))
+        assertTrue(otherPart.matches(detail.copy(cid = 22L)))
+        assertFalse(otherPart.isPrimaryPage(detail.copy(cid = 22L)))
+    }
+
+
+    @Test
     fun `does not reuse mini player when route cid mismatches current cid`() {
         assertFalse(
             shouldReuseMiniPlayerAtEntry(
@@ -60,6 +79,57 @@ class VideoPlayerStateReusePolicyTest {
             shouldSuspendLocalPlaybackWhenSessionInactive(
                 playbackSessionActive = false,
                 isOwnedByPlaybackHandoff = ownedByHandoff,
+            )
+        )
+        assertTrue(
+            shouldResumeSuspendedLocalPlayback(
+                playbackSessionActive = false,
+                entryTransitionFinished = false,
+                isOwnedByPlaybackHandoff = ownedByHandoff,
+            )
+        )
+    }
+
+    @Test
+    fun suspendedPlaybackResumesOnlyWhenActiveReadyOrOwnedByHandoffOrAudioMode() {
+        assertFalse(
+            shouldResumeSuspendedLocalPlayback(
+                playbackSessionActive = false,
+                entryTransitionFinished = true,
+                isOwnedByPlaybackHandoff = false,
+                isOwnedByAudioMode = false,
+            )
+        )
+        assertFalse(
+            shouldResumeSuspendedLocalPlayback(
+                playbackSessionActive = true,
+                entryTransitionFinished = false,
+                isOwnedByPlaybackHandoff = false,
+                isOwnedByAudioMode = false,
+            )
+        )
+        assertTrue(
+            shouldResumeSuspendedLocalPlayback(
+                playbackSessionActive = true,
+                entryTransitionFinished = true,
+                isOwnedByPlaybackHandoff = false,
+                isOwnedByAudioMode = false,
+            )
+        )
+        assertTrue(
+            shouldResumeSuspendedLocalPlayback(
+                playbackSessionActive = false,
+                entryTransitionFinished = false,
+                isOwnedByPlaybackHandoff = true,
+                isOwnedByAudioMode = false,
+            )
+        )
+        assertTrue(
+            shouldResumeSuspendedLocalPlayback(
+                playbackSessionActive = false,
+                entryTransitionFinished = false,
+                isOwnedByPlaybackHandoff = false,
+                isOwnedByAudioMode = true,
             )
         )
     }

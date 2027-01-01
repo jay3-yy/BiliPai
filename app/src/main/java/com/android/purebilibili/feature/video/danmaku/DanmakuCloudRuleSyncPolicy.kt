@@ -14,6 +14,8 @@ object DanmakuCloudRuleSyncPolicy {
     private const val USER_HASH_RULE_PREFIX = "uid:"
     private const val USER_RULE_PREFIX = "user:"
     private const val HASH_RULE_PREFIX = "hash:"
+    private val REGEX_RULE_PREFIXES = setOf(REGEX_RULE_PREFIX, SHORT_REGEX_RULE_PREFIX)
+    private val UID_RULE_PREFIXES = setOf(USER_HASH_RULE_PREFIX, USER_RULE_PREFIX, HASH_RULE_PREFIX)
 
     const val CLOUD_TYPE_KEYWORD = 0
     const val CLOUD_TYPE_REGEX = 1
@@ -40,7 +42,7 @@ object DanmakuCloudRuleSyncPolicy {
 
     /** 本地正则规则 → 云端正则文本（剥掉 `regex:`/`re:` 前缀和 `/.../` 定界） */
     fun localRegexRuleToCloudFilter(rule: String): String? {
-        val body = stripRulePrefix(rule, setOf(REGEX_RULE_PREFIX, SHORT_REGEX_RULE_PREFIX))
+        val body = stripRulePrefix(rule, REGEX_RULE_PREFIXES)
             ?.removeSurrounding("/")?.trim()
             ?.takeIf { it.isNotEmpty() }
             ?: return null
@@ -52,9 +54,22 @@ object DanmakuCloudRuleSyncPolicy {
      * 纯数字输入视为真实 UID，转 crc32 hex；否则假定已是 midHash hex，原样上传。
      */
     fun localUidRuleToCloudFilter(rule: String): String? {
-        val body = stripRulePrefix(rule, setOf(USER_HASH_RULE_PREFIX, USER_RULE_PREFIX, HASH_RULE_PREFIX))
+        val trimmed = rule.trim()
+        val body = stripRulePrefix(trimmed, UID_RULE_PREFIXES)
             ?: return null
-        return if (!rule.trim().startsWith(HASH_RULE_PREFIX, ignoreCase = true) && body.matches(Regex("\\d+"))) crc32Hex(body) else body
+        return if (!trimmed.startsWith(HASH_RULE_PREFIX, ignoreCase = true) && isAsciiDigits(body)) {
+            crc32Hex(body)
+        } else {
+            body
+        }
+    }
+
+    private fun isAsciiDigits(value: String): Boolean {
+        if (value.isEmpty()) return false
+        for (index in value.indices) {
+            if (value[index] !in '0'..'9') return false
+        }
+        return true
     }
 
     /**

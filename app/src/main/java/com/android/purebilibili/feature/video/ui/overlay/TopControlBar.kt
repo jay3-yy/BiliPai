@@ -275,7 +275,11 @@ fun TopControlBar(
                 .padding(
                     start = PlayerActionCountStartOverflow,
                     top = PlayerActionCountTopOverflow,
-                    end = PlayerActionCountEndOverflow,
+                    end = resolveTopControlBarSecondaryRowEndPaddingDp(
+                        isPortrait = isPortrait,
+                        centered = centered,
+                        countEndOverflowDp = PlayerActionCountEndOverflow.value.toInt(),
+                    ).dp,
                     bottom = PlayerActionCountBottomOverflow,
                 ),
             horizontalArrangement = when {

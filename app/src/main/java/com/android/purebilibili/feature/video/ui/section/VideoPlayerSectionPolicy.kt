@@ -518,6 +518,59 @@ internal fun shouldUnlockLockedLongPressSpeedFromRightDownDrag(
     return currentY - startY >= minDownDragPx.coerceAtLeast(0f)
 }
 
+/**
+ * 已锁定倍速后再次长按时的统一解锁判定：
+ * 1. 对称解锁：新一次长按（[lockedAtGestureStart]=true）上下拖入顶部/底部锁速区且超过最小拖动距离即解锁，
+ *    与锁速手势完全对称，不再局限于右半屏和 1 秒等待；
+ * 2. 兼容保留原有的“右半屏长按满 1 秒后下滑”解锁手势。
+ * 同一次长按刚触发锁速时（[lockedAtGestureStart]=false）始终返回 false，防止刚锁定即误解锁。
+ */
+internal fun shouldUnlockLockedLongPressSpeed(
+    longPressSpeedLocked: Boolean,
+    isLongPressing: Boolean,
+    lockedAtGestureStart: Boolean,
+    startX: Float,
+    startY: Float,
+    currentY: Float,
+    containerWidthPx: Float,
+    containerHeightPx: Float,
+    lockZoneHeightPx: Float,
+    accumulatedDragYPx: Float,
+    holdDurationMs: Long,
+    minDragDistancePx: Float,
+    minHoldDurationMs: Long = LONG_PRESS_SPEED_UNLOCK_HOLD_MS,
+): Boolean {
+    if (!longPressSpeedLocked || !isLongPressing || !lockedAtGestureStart) return false
+    if (shouldUnlockLockedLongPressSpeedFromRightDownDrag(
+            longPressSpeedLocked = longPressSpeedLocked,
+            isLongPressing = isLongPressing,
+            lockedAtGestureStart = lockedAtGestureStart,
+            startX = startX,
+            startY = startY,
+            currentY = currentY,
+            containerWidthPx = containerWidthPx,
+            holdDurationMs = holdDurationMs,
+            minDownDragPx = minDragDistancePx,
+            minHoldDurationMs = minHoldDurationMs,
+        )
+    ) {
+        return true
+    }
+    if (containerHeightPx <= 0f || lockZoneHeightPx <= 0f) return false
+    val safeMinDragPx = minDragDistancePx.coerceAtLeast(0f)
+    val effectiveDragY = maxOf(abs(accumulatedDragYPx), abs(currentY - startY))
+    if (effectiveDragY < safeMinDragPx) return false
+    val clampedZoneHeightPx = lockZoneHeightPx.coerceAtMost(containerHeightPx * 0.25f)
+    return currentY <= clampedZoneHeightPx ||
+        currentY >= containerHeightPx - clampedZoneHeightPx
+}
+
+internal fun shouldShowLongPressSpeedUnlockHint(
+    visible: Boolean,
+    longPressSpeedLocked: Boolean,
+    isManualSwitchFeedback: Boolean,
+): Boolean = visible && longPressSpeedLocked && !isManualSwitchFeedback
+
 internal fun shouldReapplyLockedLongPressSpeed(
     longPressSpeedLocked: Boolean,
     isLongPressing: Boolean,
@@ -1890,15 +1943,7 @@ internal fun resolveVideoPlayerCoverMotionSpec(
     holdEntryCoverUnderlay: Boolean = false,
     surfaceRevealDurationMillis: Int = VIDEO_PLAYER_SURFACE_REVEAL_DURATION_MILLIS,
     surfaceCanCrossfade: Boolean = true,
-    isFullscreenSwitch: Boolean = false,
 ): VideoPlayerCoverMotionSpec {
-    if (isFullscreenSwitch && !forceCoverDuringReturnAnimation) {
-        return VideoPlayerCoverMotionSpec(
-            shouldAnimateFade = true,
-            enterFadeDurationMillis = maxOf(VIDEO_PLAYER_COVER_FADE_ENTER_DURATION_MILLIS, 160),
-            exitFadeDurationMillis = maxOf(surfaceRevealDurationMillis.coerceAtLeast(0), 220),
-        )
-    }
     return VideoPlayerCoverMotionSpec(
         shouldAnimateFade = surfaceCanCrossfade &&
             !forceCoverDuringReturnAnimation && !holdEntryCoverUnderlay,

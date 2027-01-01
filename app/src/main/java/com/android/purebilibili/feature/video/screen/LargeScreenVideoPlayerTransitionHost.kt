@@ -73,6 +73,7 @@ internal class LargeScreenVideoTransitionGeometry {
         private set
     var rootSize: Size = Size.Zero
         private set
+    var freezeBoundsUpdates: Boolean = false
 
     fun recordRoot(coordinates: LayoutCoordinates) {
         if (coordinates.size.width <= 0 || coordinates.size.height <= 0) return
@@ -82,14 +83,17 @@ internal class LargeScreenVideoTransitionGeometry {
     }
 
     fun recordPlayer(coordinates: LayoutCoordinates) {
+        if (coordinates.size.width <= 0 || coordinates.size.height <= 0) return
         player = coordinates
         updateOrigin()
     }
 
     private fun updateOrigin() {
+        if (freezeBoundsUpdates && playerBoundsInRoot != null) return
         val ancestor = root?.takeIf { it.isAttached } ?: return
         val coordinates = player?.takeIf { it.isAttached } ?: return
         val bounds = ancestor.localBoundingBoxOf(coordinates, clipBounds = false)
+        if (bounds.width <= 1f || bounds.height <= 1f) return
         playerBoundsInRoot = bounds
         val next = bounds.topLeft
         val previous = playerOrigin.value
@@ -187,7 +191,8 @@ internal fun rememberVideoDetailTabletPlayerContent(
                     } else 0f
                 },
                 detailContentLoading = uiState is VideoPlaybackUiState.Loading,
-                modifier = playerModifier.largeScreenFullscreenExitLayer(
+                modifier = playerModifier,
+                exitLayerModifier = Modifier.largeScreenFullscreenExitLayer(
                     largeScreenInWindowFullscreenMotion,
                     inlineBoundsProvider = { largeScreenGeometry.playerBoundsInRoot },
                     windowSizeProvider = { largeScreenGeometry.rootSize },
@@ -227,6 +232,7 @@ internal fun LargeScreenVideoPlayerTransitionHost(
     detailContentLoading: Boolean,
     entryCoverAlphaProvider: () -> Float = { 0f },
     modifier: Modifier = Modifier,
+    exitLayerModifier: Modifier = Modifier,
     content: @Composable (Dp) -> Unit,
 ) {
     val context = LocalContext.current
@@ -351,7 +357,10 @@ internal fun LargeScreenVideoPlayerTransitionHost(
                 placeable.placeRelative(0, 0)
             }
         }
+        // 先记录未经过退场 graphicsLayer 变换的真实内联槽位几何，再挂载退场变形图层，
+        // 避免 localBoundingBoxOf 把缩放平移后的视觉位置反写回 playerBoundsInRoot。
         .onGloballyPositioned(geometry::recordPlayer)
+        .then(exitLayerModifier)
     var viewportWidth by remember {
         mutableStateOf(
             mediaGeometry.viewportSize.value.width.takeIf { it > 0 }?.let { with(density) { it.toDp() } }

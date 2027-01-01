@@ -1,6 +1,12 @@
 // 文件路径: feature/video/screen/VideoDetailScreen.kt
 package com.android.purebilibili.feature.video.screen
 
+import com.android.purebilibili.feature.video.playback.next.PlaybackSwitchKind
+import com.android.purebilibili.feature.video.playback.next.PlaybackSwitch
+import com.android.purebilibili.feature.video.playback.next.playbackStep
+import com.android.purebilibili.feature.video.ui.section.switchKindFromDirection
+import com.android.purebilibili.feature.video.ui.section.resolveCollectionSwitchKind
+
 import com.android.purebilibili.feature.comment.rememberCommentLikeAction
 import com.android.purebilibili.R
 import com.android.purebilibili.core.store.SettingsManager
@@ -718,8 +724,12 @@ internal fun VideoDetailScreenStateHolder(
             }
         }
     }
+    var selectedSwitch by remember(viewModel) { mutableStateOf<PlaybackSwitch?>(null) }
     DisposableEffect(viewModel, presentationState) {
-        viewModel.setPageIdentityCommitListener(presentationState::syncPlaybackIdentity)
+        viewModel.setPageIdentityCommitListener { target ->
+            selectedSwitch = target
+            presentationState.syncPlaybackIdentity(target.bvid, target.cid)
+        }
         onDispose {
             viewModel.setPageIdentityCommitListener(null)
         }
@@ -958,7 +968,9 @@ internal fun VideoDetailScreenStateHolder(
     fun switchVideoInCurrentDetailPage(
         targetBvid: String,
         targetCid: Long,
-        autoPlay: Boolean = true
+        autoPlay: Boolean = true,
+        kind: PlaybackSwitchKind? = null,
+        targetCover: String = "",
     ) {
         val normalizedBvid = targetBvid.trim()
         if (normalizedBvid.isBlank()) return
@@ -975,7 +987,7 @@ internal fun VideoDetailScreenStateHolder(
             )
             if (pageIndex != null) {
                 // 合集中的分 P 直达复用选集切换，成功后统一提交 CID 和媒体状态。
-                viewModel.switchPage(pageIndex, autoPlay = autoPlay)
+                viewModel.switchPageWithIntent(pageIndex, kind, autoPlay = autoPlay)
                 return
             }
         }
@@ -985,15 +997,29 @@ internal fun VideoDetailScreenStateHolder(
             targetBvid = normalizedBvid,
             targetCid = safeCid
         )
-        if (switchedCover.isNotBlank()) {
-            pendingInPageSwitchCoverUrl = switchedCover
-        }
+        pendingInPageSwitchCoverUrl = switchedCover.ifBlank { targetCover }
+        selectedSwitch = PlaybackSwitch(
+            normalizedBvid, safeCid,
+            kind ?: resolveCollectionSwitchKind(success?.info, normalizedBvid, safeCid),
+        )
+        viewModel.clearPlayerAdvance()
         sharedDanmakuManager.clearForVideoChange()
         presentationState.switchVideo(normalizedBvid, safeCid)
         viewModel.loadVideo(
             bvid = normalizedBvid,
             cid = safeCid,
             autoPlay = autoPlay
+        )
+    }
+
+    fun selectQueueItem(index: Int, item: PlaylistItem) {
+        val previousIndex = PlaylistManager.currentIndex.value
+        PlaylistManager.playAt(index)
+        switchVideoInCurrentDetailPage(
+            targetBvid = item.bvid,
+            targetCid = 0L,
+            targetCover = item.cover,
+            kind = playbackStep(index > previousIndex),
         )
     }
 
@@ -1046,7 +1072,12 @@ internal fun VideoDetailScreenStateHolder(
                 switchVideoInCurrentDetailPage(
                     targetBvid = targetBvid,
                     targetCid = resolvedCid,
-                    autoPlay = true
+                    autoPlay = true,
+                    kind = when (val raw = resolveVideoNavigationSwitchDirection(options)) {
+                        VIDEO_SWITCH_GESTURE -> PlaybackSwitchKind.Gesture
+                        else -> switchKindFromDirection(raw)
+                    },
+                    targetCover = options?.getString(VIDEO_NAV_COVER_URL_KEY).orEmpty(),
                 )
             } else {
                 if (!hasCommittedRelatedVideoNavigation) {
@@ -1096,6 +1127,12 @@ internal fun VideoDetailScreenStateHolder(
                         miniPlayerManager?.isNavigatingToVideo = true
                         viewModel.capturePlaybackIntentBeforeRelatedNavigation(currentBvid, playbackTargetCid)
                         markSecondaryNavigationLeave(expectedBvid = parentBvid)
+                        if (resolveVideoNavigationStartInFullscreen(navOptions)) {
+                            com.android.purebilibili.navigation3.predictiveback.FullscreenVideoSwitchDirectionStore.record(
+                                bvid = targetBvid,
+                                rawDirection = resolveVideoNavigationSwitchDirection(navOptions),
+                            )
+                        }
                     }
                     onVideoClick(targetBvid, navOptions, commit)
                 }
@@ -1176,9 +1213,9 @@ internal fun VideoDetailScreenStateHolder(
         val previousTarget = lastRouteTarget
         if (previousTarget.first != bvid || (cid > 0L && previousTarget.second != cid)) {
             lastRouteTarget = bvid to cid
-            if (coverUrl.isNotBlank()) {
-                pendingInPageSwitchCoverUrl = coverUrl
-            }
+            selectedSwitch = null
+            viewModel.clearPlayerAdvance()
+            pendingInPageSwitchCoverUrl = coverUrl
             miniPlayerManager?.isNavigatingToVideo = false
             commentViewModel.closeSubReply()
             sharedDanmakuManager.clearForVideoChange()
@@ -1359,13 +1396,28 @@ internal fun VideoDetailScreenStateHolder(
             appOrientationPolicy = appOrientationPolicy,
         )
     }
-    // 继承全屏时按新视频重新选方向。尺寸尚未返回时保留手动进入的竖屏状态。
-    val infoDimension = detailContentState?.info?.dimension
-    val knownVerticalVideo = when {
-        currentBvid == bvid && initialVerticalFromRoute -> true
-        infoDimension != null && infoDimension.width > 0 && infoDimension.height > 0 -> infoDimension.isVertical
-        else -> null
+    // 继承全屏时按新视频重新选方向。播放器实际解码尺寸优先于接口 dimension，接口优先于路由软提示。
+    // 连播只推进播放器，保留详情路由、播放器实例与返回锚点。
+    val advance = viewModel.playerAdvance
+    val outputSwitch = resolvePlayerOutputTarget(currentBvid, playbackTargetCid, advance, selectedSwitch)
+    val outputBvid = outputSwitch.bvid
+    val outputInfo = (uiState as? VideoPlaybackUiState.Success)?.info
+        ?.takeIf { it.bvid == outputBvid }
+    val outputRequestCid = outputSwitch.cid
+    val outputCid = outputInfo?.cid?.takeIf { it > 0L } ?: outputRequestCid
+    val decodedPlayerVerticalState = remember(outputBvid, outputCid) {
+        mutableStateOf<Boolean?>(null)
     }
+    val activeVideoDimension = resolveActiveVideoDimension(
+        info = outputInfo ?: detailState.info?.takeIf { it.bvid == outputBvid },
+        targetCid = outputCid,
+    )
+    val knownVerticalVideo = resolveKnownVerticalVideo(
+        decodedPlayerVertical = decodedPlayerVerticalState.value,
+        apiDimension = activeVideoDimension,
+        isRouteInitialVideo = outputBvid == bvid,
+        initialVerticalFromRoute = initialVerticalFromRoute,
+    )
     val singleVideoPortraitFullscreen = playerPresentation.isOrientationDriven &&
         userRequestedFullscreen && fullscreenMode == FullscreenMode.AUTO &&
         (knownVerticalVideo ?: (fullscreenRequest == VideoDetailFullscreenRequest.SingleVideoPortrait))
@@ -1451,6 +1503,7 @@ internal fun VideoDetailScreenStateHolder(
         isFullscreenMode = isFullscreenMode,
         userRequestedFullscreen = userRequestedFullscreen,
         isOrientationDrivenFullscreen = isOrientationDrivenFullscreen,
+        knownVerticalVideo = knownVerticalVideo,
         fullscreenRequestState = fullscreenRequestState,
         preserveCurrentFrameOnFullscreenChangeState = preserveCurrentFrameOnFullscreenChangeState,
     )
@@ -2128,9 +2181,13 @@ internal fun VideoDetailScreenStateHolder(
     // 删除冗余的暂停逻辑，避免与 VideoPlayerState 中的生命周期处理冲突
     // VideoPlayerState 会检查 PiP/小窗模式来决定是否暂停
 
-    // 📱 [优化] 综合合并路由初值、API 信息与 PlayerState 维度，确保第 0 帧即可识别竖屏
-    val isVerticalFromPlayer by playerState.isVerticalVideo.collectAsStateWithLifecycle()
-    val isVerticalVideo = knownVerticalVideo ?: isVerticalFromPlayer
+    // 📱 [优化] 综合合并播放器解码真值、API 分P/稿件尺寸与路由软提示
+    VideoDetailDecodedVerticalSyncEffect(
+        playerState = playerState,
+        detailInfo = outputInfo,
+        decodedPlayerVerticalState = decodedPlayerVerticalState,
+    )
+    val isVerticalVideo = knownVerticalVideo ?: false
     val usesPortraitInWindowFullscreenHost = shouldEnablePortraitInWindowFullscreenHost(
         portraitExperienceEnabled = shouldEnablePortraitExperience(),
         useTabletLayout = useTabletLayout,
@@ -2858,38 +2915,28 @@ internal fun VideoDetailScreenStateHolder(
             pendingInPageSwitchCoverUrl = ""
         }
     }
+    val targetInfo = outputInfo ?: detailContentState?.info?.takeIf { it.bvid == outputBvid }
     val videoPlayerSectionTarget = remember(
-        playbackTargetCid,
-        bvid,
-        coverUrl,
-        currentBvid,
-        currentBvidCid,
-        pendingInPageSwitchCoverUrl,
-        detailContentState?.info?.ugc_season,
-        detailContentState?.info?.pic,
-        detailContentState?.info?.bvid
+        bvid, coverUrl, outputBvid, outputRequestCid, outputSwitch,
+        pendingInPageSwitchCoverUrl, targetInfo?.ugc_season, targetInfo?.pic,
     ) {
-        val detailCover = detailContentState
-            ?.takeIf { it.info.bvid == currentBvid }
-            ?.info
-            ?.pic
-            .orEmpty()
         val seasonCover = resolveUgcSeasonEpisodeCoverUrl(
-            ugcSeason = detailContentState?.info?.ugc_season,
-            targetBvid = currentBvid,
-            targetCid = currentBvidCid
+            ugcSeason = targetInfo?.ugc_season,
+            targetBvid = outputBvid,
+            targetCid = outputRequestCid,
         )
         resolveVideoPlayerSectionTarget(
             routeBvid = bvid,
             routeCoverUrl = coverUrl,
-            currentBvid = currentBvid,
-            requestCid = playbackTargetCid,
+            currentBvid = outputBvid,
+            requestCid = outputRequestCid,
             switchedCoverUrl = listOf(
-                pendingInPageSwitchCoverUrl,
+                outputSwitch.cover,
+                pendingInPageSwitchCoverUrl.takeIf { advance == null }.orEmpty(),
                 seasonCover,
-                detailCover
-            ).firstOrNull { it.isNotBlank() }.orEmpty()
-        )
+                targetInfo?.pic.orEmpty(),
+            ).firstOrNull { it.isNotBlank() }.orEmpty(),
+        ).copy(switchKind = outputSwitch.kind)
     }
     val shouldSuppressSubtitleOverlay = suppressOverlayControlsForReturn || (
         useSharedPortraitPlayer &&
@@ -3186,8 +3233,14 @@ internal fun VideoDetailScreenStateHolder(
                 )
             }
         }
-        val suspendInlineTreeForFullscreen = mountTopLevelFullscreenHost &&
-            largeScreenInWindowFullscreenMotion.direction != LargeScreenFullscreenMorphDirection.Entering
+        val suspendInlineTreeForFullscreen = largeScreenInWindowFullscreenMotion
+            .shouldSuspendInlineTree(fullscreenHostMounted = mountTopLevelFullscreenHost)
+        // 仅在全屏宿主接管期间冻结内联槽位几何，防止挂起或系统栏变化覆写；
+        // 退出全屏恢复内联布局时立即可采到最新槽位（兼容全屏期间旋转或分屏缩放），
+        // 且 recordPlayer 位于 exitLayer 之前，不会被退场变形污染。
+        SideEffect {
+            largeScreenGeometry.freezeBoundsUpdates = mountTopLevelFullscreenHost
+        }
 
         CompositionLocalProvider(
             LocalContinuousPlayerCollapseMotionSupport provides collapseMotionSupport,
@@ -3235,8 +3288,12 @@ internal fun VideoDetailScreenStateHolder(
                         .fillMaxSize()
                         .then(
                             if (suspendInlineTreeForFullscreen) {
+                                // 保持父级固定约束尺寸，避免 layout(0, 0) 被 fillMaxSize 的
+                                // apparentToRealOffset 居中推到 (+W/2, +H/2) 污染内联几何。
                                 Modifier
-                                    .layout { _, _ -> layout(0, 0) {} }
+                                    .layout { _, constraints ->
+                                        layout(constraints.minWidth, constraints.minHeight) {}
+                                    }
                                     .clearAndSetSemantics { }
                             } else if (mountTopLevelFullscreenHost) {
                                 Modifier.clearAndSetSemantics { }
@@ -3359,14 +3416,7 @@ internal fun VideoDetailScreenStateHolder(
                                             bottomSpacerHeight = 12.dp,
                                             modifier = Modifier.fillMaxSize(),
                                             showDismissButton = false,
-                                            onVideoSelected = { index, item ->
-                                                PlaylistManager.playAt(index)
-                                                switchVideoInCurrentDetailPage(
-                                                    targetBvid = item.bvid,
-                                                    targetCid = 0L,
-                                                    autoPlay = true,
-                                                )
-                                            },
+                                            onVideoSelected = ::selectQueueItem,
                                             onDismiss = {},
                                         )
                                     }
@@ -3379,6 +3429,9 @@ internal fun VideoDetailScreenStateHolder(
                                     largeScreenInWindowFullscreenMotion.exitChromeAlpha(),
                                 )
                             },
+                            transitionBackdropAlphaProvider = {
+                                largeScreenInWindowFullscreenMotion.exitBackdropAlpha()
+                            },
                             wallpaperCardBackingAlpha = wallpaperCardBackingAlpha,
                         )
                         if (tabletStatusBarBackdrop != null) {
@@ -3387,7 +3440,12 @@ internal fun VideoDetailScreenStateHolder(
                                 geometry = largeScreenGeometry,
                                 bvid = currentBvid,
                                 modifier = Modifier.align(Alignment.TopCenter)
-                                    .videoDetailTransitionChrome(videoCardDetailChromeAlphaProvider),
+                                    .videoDetailTransitionChrome {
+                                        minOf(
+                                            videoCardDetailChromeAlphaProvider(),
+                                            largeScreenInWindowFullscreenMotion.exitChromeAlpha(),
+                                        )
+                                    },
                             )
                         }
                     } else {
@@ -3787,13 +3845,8 @@ internal fun VideoDetailScreenStateHolder(
             queuePresentation = externalPlaylistQueueSheetPresentation,
             onDismissQueue = { showExternalPlaylistQueueSheetState.value = false },
             onVideoSelected = { index, item ->
-                PlaylistManager.playAt(index)
                 showExternalPlaylistQueueSheetState.value = false
-                switchVideoInCurrentDetailPage(
-                    targetBvid = item.bvid,
-                    targetCid = 0L,
-                    autoPlay = true,
-                )
+                selectQueueItem(index, item)
             },
         )
 
@@ -4595,6 +4648,7 @@ private fun VideoDetailFullscreenLifecycleEffects(
     isFullscreenMode: Boolean,
     userRequestedFullscreen: Boolean,
     isOrientationDrivenFullscreen: Boolean,
+    knownVerticalVideo: Boolean?,
     fullscreenRequestState: MutableState<VideoDetailFullscreenRequest>,
     preserveCurrentFrameOnFullscreenChangeState: MutableState<Boolean>,
 ) {
@@ -4606,6 +4660,13 @@ private fun VideoDetailFullscreenLifecycleEffects(
         latestOnImmersivePlaybackChanged(isImmersivePlayback)
         onDispose { latestOnImmersivePlaybackChanged(false) }
     }
+    LaunchedEffect(fullscreenRequest, knownVerticalVideo) {
+        if (fullscreenRequest == VideoDetailFullscreenRequest.SingleVideoPortrait &&
+            knownVerticalVideo == false
+        ) {
+            fullscreenRequest = VideoDetailFullscreenRequest.Default
+        }
+    }
     ManualFullscreenRequestLifecycleEffect(
         manualFullscreenRequested = userRequestedFullscreen,
         isFullscreenMode = isFullscreenMode,
@@ -4615,6 +4676,22 @@ private fun VideoDetailFullscreenLifecycleEffects(
     LaunchedEffect(isFullscreenMode) {
         if (preserveCurrentFrameOnFullscreenChange) {
             preserveCurrentFrameOnFullscreenChange = false
+        }
+    }
+}
+
+@Composable
+private fun VideoDetailDecodedVerticalSyncEffect(
+    playerState: VideoPlayerState,
+    detailInfo: ViewInfo?,
+    decodedPlayerVerticalState: MutableState<Boolean?>,
+) {
+    val decoded by playerState.decodedOrientation.collectAsStateWithLifecycle()
+    LaunchedEffect(playerState, decoded, detailInfo, decodedPlayerVerticalState) {
+        val orientation = decoded?.takeIf { it.matches(detailInfo) }
+        decodedPlayerVerticalState.value = orientation?.vertical
+        if (orientation != null && orientation.isPrimaryPage(detailInfo)) {
+            VideoRepository.updateCachedVerticalFlag(orientation.bvid, orientation.vertical)
         }
     }
 }
@@ -5012,7 +5089,9 @@ private fun enterVideoDetailInAppMini(
         val info = uiState as? VideoPlaybackUiState.Success
         manager.setVideoInfo(
             bvid = currentBvid,
-            title = info?.info?.title ?: "",
+            title = info?.info?.let {
+                com.android.purebilibili.feature.video.state.resolvePlaybackNotificationTitle(it)
+            } ?: "",
             cover = info?.info?.pic ?: "",
             owner = info?.info?.owner?.name ?: "",
             cid = info?.info?.cid ?: 0L,
@@ -5367,8 +5446,8 @@ private fun VideoDetailPlaybackMetadataEffect(
             if (!viewModel.isCurrentPlaybackSnapshot(uiState)) return@LaunchedEffect
             val info = uiState.info
 
-            // 📱 [双重验证] 从 API dimension 字段设置预判断值
-            info.dimension?.let { dim ->
+            // 📱 [双重验证] 从当前分 P 或稿件 API dimension 字段设置预判断值
+            resolveActiveVideoDimension(info, info.cid)?.let { dim ->
                 playerState.setApiDimension(dim.width, dim.height, dim.rotate)
             }
 
@@ -5389,7 +5468,7 @@ private fun VideoDetailPlaybackMetadataEffect(
                 if (shouldReclaimSession) {
                     miniPlayerManager.setVideoInfo(
                         bvid = currentBvid,
-                        title = info.title,
+                        title = com.android.purebilibili.feature.video.state.resolvePlaybackNotificationTitle(info),
                         cover = info.pic,
                         owner = info.owner.name,
                         cid = info.cid,
@@ -5477,6 +5556,7 @@ private fun createVideoDetailPlaybackActions(
     setAudioMode = viewModel::setAudioMode,
     setSleepTimer = viewModel::setSleepTimer,
     switchPage = viewModel::switchPage,
+    switchPageWithIntent = { index, kind -> viewModel.switchPageWithIntent(index, kind) },
     jumpToLastPlayedPart = viewModel::jumpToLastPlayedPart,
     dismissPartResumeNotice = viewModel::dismissPartResumeNotice,
     openDownloadDialog = viewModel::openDownloadDialog,

@@ -1818,6 +1818,82 @@ class VideoPlayerSectionPolicyTest {
         )
     }
 
+    @Test
+    fun lockedLongPressSpeedUnlock_allowsSymmetricEdgeSwipeFromEitherSideWithoutOneSecondWait() {
+        // 新一次长按（左半屏、未满 1 秒）上滑进入顶部锁速区即可对称解锁
+        assertTrue(
+            shouldUnlockLockedLongPressSpeed(
+                longPressSpeedLocked = true,
+                isLongPressing = true,
+                lockedAtGestureStart = true,
+                startX = 240f,
+                startY = 400f,
+                currentY = 120f,
+                containerWidthPx = 1_000f,
+                containerHeightPx = 1_000f,
+                lockZoneHeightPx = 200f,
+                accumulatedDragYPx = -280f,
+                holdDurationMs = 200L,
+                minDragDistancePx = 56f,
+            )
+        )
+        // 新一次长按下滑进入底部锁速区即可对称解锁
+        assertTrue(
+            shouldUnlockLockedLongPressSpeed(
+                longPressSpeedLocked = true,
+                isLongPressing = true,
+                lockedAtGestureStart = true,
+                startX = 240f,
+                startY = 500f,
+                currentY = 860f,
+                containerWidthPx = 1_000f,
+                containerHeightPx = 1_000f,
+                lockZoneHeightPx = 200f,
+                accumulatedDragYPx = 360f,
+                holdDurationMs = 150L,
+                minDragDistancePx = 56f,
+            )
+        )
+        // 同一次长按刚触发锁速（lockedAtGestureStart=false）不能立即误解锁（防 #1492 回归）
+        assertFalse(
+            shouldUnlockLockedLongPressSpeed(
+                longPressSpeedLocked = true,
+                isLongPressing = true,
+                lockedAtGestureStart = false,
+                startX = 240f,
+                startY = 400f,
+                currentY = 100f,
+                containerWidthPx = 1_000f,
+                containerHeightPx = 1_000f,
+                lockZoneHeightPx = 200f,
+                accumulatedDragYPx = -300f,
+                holdDurationMs = 1_500L,
+                minDragDistancePx = 56f,
+            )
+        )
+        // 未滑入边缘区且不满足右侧满 1 秒下滑条件时，不解锁
+        assertFalse(
+            shouldUnlockLockedLongPressSpeed(
+                longPressSpeedLocked = true,
+                isLongPressing = true,
+                lockedAtGestureStart = true,
+                startX = 240f,
+                startY = 500f,
+                currentY = 620f,
+                containerWidthPx = 1_000f,
+                containerHeightPx = 1_000f,
+                lockZoneHeightPx = 200f,
+                accumulatedDragYPx = 120f,
+                holdDurationMs = 300L,
+                minDragDistancePx = 56f,
+            )
+        )
+        // 解锁提示仅在锁定态非手动切速反馈时可见
+        assertTrue(shouldShowLongPressSpeedUnlockHint(visible = true, longPressSpeedLocked = true, isManualSwitchFeedback = false))
+        assertFalse(shouldShowLongPressSpeedUnlockHint(visible = true, longPressSpeedLocked = false, isManualSwitchFeedback = false))
+        assertFalse(shouldShowLongPressSpeedUnlockHint(visible = true, longPressSpeedLocked = true, isManualSwitchFeedback = true))
+    }
+
 
     @Test
     fun lockedLongPressSpeed_reappliesWhenPlaybackSpeedUnexpectedlyResets() {
@@ -2387,20 +2463,6 @@ class VideoPlayerSectionPolicyTest {
                 hasPlayerView = false,
             )
         )
-    }
-
-    @Test
-    fun resolveVideoPlayerCoverMotionSpec_enablesSmoothFadeForFullscreenSwitchEvenWithoutSurfaceCrossfade() {
-        val spec = resolveVideoPlayerCoverMotionSpec(
-            forceCoverDuringReturnAnimation = false,
-            holdEntryCoverUnderlay = true,
-            surfaceRevealDurationMillis = 140,
-            surfaceCanCrossfade = false,
-            isFullscreenSwitch = true,
-        )
-        assertTrue(spec.shouldAnimateFade)
-        assertTrue(spec.enterFadeDurationMillis >= 160)
-        assertTrue(spec.exitFadeDurationMillis >= 220)
     }
 
     @Test

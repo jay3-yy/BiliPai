@@ -292,6 +292,16 @@ class BangumiPlayerOverlayPolicyTest {
                 currentPositionMs = 45_000L,
             )
         )
+        // 无 bvid 的 PGC 番剧集只要提供有效 epId 同样允许落盘本地进度
+        assertTrue(
+            shouldSaveBangumiLocalProgressOnHeartbeat(
+                bvid = "",
+                isPlaying = false,
+                requirePlaying = false,
+                currentPositionMs = 45_000L,
+                epId = 8104L,
+            )
+        )
     }
 
     @Test

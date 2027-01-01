@@ -96,6 +96,10 @@ internal fun doesDanmakuViewportExposeLetterbox(
 /**
  * 判定弹幕层是否可以安全挂载到独立的媒体叠加 `SurfaceView`：
  * - 需 Android 11+ 的 `Surface.setFrameRate`，让独立弹幕层能提交 LTPO 帧率提示；
+ * - Android 16+（API 36+，含 Android 17）的 HWUI Vulkan 管线下，后台线程 `Surface.lockHardwareCanvas()`
+ *   在横竖屏切换触发 `SurfaceView.releaseSurfaces -> HardwareRenderer.destroy` 时与 RenderThread 存在
+ *   `VulkanSurface::dequeueNativeBuffer` 并发崩溃风险（#1549 / #1639），且 Android 15+ 窗口绘制层
+ *   `DanmakuView` 已支持 `View.setRequestedFrameRate`，因此 API 36+ 统一走窗口层 `DanmakuView`；
  * - 仅在主视频使用标准 `SurfaceView` 且未启用 Anime4K（其自身已占用 mediaOverlay Z 序）、
  *   未启用全屏氛围光、未覆盖视频外留白黑边、未处于 PiP、
  *   非 Android 13 Texture 兼容白名单设备时启用。
@@ -110,6 +114,7 @@ internal fun shouldUseIndependentDanmakuSurface(
     exposesLetterboxOutsideVideo: Boolean = false,
 ): Boolean {
     if (sdkInt < Build.VERSION_CODES.R) return false
+    if (sdkInt >= Build.VERSION_CODES.BAKLAVA) return false
     if (useTextureVideoSurface || anime4kActive || isInPipMode ||
         fullscreenAmbientGlowEnabled || exposesLetterboxOutsideVideo
     ) return false

@@ -151,6 +151,7 @@ internal fun LargeScreenVideoLayout(
     externalQueueTitle: String = stringResource(R.string.w10v_playlist),
     externalQueueContent: (@Composable () -> Unit)? = null,
     transitionChromeAlphaProvider: () -> Float = { 1f },
+    transitionBackdropAlphaProvider: () -> Float = { 0f },
     wallpaperCardBackingAlpha: (() -> Float)? = null,
 ) {
     val pageColor = AppSurfaceTokens.chromeBackground()
@@ -173,7 +174,9 @@ internal fun LargeScreenVideoLayout(
             onDismiss = { pendingStageVideoShare = null },
         )
     Box(
-        modifier = modifier.videoDetailBacking(pageColor, wallpaperCardBackingAlpha),
+        modifier = modifier
+            .videoDetailBacking(pageColor, wallpaperCardBackingAlpha)
+            .videoDetailTransitionSurface(Color.Black, transitionBackdropAlphaProvider),
     ) {
         // 舞台 dock 的播放页 backdrop 出口：VideoPlayerSection 采样门控变化时写回，
         // dock 玻璃路径据此采样真实折射并随控制条显隐。
@@ -853,7 +856,11 @@ private fun LargeScreenPlayerHost(
 ) {
     // 路线 A：大屏视频布局由 SettingsSharedContainerTransition / CompanionPaneMotion 接管，
     // 不再订阅空置的 SharedTransitionScope / AnimatedVisibilityScope，也不再挂载未生效的 sharedBounds。
-    PlayerAmbientLayout(playerModifier = modifier) {
+    // 外层显式 zIndex(1f)，确保窗口内退场缩回时播放器绘制在同列简介与侧栏之上，不发生底栏被简介遮挡。
+    PlayerAmbientLayout(
+        modifier = Modifier.zIndex(1f),
+        playerModifier = modifier,
+    ) {
         if (playerContent != null) {
             playerContent(Modifier.fillMaxSize())
         } else {

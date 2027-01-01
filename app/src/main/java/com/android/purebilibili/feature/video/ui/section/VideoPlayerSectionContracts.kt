@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.video.ui.section
 
+import com.android.purebilibili.feature.video.playback.next.PlaybackSwitchKind
+
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.flow.SharedFlow
@@ -111,6 +113,7 @@ internal data class VideoPlayerSectionState(
     val suppressSubtitleOverlay: Boolean = false,
     val subtitleDisplayModePreferenceOverride: SubtitleDisplayMode? = null,
     val moreMenuRequested: Boolean = false,
+    val switchKind: PlaybackSwitchKind? = null,
 )
 
 /**
@@ -180,6 +183,7 @@ internal data class VideoPlayerSectionActions(
     val onToggleFavorite: () -> Unit = {},
     val onTriple: () -> Unit = {},
     val onPageSelect: (Int) -> Unit = {},
+    val onPageStep: ((Int, PlaybackSwitchKind) -> Unit)? = null,
     val onJumpToLastPlayedPart: () -> Unit = {},
     val onDismissPartResumeNotice: () -> Unit = {},
     val onExternalPlaylistClick: () -> Unit = {},

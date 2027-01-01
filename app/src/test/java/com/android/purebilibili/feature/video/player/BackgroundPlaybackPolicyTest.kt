@@ -125,12 +125,21 @@ class BackgroundPlaybackPolicyTest {
     }
 
     @Test
-    fun stopOnExitDisablesSystemPip() {
+    fun stopOnExitDoesNotDisableSystemPipWhenAppBackgroundAllowsIt() {
+        assertTrue(
+            shouldEnterPipByPolicy(
+                mode = SettingsManager.MiniPlayerMode.SYSTEM_PIP,
+                isActive = true,
+                stopPlaybackOnExit = true,
+                backgroundPlaybackEnabled = true,
+            )
+        )
         assertFalse(
             shouldEnterPipByPolicy(
                 mode = SettingsManager.MiniPlayerMode.SYSTEM_PIP,
                 isActive = true,
-                stopPlaybackOnExit = true
+                stopPlaybackOnExit = true,
+                backgroundPlaybackEnabled = false,
             )
         )
     }
@@ -176,13 +185,22 @@ class BackgroundPlaybackPolicyTest {
     }
 
     @Test
-    fun stopOnExitDisablesBackgroundAudioEvenInDefaultMode() {
-        assertFalse(
+    fun stopOnExitAllowsAppBackgroundAudioWhenNotLeavingByNavigation() {
+        assertTrue(
             shouldContinueBackgroundAudioByPolicy(
                 backgroundPlaybackEnabled = true,
                 mode = SettingsManager.MiniPlayerMode.OFF,
                 isActive = true,
                 isLeavingByNavigation = false,
+                stopPlaybackOnExit = true
+            )
+        )
+        assertFalse(
+            shouldContinueBackgroundAudioByPolicy(
+                backgroundPlaybackEnabled = true,
+                mode = SettingsManager.MiniPlayerMode.OFF,
+                isActive = true,
+                isLeavingByNavigation = true,
                 stopPlaybackOnExit = true
             )
         )
@@ -202,8 +220,8 @@ class BackgroundPlaybackPolicyTest {
     }
 
     @Test
-    fun defaultModeStopsBackgroundAudioWhenLeavingByNavigation() {
-        assertFalse(
+    fun inAppBackgroundAudioContinuesWhenStopOnExitIsOffAndAppBackgroundIsOn() {
+        assertTrue(
             shouldContinueBackgroundAudioByPolicy(
                 backgroundPlaybackEnabled = true,
                 mode = SettingsManager.MiniPlayerMode.OFF,
@@ -212,10 +230,6 @@ class BackgroundPlaybackPolicyTest {
                 stopPlaybackOnExit = false
             )
         )
-    }
-
-    @Test
-    fun audioBarDoesNotKeepDefaultModePlayingAcrossNavigationExit() {
         assertFalse(
             shouldContinueBackgroundAudioByPolicy(
                 backgroundPlaybackEnabled = false,
@@ -226,11 +240,22 @@ class BackgroundPlaybackPolicyTest {
                 keepForAudioNowPlaying = true,
             )
         )
+    }
+
+    @Test
+    fun stopOnExitClearsNavigationPlaybackEvenWhenAudioBarIsEnabled() {
         assertTrue(
             shouldClearPlaybackNotificationOnNavigationExit(
                 mode = SettingsManager.MiniPlayerMode.OFF,
-                stopPlaybackOnExit = false,
+                stopPlaybackOnExit = true,
                 keepForAudioNowPlaying = true,
+            )
+        )
+        assertFalse(
+            shouldClearPlaybackNotificationOnNavigationExit(
+                mode = SettingsManager.MiniPlayerMode.OFF,
+                stopPlaybackOnExit = false,
+                keepForAudioNowPlaying = false,
             )
         )
     }
@@ -1149,14 +1174,14 @@ class BackgroundPlaybackPolicyTest {
     }
 
     @Test
-    fun navigationExitShouldClearPlaybackNotificationForOffAndPipButNotInAppModes() {
-        assertTrue(
+    fun navigationExitClearsPlaybackNotificationStrictlyByStopOnExit() {
+        assertFalse(
             shouldClearPlaybackNotificationOnNavigationExit(
                 mode = SettingsManager.MiniPlayerMode.OFF,
                 stopPlaybackOnExit = false
             )
         )
-        assertTrue(
+        assertFalse(
             shouldClearPlaybackNotificationOnNavigationExit(
                 mode = SettingsManager.MiniPlayerMode.SYSTEM_PIP,
                 stopPlaybackOnExit = false
@@ -1172,6 +1197,18 @@ class BackgroundPlaybackPolicyTest {
             shouldClearPlaybackNotificationOnNavigationExit(
                 mode = SettingsManager.MiniPlayerMode.IN_APP_AND_SYSTEM_PIP,
                 stopPlaybackOnExit = false
+            )
+        )
+        assertTrue(
+            shouldClearPlaybackNotificationOnNavigationExit(
+                mode = SettingsManager.MiniPlayerMode.OFF,
+                stopPlaybackOnExit = true
+            )
+        )
+        assertTrue(
+            shouldClearPlaybackNotificationOnNavigationExit(
+                mode = SettingsManager.MiniPlayerMode.SYSTEM_PIP,
+                stopPlaybackOnExit = true
             )
         )
     }

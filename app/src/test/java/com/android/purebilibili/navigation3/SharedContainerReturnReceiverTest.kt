@@ -148,4 +148,99 @@ class SharedContainerReturnReceiverTest {
         scope.settle = Settlement(NavSettlePhase.Commit)
         assertNotNull(frame().geometry)
     }
+
+    @Test
+    fun topOccludedCardClipsSmoothlyUnderNavigationBarDuringReturnAndEnter() {
+        val occlusion = com.android.purebilibili.feature.settings.SharedContainerChromeOcclusionBounds(
+            topOcclusionPx = 280f,
+        )
+        val occludedCard = Rect(16f, 160f, 520f, 520f)
+        val clearCard = Rect(16f, 320f, 520f, 680f)
+
+        // 未被导航栏遮挡的卡片完全不触发裁切（零开销）
+        assertNull(
+            resolveSharedContainerViewportClipBounds(
+                sourceRect = clearCard,
+                occlusionBounds = occlusion,
+                hostHeight = 2400f,
+                openFraction = 0.05f,
+                returning = true,
+                freeDragFloating = false,
+            )
+        )
+
+        // 返回前半段（接近全屏）不裁切
+        assertNull(
+            resolveSharedContainerViewportClipBounds(
+                sourceRect = occludedCard,
+                occlusionBounds = occlusion,
+                hostHeight = 2400f,
+                openFraction = 0.80f,
+                returning = true,
+                freeDragFloating = false,
+            )
+        )
+
+        // 返回中段平滑推进，落槽前（open <= 0.10）完全贴合导航栏底边 280px，落地无闪跳
+        val midReturn = assertNotNull(
+            resolveSharedContainerViewportClipBounds(
+                sourceRect = occludedCard,
+                occlusionBounds = occlusion,
+                hostHeight = 2400f,
+                openFraction = 0.34f,
+                returning = true,
+                freeDragFloating = false,
+            )
+        )
+        assertTrue(midReturn.topPx in 1f..279f)
+        assertEquals(2400f, midReturn.bottomPx)
+
+        val landingReturn = assertNotNull(
+            resolveSharedContainerViewportClipBounds(
+                sourceRect = occludedCard,
+                occlusionBounds = occlusion,
+                hostHeight = 2400f,
+                openFraction = 0.08f,
+                returning = true,
+                freeDragFloating = false,
+            )
+        )
+        assertEquals(280f, landingReturn.topPx)
+        assertEquals(2400f, landingReturn.bottomPx)
+
+        // 自由拖动悬空期间不裁切；松手提交回槽（freeDragFloating=false）重新生效
+        assertNull(
+            resolveSharedContainerViewportClipBounds(
+                sourceRect = occludedCard,
+                occlusionBounds = occlusion,
+                hostHeight = 2400f,
+                openFraction = 0.20f,
+                returning = true,
+                freeDragFloating = true,
+            )
+        )
+
+        // 进入动画起飞瞬间贴合导航栏下沿，展开到 0.36 后完全释放裁切
+        val enterStart = assertNotNull(
+            resolveSharedContainerViewportClipBounds(
+                sourceRect = occludedCard,
+                occlusionBounds = occlusion,
+                hostHeight = 2400f,
+                openFraction = 0.0f,
+                returning = false,
+                freeDragFloating = false,
+            )
+        )
+        assertEquals(280f, enterStart.topPx)
+        assertNull(
+            resolveSharedContainerViewportClipBounds(
+                sourceRect = occludedCard,
+                occlusionBounds = occlusion,
+                hostHeight = 2400f,
+                openFraction = 0.40f,
+                returning = false,
+                freeDragFloating = false,
+            )
+        )
+    }
 }

@@ -99,6 +99,13 @@ fun rememberPiliCollectionMenuSession(
             val target = !reversed
             localReversed = target
             PiliPlaybackOrder.setReversed(orderSeasonId, bvid, target)
+            AppStatusPillBus.showOrToast(
+                context,
+                context.getString(
+                    if (target) R.string.w9v_play_order_switched_desc
+                    else R.string.w9v_play_order_switched_asc
+                )
+            )
             scope.launch {
                 if (orderSeasonId > 0) SettingsManager.setCollectionSortMode(context, orderSeasonId,
                     if (target) CollectionSortMode.DESCENDING else CollectionSortMode.ASCENDING)

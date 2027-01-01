@@ -1392,6 +1392,12 @@ object VideoRepository {
     fun getCachedVerticalFlag(bvid: String): Boolean? =
         verticalVideoCache[bvid.trim()]
 
+    fun updateCachedVerticalFlag(bvid: String, isVertical: Boolean) {
+        val key = bvid.trim()
+        if (key.isEmpty()) return
+        verticalVideoCache.put(key, isVertical)
+    }
+
     // [修复] 添加 aid 参数支持，修复移动端推荐流视频播放失败问题
     suspend fun getVideoDetails(
         bvid: String,

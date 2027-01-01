@@ -74,6 +74,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
+import androidx.compose.ui.zIndex
 import kotlin.math.roundToInt
 import com.android.purebilibili.core.ui.components.AppLazyRow as LazyRow
 import com.android.purebilibili.core.ui.AppChromeSizeTokens
@@ -343,6 +344,7 @@ internal fun TabletVideoLayout(
     externalQueueTitle: String = stringResource(R.string.w10v_playlist),
     externalQueueContent: (@Composable () -> Unit)? = null,
     transitionChromeAlphaProvider: () -> Float = { 1f },
+    transitionBackdropAlphaProvider: () -> Float = { 0f },
     wallpaperCardBackingAlpha: (() -> Float)? = null,
 ) {
     val adaptiveInfo = com.android.purebilibili.core.util.LocalAppWindowAdaptiveInfo.current
@@ -455,7 +457,9 @@ internal fun TabletVideoLayout(
     AppSplitLayout(
         secondaryPaneVisible = !effectiveSecondaryPaneHidden,
         allowCompactHeightTwoPane = true,
-        modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+        modifier = Modifier
+            .videoDetailTransitionSurface(Color.Black, transitionBackdropAlphaProvider)
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
         primaryContent = {
             Box(modifier = Modifier.fillMaxSize().focusGroup()) {
                 // 📹 左侧：播放器 + 视频信息（可滚动）
@@ -465,6 +469,7 @@ internal fun TabletVideoLayout(
                         .then(if (controls != null) Modifier.background(Color.Black) else Modifier)
                         .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout.only(WindowInsetsSides.Top)))
                         .videoDetailBacking(if (controls != null) Color.Black else MaterialTheme.colorScheme.background, wallpaperCardBackingAlpha)
+                        .videoDetailTransitionSurface(Color.Black, transitionBackdropAlphaProvider)
                 ) {
                 // 视频播放器（固定高度，不参与滚动）
 
@@ -475,6 +480,7 @@ internal fun TabletVideoLayout(
                     modifier = Modifier
                         .fillMaxWidth()
                         .then(if (controls != null) Modifier.fillMaxHeight() else Modifier)
+                        .zIndex(1f)
                         .then(
                             if (isTheaterMode) {
                                 Modifier.videoDetailTransitionSurface(Color.Black, transitionChromeAlphaProvider)
@@ -1473,10 +1479,24 @@ internal fun TabletSecondaryContent(
                                 onRefresh = commentActions.refreshComments,
                                 modifier = Modifier.fillMaxSize(),
                             ) {
+                                val commentSortBlurEnabled =
+                                    com.android.purebilibili.core.ui.components.rememberCommentSortBlurTransitionEnabled()
+                                val commentSortTransitionModifier =
+                                    com.android.purebilibili.core.ui.components.rememberListSortBlurTransitionModifier(
+                                        sortKey = commentState.sortMode,
+                                        scopeKey = success.info.bvid,
+                                        direction = com.android.purebilibili.core.ui.components.resolveListSortDirection(
+                                            descending = commentState.sortMode ==
+                                                com.android.purebilibili.feature.video.viewmodel.CommentSortMode.NEWEST,
+                                        ),
+                                        loading = commentState.isRepliesLoading,
+                                        enabled = commentSortBlurEnabled,
+                                    )
                                 LazyColumn(
                                 state = listState,
                                 modifier = Modifier
                                     .fillMaxSize()
+                                    .then(commentSortTransitionModifier)
                                     // 列表回顶后先展开播放器，再把剩余下拉交给刷新容器。
                                     .then(if (playerScroll != null) Modifier.nestedScroll(playerScroll) else Modifier)
                                     .nestedScroll(sortHeaderScroll)

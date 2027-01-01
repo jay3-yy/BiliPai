@@ -842,6 +842,82 @@ internal fun LongPressSlideGestureHintCaption(
     }
 }
 
+private const val LONG_PRESS_UNLOCK_HINT_AUTO_HIDE_MS = 3_500L
+
+@Composable
+internal fun LongPressSpeedUnlockHintCaption(
+    eligible: Boolean,
+    isLongPressing: Boolean,
+    hasCloseAction: Boolean,
+    scale: Float,
+    alpha: Float,
+    reduceMotion: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    var captionVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(eligible, isLongPressing) {
+        if (!eligible) {
+            captionVisible = false
+            return@LaunchedEffect
+        }
+        captionVisible = true
+        if (!isLongPressing) {
+            delay(LONG_PRESS_UNLOCK_HINT_AUTO_HIDE_MS)
+            captionVisible = false
+        }
+    }
+    AnimatedVisibility(
+        visible = eligible && captionVisible,
+        modifier = modifier,
+        enter = if (reduceMotion) {
+            androidx.compose.animation.EnterTransition.None
+        } else {
+            fadeIn(animationSpec = tween(durationMillis = 160)) +
+                expandVertically(
+                    animationSpec = tween(durationMillis = 180),
+                    expandFrom = Alignment.Top,
+                )
+        },
+        exit = if (reduceMotion) {
+            androidx.compose.animation.ExitTransition.None
+        } else {
+            fadeOut(animationSpec = tween(durationMillis = 220)) +
+                shrinkVertically(
+                    animationSpec = tween(durationMillis = 200),
+                    shrinkTowards = Alignment.Top,
+                )
+        },
+    ) {
+        val safeScale = scale.coerceIn(0.8f, 1.3f)
+        val caption = stringResource(
+            if (isLongPressing || !hasCloseAction) {
+                R.string.pb_speed_unlock_hint_drag_edge
+            } else {
+                R.string.pb_speed_unlock_hint_repeat_or_close
+            }
+        )
+        Box(
+            modifier = Modifier
+                .padding(top = 6.dp * safeScale)
+                .clip(RoundedCornerShape(999.dp))
+                .background(Color.Black.copy(alpha = (alpha * 0.72f).coerceIn(0.28f, 0.56f)))
+                .padding(horizontal = 8.dp * safeScale, vertical = 3.dp * safeScale),
+            contentAlignment = Alignment.Center,
+        ) {
+            AppText(
+                text = caption,
+                color = Color.White.copy(alpha = 0.86f),
+                maxLines = 1,
+                softWrap = false,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = (11f * safeScale).sp,
+                    fontWeight = FontWeight.Medium,
+                ),
+            )
+        }
+    }
+}
+
 @Composable
 internal fun PlayerLongPressSpeedHint(
     visible: Boolean,
@@ -858,6 +934,7 @@ internal fun PlayerLongPressSpeedHint(
     isSlidingSpeed: Boolean = false,
     hintStyle: LongPressSpeedHintStyle = LongPressSpeedHintStyle.RING,
     longPressSpeedLockEnabled: Boolean = false,
+    isLongPressing: Boolean = false,
 ) {
     val glass = playerFeedbackGlassEnabled()
     val reduceMotion = rememberSystemReduceMotion() || (glass && !com.android.purebilibili.core.ui.LocalComponentMotionEnabled.current)
@@ -1021,6 +1098,18 @@ internal fun PlayerLongPressSpeedHint(
             eligible = gestureHintEligible,
             activityKey = kotlin.math.round(effectiveLongPressSpeed * 100f).toInt(),
             longPressSpeedLockEnabled = longPressSpeedLockEnabled,
+            scale = longPressSpeedHintScale,
+            alpha = longPressSpeedHintAlpha,
+            reduceMotion = reduceMotion,
+        )
+        LongPressSpeedUnlockHintCaption(
+            eligible = shouldShowLongPressSpeedUnlockHint(
+                visible = visible,
+                longPressSpeedLocked = longPressSpeedLocked,
+                isManualSwitchFeedback = isManualSwitchFeedback,
+            ),
+            isLongPressing = isLongPressing,
+            hasCloseAction = closeVisible,
             scale = longPressSpeedHintScale,
             alpha = longPressSpeedHintAlpha,
             reduceMotion = reduceMotion,

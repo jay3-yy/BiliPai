@@ -64,6 +64,8 @@ import com.android.purebilibili.feature.video.ui.components.GlassSpeedNumber
 import com.android.purebilibili.feature.video.ui.components.playerFeedbackSurface
 import com.android.purebilibili.feature.video.ui.section.LongPressSlideGestureHintCaption
 import com.android.purebilibili.feature.video.ui.section.LongPressSpeedRingBadge
+import com.android.purebilibili.feature.video.ui.section.LongPressSpeedUnlockHintCaption
+import com.android.purebilibili.feature.video.ui.section.shouldShowLongPressSpeedUnlockHint
 import com.android.purebilibili.feature.video.ui.section.formatLongPressSpeedLabel
 import com.android.purebilibili.feature.video.ui.section.formatPinchZoomRestoreLabel
 import com.android.purebilibili.feature.video.ui.section.shouldShowLongPressSlideGestureHint
@@ -193,6 +195,7 @@ internal fun PortraitLongPressSpeedFeedback(
     modifier: Modifier = Modifier,
     hintStyle: LongPressSpeedHintStyle = LongPressSpeedHintStyle.RING,
     longPressSpeedLockEnabled: Boolean = false,
+    isLongPressing: Boolean = false,
 ) {
     val reduceMotion = LocalSystemReduceMotion.current
     val longPressMotionEnabled = LocalComponentMotionEnabled.current && !reduceMotion
@@ -395,6 +398,18 @@ internal fun PortraitLongPressSpeedFeedback(
             eligible = gestureHintEligible,
             activityKey = kotlin.math.round(effectiveLongPressSpeed * 100f).toInt(),
             longPressSpeedLockEnabled = longPressSpeedLockEnabled,
+            scale = longPressSpeedHintScale,
+            alpha = longPressSpeedHintAlpha,
+            reduceMotion = !longPressMotionEnabled,
+        )
+        LongPressSpeedUnlockHintCaption(
+            eligible = shouldShowLongPressSpeedUnlockHint(
+                visible = visible,
+                longPressSpeedLocked = longPressSpeedLocked,
+                isManualSwitchFeedback = false,
+            ),
+            isLongPressing = isLongPressing,
+            hasCloseAction = true,
             scale = longPressSpeedHintScale,
             alpha = longPressSpeedHintAlpha,
             reduceMotion = !longPressMotionEnabled,

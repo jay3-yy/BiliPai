@@ -225,6 +225,7 @@ class DanmakuManager private constructor(
     private val _commandDanmakuFlow = kotlinx.coroutines.flow.MutableStateFlow<List<CommandDanmakuItem>>(emptyList())
     val commandDanmakuFlow: kotlinx.coroutines.flow.StateFlow<List<CommandDanmakuItem>> = _commandDanmakuFlow.asStateFlow()
     @Volatile private var bpxExternalDanmakuList: List<DanmakuItem> = emptyList()
+    @Volatile private var localSentDanmakuList: List<DanmakuItem> = emptyList()
     private var cachedCid: Long = 0L
     private var cachedAid: Long = 0L
     private var cachedBvid: String = ""
@@ -276,6 +277,7 @@ class DanmakuManager private constructor(
     private var pluginObserverJob: Job? = null
     private var lastDanmakuPluginUpdateToken: Long = 0L
     private var wasBufferingWhilePlaying = false
+    private var lastBufferingPositionMs: Long? = null
     
     // 配置
     val config = DanmakuConfig()
@@ -599,11 +601,17 @@ class DanmakuManager private constructor(
 
     /** Commit only from the owning Session dispatcher after its generation has been revalidated. */
     private fun commitDanmakuCacheRebuild(rebuild: DanmakuCacheRebuild, reason: String): Boolean {
-        rebuild.sourceStandard?.let { sourceDanmakuList = it }
+        val localSentSnapshot = localSentDanmakuList
+        rebuild.sourceStandard?.let {
+            sourceDanmakuList = mergeLocalSentDanmakuIntoWindow(it, localSentSnapshot)
+        }
         rebuild.sourceAdvanced?.let { sourceAdvancedDanmakuList = it }
         rebuild.sourceBas?.let { sourceBasDanmakuList = it }
         hotDanmakuIndex = rebuild.hotIndex
-        cachedDanmakuList = rebuild.visibleStandard
+        cachedDanmakuList = mergeLocalSentDanmakuIntoWindow(
+            rebuild.visibleStandard,
+            projectStandardDanmakuForRender(localSentSnapshot),
+        )
         _advancedDanmakuFlow.value = rebuild.visibleAdvanced
         _basDanmakuFlow.value = rebuild.visibleBas
         mergedAdvancedDanmakuList = rebuild.mergedAdvanced
@@ -745,6 +753,11 @@ class DanmakuManager private constructor(
             ctrl.pause()
             isPlaying = false
             stopDriftSync()
+            // ctrl.pause() 会取消尚未绘制的帧回调；在暂停或缓冲态刚回填完在途弹幕时
+            // 必须显式重绘一次，确保当前时间点的弹幕立刻呈现而不留空白。
+            if (isRenderingEnabled) {
+                ctrl.invalidate()
+            }
         }
         timelineSyncedController = ctrl
         pendingTimelineResync = false
@@ -985,6 +998,9 @@ class DanmakuManager private constructor(
             if (config.weightFilterLevel > 0 && !textData.isSelf && textData.weight < config.weightFilterLevel) {
                 filteredStandardCount++
                 return@filter false
+            }
+            if (textData.isSelf) {
+                return@filter true
             }
             val content = textData.text.orEmpty()
             val blockedByKeyword = shouldBlockDanmakuByMatchers(
@@ -1860,6 +1876,7 @@ class DanmakuManager private constructor(
                         )
                         isPlaying = true
                         wasBufferingWhilePlaying = false
+                        lastBufferingPositionMs = null
                         clearExplicitSeekResyncMarker()
                         startDriftSync()
                         Log.w(TAG, " Danmaku SOFT RESUME at ${position}ms")
@@ -1870,16 +1887,26 @@ class DanmakuManager private constructor(
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (isSeekScrubbing) return
                 Log.d(TAG, " onPlaybackStateChanged: state=$playbackState")
+                val currentPos = exoPlayer.currentPosition.coerceAtLeast(0L)
+                val canSoftResume = shouldSoftResumeDanmakuAfterBuffering(
+                    timelineAlreadySynced = controller != null &&
+                        timelineSyncedController === controller &&
+                        !pendingTimelineResync,
+                    hasActiveRenderItems = (controller?.activeRenderItemCount ?: 0) > 0,
+                    bufferedAtPositionMs = lastBufferingPositionMs,
+                    currentPositionMs = currentPos,
+                )
                 val syncAction = resolveDanmakuActionForPlaybackState(
                     playbackState = playbackState,
                     isPlayerPlaying = exoPlayer.isPlaying,
                     danmakuEnabled = isRenderingEnabled,
                     hasData = cachedDanmakuList != null,
-                    resumedFromBuffering = wasBufferingWhilePlaying
+                    resumedFromBuffering = wasBufferingWhilePlaying,
+                    canSoftResumeFromBuffering = canSoftResume,
                 )
                 when (syncAction) {
                     DanmakuSyncAction.HardResync -> {
-                        val position = exoPlayer.currentPosition
+                        val position = currentPos
                         val shouldSuppressResync = shouldSuppressFollowupHardResync(position)
                         cachedDanmakuList?.let { list ->
                             if (shouldSuppressResync) {
@@ -1895,6 +1922,7 @@ class DanmakuManager private constructor(
                         }
                         isPlaying = true
                         wasBufferingWhilePlaying = false
+                        lastBufferingPositionMs = null
                         startDriftSync()
                         if (shouldSuppressResync) {
                             clearExplicitSeekResyncMarker()
@@ -1907,9 +1935,11 @@ class DanmakuManager private constructor(
                                 action = syncAction
                             )
                         if (playbackState == Player.STATE_BUFFERING) {
-                            wasBufferingWhilePlaying = isPlaying
+                            wasBufferingWhilePlaying = isPlaying || exoPlayer.playWhenReady
+                            lastBufferingPositionMs = currentPos
                         } else {
                             wasBufferingWhilePlaying = false
+                            lastBufferingPositionMs = null
                         }
                         controller?.pause()
                         if (playbackState == Player.STATE_ENDED) {
@@ -1923,9 +1953,22 @@ class DanmakuManager private constructor(
                     DanmakuSyncAction.None -> {
                         if (playbackState != Player.STATE_BUFFERING) {
                             wasBufferingWhilePlaying = false
+                            lastBufferingPositionMs = null
                         }
                     }
-                    DanmakuSyncAction.SoftResync -> Unit
+                    DanmakuSyncAction.SoftResync -> {
+                        softResyncDanmakuTimeline(
+                            positionMs = currentPos,
+                            shouldPlay = true,
+                            reason = "state_ready_soft_resume",
+                        )
+                        isPlaying = true
+                        wasBufferingWhilePlaying = false
+                        lastBufferingPositionMs = null
+                        clearExplicitSeekResyncMarker()
+                        startDriftSync()
+                        Log.w(TAG, " Danmaku SOFT RESUME after buffering at ${currentPos}ms")
+                    }
                 }
             }
             
@@ -2109,6 +2152,7 @@ class DanmakuManager private constructor(
         isPreparingSegmentWindow = true
         isSeekScrubbing = false
         pendingReload = null
+        val previousCid = cachedCid
         cachedCid = cid
         cachedAid = aid
         cachedBvid = bvid
@@ -2125,6 +2169,9 @@ class DanmakuManager private constructor(
         sourceBasDanmakuList = null
         sourceCommandDanmakuList = emptyList()
         bpxExternalDanmakuList = emptyList()
+        if (cid != previousCid) {
+            localSentDanmakuList = emptyList()
+        }
         parsedSegments.clear()
         parsedSegmentsRequireWeights = config.weightFilterLevel > 0
         missingSegmentRetryAtMs = 0L
@@ -2399,15 +2446,18 @@ class DanmakuManager private constructor(
             val orderedSegments = requestedSegments.mapNotNull(segments::get)
             val specialSnapshot = specialDanmaku
             val externalSnapshot = bpxExternalDanmakuList
+            val localSentSnapshot = localSentDanmakuList
             val rebuild = withContext(Dispatchers.Default) {
                 val windowStandard = ArrayList<DanmakuItem>(
                     orderedSegments.sumOf { it.standardList.size } +
                         specialSnapshot.standardList.size +
-                        externalSnapshot.size
+                        externalSnapshot.size +
+                        localSentSnapshot.size
                 ).apply {
                     orderedSegments.forEach { addAll(it.standardList) }
                     addAll(specialSnapshot.standardList)
                     addAll(externalSnapshot)
+                    addAll(localSentSnapshot)
                     sortBy(DanmakuItem::showAtTime)
                 }
                 val windowAdvanced = ArrayList<AdvancedDanmakuData>(
@@ -2698,6 +2748,8 @@ class DanmakuManager private constructor(
             val special = result.parsed
             val standardChanged = specialDanmaku.standardList != special.standardList
             val currentHotIndex = hotDanmakuIndex
+            val externalSnapshot = bpxExternalDanmakuList
+            val localSentSnapshot = localSentDanmakuList
             val rebuild = withContext(Dispatchers.Default) {
                 val advanced = (ordered.flatMap { it.advancedList } + special.advancedList)
                     .sortedBy(AdvancedDanmakuData::startTimeMs)
@@ -2706,8 +2758,12 @@ class DanmakuManager private constructor(
                     buildDanmakuCacheFromSource(
                         expectedCid = expectedCid,
                         expectedGeneration = expectedGeneration,
-                        sourceStandardOverride = (ordered.flatMap { it.standardList } + special.standardList)
-                            .sortedBy(DanmakuItem::showAtTime),
+                        sourceStandardOverride = (
+                            ordered.flatMap { it.standardList } +
+                                special.standardList +
+                                externalSnapshot +
+                                localSentSnapshot
+                            ).sortedBy(DanmakuItem::showAtTime),
                         sourceAdvancedOverride = advanced,
                         sourceBasOverride = bas
                     )
@@ -2898,6 +2954,7 @@ class DanmakuManager private constructor(
         sourceAdvancedDanmakuList = null
         sourceBasDanmakuList = null
         sourceCommandDanmakuList = emptyList()
+        localSentDanmakuList = emptyList()
         _advancedDanmakuFlow.value = emptyList()
         _basDanmakuFlow.value = emptyList()
         _commandDanmakuFlow.value = emptyList()
@@ -3029,11 +3086,13 @@ class DanmakuManager private constructor(
         sourceAdvancedDanmakuList = null
         sourceBasDanmakuList = null
         sourceCommandDanmakuList = emptyList()
+        localSentDanmakuList = emptyList()
         _advancedDanmakuFlow.value = emptyList()
         _basDanmakuFlow.value = emptyList()
         _commandDanmakuFlow.value = emptyList()
         timelineSyncedController = null
         pendingTimelineResync = false
+        lastBufferingPositionMs = null
         clearExplicitSeekResyncMarker()
         controller?.stop()
     }
@@ -3141,6 +3200,9 @@ class DanmakuManager private constructor(
         Log.w(TAG, "⏭️ seekTo($positionMs) - refreshing danmaku")
         val shouldPlay = player?.isPlaying == true
         markExplicitSeekResync(positionMs, startedPlayback = shouldPlay)
+        // 显式拖动落地后如果播放器正处于短暂缓冲（isPlaying=false），记录该目标位置，
+        // 缓冲结束 STATE_READY 时直接基于已回填的在屏弹幕走 SoftResync 续播，避免二次清屏。
+        lastBufferingPositionMs = if (!shouldPlay && player?.playWhenReady == true) positionMs else null
         requestSegmentWindow(danmakuPos, "manual_seek", refreshSource = true)
         if (shouldReplaceDanmakuWindow(activeSegmentIndices, danmakuPos, totalSegmentCount)) {
             controller?.pause()
@@ -3279,10 +3341,12 @@ class DanmakuManager private constructor(
             textSizeScale = resolveBilibiliDanmakuFontScale(fontSize.toFloat())
         }
 
+        // 持久化本地已发弹幕，防止分段预取或缓存重建时被 parsedSegments 覆盖冲掉。
+        localSentDanmakuList = insertDanmakuSorted(localSentDanmakuList, danmakuData)
         // 添加到有序缓存列表（二分查找插入点，避免发送本地弹幕时在主线程重排全量弹幕表）
         sourceDanmakuList = insertDanmakuSorted(sourceDanmakuList, danmakuData)
         val visibleItem = applyDanmakuTypeFilters(listOf(danmakuData), emptyList()).first
-            .firstOrNull() ?: return
+            .firstOrNull() ?: danmakuData
         cachedDanmakuList = insertDanmakuSorted(cachedDanmakuList, visibleItem)
 
         val ctrl = controller
@@ -3556,6 +3620,7 @@ class DanmakuManager private constructor(
         sourceAdvancedDanmakuList = null
         sourceBasDanmakuList = null
         sourceCommandDanmakuList = emptyList()
+        localSentDanmakuList = emptyList()
         hotDanmakuIndex = null
         _advancedDanmakuFlow.value = emptyList()
         _basDanmakuFlow.value = emptyList()
@@ -3647,6 +3712,50 @@ internal fun insertDanmakuSorted(
     result.add(item)
     result.addAll(existing.subList(low, existing.size))
     return result
+}
+
+private data class LocalSentDanmakuKey(
+    val showAtTime: Long,
+    val text: String?,
+    val textColor: Int?,
+    val isVipGradualColor: Boolean,
+    val layerType: Int,
+)
+
+private fun DanmakuItem.localSentKey(): LocalSentDanmakuKey = LocalSentDanmakuKey(
+    showAtTime = showAtTime,
+    text = text,
+    textColor = textColor,
+    isVipGradualColor = isVipGradualColor,
+    layerType = layerType,
+)
+
+/**
+ * 将本地已发送弹幕幂等合并到有序窗口列表中，保留重复发送次数且避免同一条本地弹幕重复插入。
+ */
+internal fun mergeLocalSentDanmakuIntoWindow(
+    baseList: List<DanmakuItem>,
+    localSent: List<DanmakuItem>,
+): List<DanmakuItem> {
+    if (localSent.isEmpty()) return baseList
+    val existingSelfCounts = HashMap<LocalSentDanmakuKey, Int>()
+    for (item in baseList) {
+        if (item.isSelf) {
+            val key = item.localSentKey()
+            existingSelfCounts[key] = (existingSelfCounts[key] ?: 0) + 1
+        }
+    }
+    var merged = baseList
+    for (item in localSent) {
+        val key = item.localSentKey()
+        val remaining = existingSelfCounts[key] ?: 0
+        if (remaining > 0) {
+            existingSelfCounts[key] = remaining - 1
+        } else {
+            merged = insertDanmakuSorted(merged, item)
+        }
+    }
+    return merged
 }
 
 internal fun resolveDanmakuRenderLayerType(

@@ -78,7 +78,7 @@ class AudioBarReturnPolicyTest {
     }
 
     @Test
-    fun backgroundAudioModePreservesPlaybackForAudioNowPlayingBarOnNavigationExit() {
+    fun backgroundAudioModePreservesPlaybackOnNavigationExitRegardlessOfAudioBar() {
         assertFalse(
             shouldClearPlaybackNotificationOnNavigationExit(
                 mode = com.android.purebilibili.core.store.SettingsManager.MiniPlayerMode.OFF,
@@ -93,11 +93,18 @@ class AudioBarReturnPolicyTest {
                 keepForAudioNowPlaying = true,
             )
         )
-        assertTrue(
+        assertFalse(
             shouldClearPlaybackNotificationOnNavigationExit(
                 mode = com.android.purebilibili.core.store.SettingsManager.MiniPlayerMode.OFF,
                 stopPlaybackOnExit = false,
                 keepForAudioNowPlaying = false,
+            )
+        )
+        assertTrue(
+            shouldClearPlaybackNotificationOnNavigationExit(
+                mode = com.android.purebilibili.core.store.SettingsManager.MiniPlayerMode.OFF,
+                stopPlaybackOnExit = true,
+                keepForAudioNowPlaying = true,
             )
         )
     }

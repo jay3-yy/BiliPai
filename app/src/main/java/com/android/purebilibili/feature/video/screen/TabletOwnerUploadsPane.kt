@@ -57,7 +57,14 @@ internal fun TabletOwnerUploadsPane(
                         .fillMaxWidth()
                         .clip(AppShapes.container(ContainerLevel.Card))
                         .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                        .clickable { onVideoClick(video.bvid, null) }
+                        .clickable {
+                            onVideoClick(
+                                video.bvid,
+                                buildVideoNavigationOptions(
+                                    coverUrl = FormatUtils.fixImageUrl(video.pic),
+                                ),
+                            )
+                        }
                         .padding(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {

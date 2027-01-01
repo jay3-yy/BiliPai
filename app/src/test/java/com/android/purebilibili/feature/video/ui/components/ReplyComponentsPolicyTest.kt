@@ -1486,4 +1486,51 @@ class ReplyComponentsPolicyTest {
 
         assertEquals("缓存标题", title)
     }
+
+    @Test
+    fun `sub reply preview prefix attaches user link only to author name`() {
+        val tokens = buildSubReplyPreviewPrefix(
+            userName = "测试昵称",
+            isUpComment = true,
+            officialVerifyTone = com.android.purebilibili.core.ui.OfficialVerifyBadgeTone.PERSONAL,
+        )
+        var clickedMid: String? = null
+        val annotated = buildSubReplyPreviewPrefixAnnotatedString(
+            prefixTokens = tokens,
+            prefixTextColor = Color.Black,
+            prefixSeparatorColor = Color.Gray,
+            upTagColor = Color.Red,
+            verifyPersonalShort = "V",
+            verifyOrgShort = "企",
+            authorMid = 123456L,
+            authorLinkListener = { clickedMid = "123456" },
+        )
+
+        val links = annotated.getLinkAnnotations(0, annotated.length)
+        assertEquals(1, links.size)
+        val linkRange = links.single()
+        assertEquals(0, linkRange.start)
+        assertEquals("测试昵称".length, linkRange.end)
+        val clickable = linkRange.item as LinkAnnotation.Clickable
+        assertEquals("USER:123456", clickable.tag)
+        clickable.linkInteractionListener?.onClick(clickable)
+        assertEquals("123456", clickedMid)
+    }
+
+    @Test
+    fun `sub reply preview prefix omits user link when author mid is invalid`() {
+        val tokens = buildSubReplyPreviewPrefix(userName = "匿名用户", isUpComment = false)
+        val annotated = buildSubReplyPreviewPrefixAnnotatedString(
+            prefixTokens = tokens,
+            prefixTextColor = Color.Black,
+            prefixSeparatorColor = Color.Gray,
+            upTagColor = Color.Red,
+            verifyPersonalShort = "V",
+            verifyOrgShort = "企",
+            authorMid = 0L,
+            authorLinkListener = null,
+        )
+
+        assertTrue(annotated.getLinkAnnotations(0, annotated.length).isEmpty())
+    }
 }

@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
 import androidx.compose.material.icons.filled.*
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppIconButton as IconButton
@@ -140,11 +141,6 @@ fun PlayerEpisodeMenu(
             else listState.scrollToItem(index)
         }
     }
-    val playOrderRotation = animateFloatAsState(
-        targetValue = if (isReversed) 180f else 0f,
-        animationSpec = AppMotionTokens.standardSpec(),
-        label = "episode_play_order_rotation",
-    )
     val listSortFlipScale = animateFloatAsState(
         targetValue = if (reversed) -1f else 1f,
         animationSpec = AppMotionTokens.standardSpec(),
@@ -179,17 +175,11 @@ fun PlayerEpisodeMenu(
                 }
             }
             if (onReverse != null && sectionIndex == content.currentSectionIndex) {
-                PanelAction(
-                    icon = Icons.Default.ArrowUpward,
-                    label = stringResource(if (isReversed) R.string.w9v_order_asc else R.string.w9v_order_desc),
+                EpisodePlaybackOrderChip(
+                    isReversed = isReversed,
                     onClick = {
                         selectionHaptic(HapticType.LIGHT)
                         onReverse()
-                    },
-                    iconModifier = if (sortMotionEnabled) {
-                        Modifier.graphicsLayer { rotationZ = playOrderRotation.value }
-                    } else {
-                        Modifier.graphicsLayer { rotationZ = if (isReversed) 180f else 0f }
                     },
                 )
             }
@@ -335,6 +325,49 @@ private fun PlayerEpisodeSelectionHost(
                 content = { content(requestDismiss) },
             )
         }
+    }
+}
+
+@Composable
+private fun EpisodePlaybackOrderChip(
+    isReversed: Boolean,
+    onClick: () -> Unit,
+) {
+    val label = stringResource(if (isReversed) R.string.w9v_play_order_desc_short else R.string.w9v_play_order_asc_short)
+    val containerColor = if (isReversed) {
+        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+    }
+    val contentColor = if (isReversed) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Row(
+        modifier = Modifier
+            .padding(horizontal = 4.dp)
+            .heightIn(min = 32.dp)
+            .clip(com.android.purebilibili.core.ui.AppShapes.container(com.android.purebilibili.core.ui.ContainerLevel.Chip))
+            .background(containerColor)
+            .appActionClickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        AppIcon(
+            Icons.AutoMirrored.Outlined.PlaylistPlay,
+            contentDescription = null,
+            tint = contentColor,
+            modifier = Modifier.size(16.dp),
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (isReversed) FontWeight.SemiBold else FontWeight.Medium,
+            color = contentColor,
+            maxLines = 1,
+        )
     }
 }
 

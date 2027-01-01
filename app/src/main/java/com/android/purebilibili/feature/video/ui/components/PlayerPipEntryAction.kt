@@ -18,7 +18,7 @@ internal fun resolvePlayerPipEntryAction(
     stopPlaybackOnExit: Boolean = false,
     backgroundPlaybackEnabled: Boolean = true,
 ): PlayerPipEntryAction {
-    return if (!stopPlaybackOnExit && backgroundPlaybackEnabled && systemPipSupported && mode.supportsSystemPip) {
+    return if (backgroundPlaybackEnabled && systemPipSupported && mode.supportsSystemPip) {
         PlayerPipEntryAction.SystemPip
     } else {
         PlayerPipEntryAction.InAppMini

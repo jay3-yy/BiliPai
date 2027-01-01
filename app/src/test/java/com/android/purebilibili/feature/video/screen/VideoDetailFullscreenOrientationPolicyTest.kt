@@ -509,4 +509,102 @@ class VideoDetailFullscreenOrientationPolicyTest {
             applied,
         )
     }
+
+    @Test
+    fun `known vertical video prefers decoded player size over API dimension and route hint`() {
+        val portraitApi = com.android.purebilibili.data.model.response.Dimension(width = 1080, height = 1920)
+        val landscapeApi = com.android.purebilibili.data.model.response.Dimension(width = 1920, height = 1080)
+
+        // Decoded landscape frame overrides both stale route hint and mismatched portrait API metadata.
+        assertEquals(
+            false,
+            resolveKnownVerticalVideo(
+                decodedPlayerVertical = false,
+                apiDimension = portraitApi,
+                isRouteInitialVideo = true,
+                initialVerticalFromRoute = true,
+            ),
+        )
+        // Valid landscape API dimension overrides stale route hint before first decoded frame.
+        assertEquals(
+            false,
+            resolveKnownVerticalVideo(
+                decodedPlayerVertical = null,
+                apiDimension = landscapeApi,
+                isRouteInitialVideo = true,
+                initialVerticalFromRoute = true,
+            ),
+        )
+        // Route hint still applies before API/player dimensions arrive for the initial route video.
+        assertEquals(
+            true,
+            resolveKnownVerticalVideo(
+                decodedPlayerVertical = null,
+                apiDimension = null,
+                isRouteInitialVideo = true,
+                initialVerticalFromRoute = true,
+            ),
+        )
+        // Route hint never leaks to a different video after in-page switching.
+        assertNull(
+            resolveKnownVerticalVideo(
+                decodedPlayerVertical = null,
+                apiDimension = null,
+                isRouteInitialVideo = false,
+                initialVerticalFromRoute = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `active video dimension resolves selected part dimension before top-level dimension`() {
+        val landscape = com.android.purebilibili.data.model.response.Dimension(width = 1920, height = 1080)
+        val portrait = com.android.purebilibili.data.model.response.Dimension(width = 1080, height = 1920)
+        val info = com.android.purebilibili.data.model.response.ViewInfo(
+            bvid = "BV1test",
+            cid = 101L,
+            dimension = portrait,
+            pages = listOf(
+                com.android.purebilibili.data.model.response.Page(cid = 101L, page = 1, dimension = portrait),
+                com.android.purebilibili.data.model.response.Page(cid = 102L, page = 2, dimension = landscape),
+                com.android.purebilibili.data.model.response.Page(cid = 103L, page = 3, dimension = null),
+            ),
+        )
+
+        assertEquals(landscape, resolveActiveVideoDimension(info, targetCid = 102L))
+        assertEquals(portrait, resolveActiveVideoDimension(info, targetCid = 103L))
+        assertEquals(portrait, resolveActiveVideoDimension(info, targetCid = 0L))
+    }
+
+    @Test
+    fun `decoded video size accounts for unapplied rotation degrees`() {
+        assertFalse(
+            com.android.purebilibili.feature.video.state.resolveDecodedVideoSizeIsVertical(
+                width = 1920,
+                height = 1080,
+                unappliedRotationDegrees = 0,
+            )
+        )
+        assertTrue(
+            com.android.purebilibili.feature.video.state.resolveDecodedVideoSizeIsVertical(
+                width = 1920,
+                height = 1080,
+                unappliedRotationDegrees = 90,
+            )
+        )
+        assertFalse(
+            com.android.purebilibili.feature.video.state.resolveDecodedVideoSizeIsVertical(
+                width = 1080,
+                height = 1920,
+                unappliedRotationDegrees = 270,
+            )
+        )
+        assertFalse(
+            com.android.purebilibili.feature.video.state.resolveDecodedVideoSizeIsVertical(
+                width = 0,
+                height = 1920,
+                unappliedRotationDegrees = 0,
+            )
+        )
+    }
 }

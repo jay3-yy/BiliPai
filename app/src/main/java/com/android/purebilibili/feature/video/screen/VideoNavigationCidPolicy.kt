@@ -7,6 +7,8 @@ import com.android.purebilibili.data.model.response.UgcSeason
 internal const val VIDEO_NAV_TARGET_CID_KEY = "video_nav_target_cid"
 internal const val VIDEO_NAV_COVER_URL_KEY = "video_nav_cover_url"
 internal const val VIDEO_NAV_FROM_RECOMMENDATION_KEY = "video_nav_from_recommendation"
+internal const val VIDEO_SWITCH_GESTURE = "gesture"
+internal const val VIDEO_NAV_SWITCH_DIRECTION_KEY = "video_nav_switch_direction"
 
 /**
  * 「下一集 / 相关视频」在全屏播放中点击时，把当时的全屏意图带给新详情页。
@@ -34,6 +36,9 @@ internal fun resolveVideoNavigationIsVertical(options: Bundle?): Boolean? =
         }
     }
 
+internal fun resolveVideoNavigationSwitchDirection(options: Bundle?): String =
+    options?.getString(VIDEO_NAV_SWITCH_DIRECTION_KEY)?.trim().orEmpty()
+
 internal fun buildVideoNavigationOptions(
     base: Bundle? = null,
     targetCid: Long = 0L,
@@ -41,10 +46,12 @@ internal fun buildVideoNavigationOptions(
     startInFullscreen: Boolean = false,
     isVertical: Boolean? = null,
     fromRecommendation: Boolean = false,
+    switchDirection: String? = null,
 ): Bundle? {
     val normalizedCover = coverUrl?.trim().orEmpty()
+    val normalizedDirection = switchDirection?.trim().orEmpty()
     if (targetCid <= 0L && normalizedCover.isEmpty() && !startInFullscreen &&
-        isVertical == null && !fromRecommendation
+        isVertical == null && !fromRecommendation && normalizedDirection.isEmpty()
     ) return base
     return Bundle().apply {
         if (base != null) {
@@ -64,6 +71,9 @@ internal fun buildVideoNavigationOptions(
         }
         if (fromRecommendation) {
             putBoolean(VIDEO_NAV_FROM_RECOMMENDATION_KEY, true)
+        }
+        if (normalizedDirection.isNotEmpty()) {
+            putString(VIDEO_NAV_SWITCH_DIRECTION_KEY, normalizedDirection)
         }
     }
 }

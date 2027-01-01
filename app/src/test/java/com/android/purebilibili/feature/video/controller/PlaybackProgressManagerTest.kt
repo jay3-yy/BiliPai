@@ -40,4 +40,31 @@ class PlaybackProgressManagerTest {
         assertEquals(0L, manager.getCachedPosition(bvid = bvid, cid = 1002L))
         assertEquals(600_000L, manager.getCachedPosition(bvid = bvid, cid = 0L))
     }
+
+    @Test
+    fun `bangumi episode and season last-watched progress round trip with and without bvid`() {
+        val manager = PlaybackProgressManager()
+        manager.saveBangumiEpisodePosition(
+            seasonId = 41001L,
+            epId = 91003L,
+            bvid = "BV1BGM12345",
+            cid = 51003L,
+            positionMs = 123_000L,
+            durationMs = 1_440_000L,
+        )
+        assertEquals(91003L, manager.getBangumiLastEpisode(41001L))
+        assertEquals(123_000L, manager.getBangumiEpisodePosition(epId = 91003L, bvid = "BV1BGM12345", cid = 51003L))
+        assertEquals(123_000L, manager.getCachedPosition(bvid = "BV1BGM12345", cid = 51003L))
+
+        manager.saveBangumiEpisodePosition(
+            seasonId = 41002L,
+            epId = 91004L,
+            bvid = "",
+            cid = 51004L,
+            positionMs = 68_000L,
+            durationMs = 1_440_000L,
+        )
+        assertEquals(91004L, manager.getBangumiLastEpisode(41002L))
+        assertEquals(68_000L, manager.getBangumiEpisodePosition(epId = 91004L, bvid = "", cid = 51004L))
+    }
 }

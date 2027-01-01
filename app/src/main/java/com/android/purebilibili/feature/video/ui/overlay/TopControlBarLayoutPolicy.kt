@@ -67,6 +67,13 @@ internal fun shouldShowLandscapeTopBarAuthor(
     authorName: String,
 ): Boolean = isFullscreen && !isPortrait && !simplifiedPortrait && authorName.isNotBlank()
 
+/** 竖屏无水平挖孔安全区，互动行末尾额外留白避免最右侧计数角标贴紧屏幕边缘。 */
+internal fun resolveTopControlBarSecondaryRowEndPaddingDp(
+    isPortrait: Boolean,
+    centered: Boolean,
+    countEndOverflowDp: Int,
+): Int = if (isPortrait && !centered) countEndOverflowDp + 8 else countEndOverflowDp
+
 internal const val LANDSCAPE_END_DRAWER_TAB_UP_VIDEOS = 3
 
 internal fun resolveLandscapeEndDrawerSelectedTab(

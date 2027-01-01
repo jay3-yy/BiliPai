@@ -1852,6 +1852,8 @@ internal fun VideoCommentTab(
             if (foldedReplyIds.isEmpty() || bpxShowFoldedReplies) replies
             else replies.filterNot { it.rpid in foldedReplyIds }
         }
+        val commentSortBlurEnabled =
+            com.android.purebilibili.core.ui.components.rememberCommentSortBlurTransitionEnabled()
         val commentSortTransitionModifier =
             com.android.purebilibili.core.ui.components.rememberListSortBlurTransitionModifier(
                 sortKey = sortMode,
@@ -1860,6 +1862,7 @@ internal fun VideoCommentTab(
                     descending = sortMode == CommentSortMode.NEWEST,
                 ),
                 loading = isRepliesLoading,
+                enabled = commentSortBlurEnabled,
             )
         VideoCommentRefreshContainer(
             isRefreshing = isRepliesRefreshing,

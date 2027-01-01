@@ -939,6 +939,8 @@ internal fun SubReplyDetailContent(
             ) {
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                     val maxThreadIndent = resolveMaxSubReplyThreadIndent(maxWidth)
+                    val commentSortBlurEnabled =
+                        com.android.purebilibili.core.ui.components.rememberCommentSortBlurTransitionEnabled()
                     val subReplySortTransitionModifier =
                         com.android.purebilibili.core.ui.components.rememberListSortBlurTransitionModifier(
                             sortKey = sortMode,
@@ -947,6 +949,7 @@ internal fun SubReplyDetailContent(
                                 descending = sortMode == SubReplySortMode.TIME,
                             ),
                             loading = isLoading,
+                            enabled = commentSortBlurEnabled,
                         )
                     LazyColumn(
                     state = listState,

@@ -219,4 +219,52 @@ class BangumiResumePolicyTest {
         assertEquals(extras, resolveBangumiPlaybackEpisodes(detail, 31L))
     }
 
+    @Test
+    fun `local last episode takes precedence when server progress is absent or stale`() {
+        val detailWithoutServerProgress = BangumiDetail(
+            seasonId = 77L,
+            episodes = listOf(
+                BangumiEpisode(id = 101L),
+                BangumiEpisode(id = 102L),
+                BangumiEpisode(id = 103L),
+            ),
+            userStatus = UserStatus(progress = null),
+        )
+        assertEquals(
+            103L,
+            resolveBangumiCurrentEpisodeId(
+                detail = detailWithoutServerProgress,
+                routeEpisodeId = 0L,
+                localLastEpisodeId = 103L,
+            )
+        )
+        assertEquals(
+            103L,
+            resolveBangumiInitialEpisode(
+                detail = detailWithoutServerProgress,
+                preferredAid = 0L,
+                routeEpId = 0L,
+                autoResumeEnabled = true,
+                localLastEpisodeId = 103L,
+            )?.epId
+        )
+        // 本地最新进度优先于可能滞后的服务端进度，显式路由进度最高优先
+        assertEquals(
+            180_000L,
+            resolveBangumiPlaybackStartPositionMs(
+                routeResumePositionMs = 0L,
+                savedEpisodePositionMs = 180_000L,
+                serverResumePositionMs = 45_000L,
+            )
+        )
+        assertEquals(
+            45_000L,
+            resolveBangumiPlaybackStartPositionMs(
+                routeResumePositionMs = 0L,
+                savedEpisodePositionMs = 0L,
+                serverResumePositionMs = 45_000L,
+            )
+        )
+    }
+
 }

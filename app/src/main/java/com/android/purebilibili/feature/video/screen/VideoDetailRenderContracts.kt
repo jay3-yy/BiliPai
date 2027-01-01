@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.video.screen
 
+import com.android.purebilibili.feature.video.playback.next.PlaybackSwitchKind
+
 import kotlinx.coroutines.flow.SharedFlow
 import com.android.purebilibili.feature.video.viewmodel.PlaybackEndResult
 import com.android.purebilibili.feature.video.viewmodel.SponsorContributionEditorAction
@@ -24,6 +26,7 @@ internal data class VideoDetailPlaybackActions(
     val setAudioMode: (Boolean) -> Unit,
     val setSleepTimer: (Int?) -> Unit,
     val switchPage: (Int) -> Unit,
+    val switchPageWithIntent: (Int, PlaybackSwitchKind) -> Unit,
     val jumpToLastPlayedPart: () -> Unit = {},
     val dismissPartResumeNotice: () -> Unit = {},
     val openDownloadDialog: () -> Unit,

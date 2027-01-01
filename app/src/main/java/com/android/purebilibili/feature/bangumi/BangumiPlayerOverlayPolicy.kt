@@ -187,8 +187,9 @@ internal fun shouldSaveBangumiLocalProgressOnHeartbeat(
     isPlaying: Boolean,
     requirePlaying: Boolean,
     currentPositionMs: Long,
+    epId: Long = 0L,
 ): Boolean {
-    if (bvid.isBlank()) return false
+    if (bvid.isBlank() && epId <= 0L) return false
     if (isPlaying) return true
     return !requirePlaying && currentPositionMs > 0L
 }

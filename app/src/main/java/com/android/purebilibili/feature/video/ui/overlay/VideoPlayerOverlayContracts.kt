@@ -579,6 +579,7 @@ data class VideoPlayerOverlayActions(
     val onToggleFavorite: () -> Unit = {},
     val onDrawerVideoClick: (String, android.os.Bundle?) -> Unit = { _, _ -> },
     val onPageSelect: (Int) -> Unit = {},
+    val onPageStep: ((index: Int, forward: Boolean) -> Unit)? = null,
     val onExternalPlaylistClick: () -> Unit = {},
     val onShowDanmakuPool: (() -> Unit)? = null,
     val menuActions: PiliPlayerMenuActions = PiliPlayerMenuActions(),

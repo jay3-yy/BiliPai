@@ -12,13 +12,41 @@ import org.junit.jupiter.api.Test
 class DanmakuSurfacePolicyTest {
 
     @Test
-    fun `enables independent SurfaceView on Android 11 plus during clean SurfaceView playback`() {
+    fun `enables independent SurfaceView on Android 11 to 15 during clean SurfaceView playback and disables on Android 16 plus`() {
         assertTrue(
             shouldUseIndependentDanmakuSurface(
                 useTextureVideoSurface = false,
                 anime4kActive = false,
                 isInPipMode = false,
                 sdkInt = Build.VERSION_CODES.R,
+                preferCompatibleTextureSurface = false,
+            )
+        )
+        assertTrue(
+            shouldUseIndependentDanmakuSurface(
+                useTextureVideoSurface = false,
+                anime4kActive = false,
+                isInPipMode = false,
+                sdkInt = Build.VERSION_CODES.VANILLA_ICE_CREAM,
+                preferCompatibleTextureSurface = false,
+            )
+        )
+        // Android 16 (API 36) / Android 17 (API 37): avoid VulkanSurface::dequeueNativeBuffer crash on detach/rotation
+        assertFalse(
+            shouldUseIndependentDanmakuSurface(
+                useTextureVideoSurface = false,
+                anime4kActive = false,
+                isInPipMode = false,
+                sdkInt = Build.VERSION_CODES.BAKLAVA,
+                preferCompatibleTextureSurface = false,
+            )
+        )
+        assertFalse(
+            shouldUseIndependentDanmakuSurface(
+                useTextureVideoSurface = false,
+                anime4kActive = false,
+                isInPipMode = false,
+                sdkInt = 37,
                 preferCompatibleTextureSurface = false,
             )
         )

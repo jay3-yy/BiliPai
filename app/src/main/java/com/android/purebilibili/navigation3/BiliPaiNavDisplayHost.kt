@@ -622,15 +622,25 @@ internal fun BiliPaiNavDisplayHost(
         videoCardTransitionProgress.observe(videoFallbackTransition)
     }
     val navCornerRadius = rememberDeviceCornerRadius(defaultRadius = 0.dp)
+    val latestTargetNavKey = stackSnapshot.lastOrNull()
     val useFullscreenVideoSwitchTransition =
         com.android.purebilibili.navigation3.predictiveback.shouldUseFullscreenVideoSwitchTransition(
-            targetKey = stackSnapshot.lastOrNull(),
+            targetKey = latestTargetNavKey,
             cardMorphAvailable = cardMorphAvailable,
         )
+    val fullscreenVideoSwitchDirection = remember(latestTargetNavKey, useFullscreenVideoSwitchTransition) {
+        if (useFullscreenVideoSwitchTransition) {
+            com.android.purebilibili.navigation3.predictiveback.FullscreenVideoSwitchDirectionStore
+                .resolve(latestTargetNavKey)
+        } else {
+            com.android.purebilibili.feature.video.ui.section.PlayerMediaSwitchDirection.FromRight
+        }
+    }
     // 路线 A：视频卡片一镜到底由 SettingsSharedContainerTransition 唯一接管，此处仅保留小窗离场、全屏切换与普通回退。
     val videoCardTransition = remember(
         videoMiniPlayerDeparture,
         useFullscreenVideoSwitchTransition,
+        fullscreenVideoSwitchDirection,
         reduceMotion,
         videoCardTransitionProgress,
         observedVideoFallbackTransition,
@@ -643,6 +653,7 @@ internal fun BiliPaiNavDisplayHost(
             videoCardTransitionProgress.observe(
                 com.android.purebilibili.navigation3.predictiveback.fullscreenVideoSwitchNavTransition(
                     reduceMotion = reduceMotion,
+                    direction = fullscreenVideoSwitchDirection,
                 )
             )
         } else {

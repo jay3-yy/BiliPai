@@ -365,4 +365,43 @@ class DanmakuPlaybackSyncPolicyTest {
             )
         )
     }
+
+    @Test
+    fun `brief buffering recovery with intact on-screen items uses soft resync instead of clearing`() {
+        assertTrue(
+            shouldSoftResumeDanmakuAfterBuffering(
+                timelineAlreadySynced = true,
+                hasActiveRenderItems = true,
+                bufferedAtPositionMs = 20_000L,
+                currentPositionMs = 20_400L,
+            )
+        )
+        assertFalse(
+            shouldSoftResumeDanmakuAfterBuffering(
+                timelineAlreadySynced = true,
+                hasActiveRenderItems = true,
+                bufferedAtPositionMs = 20_000L,
+                currentPositionMs = 25_000L,
+            )
+        )
+        assertFalse(
+            shouldSoftResumeDanmakuAfterBuffering(
+                timelineAlreadySynced = true,
+                hasActiveRenderItems = false,
+                bufferedAtPositionMs = 20_000L,
+                currentPositionMs = 20_000L,
+            )
+        )
+        assertEquals(
+            DanmakuSyncAction.SoftResync,
+            resolveDanmakuActionForPlaybackState(
+                playbackState = androidx.media3.common.Player.STATE_READY,
+                isPlayerPlaying = true,
+                danmakuEnabled = true,
+                hasData = true,
+                resumedFromBuffering = true,
+                canSoftResumeFromBuffering = true,
+            )
+        )
+    }
 }

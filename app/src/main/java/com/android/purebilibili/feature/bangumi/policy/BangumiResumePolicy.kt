@@ -13,14 +13,18 @@ internal data class BangumiResumeTarget(
 internal fun bangumiAllEpisodes(detail: BangumiDetail): List<BangumiEpisode> =
     detail.episodes.orEmpty() + detail.section.orEmpty().flatMap { it.episodes.orEmpty() }
 
-/** 详情页优先使用入口集，其次使用观看记录，最后才定位到首集。 */
+/** 详情页优先使用入口集，其次本地最近观看集，再其次服务端观看记录，最后才定位到首集。 */
 internal fun resolveBangumiCurrentEpisodeId(
     detail: BangumiDetail,
     routeEpisodeId: Long,
+    localLastEpisodeId: Long = 0L,
 ): Long {
     val episodes = bangumiAllEpisodes(detail)
     if (routeEpisodeId > 0L && episodes.any { it.id == routeEpisodeId }) {
         return routeEpisodeId
+    }
+    if (localLastEpisodeId > 0L && episodes.any { it.id == localLastEpisodeId }) {
+        return localLastEpisodeId
     }
     val lastEpisodeId = detail.userStatus?.progress?.lastEpId ?: 0L
     if (lastEpisodeId > 0L && episodes.any { it.id == lastEpisodeId }) {
@@ -43,13 +47,27 @@ internal fun resolveBangumiPlaybackEpisodes(detail: BangumiDetail, episodeId: Lo
 internal fun resolveBangumiAutoResumeTarget(
     detail: BangumiDetail,
     routeEpId: Long,
-    autoResumeEnabled: Boolean
+    autoResumeEnabled: Boolean,
+    localLastEpisodeId: Long = 0L,
 ): BangumiResumeTarget? {
     if (!autoResumeEnabled || routeEpId > 0L) return null
 
-    val progress = detail.userStatus?.progress ?: return null
-    val lastEpId = progress.lastEpId.takeIf { it > 0L } ?: return null
     val episodes = bangumiAllEpisodes(detail)
+    val serverProgress = detail.userStatus?.progress
+    if (localLastEpisodeId > 0L && (episodes.isEmpty() || episodes.any { it.id == localLastEpisodeId })) {
+        val serverPos = if (serverProgress?.lastEpId == localLastEpisodeId) {
+            resolveBangumiResumePositionMs(serverProgress.lastTime)
+        } else {
+            0L
+        }
+        return BangumiResumeTarget(
+            epId = localLastEpisodeId,
+            resumePositionMs = serverPos,
+        )
+    }
+
+    val progress = serverProgress ?: return null
+    val lastEpId = progress.lastEpId.takeIf { it > 0L } ?: return null
     if (episodes.isNotEmpty() && episodes.none { it.id == lastEpId }) return null
 
     return BangumiResumeTarget(
@@ -63,7 +81,8 @@ internal fun resolveBangumiInitialEpisode(
     detail: BangumiDetail,
     preferredAid: Long,
     routeEpId: Long,
-    autoResumeEnabled: Boolean
+    autoResumeEnabled: Boolean,
+    localLastEpisodeId: Long = 0L,
 ): BangumiResumeTarget? {
     val episodes = bangumiAllEpisodes(detail)
     if (episodes.isEmpty()) return null
@@ -81,7 +100,8 @@ internal fun resolveBangumiInitialEpisode(
     return resolveBangumiAutoResumeTarget(
         detail = detail,
         routeEpId = routeEpId,
-        autoResumeEnabled = autoResumeEnabled
+        autoResumeEnabled = autoResumeEnabled,
+        localLastEpisodeId = localLastEpisodeId,
     ) ?: episodes.firstOrNull()?.let { BangumiResumeTarget(it.id, 0L) }
 }
 
@@ -91,10 +111,12 @@ internal fun resolveBangumiResumePositionMs(lastTimeSec: Long): Long {
 
 internal fun resolveBangumiPlaybackStartPositionMs(
     routeResumePositionMs: Long,
-    savedEpisodePositionMs: Long
+    savedEpisodePositionMs: Long,
+    serverResumePositionMs: Long = 0L,
 ): Long {
     return routeResumePositionMs.takeIf { it > 0L }
-        ?: savedEpisodePositionMs.coerceAtLeast(0L)
+        ?: savedEpisodePositionMs.takeIf { it > 0L }
+        ?: serverResumePositionMs.coerceAtLeast(0L)
 }
 
 internal fun shouldSendBangumiPlaybackHeartbeat(

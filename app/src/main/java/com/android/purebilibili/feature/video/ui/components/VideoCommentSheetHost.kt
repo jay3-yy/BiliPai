@@ -1227,10 +1227,23 @@ internal fun VideoCommentMainList(
                     allowContentScrollWhileRefreshing = false,
                     modifier = Modifier.fillMaxSize(),
                 ) {
+                    val commentSortBlurEnabled =
+                        com.android.purebilibili.core.ui.components.rememberCommentSortBlurTransitionEnabled()
+                    val commentSortTransitionModifier =
+                        com.android.purebilibili.core.ui.components.rememberListSortBlurTransitionModifier(
+                            sortKey = state.sortMode,
+                            scopeKey = state.replyCountSubject,
+                            direction = com.android.purebilibili.core.ui.components.resolveListSortDirection(
+                                descending = state.sortMode == CommentSortMode.NEWEST,
+                            ),
+                            loading = state.isRepliesLoading,
+                            enabled = commentSortBlurEnabled,
+                        )
                     LazyColumn(
                         state = listState,
                         modifier = Modifier
                             .fillMaxSize()
+                            .then(commentSortTransitionModifier)
                             .then(commentChromeBackdropSource?.modifier ?: Modifier),
                         contentPadding = WindowInsets.navigationBars.asPaddingValues()
                     ) {

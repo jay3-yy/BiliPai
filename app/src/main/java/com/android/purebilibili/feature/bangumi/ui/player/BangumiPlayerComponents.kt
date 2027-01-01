@@ -1,6 +1,8 @@
 // 文件路径: feature/bangumi/ui/player/BangumiPlayerComponents.kt
 package com.android.purebilibili.feature.bangumi.ui.player
 
+import com.android.purebilibili.feature.video.playback.next.playbackStep
+
 import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.core.plugin.BuiltinPluginIds
 
@@ -10,6 +12,8 @@ import com.android.purebilibili.core.ui.MediaContrastPalette
 
 import com.android.purebilibili.core.ui.AppContentColors
 
+import com.android.purebilibili.feature.video.ui.components.cancelPlayerViewViewportRefresh
+import com.android.purebilibili.feature.video.ui.components.schedulePlayerViewViewportRefresh
 import com.android.purebilibili.feature.video.ui.overlay.NextWatchOverlay
 import com.android.purebilibili.feature.video.usecase.playPlayerFromUserAction
 import com.android.purebilibili.feature.video.usecase.togglePlayerPlaybackFromUserAction
@@ -135,7 +139,11 @@ import com.android.purebilibili.feature.video.ui.section.LocalPlayerFeedbackCapt
 import com.android.purebilibili.feature.video.ui.section.PlayerPageBackdropCapture
 import com.android.purebilibili.feature.video.ui.section.PlayerSurfaceGlassLayer
 import com.android.purebilibili.feature.video.ui.section.PlayerPageBackdropCaptureEffect
+import com.android.purebilibili.feature.video.ui.section.PlayerMediaSwitchMotionState
 import com.android.purebilibili.feature.video.ui.section.VideoDanmakuRenderSurface
+import com.android.purebilibili.feature.video.ui.section.buildBangumiMediaOrderSnapshot
+import com.android.purebilibili.feature.video.ui.section.playerMediaSwitchLayer
+import com.android.purebilibili.feature.video.ui.section.rememberPlayerMediaSwitchMotionState
 import com.android.purebilibili.feature.video.ui.section.rememberDanmakuRenderWorkActive
 import com.android.purebilibili.core.ui.LocalVideoDetailNavigationTransitionScope
 import com.android.purebilibili.core.ui.shouldKeepPlayerDanmakuWorkForReturn
@@ -196,6 +204,7 @@ internal fun BangumiPlayerView(
     waitingForManualStart: Boolean = false,
     manualStartPending: Boolean = false,
     mediaReady: Boolean = true,
+    loadFailed: Boolean = false,
     onManualStartPlay: (() -> Unit)? = null,
     statusBarBackdrop: InlineVideoStatusBarState? = null,
     currentVideoUrl: String = "",
@@ -907,6 +916,32 @@ internal fun BangumiPlayerView(
             .then(tapGestures)
     ) {
         val bangumiAdaptiveInfo = LocalAppWindowAdaptiveInfo.current
+        val isLandscapeWindow = androidx.compose.ui.platform.LocalConfiguration.current.orientation ==
+            android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        val reducedSwitchMotion = !LocalComponentMotionEnabled.current ||
+            com.android.purebilibili.core.ui.LocalSystemReduceMotion.current
+        var requestedStep by remember(seasonId) { mutableStateOf<Pair<Long, Boolean>?>(null) }
+        val step = requestedStep?.takeIf { it.first == cid }?.second
+        val bangumiSwitchSnapshot = remember(seasonId, epId, cid, currentPageIndex, step) {
+            buildBangumiMediaOrderSnapshot(
+                seasonId = seasonId,
+                epId = epId,
+                cid = cid,
+                currentPageIndex = currentPageIndex,
+                kind = step?.let(::playbackStep),
+            )
+        }
+        if (step != null || loadFailed) SideEffect { requestedStep = null }
+        val bangumiMediaSwitchMotionState = rememberPlayerMediaSwitchMotionState(
+            snapshot = bangumiSwitchSnapshot,
+            isLandscapeWindow = isLandscapeWindow,
+            isFullscreen = isFullscreen,
+            isPortraitFullscreen = false,
+            isInPipMode = features.isInPipMode,
+            reducedMotion = reducedSwitchMotion,
+            frameReady = videoFrameVisible && mediaReady,
+            enabled = rememberVisualWorkActive() && !features.isAudioOnly && !loadFailed,
+        )
         val bangumiTabletopFullscreen = isFullscreen && !features.isInPipMode &&
             bangumiAdaptiveInfo.posture == AppFoldPosture.Tabletop
         val bangumiTabletopUpperModifier = remember(bangumiTabletopFullscreen, bangumiAdaptiveInfo) {
@@ -928,15 +963,41 @@ internal fun BangumiPlayerView(
                 maxWidth,
                 maxHeight,
                 currentAspectRatio,
-                density
+                density,
+                videoSizeState,
             ) {
                 with(density) {
                     resolveVideoViewportLayout(
                         containerWidth = maxWidth.roundToPx(),
                         containerHeight = maxHeight.roundToPx(),
-                        aspectRatio = currentAspectRatio
+                        aspectRatio = currentAspectRatio,
+                        videoWidth = videoSizeState.first,
+                        videoHeight = videoSizeState.second,
                     )
                 }
+            }
+            // 平板分栏进出窗口内全屏通过 movableContentOf 迁移同一 PlayerView，不触发窗口旋转；
+            // Android 14+ 下需同步刷新原生 PlayerView 与 SurfaceView 视口，避免画面停留在旧分栏尺寸。
+            LaunchedEffect(
+                playerViewRef,
+                exoPlayer,
+                playerFrameViewport,
+                currentAspectRatio,
+                videoSizeState,
+                isFullscreen,
+                shouldRenderAnime4kPipeline,
+            ) {
+                val view = playerViewRef ?: return@LaunchedEffect
+                if (shouldRenderAnime4kPipeline) return@LaunchedEffect
+                schedulePlayerViewViewportRefresh(
+                    playerView = view,
+                    resizeMode = currentAspectRatio.playerResizeMode,
+                    expectedWidth = playerFrameViewport.width,
+                    expectedHeight = playerFrameViewport.height,
+                    videoWidth = videoSizeState.first,
+                    videoHeight = videoSizeState.second,
+                    force = true,
+                )
             }
             com.android.purebilibili.core.ui.foldable.ReportActiveFoldableSurfaceView(
                 active = !useTextureSurface || shouldRenderAnime4kPipeline,
@@ -978,6 +1039,11 @@ internal fun BangumiPlayerView(
                             view.player = exoPlayer
                         }
                     },
+                    onRelease = { view ->
+                        cancelPlayerViewViewportRefresh(view)
+                        view.player = null
+                        if (playerViewRef === view) playerViewRef = null
+                    },
                     modifier = with(density) {
                         Modifier.requiredSize(
                             width = playerFrameViewport.width.toDp(),
@@ -988,7 +1054,13 @@ internal fun BangumiPlayerView(
                             scaleY = zoomScale * (if (useTextureSurface && features.isFlippedVertical) -1f else 1f)
                             translationX = zoomController.panXState.floatValue
                             translationY = zoomController.panYState.floatValue
-                        }
+                        }.playerMediaSwitchLayer(
+                            state = bangumiMediaSwitchMotionState,
+                            surfaceTransformSupportedProvider = {
+                                useTextureSurface && !shouldRenderAnime4kPipeline
+                            },
+                            reducedMotionProvider = { reducedSwitchMotion },
+                        )
                     }
                 )
             }
@@ -1071,6 +1143,8 @@ internal fun BangumiPlayerView(
             onBack = onBack,
             onPlay = { onManualStartPlay?.invoke() ?: playPlayerFromUserAction(exoPlayer) },
             statusBarBackdrop = statusBarBackdrop?.takeIf { it.enabled && it.targetCid == cid },
+            mediaSwitchMotionState = bangumiMediaSwitchMotionState,
+            reducedMotionProvider = { reducedSwitchMotion },
             modifier = bangumiTabletopUpperModifier
                 .fillMaxSize()
                 .then(pageBackdropCapture.coverModifier)
@@ -1164,6 +1238,7 @@ internal fun BangumiPlayerView(
                     isSlidingSpeed = longPressSpeedState.slideSession.isSlidingSpeed,
                     hintStyle = playerInteractionSettings.longPressSpeedHintStyle,
                     longPressSpeedLockEnabled = playerInteractionSettings.longPressSpeedLockEnabled,
+                    isLongPressing = longPressSpeedState.isLongPressing,
                     onDismiss = {
                         if (longPressSpeedState.longPressSpeedLocked) {
                             longPressSpeedState.unlockLockedSpeed()
@@ -1397,6 +1472,10 @@ internal fun BangumiPlayerView(
             pages = pages,
             currentPageIndex = currentPageIndex,
             onPageSelect = onPageSelect,
+            onPageStep = { index, forward ->
+                requestedStep = pages.getOrNull(index)?.cid?.let { it to forward }
+                onPageSelect(index)
+            },
             isLiked = isLiked,
             likeStatusKnown = likeStatusKnown,
             coinCount = coinCount,
@@ -1521,6 +1600,8 @@ private fun BangumiPlaybackCover(
     onBack: () -> Unit,
     onPlay: () -> Unit,
     statusBarBackdrop: InlineVideoStatusBarState?,
+    mediaSwitchMotionState: PlayerMediaSwitchMotionState? = null,
+    reducedMotionProvider: () -> Boolean = { false },
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -1548,12 +1629,17 @@ private fun BangumiPlaybackCover(
     }
     Box(
         modifier
+            .clipToBounds()
             .graphicsLayer { alpha = coverAlpha.value }
             .background(Color.Black)
             .clickable(enabled = visible && showPlayButton, onClick = onPlay)
     ) {
         // 保留已加载的封面，返回手势再次隐藏播放面时可以立即显示；
         // 封面未就绪时保持纯黑底，禁用全局小电视占位图以免待播/加载期闪现占位样式。
+        val decoded = remember(coverRequest) { mutableStateOf(false) }
+        if (visible && decoded.value && mediaSwitchMotionState != null) {
+            SideEffect { mediaSwitchMotionState.onCoverReady() }
+        }
         if (coverRequest != null) {
             PageAwareAsyncImage(
                 model = coverRequest,
@@ -1561,12 +1647,23 @@ private fun BangumiPlaybackCover(
                 colorFilter = rememberContentImageDimFilter(),
                 contentScale = if (isFullscreen) ContentScale.Fit else ContentScale.Crop,
                 onSuccess = { success ->
+                    decoded.value = true
                     if (statusBarBackdrop != null) {
                         val bitmap = (success.result.image as? BitmapImage)?.bitmap
                         if (bitmap != null) statusBarBackdrop.coverImage.value = InlineStatusBarImage(bitmap.asImageBitmap())
                     }
                 },
-                modifier = Modifier.matchParentSize(),
+                modifier = Modifier
+                    .matchParentSize()
+                    .then(
+                        mediaSwitchMotionState?.let { switchState ->
+                            Modifier.playerMediaSwitchLayer(
+                                state = switchState,
+                                surfaceTransformSupportedProvider = { true },
+                                reducedMotionProvider = reducedMotionProvider,
+                            )
+                        } ?: Modifier,
+                    ),
             )
         }
         if (showPlayButton) {
@@ -2209,7 +2306,7 @@ private fun rememberBangumiTapGestures(
                             if (speedLockEnabled) {
                                 if (
                                     com.android.purebilibili.feature.video.ui.section
-                                        .shouldUnlockLockedLongPressSpeedFromRightDownDrag(
+                                        .shouldUnlockLockedLongPressSpeed(
                                             longPressSpeedLocked = longPressState.longPressSpeedLocked,
                                             isLongPressing = longPressState.isLongPressing,
                                             lockedAtGestureStart = lockedAtGestureStart,
@@ -2217,8 +2314,11 @@ private fun rememberBangumiTapGestures(
                                             startY = startY,
                                             currentY = change.position.y,
                                             containerWidthPx = size.width.toFloat(),
+                                            containerHeightPx = size.height.toFloat(),
+                                            lockZoneHeightPx = lockZonePx,
+                                            accumulatedDragYPx = accumulatedDragY,
                                             holdDurationMs = SystemClock.elapsedRealtime() - startedAt,
-                                            minDownDragPx = minDragPx,
+                                            minDragDistancePx = minDragPx,
                                         )
                                 ) {
                                     longPressState.unlockLockedSpeed()

@@ -1,6 +1,8 @@
 package com.android.purebilibili.feature.video.ui.overlay
 
 import com.android.purebilibili.feature.live.LiveDanmakuItem
+import com.android.purebilibili.feature.video.danmaku.CompiledDanmakuBlockRules
+import com.android.purebilibili.feature.video.danmaku.DanmakuTypeFilterSettings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -180,5 +182,66 @@ class LiveDanmakuPerformancePolicyTest {
             windowMs = 15_000L,
         )
         assertEquals(listOf("草 ×2"), flushed.map { it.text })
+    }
+
+    @Test
+    fun `live overlay filter snapshot enforces active state type filter and precompiled block rules`() {
+        val compiledRules = CompiledDanmakuBlockRules.compile(
+            listOf("剧透", "regex:跨年\\d{4}", "hash:42")
+        )
+        val activeSnapshot = LiveDanmakuFilterSnapshot(
+            renderingActive = true,
+            typeFilter = DanmakuTypeFilterSettings(
+                allowScroll = true,
+                allowTop = false,
+                allowBottom = true,
+                allowColorful = true,
+                allowSpecial = false,
+            ),
+            blockRules = compiledRules,
+        )
+
+        assertFalse(
+            shouldAcceptLiveOverlayDanmaku(
+                item = LiveDanmakuItem(text = "正常弹幕"),
+                snapshot = activeSnapshot.copy(renderingActive = false),
+            )
+        )
+        assertFalse(
+            shouldAcceptLiveOverlayDanmaku(
+                item = LiveDanmakuItem(text = "SC", isSuperChat = true),
+                snapshot = activeSnapshot,
+            )
+        )
+        assertFalse(
+            shouldAcceptLiveOverlayDanmaku(
+                item = LiveDanmakuItem(text = "顶部弹幕", mode = 5),
+                snapshot = activeSnapshot,
+            )
+        )
+        assertFalse(
+            shouldAcceptLiveOverlayDanmaku(
+                item = LiveDanmakuItem(text = "有剧透"),
+                snapshot = activeSnapshot,
+            )
+        )
+        assertFalse(
+            shouldAcceptLiveOverlayDanmaku(
+                item = LiveDanmakuItem(text = "跨年2027"),
+                snapshot = activeSnapshot,
+            )
+        )
+        assertFalse(
+            shouldAcceptLiveOverlayDanmaku(
+                item = LiveDanmakuItem(text = "普通内容", uid = 42L),
+                snapshot = activeSnapshot,
+            )
+        )
+        assertTrue(
+            shouldAcceptLiveOverlayDanmaku(
+                item = LiveDanmakuItem(text = "新年快乐", uid = 7L),
+                snapshot = activeSnapshot,
+            )
+        )
     }
 }

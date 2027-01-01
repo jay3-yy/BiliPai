@@ -246,4 +246,39 @@ class DanmakuKeywordFilterPolicyTest {
             updated
         )
     }
+
+    @Test
+    fun largeRuleList_over1024Rules_reusesCompiledMatchersWithoutCacheThrash() {
+        clearDanmakuBlockRuleMatcherCache()
+        val rules = buildList {
+            add("regex:跨年\\d{4}")
+            add("剧透")
+            for (index in 1..1_500) {
+                add("uid:${100_000 + index}")
+            }
+            add("hash:987654")
+        }
+
+        val firstCompiled = resolveCompiledDanmakuBlockRules(rules)
+        val firstRegexMatcher = resolveDanmakuBlockRuleMatcher("regex:跨年\\d{4}") as DanmakuRegexMatcher
+        val secondCompiled = resolveCompiledDanmakuBlockRules(rules)
+        val secondRegexMatcher = resolveDanmakuBlockRuleMatcher("regex:跨年\\d{4}") as DanmakuRegexMatcher
+
+        assertTrue(firstCompiled === secondCompiled)
+        assertTrue(firstRegexMatcher.regex === secondRegexMatcher.regex)
+        assertTrue(firstCompiled.matches(content = "跨年2027快乐"))
+        assertTrue(firstCompiled.matches(content = "这段有剧透"))
+        assertTrue(firstCompiled.matches(content = "普通弹幕", userHash = "987654"))
+        assertTrue(
+            firstCompiled.matches(
+                content = "普通弹幕",
+                userHash = DanmakuCloudRuleSyncPolicy.crc32Hex("100500").uppercase()
+            )
+        )
+        assertFalse(firstCompiled.matches(content = "纯路人弹幕", userHash = "not_blocked"))
+
+        clearDanmakuBlockRuleMatcherCache()
+        val afterClear = resolveCompiledDanmakuBlockRules(rules)
+        assertFalse(firstCompiled === afterClear)
+    }
 }

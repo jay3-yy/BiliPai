@@ -309,6 +309,7 @@ internal fun VideoDetailTabletLayoutHost(
     externalQueueContent: (@Composable () -> Unit)?,
     playerContent: (@Composable (Modifier) -> Unit)?,
     transitionChromeAlphaProvider: () -> Float,
+    transitionBackdropAlphaProvider: () -> Float = { 0f },
     wallpaperCardBackingAlpha: (() -> Float)?,
 ) {
     val animatePosturePlayerBounds = !LocalSystemReduceMotion.current &&
@@ -368,6 +369,10 @@ internal fun VideoDetailTabletLayoutHost(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .videoDetailTransitionSurface(
+                androidx.compose.ui.graphics.Color.Black,
+                transitionBackdropAlphaProvider,
+            )
             .then(if (shouldAvoidHinge) Modifier else Modifier.windowInsetsPadding(topInsets))
             .twoPanePlayerKeyboardFallback(
                 player = playerState.player,
@@ -477,6 +482,7 @@ internal fun VideoDetailTabletLayoutHost(
                     externalQueueContent = externalQueueContent,
                     playerContent = animatedPlayerSlot,
                     transitionChromeAlphaProvider = transitionChromeAlphaProvider,
+                    transitionBackdropAlphaProvider = transitionBackdropAlphaProvider,
                     wallpaperCardBackingAlpha = wallpaperCardBackingAlpha,
                 )
             } else {
@@ -541,6 +547,7 @@ internal fun VideoDetailTabletLayoutHost(
                     playerContent = animatedPlayerSlot,
                     allowCoverSharedBounds = allowLargeScreenCoverSharedBounds,
                     transitionChromeAlphaProvider = transitionChromeAlphaProvider,
+                    transitionBackdropAlphaProvider = transitionBackdropAlphaProvider,
                     wallpaperCardBackingAlpha = wallpaperCardBackingAlpha,
                 )
             }

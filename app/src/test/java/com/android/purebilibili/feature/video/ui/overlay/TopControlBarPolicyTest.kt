@@ -141,4 +141,32 @@ class TopControlBarPolicyTest {
             )
         )
     }
+
+    @Test
+    fun portraitFullscreenSecondaryRow_addsExtraEndPaddingToKeepRightmostCountOffScreenEdge() {
+        kotlin.test.assertEquals(
+            12,
+            resolveTopControlBarSecondaryRowEndPaddingDp(
+                isPortrait = true,
+                centered = false,
+                countEndOverflowDp = 4,
+            ),
+        )
+        kotlin.test.assertEquals(
+            4,
+            resolveTopControlBarSecondaryRowEndPaddingDp(
+                isPortrait = false,
+                centered = false,
+                countEndOverflowDp = 4,
+            ),
+        )
+        kotlin.test.assertEquals(
+            4,
+            resolveTopControlBarSecondaryRowEndPaddingDp(
+                isPortrait = true,
+                centered = true,
+                countEndOverflowDp = 4,
+            ),
+        )
+    }
 }

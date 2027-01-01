@@ -54,9 +54,9 @@ class PlayerPipEntryActionTest {
     }
 
     @Test
-    fun systemPipModeFallsBackToMiniWhenExitStopOrBackgroundDisabled() {
+    fun systemPipModeDependsOnBackgroundPlaybackNotInAppExitStop() {
         assertEquals(
-            PlayerPipEntryAction.InAppMini,
+            PlayerPipEntryAction.SystemPip,
             resolvePlayerPipEntryAction(
                 mode = SettingsManager.MiniPlayerMode.SYSTEM_PIP,
                 systemPipSupported = true,

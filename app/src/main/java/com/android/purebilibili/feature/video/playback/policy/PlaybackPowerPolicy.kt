@@ -7,8 +7,9 @@ internal fun resolvePlaybackWakeMode(
     miniPlayerMode: SettingsManager.MiniPlayerMode,
     stopPlaybackOnExit: Boolean,
     forBackgroundAudio: Boolean = false,
+    backgroundPlaybackEnabled: Boolean = !stopPlaybackOnExit,
 ): Int {
-    if (stopPlaybackOnExit) return C.WAKE_MODE_NONE
+    if (!backgroundPlaybackEnabled) return C.WAKE_MODE_NONE
     if (forBackgroundAudio) return C.WAKE_MODE_NETWORK
     return when (miniPlayerMode) {
         SettingsManager.MiniPlayerMode.SYSTEM_PIP,

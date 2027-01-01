@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.video.ui.section
 
+import com.android.purebilibili.feature.video.playback.next.playbackStep
+
 import com.android.purebilibili.feature.video.ui.overlay.PlayerOverlayEngagementState
 import com.android.purebilibili.feature.video.ui.overlay.rememberPlayerOverlayMediaMetaState
 import com.android.purebilibili.feature.video.ui.overlay.rememberPlayerOverlayPlaylistState
@@ -671,6 +673,9 @@ private fun VideoPlayerOverlayContentBridge(
             actions.onRelatedVideoClick(vid, options)
         },
         onPageSelect = actions.onPageSelect,
+        onPageStep = actions.onPageStep?.let { select ->
+            { index, forward -> select(index, playbackStep(forward)) }
+        },
         onExternalPlaylistClick = actions.onExternalPlaylistClick,
         onLandscapeCommentClick = actions.onLandscapeCommentClick,
         onShowDanmakuPool = { runtime.onShowDanmakuPoolSheetChange(true) },

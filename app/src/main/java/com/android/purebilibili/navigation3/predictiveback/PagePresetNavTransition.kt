@@ -3,6 +3,11 @@ package com.android.purebilibili.navigation3.predictiveback
 
 import androidx.compose.ui.unit.dp
 import com.android.purebilibili.core.ui.motion.AppMotionEasing
+import com.android.purebilibili.feature.video.ui.section.PLAYER_MEDIA_SWITCH_HORIZONTAL_TRAVEL_FRACTION
+import com.android.purebilibili.feature.video.ui.section.PLAYER_MEDIA_SWITCH_START_SCALE
+import com.android.purebilibili.feature.video.ui.section.PLAYER_MEDIA_SWITCH_VERTICAL_TRAVEL_FRACTION
+import com.android.purebilibili.feature.video.ui.section.PlayerMediaSwitchDirection
+import com.android.purebilibili.feature.video.ui.section.resolvePlayerMediaSwitchDirectionFromWireValue
 import top.yukonga.miuix.kmp.nav.transition.NavMotion
 import top.yukonga.miuix.kmp.nav.transition.NavSettleSpec
 import top.yukonga.miuix.kmp.nav.transition.NavTransition
@@ -60,8 +65,52 @@ internal fun shouldUseFullscreenVideoSwitchTransition(
     targetKey is com.android.purebilibili.navigation3.BiliPaiNavKey.VideoDetail &&
     targetKey.fullscreen
 
+/**
+ * 跨路由全屏切视频方向缓存（按目标 bvid 记录，最多保留 8 条）：
+ * 让右侧抽屉（TA的投稿 / 推荐视频）等跨路由跳转能把上下左右方向带给 BiliPaiNavDisplayHost。
+ */
+internal object FullscreenVideoSwitchDirectionStore {
+    private const val MAX_ENTRIES = 8
+    private val directionsByBvid = LinkedHashMap<String, PlayerMediaSwitchDirection>()
+
+    fun record(bvid: String, rawDirection: String?) {
+        val cleanBvid = bvid.trim()
+        if (cleanBvid.isEmpty()) return
+        val resolved = resolvePlayerMediaSwitchDirectionFromWireValue(
+            raw = rawDirection,
+            fallback = PlayerMediaSwitchDirection.FromRight,
+        )
+        synchronized(directionsByBvid) {
+            directionsByBvid.remove(cleanBvid)
+            directionsByBvid[cleanBvid] = resolved
+            while (directionsByBvid.size > MAX_ENTRIES) {
+                val eldestKey = directionsByBvid.entries.firstOrNull()?.key ?: break
+                directionsByBvid.remove(eldestKey)
+            }
+        }
+    }
+
+    fun resolve(targetKey: com.android.purebilibili.navigation3.BiliPaiNavKey?): PlayerMediaSwitchDirection {
+        val bvid = (targetKey as? com.android.purebilibili.navigation3.BiliPaiNavKey.VideoDetail)
+            ?.bvid
+            ?.trim()
+            .orEmpty()
+        if (bvid.isEmpty()) return PlayerMediaSwitchDirection.FromRight
+        return synchronized(directionsByBvid) {
+            directionsByBvid[bvid] ?: PlayerMediaSwitchDirection.FromRight
+        }
+    }
+
+    fun clear() {
+        synchronized(directionsByBvid) {
+            directionsByBvid.clear()
+        }
+    }
+}
+
 internal fun fullscreenVideoSwitchNavTransition(
     reduceMotion: Boolean = false,
+    direction: PlayerMediaSwitchDirection = PlayerMediaSwitchDirection.FromRight,
 ): NavTransition = if (reduceMotion) {
     InstantPageNavTransition
 } else {
@@ -72,21 +121,55 @@ internal fun fullscreenVideoSwitchNavTransition(
     ) { scope ->
         val depth = scope.relativeDepth
         val width = scope.layoutSize.width.toFloat()
+        val height = scope.layoutSize.height.toFloat()
         if (depth <= 0f) {
             val progress = topProgress(depth)
             val remaining = 1f - progress
             alpha = progress
-            val scale = 0.965f + 0.035f * progress
+            val scale = PLAYER_MEDIA_SWITCH_START_SCALE + (1f - PLAYER_MEDIA_SWITCH_START_SCALE) * progress
             scaleX = scale
             scaleY = scale
-            translationX = snapTranslationToPixelEdge(0.06f * remaining * width, scale, width)
+            when (direction) {
+                PlayerMediaSwitchDirection.FromRight,
+                PlayerMediaSwitchDirection.None,
+                -> translationX = snapTranslationToPixelEdge(
+                    PLAYER_MEDIA_SWITCH_HORIZONTAL_TRAVEL_FRACTION * remaining * width,
+                    scale,
+                    width,
+                )
+                PlayerMediaSwitchDirection.FromLeft -> translationX = snapTranslationToPixelEdge(
+                    -PLAYER_MEDIA_SWITCH_HORIZONTAL_TRAVEL_FRACTION * remaining * width,
+                    scale,
+                    width,
+                )
+                PlayerMediaSwitchDirection.FromBottom -> translationY = snapTranslationToPixelEdge(
+                    PLAYER_MEDIA_SWITCH_VERTICAL_TRAVEL_FRACTION * remaining * height,
+                    scale,
+                    height,
+                )
+                PlayerMediaSwitchDirection.FromTop -> translationY = snapTranslationToPixelEdge(
+                    -PLAYER_MEDIA_SWITCH_VERTICAL_TRAVEL_FRACTION * remaining * height,
+                    scale,
+                    height,
+                )
+            }
         } else {
             val cover = coverProgress(depth)
             alpha = (1f - 0.85f * cover).coerceIn(0f, 1f)
             val scale = 1f - 0.03f * cover
             scaleX = scale
             scaleY = scale
-            translationX = snapTranslationToPixelEdge(-0.04f * cover * width, scale, width)
+            when (direction) {
+                PlayerMediaSwitchDirection.FromRight,
+                PlayerMediaSwitchDirection.None,
+                -> translationX = snapTranslationToPixelEdge(-0.04f * cover * width, scale, width)
+                PlayerMediaSwitchDirection.FromLeft ->
+                    translationX = snapTranslationToPixelEdge(0.04f * cover * width, scale, width)
+                PlayerMediaSwitchDirection.FromBottom ->
+                    translationY = snapTranslationToPixelEdge(-0.05f * cover * height, scale, height)
+                PlayerMediaSwitchDirection.FromTop ->
+                    translationY = snapTranslationToPixelEdge(0.05f * cover * height, scale, height)
+            }
         }
     }
 }

@@ -120,6 +120,8 @@ internal class VideoPlayerOutputStageParams(
     val onAnime4kFirstFrameRendered: () -> Unit,
     val onAnime4kPipelineFailed: () -> Unit,
     val onReleaseAnime4kSurfaceView: (Anime4KGLSurfaceView) -> Unit,
+    val mediaSwitchMotionState: PlayerMediaSwitchMotionState? = null,
+    val reducedMotionProvider: () -> Boolean = { false },
 )
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
@@ -373,6 +375,17 @@ internal fun VideoPlayerOutputStage(
                             translationX = params.panXProvider()
                             translationY = params.panYProvider()
                         }
+                        .then(
+                            params.mediaSwitchMotionState?.let { switchState ->
+                                Modifier.playerMediaSwitchLayer(
+                                    state = switchState,
+                                    surfaceTransformSupportedProvider = {
+                                        params.useTextureSurface && !params.shouldUseAnime4kPipeline
+                                    },
+                                    reducedMotionProvider = params.reducedMotionProvider,
+                                )
+                            } ?: Modifier,
+                        )
                 },
             )
 
@@ -441,7 +454,18 @@ internal fun VideoPlayerOutputStage(
                             scaleY = if (params.effectiveFlippedVertical) -s else s
                             translationX = params.panXProvider()
                             translationY = params.panYProvider()
-                        },
+                        }
+                        .then(
+                            params.mediaSwitchMotionState?.let { switchState ->
+                                Modifier.playerMediaSwitchLayer(
+                                    state = switchState,
+                                    surfaceTransformSupportedProvider = {
+                                        params.useTextureSurface && !params.shouldUseAnime4kPipeline
+                                    },
+                                    reducedMotionProvider = params.reducedMotionProvider,
+                                )
+                            } ?: Modifier,
+                        ),
                 )
             }
             // HDR/杜比视界同窗切全屏重建 SurfaceView 期间，用缓存封面短暂垫底至新 Surface 首帧落画，消除黑闪。

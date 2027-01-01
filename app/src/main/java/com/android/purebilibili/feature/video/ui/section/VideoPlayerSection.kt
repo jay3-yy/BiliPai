@@ -1,6 +1,8 @@
 // 文件路径: feature/video/VideoPlayerSection.kt
 package com.android.purebilibili.feature.video.ui.section
 
+import com.android.purebilibili.feature.video.playback.next.PlaybackSwitchKind
+
 import com.android.purebilibili.feature.video.screen.LocalInlinePlayerCovered
 
 import kotlinx.coroutines.flow.SharedFlow
@@ -1102,7 +1104,9 @@ private fun VideoPlayerSectionContent(
         context = context,
         uiState = uiState,
         collectionSwipeSwitchEnabled = playerInteractionSettings.collectionSwipeSwitchEnabled,
-        onPageSelect = onPageSelect,
+        onPageSelect = { index ->
+            actions.onPageStep?.invoke(index, PlaybackSwitchKind.Gesture) ?: onPageSelect(index)
+        },
         onRelatedVideoClick = actions.onRelatedVideoClick,
     )
     val currentDoubleTapJumpAheadEnabledState = rememberUpdatedState(doubleTapJumpAheadEnabled)
@@ -2698,6 +2702,47 @@ private fun BoxScope.VideoPlayerOutputAndCoverStage(
     val isFirstFrameRendered = revealState.isFirstFrameRenderedState.value
     val hasStartedSmoothReveal = revealState.hasStartedSmoothRevealState.value
     val hasSurfaceRevealSettled = revealState.hasSurfaceRevealSettledState.value
+    val isLandscapeWindow = LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    val reducedSwitchMotion = !LocalComponentMotionEnabled.current ||
+        com.android.purebilibili.core.ui.LocalSystemReduceMotion.current
+    val externalPlaylist by com.android.purebilibili.feature.video.player.PlaylistManager.playlist
+        .collectAsStateWithLifecycle()
+    val externalPlaylistIndex by com.android.purebilibili.feature.video.player.PlaylistManager.currentIndex
+        .collectAsStateWithLifecycle()
+    val mediaSwitchSnapshot = remember(
+        bvid,
+        state.requestCid,
+        state.switchKind,
+        (uiState as? VideoPlaybackUiState.Success)?.info,
+        state.ugcSeason,
+        state.hasExternalPlaylist,
+        externalPlaylist,
+        externalPlaylistIndex,
+    ) {
+        buildVideoMediaOrderSnapshot(
+            bvid = bvid,
+            requestCid = state.requestCid,
+            uiState = uiState,
+            ugcSeason = state.ugcSeason,
+            hasExternalPlaylist = state.hasExternalPlaylist,
+            playlist = externalPlaylist,
+            playlistCurrentIndex = externalPlaylistIndex,
+            kind = state.switchKind,
+        )
+    }
+    val mediaSwitchMotionState = rememberPlayerMediaSwitchMotionState(
+        snapshot = mediaSwitchSnapshot,
+        isLandscapeWindow = isLandscapeWindow,
+        isFullscreen = isFullscreen,
+        isPortraitFullscreen = isPortraitFullscreen,
+        isInPipMode = isInPipMode,
+        reducedMotion = reducedSwitchMotion,
+        frameReady = uiState is VideoPlaybackUiState.Success && uiState.info.bvid == bvid &&
+            state.isPlayerSurfaceReady && revealState.outputReadyForCoverReveal &&
+            (hasCurrentOutputFrame || hasStartedSmoothReveal),
+        enabled = playerVisualWorkActive && !state.isAudioOnly && !forceCoverDuringReturnAnimation &&
+            !state.liveBackPreview && uiState !is VideoPlaybackUiState.Error,
+    )
 
     VideoPlayerOutputStage(
         params = VideoPlayerOutputStageParams(
@@ -2771,6 +2816,8 @@ private fun BoxScope.VideoPlayerOutputAndCoverStage(
                     anime4kRuntime.displayedFirstFrameState.value = false
                 }
             },
+            mediaSwitchMotionState = mediaSwitchMotionState,
+            reducedMotionProvider = { reducedSwitchMotion },
         ),
     )
 
@@ -2848,6 +2895,8 @@ private fun BoxScope.VideoPlayerOutputAndCoverStage(
         seekSliderMovingProvider = seekSliderMovingProvider,
         suppressTransientOverlaysForTransition = state.suppressTransientOverlaysForTransition,
         controlsVisibleProvider = controlsVisibleProvider,
+        mediaSwitchMotionState = mediaSwitchMotionState,
+        reducedMotionProvider = { reducedSwitchMotion },
     )
 
     VideoPlayerDanmakuOverlay(
@@ -3491,6 +3540,8 @@ private fun BoxScope.VideoPlayerCoverAndRevealHost(
     seekSliderMovingProvider: () -> Boolean,
     suppressTransientOverlaysForTransition: Boolean,
     controlsVisibleProvider: () -> Boolean,
+    mediaSwitchMotionState: PlayerMediaSwitchMotionState? = null,
+    reducedMotionProvider: () -> Boolean = { false },
 ) {
     val detailCoverUrl = (uiState as? VideoPlaybackUiState.Success)
         ?.info?.takeIf { it.bvid == bvid }?.pic.orEmpty()
@@ -3604,6 +3655,8 @@ private fun BoxScope.VideoPlayerCoverAndRevealHost(
         openingCoverPainter = openingCoverPainter,
         entryCover = entryCover,
         statusBarBackdrop = statusBarBackdrop,
+        mediaSwitchMotionState = mediaSwitchMotionState,
+        reducedMotionProvider = reducedMotionProvider,
     )
     VideoPlayerStartupChromeEffect(
         player = player,
@@ -3979,35 +4032,20 @@ private fun rememberVideoPlayerCoverPresentation(
             targetMode = visualSpec.targetMode,
         )
     }
-    val lastFullscreenPlaybackKey = remember(player) { mutableStateOf<Pair<String, Long>?>(null) }
-    val currentFullscreenPlaybackKey = bvid to requestCid
-    val isFullscreenSamePageSwitch = remember(player, bvid, requestCid, isFullscreen, isPortraitFullscreen) {
-        val previous = lastFullscreenPlaybackKey.value
-        val switched = isFullscreen && !isPortraitFullscreen &&
-            previous != null && previous != currentFullscreenPlaybackKey
-        if (isFullscreen && !isPortraitFullscreen) {
-            lastFullscreenPlaybackKey.value = currentFullscreenPlaybackKey
-        } else {
-            lastFullscreenPlaybackKey.value = null
-        }
-        switched
-    }
+    // 换片的封面和输出共用同一进度；首帧揭开仍由原有 surface 时序负责。
     val suppressCoverFade = !LocalComponentMotionEnabled.current || forceCoverDuringReturnAnimation ||
-        visualSpec.suppressCoverFade ||
-        (!isFullscreenSamePageSwitch && holdEntryCoverUnderlay)
+        visualSpec.suppressCoverFade || holdEntryCoverUnderlay
     val coverMotionSpec = remember(
         suppressCoverFade,
         holdEntryCoverUnderlay,
         surfaceCanCrossfade,
         surfaceRevealDurationMillis,
-        isFullscreenSamePageSwitch,
     ) {
         resolveVideoPlayerCoverMotionSpec(
             forceCoverDuringReturnAnimation = suppressCoverFade,
             holdEntryCoverUnderlay = holdEntryCoverUnderlay,
             surfaceRevealDurationMillis = surfaceRevealDurationMillis,
             surfaceCanCrossfade = surfaceCanCrossfade,
-            isFullscreenSwitch = isFullscreenSamePageSwitch,
         )
     }
     val coverOverlaySharedBoundsEnabled = shouldEnableCoverOverlaySharedBounds(
@@ -4024,7 +4062,7 @@ private fun rememberVideoPlayerCoverPresentation(
         entryCover?.painter != null ||
         entryPresentationSpec.showManualStartPlayButton
     val coverVisibility = remember(bvid, requestCid, player) {
-        MutableTransitionState(if (isFullscreenSamePageSwitch) false else (showCover && hasCoverContent))
+        MutableTransitionState(showCover && hasCoverContent)
     }
     coverVisibility.targetState = showCover && hasCoverContent
     return VideoPlayerCoverPresentation(
@@ -4869,6 +4907,7 @@ private fun rememberFullscreenSwipeEpisodeContextState(
                         target.entry.bvid,
                         com.android.purebilibili.feature.video.screen.buildVideoNavigationOptions(
                             targetCid = target.entry.cid,
+                            switchDirection = com.android.purebilibili.feature.video.screen.VIDEO_SWITCH_GESTURE,
                         ),
                     )
                 }
@@ -5739,7 +5778,7 @@ private fun Modifier.withPlayerLongPressSpeedGesture(
                     android.os.SystemClock.elapsedRealtime() - longPressSpeedStartedAtMs
                     ).coerceAtLeast(0L)
                 if (
-                    shouldUnlockLockedLongPressSpeedFromRightDownDrag(
+                    shouldUnlockLockedLongPressSpeed(
                         longPressSpeedLocked = longPressSpeedLocked,
                         isLongPressing = isLongPressing,
                         lockedAtGestureStart = longPressSpeedLockedAtGestureStart,
@@ -5747,8 +5786,11 @@ private fun Modifier.withPlayerLongPressSpeedGesture(
                         startY = longPressSpeedStartY,
                         currentY = change.position.y,
                         containerWidthPx = size.width.toFloat(),
+                        containerHeightPx = size.height.toFloat(),
+                        lockZoneHeightPx = lockZoneHeightPx,
+                        accumulatedDragYPx = totalDragDistanceY,
                         holdDurationMs = holdDurationMs,
-                        minDownDragPx = minLockDragDistancePx
+                        minDragDistancePx = minLockDragDistancePx
                     )
                 ) {
                     unlockLockedLongPressSpeedFromGesture()
@@ -6677,6 +6719,7 @@ private fun BoxScope.VideoPlayerLongPressSpeedFeedback(
         isSlidingSpeed = longPressSlideSession.isSlidingSpeed,
         hintStyle = longPressSpeedHintStyle,
         longPressSpeedLockEnabled = longPressSpeedLockEnabled,
+        isLongPressing = isLongPressing,
         // 非沉浸状态栏下继续按系统 inset 避让，沿用原有各材质与窗口布局。
         modifier = Modifier
             .align(Alignment.TopCenter)
@@ -6933,6 +6976,8 @@ private fun VideoPlayerCoverLayer(
     openingCoverPainter: Painter?,
     entryCover: VideoDetailEntryCover?,
     statusBarBackdrop: InlineVideoStatusBarState?,
+    mediaSwitchMotionState: PlayerMediaSwitchMotionState? = null,
+    reducedMotionProvider: () -> Boolean = { false },
 ) {
     AnimatedVisibility(
         visibleState = coverVisibility,
@@ -6958,6 +7003,8 @@ private fun VideoPlayerCoverLayer(
         )
         Box(
             modifier = playerContentModifier
+                .clipToBounds()
+                .then(if (coverFillsViewport) Modifier.background(Color.Black) else Modifier)
                 .then(if (pageGlassSupported) pageBackdropCapture.coverModifier else Modifier),
         ) {
             val coverContainerModifier = if (coverFillsViewport) {
@@ -6974,6 +7021,15 @@ private fun VideoPlayerCoverLayer(
             }
             Box(
                 modifier = coverContainerModifier
+                    .then(
+                        mediaSwitchMotionState?.let { switchState ->
+                            Modifier.playerMediaSwitchLayer(
+                                state = switchState,
+                                surfaceTransformSupportedProvider = { true },
+                                reducedMotionProvider = reducedMotionProvider,
+                            )
+                        } ?: Modifier,
+                    )
                     .clickable(
                         enabled = entryPresentationSpec.enableManualStartCoverOverlay && manualStartAvailable,
                     ) {
@@ -7012,6 +7068,11 @@ private fun VideoPlayerCoverLayer(
                 } else null
                 val coverLoad = remember(bvid, coverRequest) { mutableStateOf(OpeningCoverLoad.Loading) }
                 val coverUnderlay = entryCover?.painter ?: openingCoverPainter
+                if (mediaSwitchMotionState != null &&
+                    (coverUnderlay != null || coverLoad.value == OpeningCoverLoad.Decoded)
+                ) {
+                    SideEffect { mediaSwitchMotionState.onCoverReady() }
+                }
                 var openingCoverNeedsBlend by remember(bvid, coverRequest) { mutableStateOf(false) }
                 val openingCoverAlpha = if (coverRequest != null && coverUnderlay != null) {
                     val reduceMotion = rememberSystemReduceMotion() ||

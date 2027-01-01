@@ -17,6 +17,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -24,7 +25,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 
-private const val IN_WINDOW_FULLSCREEN_CORNER_DP = 12f
+// 平板与大屏分栏的内联播放器槽位本身为直角，进出窗口内全屏统一保持直角，避免进场首帧凭空闪圆角。
+private const val IN_WINDOW_FULLSCREEN_CORNER_DP = 0f
 
 internal val LocalLargeScreenInWindowFullscreenMotion =
     compositionLocalOf<LargeScreenInWindowFullscreenMotionState?> { null }
@@ -184,6 +186,16 @@ internal fun resolveLargeScreenFullscreenExitFrame(
     )
 }
 
+/** 退出窗口内全屏时，底层纯黑剧场幕布随进度平滑淡出，无缝承接全屏黑边、避免浅色模式露白边。 */
+internal fun resolveLargeScreenFullscreenExitBackdropAlpha(
+    direction: LargeScreenFullscreenMorphDirection,
+    progress: Float,
+    reducedMotion: Boolean,
+): Float {
+    if (reducedMotion || direction != LargeScreenFullscreenMorphDirection.Exiting) return 0f
+    return (1f - progress.coerceIn(0f, 1f)).coerceIn(0f, 1f)
+}
+
 /** 退出窗口内全屏时，侧栏与简介在后半段淡入，避免播放器缩回中途被侧栏抢戏。 */
 internal fun resolveLargeScreenFullscreenExitChromeAlpha(
     direction: LargeScreenFullscreenMorphDirection,
@@ -233,6 +245,7 @@ internal fun resolveLargeScreenFullscreenLayerPhase(
     transitionEnabled: Boolean,
     surfaceTransformSupported: Boolean,
     reducedMotion: Boolean,
+    currentFullscreen: Boolean,
     previousFullscreen: Boolean?,
     direction: LargeScreenFullscreenMorphDirection,
     targetFullscreen: Boolean,
@@ -240,7 +253,12 @@ internal fun resolveLargeScreenFullscreenLayerPhase(
     if (!transitionEnabled || !surfaceTransformSupported || reducedMotion) {
         return LargeScreenFullscreenLayerPhase.Identity
     }
-    if (previousFullscreen != null && previousFullscreen != targetFullscreen) {
+    // 双树常驻时，仅与当前全屏态一致的宿主才处于激活转场；非激活宿主保持 Identity，
+    // 防止进全屏期间误把底层内联树的 exitChromeAlpha / exitLayer 判为 Start。
+    if (currentFullscreen != targetFullscreen) {
+        return LargeScreenFullscreenLayerPhase.Identity
+    }
+    if (previousFullscreen != null && previousFullscreen != currentFullscreen) {
         return LargeScreenFullscreenLayerPhase.Start
     }
     val targetDirection = if (targetFullscreen) {
@@ -255,12 +273,40 @@ internal fun resolveLargeScreenFullscreenLayerPhase(
     }
 }
 
+/**
+ * 窗口内全屏进场首帧（Start）与动画期间（Entering）保持底层内联树可见，
+ * 避免首帧挂起闪黑、次帧恢复闪白；进场结束后再挂起底层测量与绘制。
+ */
+internal fun shouldSuspendInlineTreeForLargeScreenFullscreen(
+    fullscreenHostMounted: Boolean,
+    isFullscreenMode: Boolean,
+    transitionEnabled: Boolean,
+    surfaceTransformSupported: Boolean,
+    reducedMotion: Boolean,
+    previousFullscreen: Boolean?,
+    direction: LargeScreenFullscreenMorphDirection,
+): Boolean {
+    if (!fullscreenHostMounted) return false
+    if (!isFullscreenMode) return true
+    val enterPhase = resolveLargeScreenFullscreenLayerPhase(
+        transitionEnabled = transitionEnabled,
+        surfaceTransformSupported = surfaceTransformSupported,
+        reducedMotion = reducedMotion,
+        currentFullscreen = true,
+        previousFullscreen = previousFullscreen,
+        direction = direction,
+        targetFullscreen = true,
+    )
+    return enterPhase == LargeScreenFullscreenLayerPhase.Identity
+}
+
 @Stable
 internal class LargeScreenInWindowFullscreenMotionState(
     val progress: Animatable<Float, *>,
     initialReducedMotion: Boolean,
 ) {
     var direction by mutableStateOf(LargeScreenFullscreenMorphDirection.None)
+    var currentFullscreen by mutableStateOf(false)
     var previousFullscreen by mutableStateOf<Boolean?>(null)
     var frozenInlineBounds by mutableStateOf<Rect?>(null)
     var frozenWindowSize by mutableStateOf(Size.Zero)
@@ -280,11 +326,66 @@ internal class LargeScreenInWindowFullscreenMotionState(
         }
     }
 
+    fun isEnteringOrPendingEnter(): Boolean = resolveLargeScreenFullscreenLayerPhase(
+        transitionEnabled = transitionEnabled,
+        surfaceTransformSupported = surfaceTransformSupported,
+        reducedMotion = reducedMotion,
+        currentFullscreen = currentFullscreen,
+        previousFullscreen = previousFullscreen,
+        direction = direction,
+        targetFullscreen = true,
+    ) != LargeScreenFullscreenLayerPhase.Identity
+
+    fun isExitingOrPendingExit(): Boolean = resolveLargeScreenFullscreenLayerPhase(
+        transitionEnabled = transitionEnabled,
+        surfaceTransformSupported = surfaceTransformSupported,
+        reducedMotion = reducedMotion,
+        currentFullscreen = currentFullscreen,
+        previousFullscreen = previousFullscreen,
+        direction = direction,
+        targetFullscreen = false,
+    ) != LargeScreenFullscreenLayerPhase.Identity
+
+    val isMorphingOrPending: Boolean
+        get() = isEnteringOrPendingEnter() || isExitingOrPendingExit()
+
+    fun shouldSuspendInlineTree(fullscreenHostMounted: Boolean): Boolean =
+        shouldSuspendInlineTreeForLargeScreenFullscreen(
+            fullscreenHostMounted = fullscreenHostMounted,
+            isFullscreenMode = currentFullscreen,
+            transitionEnabled = transitionEnabled,
+            surfaceTransformSupported = surfaceTransformSupported,
+            reducedMotion = reducedMotion,
+            previousFullscreen = previousFullscreen,
+            direction = direction,
+        )
+
+    fun exitBackdropAlpha(): Float {
+        return when (resolveLargeScreenFullscreenLayerPhase(
+            transitionEnabled = transitionEnabled,
+            surfaceTransformSupported = surfaceTransformSupported,
+            reducedMotion = reducedMotion,
+            currentFullscreen = currentFullscreen,
+            previousFullscreen = previousFullscreen,
+            direction = direction,
+            targetFullscreen = false,
+        )) {
+            LargeScreenFullscreenLayerPhase.Start -> 1f
+            LargeScreenFullscreenLayerPhase.Animated -> resolveLargeScreenFullscreenExitBackdropAlpha(
+                direction = direction,
+                progress = progress.value,
+                reducedMotion = reducedMotion,
+            )
+            LargeScreenFullscreenLayerPhase.Identity -> 0f
+        }
+    }
+
     fun exitChromeAlpha(): Float {
         return when (resolveLargeScreenFullscreenLayerPhase(
             transitionEnabled = transitionEnabled,
             surfaceTransformSupported = surfaceTransformSupported,
             reducedMotion = reducedMotion,
+            currentFullscreen = currentFullscreen,
             previousFullscreen = previousFullscreen,
             direction = direction,
             targetFullscreen = false,
@@ -316,6 +417,7 @@ internal fun rememberLargeScreenInWindowFullscreenMotionState(
     }
     state.transitionEnabled = enabled
     state.reducedMotion = reducedMotion
+    state.currentFullscreen = isFullscreenMode
 
     LaunchedEffect(enabled, isFullscreenMode, reducedMotion) {
         val generation = state.beginTransition()
@@ -386,6 +488,7 @@ internal fun Modifier.largeScreenFullscreenEnterLayer(
         transitionEnabled = state.transitionEnabled,
         surfaceTransformSupported = state.surfaceTransformSupported,
         reducedMotion = state.reducedMotion,
+        currentFullscreen = state.currentFullscreen,
         previousFullscreen = state.previousFullscreen,
         direction = state.direction,
         targetFullscreen = true,
@@ -414,10 +517,12 @@ internal fun Modifier.largeScreenFullscreenEnterLayer(
     scaleX = frame.scaleX
     scaleY = frame.scaleY
     clip = frame.clip
-    if (frame.clip) {
-        shape = frame.clipRect?.let { rect ->
+    shape = if (frame.clip) {
+        frame.clipRect?.let { rect ->
             LargeScreenFullscreenClipRectShape(rect, frame.cornerRadiusDp)
         } ?: RoundedCornerShape(frame.cornerRadiusDp.dp)
+    } else {
+        RectangleShape
     }
 }
 
@@ -430,6 +535,7 @@ internal fun Modifier.largeScreenFullscreenExitLayer(
         transitionEnabled = state.transitionEnabled,
         surfaceTransformSupported = state.surfaceTransformSupported,
         reducedMotion = state.reducedMotion,
+        currentFullscreen = state.currentFullscreen,
         previousFullscreen = state.previousFullscreen,
         direction = state.direction,
         targetFullscreen = false,

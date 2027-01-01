@@ -1,5 +1,9 @@
 package com.android.purebilibili.feature.video.screen
 
+import com.android.purebilibili.feature.video.playback.next.PlaybackSwitch
+
+import com.android.purebilibili.feature.video.playback.next.PlaybackSwitchKind
+
 import com.android.purebilibili.data.model.response.UgcSeason
 import com.android.purebilibili.feature.video.player.ExternalPlaylistSource
 import kotlin.math.roundToInt
@@ -391,6 +395,20 @@ internal fun resolveUgcSeasonEpisodeCoverUrl(
     return matched?.arc?.pic?.trim().orEmpty()
 }
 
+/** 只替换播放器展示目标，连播不改写返回栈中的详情身份。 */
+internal fun resolvePlayerOutputTarget(
+    presentationBvid: String,
+    presentationCid: Long,
+    playerAdvance: PlaybackSwitch?,
+    selection: PlaybackSwitch?,
+): PlaybackSwitch {
+    if (playerAdvance != null) return playerAdvance
+    return PlaybackSwitch(
+        presentationBvid, presentationCid,
+        selection?.takeIf { it.matches(presentationBvid, presentationCid) }?.kind,
+    )
+}
+
 internal data class VideoPlayerSectionTarget(
     val bvid: String,
     val entryCoverUrl: String,
@@ -400,6 +418,7 @@ internal data class VideoPlayerSectionTarget(
      */
     val sharedElementBvid: String,
     val requestCid: Long,
+    val switchKind: PlaybackSwitchKind? = null,
 )
 
 internal fun resolveVideoPlayerSectionTarget(

@@ -661,6 +661,58 @@ internal fun buildSubReplyPreviewPrefix(
     }
 }
 
+internal fun buildSubReplyPreviewPrefixAnnotatedString(
+    prefixTokens: List<String>,
+    prefixTextColor: Color,
+    prefixSeparatorColor: Color,
+    upTagColor: Color,
+    verifyPersonalShort: String,
+    verifyOrgShort: String,
+    authorMid: Long = 0L,
+    authorLinkListener: LinkInteractionListener? = null,
+): AnnotatedString = buildAnnotatedString {
+    prefixTokens.forEachIndexed { index, token ->
+        when (token) {
+            "[VERIFY_PERSONAL]" -> appendInlineContent(
+                COMMENT_INLINE_VERIFY_PERSONAL_BADGE_ID,
+                verifyPersonalShort
+            )
+            "[VERIFY_ORGANIZATION]" -> appendInlineContent(
+                COMMENT_INLINE_VERIFY_ORGANIZATION_BADGE_ID,
+                verifyOrgShort
+            )
+            "[UP]" -> withStyle(
+                SpanStyle(color = upTagColor)
+            ) {
+                appendInlineContent(COMMENT_INLINE_UP_BADGE_ID, "UP")
+            }
+            ": " -> withStyle(
+                SpanStyle(color = prefixSeparatorColor)
+            ) {
+                append(token)
+            }
+            else -> {
+                val style = SpanStyle(
+                    fontWeight = FontWeight.SemiBold,
+                    color = prefixTextColor
+                )
+                if (index == 0 && authorMid > 0L && authorLinkListener != null) {
+                    withLink(
+                        commentLinkAnnotation(
+                            payload = RICH_COMMENT_LINK_USER_PREFIX + authorMid,
+                            listener = authorLinkListener,
+                        )
+                    ) {
+                        withStyle(style) { append(token) }
+                    }
+                } else {
+                    withStyle(style) { append(token) }
+                }
+            }
+        }
+    }
+}
+
 internal fun resolveReplyItemContentType(item: ReplyItem): String {
     return when {
         !item.cardLabels.isNullOrEmpty() -> "reply_labeled"
@@ -2278,7 +2330,15 @@ fun ReplyItemView(
                                 ),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
+                                tapToCopyEnabled = false,
+                                modifier = Modifier
+                                    .weight(1f, fill = false)
+                                    .appCombinedClickable(
+                                        enabled = replyMemberMid > 0L,
+                                        role = androidx.compose.ui.semantics.Role.Button,
+                                        onClick = appActionWithFeedback(authorHeader.onClick),
+                                        onLongClick = openLongPressActions,
+                                    )
                             )
 
                             if (replyOfficialBadge != null) {
@@ -2618,39 +2678,38 @@ fun ReplyItemView(
                                     val upTagColor = appearance.accentColor
                                     val verifyPersonalShort = stringResource(R.string.vp_cmt_verify_personal_short)
                                     val verifyOrgShort = stringResource(R.string.vp_cmt_verify_org_short)
-                                    val prefix = remember(prefixTokens, prefixTextColor, prefixSeparatorColor, upTagColor, verifyPersonalShort, verifyOrgShort) {
-                                        buildAnnotatedString {
-                                            prefixTokens.forEach { token ->
-                                                when (token) {
-                                                    "[VERIFY_PERSONAL]" -> appendInlineContent(
-                                                        COMMENT_INLINE_VERIFY_PERSONAL_BADGE_ID,
-                                                        verifyPersonalShort
-                                                    )
-                                                    "[VERIFY_ORGANIZATION]" -> appendInlineContent(
-                                                        COMMENT_INLINE_VERIFY_ORGANIZATION_BADGE_ID,
-                                                        verifyOrgShort
-                                                    )
-                                                    "[UP]" -> withStyle(
-                                                        SpanStyle(color = upTagColor)
-                                                    ) {
-                                                        appendInlineContent(COMMENT_INLINE_UP_BADGE_ID, "UP")
-                                                    }
-                                                    ": " -> withStyle(
-                                                        SpanStyle(color = prefixSeparatorColor)
-                                                    ) {
-                                                        append(token)
-                                                    }
-                                                    else -> withStyle(
-                                                        SpanStyle(
-                                                            fontWeight = FontWeight.SemiBold,
-                                                            color = prefixTextColor
-                                                        )
-                                                    ) {
-                                                        append(token)
-                                                    }
-                                                }
+                                    val subReplyMemberMid = remember(subReply.member.mid, subReply.mid) {
+                                        resolveReplyMemberMid(subReply)
+                                    }
+                                    val subAuthorLinkListener = remember(subReplyMemberMid, onAvatarClick) {
+                                        if (subReplyMemberMid > 0L) {
+                                            LinkInteractionListener {
+                                                onAvatarClick(subReplyMemberMid.toString())
                                             }
+                                        } else {
+                                            null
                                         }
+                                    }
+                                    val prefix = remember(
+                                        prefixTokens,
+                                        prefixTextColor,
+                                        prefixSeparatorColor,
+                                        upTagColor,
+                                        verifyPersonalShort,
+                                        verifyOrgShort,
+                                        subReplyMemberMid,
+                                        subAuthorLinkListener,
+                                    ) {
+                                        buildSubReplyPreviewPrefixAnnotatedString(
+                                            prefixTokens = prefixTokens,
+                                            prefixTextColor = prefixTextColor,
+                                            prefixSeparatorColor = prefixSeparatorColor,
+                                            upTagColor = upTagColor,
+                                            verifyPersonalShort = verifyPersonalShort,
+                                            verifyOrgShort = verifyOrgShort,
+                                            authorMid = subReplyMemberMid,
+                                            authorLinkListener = subAuthorLinkListener,
+                                        )
                                     }
                                     val openPreviewReply = {
                                         onSubClick(
@@ -3073,7 +3132,11 @@ internal fun ReplyVideoReferenceText(
             layoutResultProvider = { textLayoutResultRef.value?.withSourceText(annotatedString) },
         )
         .then(
-            if (onUrlClick != null || suffix != null) {
+            if (
+                onUrlClick != null ||
+                suffix != null ||
+                (prefix != null && prefix.getLinkAnnotations(0, prefix.length).isNotEmpty())
+            ) {
                 Modifier.pointerInput(annotatedString) {
                     detectReplyLinkGestures(
                         linkAt = { position -> textLayoutResultRef.value?.replyLinkAt(position, annotatedString) },

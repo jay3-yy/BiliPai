@@ -110,6 +110,7 @@ internal fun BangumiPlayerOverlayHost(
     pages: List<Page>,
     currentPageIndex: Int,
     onPageSelect: (Int) -> Unit,
+    onPageStep: (Int, Boolean) -> Unit,
     isLiked: Boolean,
     likeStatusKnown: Boolean,
     coinCount: Int,
@@ -450,6 +451,7 @@ internal fun BangumiPlayerOverlayHost(
             onSaveCover = features.onSaveCover,
             onDownloadAudio = features.onDownloadAudio,
             onPageSelect = onPageSelect,
+            onPageStep = onPageStep,
             onToggleLike = onToggleLike,
             onDislike = {
                 onShowMessage(

@@ -126,6 +126,7 @@ import com.android.purebilibili.feature.video.screen.LargeScreenVideoTransitionG
 import com.android.purebilibili.feature.video.screen.largeScreenFullscreenEnterLayer
 import com.android.purebilibili.feature.video.screen.largeScreenFullscreenExitLayer
 import com.android.purebilibili.feature.video.screen.rememberLargeScreenInWindowFullscreenMotionState
+import com.android.purebilibili.feature.video.screen.videoDetailTransitionSurface
 import com.android.purebilibili.feature.video.screen.shouldUseLargeScreenVideoLayout
 import com.android.purebilibili.feature.bangumi.ui.player.BangumiErrorContent
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -677,22 +678,26 @@ fun BangumiPlayerScreen(
         exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_VIDEO, isAudioOnly).build()
     }
-    var sleepTimerMinutes by rememberSaveable(seasonId) { mutableStateOf<Int?>(null) }
-    var sleepDeadlineMs by rememberSaveable(seasonId) { mutableStateOf<Long?>(null) }
+    val activeLocalSleepTimer by miniPlayerManager.sleepTimer.collectAsStateWithLifecycle()
+    val activeCountdownSleepTimer = activeLocalSleepTimer?.resolveForPlayer(exoPlayer) as?
+        com.android.purebilibili.feature.audio.player.PlaybackSleepTimer.Countdown
+    val sleepTimerMinutes = activeCountdownSleepTimer?.minutes
+    val sleepDeadlineMs = activeCountdownSleepTimer?.deadlineMs
+    LaunchedEffect(miniPlayerManager, hostActivity) {
+        miniPlayerManager.attachSleepTimerActivity(hostActivity)
+    }
+    DisposableEffect(miniPlayerManager, exoPlayer) {
+        miniPlayerManager.attachSleepTimerPlayer(exoPlayer)
+        onDispose {
+            miniPlayerManager.detachSleepTimerPlayer(exoPlayer)
+        }
+    }
     com.android.purebilibili.feature.video.player.PlayerBackgroundPlaybackLifecycleEffect(
         player = exoPlayer,
         key = "video:${successState?.currentEpisode?.bvid.orEmpty()}",
         isInPipMode = isInPipMode,
         sleepDeadlineMs = { sleepDeadlineMs },
     )
-    LaunchedEffect(sleepDeadlineMs, exoPlayer) {
-        val deadline = sleepDeadlineMs ?: return@LaunchedEffect
-        kotlinx.coroutines.delay((deadline - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L))
-        PlayerBackgroundPlaybackSessions.pauseForSleepTimer(exoPlayer)
-        sleepDeadlineMs = null
-        sleepTimerMinutes = null
-        AppStatusPillBus.showOrToast(context, context.getString(R.string.w12_pgm_sleep_timer_stopped))
-    }
     val subtitleState = rememberBangumiSubtitles(
         successState?.currentEpisode?.bvid.orEmpty(), successState?.currentEpisode?.cid ?: 0L, exoPlayer
     )
@@ -757,8 +762,13 @@ fun BangumiPlayerScreen(
         onDownloadAudio = viewModel::downloadAudio,
         sleepTimerMinutes = sleepTimerMinutes,
         onSleepTimerChange = { minutes ->
-            sleepTimerMinutes = minutes?.takeIf { it > 0 }
-            sleepDeadlineMs = sleepTimerMinutes?.let { android.os.SystemClock.elapsedRealtime() + it * 60_000L }
+            val timer = minutes?.takeIf { it > 0 }?.let {
+                com.android.purebilibili.feature.audio.player.PlaybackSleepTimer.Countdown(
+                    minutes = it,
+                    deadlineMs = android.os.SystemClock.elapsedRealtime() + it * 60_000L,
+                )
+            }
+            miniPlayerManager.setSleepTimer(exoPlayer, timer)
         },
         abLoopState = abLoopController.state,
         onSetAbLoopPointA = abLoopController.setPointA,
@@ -972,6 +982,18 @@ fun BangumiPlayerScreen(
     )
 
     val latestAppOrientationPolicy by rememberUpdatedState(appOrientationPolicy)
+    val progressLifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(progressLifecycleOwner, viewModel) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_PAUSE ||
+                event == androidx.lifecycle.Lifecycle.Event.ON_STOP
+            ) {
+                viewModel.flushBangumiPlaybackHeartbeat()
+            }
+        }
+        progressLifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { progressLifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     // 清理播放器 +  屏幕常亮管理
     DisposableEffect(Unit) {
         val window = context.findActivity()?.window
@@ -1349,6 +1371,7 @@ fun BangumiPlayerScreen(
                             ),
                             manualStartPending = manualStartPending,
                             mediaReady = currentMediaPrepared,
+                            loadFailed = isPlaybackLoadFailed,
                             onManualStartPlay = playFromManualStartCover,
                             statusBarBackdrop = statusBarBackdrop,
                             currentVideoUrl = successState?.playUrl.orEmpty(),
@@ -1463,6 +1486,8 @@ fun BangumiPlayerScreen(
                             },
                             message = successState.playbackErrorMessage ?: stringResource(R.string.w12_pgm_fetching_resources),
                             loading = successState.playbackErrorMessage == null,
+                            reusePlayerCover = entryTransitionFinished && !isInPipMode &&
+                                successState.playbackErrorMessage == null,
                             coverUrl = successState.currentEpisode.cover.ifBlank { successState.seasonDetail.cover },
                             isFullscreen = isFullscreenMode,
                             onBack = if (isFullscreenMode) { { toggleOrientation() } } else onBack,
@@ -1840,11 +1865,20 @@ fun BangumiPlayerScreen(
         if (!isFullscreen) {
             retainedBangumiLargeScreenLayout = useLargeScreenLayout
         }
-        val suspendBangumiInlineTree = isFullscreen &&
-            bangumiInWindowFullscreenMotion.direction !=
-                com.android.purebilibili.feature.video.screen.LargeScreenFullscreenMorphDirection.Entering
+        val suspendBangumiInlineTree = bangumiInWindowFullscreenMotion
+            .shouldSuspendInlineTree(fullscreenHostMounted = isFullscreen)
+        SideEffect {
+            bangumiLargeScreenGeometry.freezeBoundsUpdates = isFullscreen
+        }
 
-        BoxWithConstraints(modifier = Modifier.fillMaxSize().then(largeScreenInsets)) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .videoDetailTransitionSurface(Color.Black) {
+                    bangumiInWindowFullscreenMotion.exitBackdropAlpha()
+                }
+                .then(largeScreenInsets),
+        ) {
             if (bangumiSplitPanes) {
                 com.android.purebilibili.feature.video.ui.overlay.PlayerHingePaneLayout(
                     modifier = Modifier.fillMaxSize(),
@@ -1898,8 +1932,12 @@ fun BangumiPlayerScreen(
                                 .fillMaxSize()
                                 .then(
                                     if (suspendBangumiInlineTree) {
+                                        // 保持父级固定约束尺寸，避免 layout(0, 0) 被 fillMaxSize 的
+                                        // apparentToRealOffset 居中推到 (+W/2, +H/2) 污染内联几何。
                                         Modifier
-                                            .layout { _, _ -> layout(0, 0) {} }
+                                            .layout { _, constraints ->
+                                                layout(constraints.minWidth, constraints.minHeight) {}
+                                            }
                                             .clearAndSetSemantics { }
                                     } else if (isFullscreen) {
                                         Modifier.clearAndSetSemantics { }
@@ -1913,7 +1951,11 @@ fun BangumiPlayerScreen(
                                 BangumiLargeScreenLayout(
                                     windowWidthDp = this@BoxWithConstraints.maxWidth.value,
                                     windowHeightDp = this@BoxWithConstraints.maxHeight.value,
-                                    modifier = Modifier.fillMaxSize(),
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .videoDetailTransitionSurface(Color.Black) {
+                                            bangumiInWindowFullscreenMotion.exitBackdropAlpha()
+                                        },
                                     playerSlotModifier = Modifier
                                         .onGloballyPositioned(bangumiLargeScreenGeometry::recordPlayer)
                                         .largeScreenFullscreenExitLayer(
@@ -2321,14 +2363,15 @@ private fun BangumiPlayNoticeOverlay(
     onBack: () -> Unit,
     onRetry: () -> Unit,
     loading: Boolean = false,
+    reusePlayerCover: Boolean = false,
 ) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black),
+            .background(if (reusePlayerCover) Color.Black.copy(alpha = 0.3f) else Color.Black),
         contentAlignment = Alignment.Center
     ) {
-        if (coverUrl.isNotBlank()) {
+        if (!reusePlayerCover && coverUrl.isNotBlank()) {
             val noticeContext = LocalContext.current
             val noticeCoverRequest = remember(noticeContext, coverUrl) {
                 coil3.request.ImageRequest.Builder(noticeContext)

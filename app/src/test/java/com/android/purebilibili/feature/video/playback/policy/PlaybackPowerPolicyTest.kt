@@ -65,12 +65,29 @@ class PlaybackPowerPolicyTest {
     }
 
     @Test
-    fun `stop on exit disables wake mode retention`() {
+    fun `stop on exit disables wake mode only when app background playback is also off`() {
         assertEquals(
             C.WAKE_MODE_NONE,
             resolvePlaybackWakeMode(
                 miniPlayerMode = SettingsManager.MiniPlayerMode.SYSTEM_PIP,
-                stopPlaybackOnExit = true
+                stopPlaybackOnExit = true,
+                backgroundPlaybackEnabled = false,
+            )
+        )
+        assertEquals(
+            C.WAKE_MODE_NETWORK,
+            resolvePlaybackWakeMode(
+                miniPlayerMode = SettingsManager.MiniPlayerMode.SYSTEM_PIP,
+                stopPlaybackOnExit = true,
+                backgroundPlaybackEnabled = true,
+            )
+        )
+        assertEquals(
+            C.WAKE_MODE_LOCAL,
+            resolvePlaybackWakeMode(
+                miniPlayerMode = SettingsManager.MiniPlayerMode.OFF,
+                stopPlaybackOnExit = true,
+                backgroundPlaybackEnabled = true,
             )
         )
     }

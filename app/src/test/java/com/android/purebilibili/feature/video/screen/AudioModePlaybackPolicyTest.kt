@@ -156,5 +156,11 @@ class AudioModePlaybackPolicyTest {
                 podcastVideoPreviewEnabled = true,
             )
         )
+        assertFalse(
+            shouldEnablePodcastVideoTrack(
+                uiStyle = com.android.purebilibili.core.store.SettingsManager.MusicPlayerUiStyle.LYRICS_ONLY,
+                podcastVideoPreviewEnabled = true,
+            )
+        )
     }
 }

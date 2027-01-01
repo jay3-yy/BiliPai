@@ -275,9 +275,15 @@ internal fun VideoPlayerOutputRebindEffects(
                 val graceTimeoutMs = resolveFullscreenTextureNaturalRenderGraceMs(
                     playWhenReady = playerState.player.playWhenReady,
                 )
-                val renderedNaturally = hasCurrentOutputFrameState.value ||
+                val textureSurfaceUsable = activeTexture.isAvailable &&
+                    activeTexture.surfaceTexture?.isReleased != true
+                val renderedNaturally = (textureSurfaceUsable && hasCurrentOutputFrameState.value) ||
                     withTimeoutOrNull(graceTimeoutMs) {
-                        snapshotFlow { hasCurrentOutputFrameState.value }.first { it }
+                        snapshotFlow {
+                            hasCurrentOutputFrameState.value &&
+                                activeTexture.isAvailable &&
+                                activeTexture.surfaceTexture?.isReleased != true
+                        }.first { it }
                     } == true
                 val latestPlayer = playerState.player
                 if (shouldSkipRedundantFullscreenTextureRebind(

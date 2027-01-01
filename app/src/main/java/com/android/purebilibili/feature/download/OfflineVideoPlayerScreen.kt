@@ -178,7 +178,7 @@ import com.android.purebilibili.feature.video.ui.section.shouldIgnoreVideoPlayer
 import com.android.purebilibili.feature.video.ui.section.shouldIgnoreVideoPlayerHorizontalEdgeDragStart
 import com.android.purebilibili.feature.video.ui.section.shouldLockLongPressSpeedInTargetZone
 import com.android.purebilibili.feature.video.ui.section.shouldTriggerFullscreenBySwipe
-import com.android.purebilibili.feature.video.ui.section.shouldUnlockLockedLongPressSpeedFromRightDownDrag
+import com.android.purebilibili.feature.video.ui.section.shouldUnlockLockedLongPressSpeed
 import com.android.purebilibili.feature.video.viewmodel.resolvePlaybackCompletionRepeatMode
 import kotlinx.coroutines.flow.first
 import com.android.purebilibili.feature.video.ui.section.VideoGestureMode
@@ -520,7 +520,7 @@ fun OfflineVideoPlayerScreen(
             .experimentalSetDynamicSchedulingEnabled(true)
             .applyAppPlaybackDefaults(
                 context = context,
-                wakeMode = if (SettingsManager.getStopPlaybackOnExitSync(context)) C.WAKE_MODE_NONE else C.WAKE_MODE_LOCAL,
+                wakeMode = if (SettingsManager.getBackgroundPlaybackEnabledSync(context)) C.WAKE_MODE_LOCAL else C.WAKE_MODE_NONE,
             )
             .build()
             .withAppVideoDecoderDiagnostics(context)
@@ -1630,7 +1630,7 @@ fun OfflineVideoPlayerScreen(
                                     )
                                 }
                                 if (speedLockEnabled) {
-                                    if (shouldUnlockLockedLongPressSpeedFromRightDownDrag(
+                                    if (shouldUnlockLockedLongPressSpeed(
                                             longPressSpeedLocked = longPressSpeedLocked,
                                             isLongPressing = isLongPressing,
                                             lockedAtGestureStart = lockedAtGestureStart,
@@ -1638,8 +1638,11 @@ fun OfflineVideoPlayerScreen(
                                             startY = startY,
                                             currentY = change.position.y,
                                             containerWidthPx = size.width.toFloat(),
+                                            containerHeightPx = size.height.toFloat(),
+                                            lockZoneHeightPx = lockZonePx,
+                                            accumulatedDragYPx = accumulatedDragY,
                                             holdDurationMs = SystemClock.elapsedRealtime() - startedAt,
-                                            minDownDragPx = minDragPx,
+                                            minDragDistancePx = minDragPx,
                                         )
                                     ) {
                                         longPressSpeedLocked = false
@@ -2038,6 +2041,7 @@ fun OfflineVideoPlayerScreen(
                 isSlidingSpeed = longPressSlideSession.isSlidingSpeed,
                 hintStyle = playerInteractionSettings.longPressSpeedHintStyle,
                 longPressSpeedLockEnabled = speedLockEnabled,
+                isLongPressing = isLongPressing,
                 longPressSpeedHintScale = playerInteractionSettings.longPressSpeedHintScale,
                 longPressSpeedHintAlpha = playerInteractionSettings.longPressSpeedHintAlpha,
                 longPressSpeedHintCloseEnabled = playerInteractionSettings.longPressSpeedHintCloseEnabled,

@@ -54,4 +54,29 @@ class FullscreenVideoSwitchTransitionPolicyTest {
             (normal.motion.programmatic as NavSettleSpec.Tween).durationMillis,
         )
     }
+
+    @Test
+    fun `fullscreen switch direction store resolves recorded vertical and horizontal directions`() {
+        FullscreenVideoSwitchDirectionStore.clear()
+        val aboveKey = BiliPaiNavKey.VideoDetail(bvid = "BV1ABOVE", fullscreen = true)
+        val belowKey = BiliPaiNavKey.VideoDetail(bvid = "BV1BELOW", fullscreen = true)
+        val unknownKey = BiliPaiNavKey.VideoDetail(bvid = "BV1OTHER", fullscreen = true)
+
+        FullscreenVideoSwitchDirectionStore.record("BV1ABOVE", "from_top")
+        FullscreenVideoSwitchDirectionStore.record("BV1BELOW", "from_bottom")
+
+        assertEquals(
+            com.android.purebilibili.feature.video.ui.section.PlayerMediaSwitchDirection.FromTop,
+            FullscreenVideoSwitchDirectionStore.resolve(aboveKey),
+        )
+        assertEquals(
+            com.android.purebilibili.feature.video.ui.section.PlayerMediaSwitchDirection.FromBottom,
+            FullscreenVideoSwitchDirectionStore.resolve(belowKey),
+        )
+        assertEquals(
+            com.android.purebilibili.feature.video.ui.section.PlayerMediaSwitchDirection.FromRight,
+            FullscreenVideoSwitchDirectionStore.resolve(unknownKey),
+        )
+        FullscreenVideoSwitchDirectionStore.clear()
+    }
 }

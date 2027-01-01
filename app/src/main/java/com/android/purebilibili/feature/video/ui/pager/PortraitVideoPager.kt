@@ -3860,7 +3860,7 @@ private fun VideoPageItem(
                     val minDragPx = with(density) { sensitivityPolicy.minDragDistanceDp.dp.toPx() }
                     if (
                         com.android.purebilibili.feature.video.ui.section
-                            .shouldUnlockLockedLongPressSpeedFromRightDownDrag(
+                            .shouldUnlockLockedLongPressSpeed(
                                 longPressSpeedLocked = longPressSpeedLocked,
                                 isLongPressing = isLongPressing,
                                 lockedAtGestureStart = longPressLockedAtGestureStart,
@@ -3868,8 +3868,11 @@ private fun VideoPageItem(
                                 startY = longPressStartY,
                                 currentY = position.y,
                                 containerWidthPx = containerWidthPx,
+                                containerHeightPx = containerHeightPx,
+                                lockZoneHeightPx = lockZonePx,
+                                accumulatedDragYPx = longPressSlideAccumulatedY,
                                 holdDurationMs = android.os.SystemClock.elapsedRealtime() - longPressStartedAt,
-                                minDownDragPx = minDragPx,
+                                minDragDistancePx = minDragPx,
                             )
                     ) {
                         portraitLockHaptic(HapticType.MEDIUM)
@@ -4640,6 +4643,7 @@ private fun VideoPageItem(
             isSlidingSpeed = longPressSlideSession.isSlidingSpeed,
             hintStyle = longPressSpeedHintStyle,
             longPressSpeedLockEnabled = playerInteractionSettings.longPressSpeedLockEnabled,
+            isLongPressing = isLongPressing,
             pageDanmakuTopInset = pageDanmakuTopInset,
             backdrop = portraitFeedbackBackdrop,
             onDismiss = {

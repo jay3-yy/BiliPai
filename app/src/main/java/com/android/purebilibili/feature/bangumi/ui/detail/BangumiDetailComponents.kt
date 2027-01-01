@@ -44,19 +44,22 @@ import com.android.purebilibili.core.player.PlaybackProgressManager
 import com.android.purebilibili.R
 import androidx.compose.ui.res.stringResource
 
-/** 每集本地观看进度（0..1）；无 bvid / 无时长 / 无观看记录时返回 null。 */
+/** 每集本地观看进度（0..1）；无时长或无观看记录时返回 null。 */
 @Composable
 fun rememberBangumiEpisodeProgressLookup(): (BangumiEpisode) -> Float? {
     val context = LocalContext.current
     val manager = remember { PlaybackProgressManager.getInstance(context) }
     return remember(manager) {
         { episode: BangumiEpisode ->
-            val bvid = episode.bvid
             val durationMs = episode.duration
-            if (bvid.isBlank() || durationMs <= 0L) {
+            if ((episode.bvid.isBlank() && episode.id <= 0L) || durationMs <= 0L) {
                 null
             } else {
-                manager.getCachedPosition(bvid)
+                manager.getBangumiEpisodePosition(
+                    epId = episode.id,
+                    bvid = episode.bvid,
+                    cid = episode.cid,
+                )
                     .takeIf { it > 0L }
                     ?.div(durationMs.toFloat())
                     ?.coerceIn(0f, 1f)

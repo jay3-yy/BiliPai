@@ -159,8 +159,7 @@ internal fun VideoDetailScreen(
         SettingsManager.effectiveBackgroundPlayback(context)
     }.collectAsStateWithLifecycle(
         initialValue = remember(context) {
-            !SettingsManager.getStopPlaybackOnExitSync(context) &&
-                SettingsManager.getBackgroundPlaybackEnabledSync(context)
+            SettingsManager.getBackgroundPlaybackEnabledSync(context)
         }
     )
     val systemPipSupported = remember(context) {
@@ -171,7 +170,6 @@ internal fun VideoDetailScreen(
         resolvePlayerPipEntryAction(
             mode = miniPlayerMode,
             systemPipSupported = systemPipSupported,
-            stopPlaybackOnExit = !effectiveBackgroundPlayback,
             backgroundPlaybackEnabled = effectiveBackgroundPlayback,
         )
     }

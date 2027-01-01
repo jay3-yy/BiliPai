@@ -101,6 +101,7 @@ import com.android.purebilibili.core.ui.transition.resolveNavigationLandingDomin
 import com.android.purebilibili.navigation3.predictiveback.resolveVideoHeroNavMotion
 import com.android.purebilibili.feature.settings.LocalSettingsContainerSharedScope
 import com.android.purebilibili.feature.settings.SettingsSharedContainerOrigin
+import com.android.purebilibili.feature.settings.SharedContainerChromeOcclusionBounds
 import com.android.purebilibili.feature.settings.resolveSourceBiasedDepthPivot
 import kotlinx.coroutines.flow.collect
 import top.yukonga.miuix.kmp.nav.runtime.NavChange
@@ -1829,6 +1830,69 @@ internal class SettingsSharedContainerBounds(
     }
 }
 
+internal data class SharedContainerViewportClipBounds(
+    val topPx: Float,
+    val bottomPx: Float,
+)
+
+private const val RETURN_VIEWPORT_CLIP_START_OPEN = 0.58f
+private const val RETURN_VIEWPORT_CLIP_FULL_OPEN = 0.10f
+private const val ENTER_VIEWPORT_CLIP_CLEAR_OPEN = 0.36f
+
+/**
+ * 计算共享容器在宿主全屏坐标系下的视口裁切边界：
+ * - 仅当来源卡片本身被顶部/底部通栏导航栏部分遮挡时生效，普通未遮挡卡片返回 null（零开销）；
+ * - 返回时随容器向卡槽收束（open: 0.58 → 0.10）平滑把裁切线收紧到导航栏边缘，在落位交接前即
+ *   完全藏入导航栏下方，消除“卡片压在导航栏上方 → 落地瞬间突然被导航栏重新遮住”的 Z-order 闪跳；
+ * - 进入时对称在初段（open: 0.00 → 0.36）平滑释放裁切，让卡片从导航栏下方自然钻出；
+ * - 自由拖动悬空（手指按住拖离原槽位）时不裁切，松手进入提交回槽后自动恢复平滑裁切。
+ */
+internal fun resolveSharedContainerViewportClipBounds(
+    sourceRect: Rect?,
+    occlusionBounds: SharedContainerChromeOcclusionBounds?,
+    hostHeight: Float,
+    openFraction: Float,
+    returning: Boolean,
+    freeDragFloating: Boolean,
+): SharedContainerViewportClipBounds? {
+    if (sourceRect == null || occlusionBounds == null || freeDragFloating) return null
+    if (!hostHeight.isFinite() || hostHeight <= 1f || !openFraction.isFinite()) return null
+    val topOcclusion = occlusionBounds.topOcclusionPx
+        .takeIf { it.isFinite() }
+        ?.coerceIn(0f, hostHeight)
+        ?: 0f
+    val bottomOcclusion = occlusionBounds.bottomOcclusionPx
+        .takeIf { it.isFinite() }
+        ?.coerceIn(0f, hostHeight)
+        ?: hostHeight
+    val topOccluded = topOcclusion > 1f &&
+        sourceRect.top < topOcclusion - 1f &&
+        sourceRect.bottom > topOcclusion + 1f
+    val bottomOccluded = bottomOcclusion < hostHeight - 1f &&
+        sourceRect.bottom > bottomOcclusion + 1f &&
+        sourceRect.top < bottomOcclusion - 1f
+    if (!topOccluded && !bottomOccluded) return null
+    val open = openFraction.coerceIn(0f, 1f)
+    val clipWeight = if (returning) {
+        smoothstep(RETURN_VIEWPORT_CLIP_START_OPEN, RETURN_VIEWPORT_CLIP_FULL_OPEN, open)
+    } else {
+        1f - smoothstep(0f, ENTER_VIEWPORT_CLIP_CLEAR_OPEN, open)
+    }
+    if (clipWeight <= 0.001f) return null
+    val clipTop = if (topOccluded) {
+        (topOcclusion * clipWeight).coerceIn(0f, hostHeight)
+    } else {
+        0f
+    }
+    val clipBottom = if (bottomOccluded) {
+        (hostHeight - (hostHeight - bottomOcclusion) * clipWeight).coerceIn(clipTop, hostHeight)
+    } else {
+        hostHeight
+    }
+    if (clipTop <= 0.5f && clipBottom >= hostHeight - 0.5f) return null
+    return SharedContainerViewportClipBounds(topPx = clipTop, bottomPx = clipBottom)
+}
+
 @Composable
 internal fun settingsSharedContainerDestination(
     origin: SettingsSharedContainerOrigin,
@@ -1893,6 +1957,46 @@ internal fun settingsSharedContainerDestination(
     val shapeCache = remember(bounds) { DeterministicSharedContainerShapeCache() }
     val glassRimCache = remember(bounds) { SharedContainerGlassRimCache() }
     return Modifier
+            .drawWithContent {
+                val scope = latestScope.value
+                val isReduced = reducedMotion || motionTier() == MotionTier.Reduced
+                val frame = bounds.resolveDeterministicFrame(
+                    scope = scope,
+                    destinationWidth = size.width,
+                    destinationHeight = size.height,
+                    isVideoMediaCard = isVideoMediaCard,
+                    morphSprings = morphSprings,
+                    durationScale = motionDurationScale?.scaleFactor ?: 1f,
+                    reducedMotion = isReduced,
+                    liveVideoTextureActive = liveVideoTextureActive(),
+                    freeDragEnabled = freeDragReturnEnabled(),
+                )
+                val viewportClip = if (frame.morphing && frame.geometry != null) {
+                    val freeDragFloating = frame.freeDragActive &&
+                        scope.settle?.phase != NavSettlePhase.Commit
+                    resolveSharedContainerViewportClipBounds(
+                        sourceRect = frame.sourceRect,
+                        occlusionBounds = origin.resolveOcclusionBoundsInHost?.invoke()
+                            ?: origin.capturedOcclusionBounds,
+                        hostHeight = size.height,
+                        openFraction = frame.openFraction,
+                        returning = frame.useReturnCurve,
+                        freeDragFloating = freeDragFloating,
+                    )
+                } else null
+                if (viewportClip != null) {
+                    clipRect(
+                        left = 0f,
+                        top = viewportClip.topPx,
+                        right = size.width,
+                        bottom = viewportClip.bottomPx,
+                    ) {
+                        this@drawWithContent.drawContent()
+                    }
+                } else {
+                    drawContent()
+                }
+            }
             .onGloballyPositioned {
                 bounds.destinationPlaced = true
                 bounds.destinationCorners = resolveWindowCornerRadii(

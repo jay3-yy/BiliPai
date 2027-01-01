@@ -202,7 +202,7 @@ fun rememberPiliPlayerMenuSession(
     }
     val savedBackgroundEnabled by remember(context) { SettingsManager.effectiveBackgroundPlayback(context) }
         .collectAsStateWithLifecycle(
-            initialValue = remember(context) { !SettingsManager.getStopPlaybackOnExitSync(context) && SettingsManager.getBackgroundPlaybackEnabledSync(context) }
+            initialValue = remember(context) { SettingsManager.getBackgroundPlaybackEnabledSync(context) }
         )
     val backgroundManager = remember(context) { com.android.purebilibili.feature.video.player.MiniPlayerManager.getInstance(context) }
     val backgroundKey = if (player != null && backgroundManager.isPlayerManaged(player) && backgroundManager.isLiveMode) {
@@ -295,7 +295,7 @@ fun rememberPiliPlayerMenuSession(
     var showReport by remember(bvid, aid) { mutableStateOf(false) }
     val miniPlayerManager = remember(context) { MiniPlayerManager.getInstance(context) }
     val activeLocalSleepTimer by miniPlayerManager.sleepTimer.collectAsStateWithLifecycle()
-    val activeSleepTimer = activeLocalSleepTimer?.takeIf { player != null && it.player === player }?.timer
+    val activeSleepTimer = activeLocalSleepTimer?.resolveForPlayer(player)
     val timerMinutes = (activeSleepTimer as? PlaybackSleepTimer.Countdown)?.minutes
     val waitForCurrentEnd = activeSleepTimer is PlaybackSleepTimer.AfterCurrent
     val timerActivity = remember(context) { context.findPiliActivity() }

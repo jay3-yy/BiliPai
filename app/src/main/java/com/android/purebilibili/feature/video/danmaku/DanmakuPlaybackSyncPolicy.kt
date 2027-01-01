@@ -169,19 +169,31 @@ internal fun resolveDanmakuActionForPlaybackState(
     isPlayerPlaying: Boolean,
     danmakuEnabled: Boolean,
     hasData: Boolean,
-    resumedFromBuffering: Boolean
+    resumedFromBuffering: Boolean,
+    canSoftResumeFromBuffering: Boolean = false,
 ): DanmakuSyncAction {
     return when (playbackState) {
         androidx.media3.common.Player.STATE_BUFFERING -> DanmakuSyncAction.PauseOnly
         androidx.media3.common.Player.STATE_ENDED -> DanmakuSyncAction.PauseOnly
         androidx.media3.common.Player.STATE_READY ->
             if (resumedFromBuffering && isPlayerPlaying && danmakuEnabled && hasData) {
-                DanmakuSyncAction.HardResync
+                if (canSoftResumeFromBuffering) DanmakuSyncAction.SoftResync else DanmakuSyncAction.HardResync
             } else {
                 DanmakuSyncAction.None
             }
         else -> DanmakuSyncAction.None
     }
+}
+
+internal fun shouldSoftResumeDanmakuAfterBuffering(
+    timelineAlreadySynced: Boolean,
+    hasActiveRenderItems: Boolean,
+    bufferedAtPositionMs: Long?,
+    currentPositionMs: Long,
+    toleranceMs: Long = 1_500L,
+): Boolean {
+    if (!timelineAlreadySynced || !hasActiveRenderItems || bufferedAtPositionMs == null) return false
+    return abs(currentPositionMs - bufferedAtPositionMs) <= toleranceMs
 }
 
 internal fun resolveDanmakuActionForPositionDiscontinuity(

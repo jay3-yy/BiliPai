@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -36,8 +37,10 @@ import com.android.purebilibili.danmaku.engine.DanmakuItem
 import com.android.purebilibili.danmaku.engine.DanmakuRenderConfig
 import com.android.purebilibili.danmaku.engine.DanmakuRenderView
 import com.android.purebilibili.feature.live.LiveDanmakuItem
+import com.android.purebilibili.feature.video.danmaku.CompiledDanmakuBlockRules
 import com.android.purebilibili.feature.video.danmaku.DanmakuTypeFilterSettings
 import com.android.purebilibili.feature.video.danmaku.createBitmapDanmaku
+import com.android.purebilibili.feature.video.danmaku.resolveCompiledDanmakuBlockRules
 import com.android.purebilibili.feature.video.danmaku.resolveDanmakuStrokeWidthPx
 import com.android.purebilibili.feature.video.danmaku.resolveDanmakuTextSizePx
 import com.android.purebilibili.feature.video.danmaku.resolveDanmakuRenderLayerType
@@ -45,13 +48,15 @@ import com.android.purebilibili.feature.video.danmaku.resolveDanmakuPinnedDurati
 import com.android.purebilibili.feature.video.danmaku.resolveDanmakuScrollDurationMillis
 import com.android.purebilibili.feature.video.danmaku.resolveDanmakuTypeface
 import com.android.purebilibili.feature.video.danmaku.resolveDanmakuVisibleLineCount
-import com.android.purebilibili.feature.video.danmaku.shouldBlockDanmakuByRules
 import com.android.purebilibili.feature.video.danmaku.shouldDisplayStandardDanmaku
 import java.util.ArrayDeque
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.isActive
 
 private const val LIVE_BATCH_INTERVAL_MS = 100L
@@ -532,42 +537,55 @@ fun LiveDanmakuOverlay(
         imageRequests.forEach { request -> trackImageDisposable(request()) }
     }
 
-    LaunchedEffect(danmakuFlow) {
-        danmakuFlow.collect { item ->
-            if (!latestRenderingActive) return@collect
-            val settings = latestDanmakuSettings
-            val typeFilter = DanmakuTypeFilterSettings(
-                allowScroll = settings.allowScroll,
-                allowTop = settings.allowTop,
-                allowBottom = settings.allowBottom,
-                allowColorful = settings.allowColorful,
-                allowSpecial = settings.allowSpecial
-            )
-            if (item.isSuperChat && !settings.allowSpecial) {
-                return@collect
+    var compiledBlockRules by remember { mutableStateOf(CompiledDanmakuBlockRules.EMPTY) }
+    LaunchedEffect(danmakuSettings.blockRules) {
+        val rules = danmakuSettings.blockRules
+        compiledBlockRules = if (rules.isEmpty()) {
+            CompiledDanmakuBlockRules.EMPTY
+        } else {
+            withContext(Dispatchers.Default) {
+                resolveCompiledDanmakuBlockRules(rules)
             }
-            if (!item.isSuperChat && !shouldDisplayStandardDanmaku(item.mode, item.color, typeFilter)) {
-                return@collect
-            }
-            val userHash = item.uid.takeIf { it > 0L }?.toString().orEmpty()
-            if (shouldBlockDanmakuByRules(item.text, settings.blockRules, userHash)) {
-                return@collect
-            }
-            val currentEngine = engine
-            if (!isStarted || currentEngine == null || startTime == 0L) {
-                if (pendingItemsBeforeStart.size >= MAX_PENDING_ITEMS_BEFORE_START) {
-                    pendingItemsBeforeStart.removeFirst()
-                }
-                pendingItemsBeforeStart.addLast(item)
-                return@collect
-            }
-
-            val currentTime = SystemClock.elapsedRealtime() - startTime
-            if (pendingItems.size >= MAX_PENDING_LIVE_DANMAKU) {
-                pendingItems.removeFirst()
-            }
-            pendingItems.addLast(PendingLiveDanmakuItem(item, currentTime))
         }
+    }
+    val filterSnapshotRef = remember { AtomicReference(LiveDanmakuFilterSnapshot()) }
+    SideEffect {
+        filterSnapshotRef.set(
+            LiveDanmakuFilterSnapshot(
+                renderingActive = renderingActive,
+                typeFilter = DanmakuTypeFilterSettings(
+                    allowScroll = danmakuSettings.allowScroll,
+                    allowTop = danmakuSettings.allowTop,
+                    allowBottom = danmakuSettings.allowBottom,
+                    allowColorful = danmakuSettings.allowColorful,
+                    allowSpecial = danmakuSettings.allowSpecial,
+                ),
+                blockRules = compiledBlockRules,
+            )
+        )
+    }
+
+    LaunchedEffect(danmakuFlow) {
+        danmakuFlow
+            .filter { item -> shouldAcceptLiveOverlayDanmaku(item, filterSnapshotRef.get()) }
+            .flowOn(Dispatchers.Default)
+            .collect { item ->
+                if (!latestRenderingActive) return@collect
+                val currentEngine = engine
+                if (!isStarted || currentEngine == null || startTime == 0L) {
+                    if (pendingItemsBeforeStart.size >= MAX_PENDING_ITEMS_BEFORE_START) {
+                        pendingItemsBeforeStart.removeFirst()
+                    }
+                    pendingItemsBeforeStart.addLast(item)
+                    return@collect
+                }
+
+                val currentTime = SystemClock.elapsedRealtime() - startTime
+                if (pendingItems.size >= MAX_PENDING_LIVE_DANMAKU) {
+                    pendingItems.removeFirst()
+                }
+                pendingItems.addLast(PendingLiveDanmakuItem(item, currentTime))
+            }
     }
 
     DisposableEffect(Unit) {
@@ -616,6 +634,30 @@ private data class LiveOverlaySelection(
     val source: LiveDanmakuItem,
     val anchor: DanmakuTapAnchor,
 )
+
+internal data class LiveDanmakuFilterSnapshot(
+    val renderingActive: Boolean = false,
+    val typeFilter: DanmakuTypeFilterSettings = DanmakuTypeFilterSettings(),
+    val blockRules: CompiledDanmakuBlockRules = CompiledDanmakuBlockRules.EMPTY,
+)
+
+internal fun shouldAcceptLiveOverlayDanmaku(
+    item: LiveDanmakuItem,
+    snapshot: LiveDanmakuFilterSnapshot,
+): Boolean {
+    if (!snapshot.renderingActive) return false
+    if (item.isSuperChat && !snapshot.typeFilter.allowSpecial) {
+        return false
+    }
+    if (!item.isSuperChat && !shouldDisplayStandardDanmaku(item.mode, item.color, snapshot.typeFilter)) {
+        return false
+    }
+    val userHash = item.uid.takeIf { it > 0L }?.toString().orEmpty()
+    if (snapshot.blockRules.matches(item.text, userHash)) {
+        return false
+    }
+    return true
+}
 
 private fun createLiveDanmakuItem(
     item: LiveDanmakuItem,

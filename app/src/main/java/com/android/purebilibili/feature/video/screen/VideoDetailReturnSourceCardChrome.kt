@@ -1080,8 +1080,8 @@ private fun LandingInfoTexts(
             )
             AppText(
                 text = model.infoPresentation.onlineCountText,
-                style = contentTypography.statistic.copy(fontWeight = FontWeight.Medium),
-                color = AppContentColors.secondaryText(),
+                style = contentTypography.statistic,
+                color = AppContentColors.secondaryText().copy(alpha = 0.74f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
