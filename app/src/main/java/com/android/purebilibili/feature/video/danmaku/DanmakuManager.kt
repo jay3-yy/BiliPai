@@ -3332,6 +3332,7 @@ class DanmakuManager private constructor(
             textColor = color or 0xFF000000.toInt()
             this.isVipGradualColor = isVipGradualColor
             isSelf = true
+            isLocalPreview = true
 
             // 设置弹幕类型 - 使用库的常量
             layerType = resolveDanmakuRenderLayerType(
@@ -3353,7 +3354,7 @@ class DanmakuManager private constructor(
         if (isSeekScrubbing) {
             pendingTimelineResync = true
         } else if (ctrl != null && timelineSyncedController === ctrl && !pendingTimelineResync) {
-            // 输入框暂停期间也能排队，恢复后的首帧消费。回看由上方缓存负责，避免重复投递。
+            // 暂停时由下一次绘制消费预览。回看由上方缓存负责，避免重复投递。
             ctrl.addImmediate(visibleItem)
             ctrl.invalidate()
         } else cachedDanmakuList?.let { list ->

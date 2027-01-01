@@ -631,7 +631,9 @@ internal fun VideoPlayerDanmakuLayerHost(
     showPlayerFeedback: (String) -> Unit,
 ) {
     val hostContext = androidx.compose.ui.platform.LocalContext.current
-    val danmakuBrightnessFactor = hdrPresentation.value.danmakuBrightnessFactor
+    val danmakuBrightnessFactorState =
+        com.android.purebilibili.feature.video.playback.policy.rememberHdrDanmakuBrightnessFactor(hdrPresentation)
+    val danmakuBrightnessFactor = danmakuBrightnessFactorState.value
     val hdrDanmakuComposeRenderEffect = remember(danmakuBrightnessFactor) {
         createDanmakuBrightnessRenderEffect(danmakuBrightnessFactor)
     }

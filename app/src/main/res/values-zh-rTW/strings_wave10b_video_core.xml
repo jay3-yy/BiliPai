@@ -9,6 +9,7 @@
     <string name="w10b_brush_thin">細</string>
     <string name="w10b_brush_medium">中</string>
     <string name="w10b_brush_thick">粗</string>
+    <string name="w10b_brush_eraser">橡皮</string>
     <string name="w10b_annot_clip_label">影片批註圖</string>
     <string name="w10b_annot_share_title">分享批註截圖</string>
     <string name="w10b_share_open_failed">無法開啟分享</string>

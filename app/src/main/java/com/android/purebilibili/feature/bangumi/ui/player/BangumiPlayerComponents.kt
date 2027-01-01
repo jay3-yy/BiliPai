@@ -348,6 +348,14 @@ internal fun BangumiPlayerView(
     val requiresHdrSurface = com.android.purebilibili.feature.video.ui.section.requiresHdrSurfaceOutput(
         currentQualityId = currentQuality, colorTransfer = videoInputFormat?.colorInfo?.colorTransfer ?: 0,
     )
+    val shouldShowBangumiDanmakuLayer = danmakuEnabled && !features.isAudioOnly && !features.isInPipMode
+    val hdrPresentation = com.android.purebilibili.feature.video.playback.policy.rememberVideoHdrPresentationEffect(
+        requiresHdrSurface = requiresHdrSurface,
+        controlsVisible = { showControls && !isScreenLocked && !waitingForManualStart && !features.isInPipMode },
+        shouldShowDanmakuLayer = shouldShowBangumiDanmakuLayer,
+    )
+    val bangumiDanmakuBrightnessFactorState =
+        com.android.purebilibili.feature.video.playback.policy.rememberHdrDanmakuBrightnessFactor(hdrPresentation)
     val shouldUseAnime4kPipeline = anime4kOutputDecision.shouldUsePipeline
     val pageGlassSupported = com.android.purebilibili.feature.video.ui.section.supportsPlayerPageGlass(
         liquidGlassEnabled = LocalAppThemeConfig.current.playerGlassEnabled,
@@ -1150,7 +1158,7 @@ internal fun BangumiPlayerView(
                 .then(pageBackdropCapture.coverModifier)
                 .zIndex(coverLayerZIndex),
         )
-        if (danmakuEnabled && !features.isAudioOnly && !features.isInPipMode) {
+        if (shouldShowBangumiDanmakuLayer) {
             BangumiDanmakuLayer(
                 manager = danmakuManager,
                 player = exoPlayer,
@@ -1161,6 +1169,7 @@ internal fun BangumiPlayerView(
                 useTextureVideoSurface = useTextureSurface,
                 anime4kActive = shouldRenderAnime4kPipeline,
                 pageGlassSupported = pageGlassSupported,
+                brightnessFactor = bangumiDanmakuBrightnessFactorState.value,
                 modifier = bangumiTabletopUpperModifier
                     .fillMaxSize()
                     .then(pageBackdropCapture.danmakuModifier)
@@ -1259,6 +1268,7 @@ internal fun BangumiPlayerView(
                 seekFeedbackText = doubleTapSeekFeedbackText,
                 uiLayoutPolicy = bangumiUiLayoutPolicy,
                 modifier = Modifier.align(Alignment.Center),
+                generation = doubleTapSeekFeedbackGeneration,
             )
             com.android.purebilibili.feature.video.ui.section.PlayerRestorePictureButton(
                 visible = showControls && !isScreenLocked && !waitingForManualStart && !features.isInPipMode,
@@ -1698,6 +1708,7 @@ private fun BangumiDanmakuLayer(
     useTextureVideoSurface: Boolean,
     anime4kActive: Boolean,
     pageGlassSupported: Boolean,
+    brightnessFactor: Float = 1f,
     modifier: Modifier = Modifier,
 ) {
     val navigationTransitionScope = LocalVideoDetailNavigationTransitionScope.current
@@ -1726,6 +1737,7 @@ private fun BangumiDanmakuLayer(
             useFullscreenTextSize = isFullscreen,
             renderingPaused = renderingPaused,
             preserveFrameOnPause = surfaceVisible,
+            brightnessFactor = brightnessFactor,
             useIndependentSurface = useIndependentSurface,
             surfaceVisible = surfaceVisible,
             targetFrameRateHz = targetFrameRateHz,

@@ -610,6 +610,7 @@
     <string name="w9v_portrait_collapse_title">Collapse title</string>
     <string name="w9v_portrait_expand_title">Expand title</string>
     <string name="w9v_portrait_collapse">Collapse</string>
+    <string name="w9v_portrait_single_tap_switched_fmt">Single tap switched to: %1$s</string>
     <string name="w9v_open_episodes">Open episodes</string>
     <string name="w9v_seek_forward_90s">Forward 90s</string>
     <string name="w9v_video_title_cd">Video title</string>

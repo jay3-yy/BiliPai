@@ -60,6 +60,7 @@ internal fun rememberSettingsPlayerConfiguration(): PlayerInteractionSettings {
             longPressSpeedHintStyle = SettingsManager.getLongPressSpeedHintStyleSync(context),
             longPressSpeedHintScale = SettingsManager.getLongPressSpeedHintScaleSync(context),
             longPressSpeedHintAlpha = SettingsManager.getLongPressSpeedHintAlphaSync(context),
+            portraitSingleTapAction = SettingsManager.getPortraitSingleTapActionSync(context),
         )
     }
     val settings by remember(context) { SettingsManager.getPlayerInteractionSettings(context) }

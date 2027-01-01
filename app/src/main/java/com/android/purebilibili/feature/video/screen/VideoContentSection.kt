@@ -27,6 +27,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.text.handwriting.handwritingDetector
 import androidx.compose.foundation.layout.*
 import com.android.purebilibili.core.ui.components.AppLazyColumn as LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -2280,7 +2281,10 @@ internal fun LandscapeCommentPanel(
                         AppHorizontalDivider()
                         AppTextButton(
                             onClick = onRootCommentClick,
-                            modifier = Modifier.fillMaxWidth().navigationBarsPadding(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .navigationBarsPadding()
+                                .handwritingDetector { onRootCommentClick() },
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                         ) {
                             com.android.purebilibili.feature.video.ui.components.CommentEntryBarContent(

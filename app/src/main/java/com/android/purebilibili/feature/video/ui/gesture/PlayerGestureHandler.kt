@@ -6,6 +6,7 @@ import android.content.Context
 import android.media.AudioManager
 import android.provider.Settings
 import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
@@ -31,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -293,6 +295,31 @@ internal fun PlayerGestureInputSurface(modifier: Modifier = Modifier) {
             }
         },
     )
+}
+
+// Main 阶段按子控件 → 倍速 → 画面点击分发。只观察未被控件接管的按下，留给点击识别器消费。
+internal suspend fun PointerInputScope.detectPlayerSpeedHold(
+    onDragStart: (Offset) -> Unit,
+    onFinish: () -> Unit,
+    onDrag: (PointerInputChange, Offset) -> Unit,
+) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        if (down.isConsumed) return@awaitEachGesture
+        val hold = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
+        try {
+            onDragStart(hold.position)
+            val released = drag(hold.id) { change ->
+                onDrag(change, change.positionChange())
+                change.consume()
+            }
+            if (released) {
+                currentEvent.changes.forEach { if (it.changedToUp()) it.consume() }
+            }
+        } finally {
+            onFinish()
+        }
+    }
 }
 
 /**

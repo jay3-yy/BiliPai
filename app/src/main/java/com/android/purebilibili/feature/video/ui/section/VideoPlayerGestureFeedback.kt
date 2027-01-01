@@ -230,7 +230,35 @@ internal fun PlayerSeekFeedback(
     seekFeedbackText: String?,
     uiLayoutPolicy: VideoPlayerUiLayoutPolicy,
     modifier: Modifier = Modifier,
+    generation: Long = 0L,
 ) {
+    val directionalDelta = remember(seekFeedbackText) {
+        com.android.purebilibili.feature.video.ui.overlay.parseDirectionalSeekSeconds(seekFeedbackText)
+    }
+    val burstState = remember {
+        mutableStateOf<com.android.purebilibili.feature.video.ui.overlay.FullscreenDoubleTapSeekBurst?>(null)
+    }
+    LaunchedEffect(visible, directionalDelta, generation) {
+        if (!visible || directionalDelta == null) {
+            burstState.value = null
+            return@LaunchedEffect
+        }
+        val nowMs = android.os.SystemClock.elapsedRealtime()
+        burstState.value = com.android.purebilibili.feature.video.ui.overlay.resolveNextDoubleTapSeekBurst(
+            previous = burstState.value,
+            forward = directionalDelta >= 0,
+            deltaSeconds = directionalDelta,
+            nowMs = nowMs,
+        )
+    }
+    val activeBurst = burstState.value
+    if (visible && directionalDelta != null) {
+        PlayerDoubleTapSeekWaveOverlay(
+            burst = activeBurst,
+            onFinished = { burstState.value = null },
+        )
+        return
+    }
     AnimatedVisibility(
         visible = visible,
         modifier = modifier,

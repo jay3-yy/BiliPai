@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.video.player
 
+import android.app.Application
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.ui.input.key.KeyEvent
 import org.junit.Assert.assertEquals
@@ -7,13 +8,19 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], manifest = Config.NONE, application = Application::class)
 class PlayerKeyboardPolicyTest {
 
     private fun createKeyEvent(
         keyCode: Int,
         action: Int = AndroidKeyEvent.ACTION_DOWN,
         metaState: Int = 0,
+        repeatCount: Int = 0,
     ): KeyEvent {
         return KeyEvent(
             AndroidKeyEvent(
@@ -21,7 +28,7 @@ class PlayerKeyboardPolicyTest {
                 0L,
                 action,
                 keyCode,
-                0,
+                repeatCount,
                 metaState
             )
         )
@@ -366,6 +373,46 @@ class PlayerKeyboardPolicyTest {
                 heldFocusMs = 0L,
                 attempts = PLAYER_KEYBOARD_FOCUS_MAX_ATTEMPTS,
             )
+        )
+    }
+
+    @Test
+    fun resolvePlayerKeyAction_blocksKeyRepeatForDiscreteActionsAndAllowsSeekAndVolume() {
+        assertNull(resolvePlayerKeyAction(createKeyEvent(AndroidKeyEvent.KEYCODE_SPACE, repeatCount = 1)))
+        assertNull(resolvePlayerKeyAction(createKeyEvent(AndroidKeyEvent.KEYCODE_F, repeatCount = 1)))
+        assertNull(resolvePlayerKeyAction(createKeyEvent(AndroidKeyEvent.KEYCODE_M, repeatCount = 1)))
+        assertNull(resolvePlayerKeyAction(createKeyEvent(AndroidKeyEvent.KEYCODE_W, repeatCount = 1)))
+        assertNull(resolvePlayerKeyAction(createKeyEvent(AndroidKeyEvent.KEYCODE_R, repeatCount = 1)))
+        assertNull(resolvePlayerKeyAction(createKeyEvent(AndroidKeyEvent.KEYCODE_S, repeatCount = 1)))
+        assertNull(resolvePlayerKeyAction(createKeyEvent(AndroidKeyEvent.KEYCODE_L, repeatCount = 1), isScreenLocked = true))
+        assertNull(resolvePlayerKeyAction(createKeyEvent(AndroidKeyEvent.KEYCODE_5, repeatCount = 1)))
+        assertNull(
+            resolvePlayerKeyAction(
+                createKeyEvent(AndroidKeyEvent.KEYCODE_2, metaState = AndroidKeyEvent.META_SHIFT_ON, repeatCount = 1)
+            )
+        )
+
+        assertEquals(
+            PlayerKeyAction.SeekRelative(KEYBOARD_SEEK_SHORT_STEP_MS),
+            resolvePlayerKeyAction(createKeyEvent(AndroidKeyEvent.KEYCODE_DPAD_RIGHT, repeatCount = 1))
+        )
+        assertEquals(
+            PlayerKeyAction.SeekRelative(-KEYBOARD_SEEK_LONG_STEP_MS),
+            resolvePlayerKeyAction(
+                createKeyEvent(
+                    AndroidKeyEvent.KEYCODE_DPAD_LEFT,
+                    metaState = AndroidKeyEvent.META_SHIFT_ON,
+                    repeatCount = 1,
+                )
+            )
+        )
+        assertEquals(
+            PlayerKeyAction.VolumeUp,
+            resolvePlayerKeyAction(createKeyEvent(AndroidKeyEvent.KEYCODE_DPAD_UP, repeatCount = 2))
+        )
+        assertEquals(
+            PlayerKeyAction.VolumeDown,
+            resolvePlayerKeyAction(createKeyEvent(AndroidKeyEvent.KEYCODE_DPAD_DOWN, repeatCount = 2))
         )
     }
 }

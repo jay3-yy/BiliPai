@@ -92,6 +92,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
@@ -948,7 +949,10 @@ object SettingsManager {
             pinchZoomSnapAndBadgeEnabled = preferences[KEY_PINCH_ZOOM_SNAP_AND_BADGE_ENABLED] ?: true,
             twoFingerChapterSkipEnabled = preferences[KEY_TWO_FINGER_CHAPTER_SKIP_ENABLED] ?: true,
             portraitSwipeDownMinimizeEnabled = preferences[KEY_PORTRAIT_SWIPE_DOWN_MINIMIZE_ENABLED] ?: true,
-            collectionSwipeSwitchEnabled = preferences[KEY_COLLECTION_SWIPE_SWITCH_ENABLED] ?: false
+            collectionSwipeSwitchEnabled = preferences[KEY_COLLECTION_SWIPE_SWITCH_ENABLED] ?: false,
+            portraitSingleTapAction = PortraitSingleTapAction.fromStorageValue(
+                preferences[KEY_PORTRAIT_SINGLE_TAP_ACTION]
+            ),
         )
     }
 
@@ -1026,6 +1030,8 @@ object SettingsManager {
     private const val CACHE_KEY_LONG_PRESS_SPEED_HINT_ALPHA = "long_press_speed_hint_alpha"
     internal const val VIDEO_PAGE_STATUS_BAR_CACHE_PREFS = "video_page_status_bar_cache"
     internal const val CACHE_KEY_HIDE_VIDEO_PAGE_STATUS_BAR = "hide_video_page_status_bar"
+    internal const val PORTRAIT_INTERACTION_CACHE_PREFS = "portrait_interaction_cache"
+    internal const val CACHE_KEY_PORTRAIT_SINGLE_TAP_ACTION = "portrait_single_tap_action"
 
     fun getClickToPlay(context: Context): Flow<Boolean> = context.settingsDataStore.data
         .map { preferences -> preferences[KEY_CLICK_TO_PLAY] ?: true }.distinctUntilChanged()
@@ -6799,6 +6805,19 @@ object SettingsManager {
             com.android.purebilibili.feature.audio.player.normalizeSleepTimerFadeDurationSec(raw)
         }.distinctUntilChanged()
 
+    internal fun observeSleepTimerFadeConfig(
+        context: Context,
+    ): Flow<com.android.purebilibili.feature.audio.player.SleepTimerFadeConfig> =
+        combine(
+            getSleepTimerFadeOutEnabled(context),
+            getSleepTimerFadeDurationSec(context),
+        ) { enabled, durationSec ->
+            com.android.purebilibili.feature.audio.player.SleepTimerFadeConfig(
+                fadeEnabled = enabled,
+                fadeDurationSec = durationSec,
+            )
+        }.distinctUntilChanged()
+
     suspend fun setSleepTimerFadeDurationSec(context: Context, seconds: Int) {
         val safe = com.android.purebilibili.feature.audio.player.normalizeSleepTimerFadeDurationSec(seconds)
         context.settingsDataStore.edit { preferences ->
@@ -7758,6 +7777,7 @@ object SettingsManager {
     /** Auto-pause when the detail player is swipe-collapsed; default on. */
     internal val KEY_PAUSE_ON_PLAYER_COLLAPSE = booleanPreferencesKey("pause_on_player_collapse")
     internal val KEY_PORTRAIT_SWIPE_TO_FULLSCREEN = booleanPreferencesKey("portrait_swipe_to_fullscreen")
+    internal val KEY_PORTRAIT_SINGLE_TAP_ACTION = stringPreferencesKey("portrait_single_tap_action")
     internal val KEY_CENTER_SWIPE_TO_FULLSCREEN = booleanPreferencesKey("center_swipe_to_fullscreen")
     internal val KEY_FULLSCREEN_SWIPE_SEEK_ENABLED = booleanPreferencesKey("fullscreen_swipe_seek_enabled")
     internal val KEY_SWIPE_SEEK_SECONDS = intPreferencesKey("swipe_seek_seconds")
@@ -7933,6 +7953,29 @@ object SettingsManager {
         context.settingsDataStore.edit { preferences -> preferences[KEY_PORTRAIT_SWIPE_TO_FULLSCREEN] = value }
     }
 
+    // --- 竖屏刷视频单击画面行为（默认显隐控制栏） ---
+    fun getPortraitSingleTapAction(context: Context): Flow<PortraitSingleTapAction> =
+        context.settingsDataStore.data
+            .map { preferences ->
+                PortraitSingleTapAction.fromStorageValue(preferences[KEY_PORTRAIT_SINGLE_TAP_ACTION])
+            }.distinctUntilChanged()
+
+    suspend fun setPortraitSingleTapAction(context: Context, action: PortraitSingleTapAction) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[KEY_PORTRAIT_SINGLE_TAP_ACTION] = action.storageValue
+        }
+        context.getSharedPreferences(PORTRAIT_INTERACTION_CACHE_PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString(CACHE_KEY_PORTRAIT_SINGLE_TAP_ACTION, action.storageValue)
+            .apply()
+    }
+
+    fun getPortraitSingleTapActionSync(context: Context): PortraitSingleTapAction =
+        PortraitSingleTapAction.fromStorageValue(
+            context.getSharedPreferences(PORTRAIT_INTERACTION_CACHE_PREFS, Context.MODE_PRIVATE)
+                .getString(CACHE_KEY_PORTRAIT_SINGLE_TAP_ACTION, null)
+        )
+
     // --- 中部滑动切换全屏（默认开启） ---
     fun getCenterSwipeToFullscreenEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
         .map { preferences -> preferences[KEY_CENTER_SWIPE_TO_FULLSCREEN] ?: true }.distinctUntilChanged()
@@ -7974,6 +8017,16 @@ object SettingsManager {
     internal val KEY_VIDEO_AMBIENT_ENABLED = booleanPreferencesKey("video_ambient_enabled")
     internal val KEY_VIDEO_AMBIENT_STRENGTH = intPreferencesKey("video_ambient_strength")
     internal val KEY_VIDEO_AMBIENT_SAVING = booleanPreferencesKey("video_ambient_saving")
+    internal val KEY_HDR_SOFTENING_ENABLED = booleanPreferencesKey("hdr_softening_enabled")
+
+    internal fun getHdrSofteningEnabled(context: Context): Flow<Boolean> =
+        context.settingsDataStore.data
+            .map { preferences -> preferences[KEY_HDR_SOFTENING_ENABLED] ?: true }
+            .distinctUntilChanged()
+
+    internal suspend fun setHdrSofteningEnabled(context: Context, enabled: Boolean) {
+        context.settingsDataStore.edit { it[KEY_HDR_SOFTENING_ENABLED] = enabled }
+    }
 
     internal fun getVideoAmbientSettings(context: Context): Flow<com.android.purebilibili.feature.video.ambient.AmbientSettings> =
         context.settingsDataStore.data.map { preferences ->

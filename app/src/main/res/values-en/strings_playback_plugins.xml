@@ -105,6 +105,11 @@
     <string name="pb_title_video_detail_chrome_scroll_hide_enabled">Collapse sort bar when scrolling comments</string>
     <string name="pb_title_pause_on_player_collapse_enabled">Auto-pause when player shrinks</string>
     <string name="pb_title_portrait_swipe_to_fullscreen_enabled">Swipe up for fullscreen in portrait</string>
+    <string name="pb_title_portrait_single_tap_action">Portrait single-tap action</string>
+    <string name="pb_enum_portrait_tap_controls">Show/hide controls</string>
+    <string name="pb_enum_portrait_tap_play_pause">Play or pause</string>
+    <string name="pb_portrait_single_tap_controls_desc">In portrait feed, single tap toggles controls and double tap toggles play/pause (or seeks on edges when enabled)</string>
+    <string name="pb_portrait_single_tap_play_pause_desc">In portrait feed, single tap toggles play/pause directly; use More → Clean Screen to hide controls</string>
     <string name="pb_title_direct_portrait_story_entry">Open vertical videos directly in fullscreen</string>
     <string name="pb_title_portrait_only_vertical_recommendations">Vertical-only feed recommendations (Beta)</string>
     <string name="pb_title_launch_to_portrait_feed_on_startup">Launch directly to vertical feed</string>
@@ -457,6 +462,8 @@
     <string name="pb_tablet_danmaku_off_hint">Hide danmaku controls in side-panel tab bar to save space</string>
     <string name="pb_gesture_reverse_subtitle">Swap swipe-up and swipe-down fullscreen directions</string>
     <string name="pb_ambient_subtitle">Show soft ambient glow around video letterboxing (off for HDR/Anime4K/PiP)</string>
+    <string name="pb_title_hdr_softening_enabled">HDR Softening &amp; Danmaku Dimming</string>
+    <string name="pb_hdr_softening_subtitle">Gently cap HDR headroom and dim danmaku while controls or danmaku are visible; disable to always keep full native peak brightness</string>
     <string name="pb_ambient_strength_subtitle">Shared ambient glow brightness without altering video colors</string>
     <string name="pb_ambient_soft">Soft</string>
     <string name="pb_ambient_standard">Standard</string>

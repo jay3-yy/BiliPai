@@ -1262,18 +1262,26 @@ SettingsItemAnchor("playback.data_saver_mode") {
                     )
                 }
                 if (sleepTimerFadeOutEnabled) {
+                    var showFadeDurationDialog by rememberSaveable { mutableStateOf(false) }
                     AppPreferenceDivider()
                     SettingsItemAnchor("playback.sleep_timer_fade_duration_sec") {
-                        SettingsSingleChoicePreference(
+                        AppPreference(
                             icon = rememberSettingsSemanticIcon(SettingsIconRole.TIME_STATUS),
                             title = playbackSettingTitle("playback.sleep_timer_fade_duration_sec", context),
                             subtitle = stringResource(R.string.pb_sleep_fade_duration_subtitle),
-                            options = listOf(5, 12, 20, 30).map { sec -> AppSegmentOption(sec, stringResource(R.string.pb_duration_sec_spaced, sec)) },
-                            selectedValue = sleepTimerFadeDurationSec,
-                            onSelectionChange = { sec ->
-                                settingsScope.launch { SettingsManager.setSleepTimerFadeDurationSec(context, sec) }
-                            },
+                            value = stringResource(R.string.pb_duration_sec_spaced, sleepTimerFadeDurationSec),
+                            onClick = { showFadeDurationDialog = true },
                             iconTint = AppContentColors.secondaryText(),
+                        )
+                    }
+                    if (showFadeDurationDialog) {
+                        com.android.purebilibili.feature.video.ui.components.SleepTimerFadeDurationDialog(
+                            fadeDurationSec = sleepTimerFadeDurationSec,
+                            onDismiss = { showFadeDurationDialog = false },
+                            onConfirm = { sec ->
+                                settingsScope.launch { SettingsManager.setSleepTimerFadeDurationSec(context, sec) }
+                                showFadeDurationDialog = false
+                            },
                         )
                     }
                 }
@@ -3029,6 +3037,7 @@ internal enum class PlaybackFullscreenGroup(private vararg val settingIds: Strin
         "playback.video_detail_chrome_scroll_hide_enabled",
         "playback.pause_on_player_collapse_enabled",
         "playback.portrait_swipe_to_fullscreen_enabled",
+        "playback.portrait_single_tap_action",
         "playback.video_page_story",
         "playback.direct_portrait_story_entry",
         "playback.portrait_only_vertical_recommendations",
@@ -3073,6 +3082,7 @@ internal enum class PlaybackFullscreenGroup(private vararg val settingIds: Strin
         "playback.video_ambient_settings.enabled",
         "playback.video_ambient_settings.strength",
         "playback.video_ambient_settings.power_saving",
+        "playback.hdr_softening_enabled",
         "playback.portrait_letterbox_ambient_haze",
         "playback.immersive_video_page_status_bar",
         "playback.auto_enter_fullscreen",
@@ -3421,6 +3431,7 @@ SettingsItemAnchor("playback.seek_backward_seconds") {
         val videoDetailChromeScrollHideEnabled by remember(context) { SettingsManager.getVideoDetailChromeScrollHideEnabled(context) }
         .collectAsStateWithLifecycle(initialValue = true)
         val portraitSwipeToFullscreenEnabled = playerConfiguration.portraitSwipeToFullscreenEnabled
+        val portraitSingleTapAction = playerConfiguration.portraitSingleTapAction
         val directPortraitStoryEntry = playerConfiguration.directPortraitStoryEntry
         val portraitOnlyVerticalRecommendations by remember(context) { com.android.purebilibili.core.store.SettingsManager.getPortraitOnlyVerticalRecommendations(context) }
         .collectAsStateWithLifecycle(initialValue = false)
@@ -3499,6 +3510,37 @@ SettingsItemAnchor("playback.seek_backward_seconds") {
                 iconTint = AppContentColors.secondaryText()
             )
             }
+
+        AppPreferenceDivider()
+        SettingsItemAnchor("playback.portrait_single_tap_action") {
+            SettingsSingleChoicePreference(
+                icon = rememberSettingsSemanticIcon(SettingsIconRole.PORTRAIT_SINGLE_TAP),
+                title = playbackSettingTitle("playback.portrait_single_tap_action", context),
+                subtitle = when (portraitSingleTapAction) {
+                    com.android.purebilibili.core.store.PortraitSingleTapAction.TOGGLE_CONTROLS ->
+                        stringResource(R.string.pb_portrait_single_tap_controls_desc)
+                    com.android.purebilibili.core.store.PortraitSingleTapAction.TOGGLE_PLAY_PAUSE ->
+                        stringResource(R.string.pb_portrait_single_tap_play_pause_desc)
+                },
+                options = listOf(
+                    AppSegmentOption(
+                        com.android.purebilibili.core.store.PortraitSingleTapAction.TOGGLE_CONTROLS,
+                        stringResource(R.string.pb_enum_portrait_tap_controls),
+                    ),
+                    AppSegmentOption(
+                        com.android.purebilibili.core.store.PortraitSingleTapAction.TOGGLE_PLAY_PAUSE,
+                        stringResource(R.string.pb_enum_portrait_tap_play_pause),
+                    ),
+                ),
+                selectedValue = portraitSingleTapAction,
+                onSelectionChange = { action ->
+                    scope.launch {
+                        SettingsManager.setPortraitSingleTapAction(context, action)
+                    }
+                },
+                iconTint = AppContentColors.secondaryText(),
+            )
+        }
 
         AppPreferenceDivider()
         SettingsItemAnchor("playback.video_page_story") {
@@ -4098,9 +4140,22 @@ SettingsItemAnchor("playback.fullscreen_aspect_ratio") {
         val autoEnterFullscreen = playerConfiguration.autoEnterFullscreenEnabled
         val videoAmbientSettings by remember(context) { SettingsManager.getVideoAmbientSettings(context) }
             .collectAsStateWithLifecycle(initialValue = com.android.purebilibili.feature.video.ambient.AmbientSettings())
+        val hdrSofteningEnabled by remember(context) { SettingsManager.getHdrSofteningEnabled(context) }
+            .collectAsStateWithLifecycle(initialValue = true)
         val immersiveVideoPageStatusBar by remember(context) { com.android.purebilibili.core.store.SettingsManager.getHideVideoPageStatusBar(context) }
             .collectAsStateWithLifecycle(initialValue = false)
 
+        AppPreferenceDivider()
+        SettingsItemAnchor("playback.hdr_softening_enabled") {
+            AppSwitchPreference(
+                icon = rememberSettingsSemanticIcon(SettingsIconRole.HDR_SOFTENING),
+                title = playbackSettingTitle("playback.hdr_softening_enabled", context),
+                subtitle = stringResource(R.string.pb_hdr_softening_subtitle),
+                checked = hdrSofteningEnabled,
+                onCheckedChange = { enabled -> scope.launch { SettingsManager.setHdrSofteningEnabled(context, enabled) } },
+                iconTint = AppContentColors.secondaryText(),
+            )
+        }
         AppPreferenceDivider()
         SettingsItemAnchor("playback.video_ambient_settings.enabled") {
             AppSwitchPreference(

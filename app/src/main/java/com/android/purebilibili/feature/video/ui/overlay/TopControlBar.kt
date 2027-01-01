@@ -12,6 +12,8 @@ import android.content.IntentFilter
 import android.content.res.Configuration
 import android.os.BatteryManager
 import com.android.purebilibili.core.ui.components.appGlassMenuSource
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -22,6 +24,7 @@ import com.android.purebilibili.core.ui.components.appHorizontalScroll as horizo
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.*
@@ -34,15 +37,21 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.ContentScale
 import com.android.purebilibili.core.util.FormatUtils
 import com.android.purebilibili.core.ui.components.rememberFollowActionWithConfirmation
 import com.android.purebilibili.feature.video.ui.feedback.followActionAnchor
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
@@ -782,7 +791,8 @@ internal fun PortraitPlayerAuthorRow(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .size(30.dp)
-                        .clip(CircleShape),
+                        .clip(CircleShape)
+                        .border(0.8.dp, Color.White.copy(alpha = 0.45f), CircleShape),
                 )
             } else {
                 AppIcon(
@@ -795,7 +805,15 @@ internal fun PortraitPlayerAuthorRow(
             AppText(
                 text = authorName,
                 color = Color.White,
-                fontSize = 14.sp,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                style = TextStyle(
+                    shadow = Shadow(
+                        color = Color.Black.copy(alpha = 0.6f),
+                        offset = Offset(0f, 1.5f),
+                        blurRadius = 6f,
+                    ),
+                ),
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis,
@@ -810,22 +828,65 @@ internal fun PortraitPlayerAuthorRow(
                 onOpenLiveRoom = onOpenLiveRoom,
             )
         }
-        PlayerControlTextAction(
-            text = when {
-                !followStatusKnown -> stringResource(R.string.w9v_follow_pending)
-                isFollowing -> stringResource(R.string.w9v_followed)
-                else -> stringResource(R.string.w9v_follow_plus)
-            },
-            description = when {
-                !followStatusKnown -> stringResource(R.string.w9v_follow_recheck)
-                isFollowing -> stringResource(R.string.w9v_followed_tap_unfollow)
-                else -> stringResource(R.string.w9v_follow_author_fmt, authorName)
-            },
-            onClick = followAction,
-            selected = followStatusKnown && isFollowing,
-            height = 32.dp,
-            modifier = Modifier.followActionAnchor(),
-        )
+        val followSelected = followStatusKnown && isFollowing
+        val followLabel = when {
+            !followStatusKnown -> stringResource(R.string.w9v_follow_pending)
+            isFollowing -> stringResource(R.string.w9v_followed)
+            else -> stringResource(R.string.w9v_follow_plus)
+        }
+        val followDescription = when {
+            !followStatusKnown -> stringResource(R.string.w9v_follow_recheck)
+            isFollowing -> stringResource(R.string.w9v_followed_tap_unfollow)
+            else -> stringResource(R.string.w9v_follow_author_fmt, authorName)
+        }
+        val followContainerColor = when {
+            !followStatusKnown -> Color.White.copy(alpha = 0.14f)
+            isFollowing -> Color.White.copy(alpha = 0.18f)
+            else -> AppContentColors.accent()
+        }
+        val followContentColor = when {
+            !followStatusKnown -> Color.White.copy(alpha = 0.82f)
+            isFollowing -> Color.White.copy(alpha = 0.94f)
+            else -> AppContentColors.onAccent()
+        }
+        Box(
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .followActionAnchor()
+                .semantics(mergeDescendants = true) {
+                    contentDescription = followDescription
+                    selected = followSelected
+                }
+                .appCombinedClickable(
+                    role = Role.Button,
+                    onClick = appActionWithFeedback(com.android.purebilibili.core.ui.AppHapticScene.VIDEO_ACTIONS, followAction),
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .heightIn(min = 26.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(followContainerColor)
+                    .then(
+                        if (!followStatusKnown || isFollowing) {
+                            Modifier.border(0.7.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(50))
+                        } else Modifier,
+                    )
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                AppText(
+                    text = followLabel,
+                    color = followContentColor,
+                    fontSize = 12.sp,
+                    fontWeight = if (followStatusKnown && !isFollowing) FontWeight.SemiBold else FontWeight.Medium,
+                    maxLines = 1,
+                    softWrap = false,
+                    tapToCopyEnabled = false,
+                )
+            }
+        }
     }
 }
 
@@ -882,6 +943,7 @@ internal fun PortraitEngagementRail(
                 PortraitRailAction(
                     icon = if (whiteFilledIcons) Icons.Filled.ChatBubble else Icons.Outlined.Forum,
                     label = stringResource(R.string.w9v_comment), onClick = onComment,
+                    whiteFilledIcon = whiteFilledIcons,
                     count = commentCount,
                     reserveCountSpace = true,
                 )
@@ -905,6 +967,7 @@ internal fun PortraitEngagementRail(
             PortraitRailAction(
                 icon = if (whiteFilledIcons) ImageVector.vectorResource(R.drawable.ms_share_fill_24) else Icons.Outlined.Share,
                 label = stringResource(R.string.w9v_share), onClick = onShare,
+                whiteFilledIcon = whiteFilledIcons,
                 count = shareCount, reserveCountSpace = true,
                 modifier = shareMenuSource?.let { Modifier.appGlassMenuSource(it, onOpen = onShare) } ?: Modifier,
             )
@@ -951,7 +1014,22 @@ private fun PortraitRailAction(
         verticalArrangement = Arrangement.Center,
     ) {
         Box(
-            modifier = Modifier.size(44.dp),
+            modifier = Modifier
+                .size(44.dp)
+                .then(
+                    if (whiteFilledIcon) {
+                        Modifier.drawBehind {
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(Color.Black.copy(alpha = 0.28f), Color.Transparent),
+                                    center = center,
+                                    radius = size.minDimension * 0.52f,
+                                ),
+                                radius = size.minDimension * 0.52f,
+                            )
+                        }
+                    } else Modifier,
+                ),
             contentAlignment = Alignment.Center,
         ) {
             Canvas(Modifier.size(32.dp)) {
@@ -959,6 +1037,14 @@ private fun PortraitRailAction(
                 if (p > 0f) {
                     drawArc(accent, -90f, -360f * p, useCenter = false, style = Stroke(2.dp.toPx()))
                 }
+            }
+            if (whiteFilledIcon) {
+                AppIcon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = Color.Black.copy(alpha = 0.34f),
+                    modifier = Modifier.offset(y = 1.dp).size(26.dp),
+                )
             }
             AppIcon(
                 imageVector = icon,
@@ -971,8 +1057,21 @@ private fun PortraitRailAction(
             AppText(
                 text = formatPlayerActionCount(count, androidx.compose.ui.platform.LocalContext.current),
                 color = Color.White,
-                fontSize = 11.sp,
+                fontSize = if (whiteFilledIcon) 11.5.sp else 11.sp,
                 lineHeight = 16.sp,
+                fontWeight = if (whiteFilledIcon) FontWeight.Medium else null,
+                style = if (whiteFilledIcon) {
+                    TextStyle(
+                        fontFeatureSettings = "tnum",
+                        shadow = Shadow(
+                            color = Color.Black.copy(alpha = 0.72f),
+                            offset = Offset(0f, 1.5f),
+                            blurRadius = 5f,
+                        ),
+                    )
+                } else {
+                    TextStyle(fontFeatureSettings = "tnum")
+                },
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis,

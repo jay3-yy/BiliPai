@@ -1980,6 +1980,26 @@ enum class LongPressSpeedHintStyle(
     }
 }
 
+enum class PortraitSingleTapAction(
+    val storageValue: String,
+    private val defaultLabel: String,
+) {
+    TOGGLE_CONTROLS("toggle_controls", "显隐控制栏"),
+    TOGGLE_PLAY_PAUSE("toggle_play_pause", "播放或暂停");
+
+    val label: String
+        get() = when (this) {
+            TOGGLE_CONTROLS -> localizedString(R.string.pb_enum_portrait_tap_controls, defaultLabel)
+            TOGGLE_PLAY_PAUSE -> localizedString(R.string.pb_enum_portrait_tap_play_pause, defaultLabel)
+        }
+
+    companion object {
+        fun fromStorageValue(raw: String?): PortraitSingleTapAction {
+            return entries.firstOrNull { it.storageValue == raw } ?: TOGGLE_CONTROLS
+        }
+    }
+}
+
 data class PlayerInteractionSettings(
     val gestureSensitivity: Float = 1.0f,
     val doubleTapLikeEnabled: Boolean = true,
@@ -2044,7 +2064,8 @@ data class PlayerInteractionSettings(
     val pinchZoomSnapAndBadgeEnabled: Boolean = true,
     val twoFingerChapterSkipEnabled: Boolean = true,
     val portraitSwipeDownMinimizeEnabled: Boolean = true,
-    val collectionSwipeSwitchEnabled: Boolean = false
+    val collectionSwipeSwitchEnabled: Boolean = false,
+    val portraitSingleTapAction: PortraitSingleTapAction = PortraitSingleTapAction.TOGGLE_CONTROLS,
 )
 
 enum class PlaybackMediaCacheLimitPreset(

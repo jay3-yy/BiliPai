@@ -1624,16 +1624,28 @@ private fun VideoPlayerOverlayContent(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(if (portraitFullscreenChrome) 360.dp else overlayVisualPolicy.bottomScrimHeightDp.dp)
+                    .height(if (portraitFullscreenChrome) 400.dp else overlayVisualPolicy.bottomScrimHeightDp.dp)
                     .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                Color.Black.copy(alpha = 0.1f),
-                                Color.Black.copy(alpha = 0.9f)
+                        if (portraitFullscreenChrome) {
+                            Brush.verticalGradient(
+                                colorStops = arrayOf(
+                                    0f to Color.Transparent,
+                                    0.26f to Color.Black.copy(alpha = 0.16f),
+                                    0.52f to Color.Black.copy(alpha = 0.42f),
+                                    0.76f to Color.Black.copy(alpha = 0.72f),
+                                    1f to Color.Black.copy(alpha = 0.9f),
+                                ),
                             )
-                        )
-                )
+                        } else {
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    Color.Black.copy(alpha = 0.1f),
+                                    Color.Black.copy(alpha = 0.9f),
+                                ),
+                            )
+                        },
+                    ),
             )
         }
 
@@ -1893,7 +1905,7 @@ private fun VideoPlayerOverlayContent(
                                     .windowInsetsPadding(playerControlHorizontalInsets(true, true))
                                     .padding(
                                         start = 16.dp,
-                                        end = if (showPortraitEngagementRail) 76.dp else 16.dp,
+                                        end = if (showPortraitEngagementRail) 82.dp else 16.dp,
                                     )
                                     .widthIn(max = 560.dp)
                                     .fillMaxWidth(),
@@ -2643,6 +2655,13 @@ private fun OverlayPortraitMoreMenuHost(
 
         if (portraitFullscreenChrome) {
             actions.onEnterCleanScreen?.let { add(PortraitMoreMenuEntry.CLEAN_SCREEN, action = it) }
+            actions.onTogglePortraitSingleTapAction?.let { toggle ->
+                add(
+                    PortraitMoreMenuEntry.SINGLE_TAP_ACTION,
+                    currentValue = state.portraitSingleTapAction.label,
+                    action = toggle,
+                )
+            }
             actions.onOpenVideoDetails?.let { add(PortraitMoreMenuEntry.DETAILS, action = it) }
         }
         add(PortraitMoreMenuEntry.PLAYER_SETTINGS, action = onOpenPlayerSettings)

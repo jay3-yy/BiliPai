@@ -114,6 +114,42 @@ internal fun resolvePortraitExitRestoreTarget(
     )
 }
 
+internal fun resolveVideoDetailEffectivePlaybackIdentity(
+    currentBvid: String,
+    currentCid: Long,
+    isPortraitFullscreen: Boolean,
+    useSharedPortraitPlayer: Boolean,
+    portraitSnapshotBvid: String?,
+    portraitSnapshotCid: Long,
+): Pair<String, Long> {
+    val portraitBvid = portraitSnapshotBvid?.trim().orEmpty()
+    if (isPortraitFullscreen && useSharedPortraitPlayer && portraitBvid.isNotBlank()) {
+        val resolvedCid = when {
+            portraitSnapshotCid > 0L -> portraitSnapshotCid
+            portraitBvid == currentBvid -> currentCid
+            else -> 0L
+        }
+        return portraitBvid to resolvedCid
+    }
+    return currentBvid to currentCid
+}
+
+internal fun shouldSyncInlineDetailMetadataToMiniPlayer(
+    isPortraitFullscreen: Boolean,
+    useSharedPortraitPlayer: Boolean,
+    inlineBvid: String,
+    inlineCid: Long,
+    portraitSnapshotBvid: String?,
+    portraitSnapshotCid: Long,
+): Boolean {
+    if (!isPortraitFullscreen || !useSharedPortraitPlayer) return true
+    val portraitBvid = portraitSnapshotBvid?.trim().orEmpty()
+    if (portraitBvid.isBlank()) return true
+    if (portraitBvid != inlineBvid) return false
+    if (portraitSnapshotCid > 0L && inlineCid > 0L && portraitSnapshotCid != inlineCid) return false
+    return true
+}
+
 internal fun shouldResyncPortraitPagerOnUserSpaceReturn(
     pendingUserSpaceNavigation: Boolean,
     expectedBvid: String,

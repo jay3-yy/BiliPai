@@ -86,6 +86,27 @@ private fun CustomShortcutSlot.toPlayerKeyAction(): PlayerKeyAction? = when (thi
     else -> null
 }
 
+internal fun PlayerKeyAction.allowsKeyRepeat(): Boolean = when (this) {
+    is PlayerKeyAction.SeekRelative,
+    PlayerKeyAction.VolumeUp,
+    PlayerKeyAction.VolumeDown -> true
+    PlayerKeyAction.PlayPause,
+    is PlayerKeyAction.SeekPercent,
+    PlayerKeyAction.ToggleMute,
+    PlayerKeyAction.ToggleTheaterMode,
+    PlayerKeyAction.ToggleFullscreen,
+    PlayerKeyAction.ToggleDanmaku,
+    PlayerKeyAction.ToggleLike,
+    PlayerKeyAction.Coin,
+    PlayerKeyAction.ToggleFavorite,
+    PlayerKeyAction.TripleAction,
+    PlayerKeyAction.TakeScreenshot,
+    PlayerKeyAction.ToggleScreenLock,
+    PlayerKeyAction.PreviousPart,
+    PlayerKeyAction.NextPart,
+    is PlayerKeyAction.SetSpeed -> false
+}
+
 internal fun resolvePlayerKeyAction(
     event: KeyEvent,
     isScreenLocked: Boolean = false,
@@ -102,41 +123,46 @@ internal fun resolvePlayerKeyAction(
     }
 
     val nativeEvent = event.nativeKeyEvent
+    val isRepeat = nativeEvent.repeatCount > 0
     val pressed = CustomKeyBinding(
         keyCode = nativeEvent.keyCode,
         modifiers = normalizeShortcutModifiers(nativeEvent.metaState),
     )
 
-    // Screen locked: only the configured lock/unlock key is accepted
+    // Screen locked: only the configured lock/unlock key is accepted (no key repeat)
     if (isScreenLocked) {
-        return if (pressed == overrides.bindingFor(CustomShortcutSlot.PlayerLock)) {
+        return if (!isRepeat && pressed == overrides.bindingFor(CustomShortcutSlot.PlayerLock)) {
             PlayerKeyAction.ToggleScreenLock
         } else {
             null
         }
     }
 
+    fun accept(action: PlayerKeyAction): PlayerKeyAction? =
+        if (!isRepeat || action.allowsKeyRepeat()) action else null
+
     // 优先匹配所有可自定义播放器键位槽（含默认与用户自定义覆写）
     for (slot in CustomShortcutSlot.entries) {
         val action = slot.toPlayerKeyAction() ?: continue
         if (pressed == overrides.bindingFor(slot)) {
-            return action
+            return accept(action)
         }
     }
 
     val shift = event.isShiftPressed
 
     if (shift) {
-        return when (event.key) {
+        val shiftAction = when (event.key) {
             Key.DirectionLeft -> PlayerKeyAction.SeekRelative(-KEYBOARD_SEEK_LONG_STEP_MS)
             Key.DirectionRight -> PlayerKeyAction.SeekRelative(KEYBOARD_SEEK_LONG_STEP_MS)
             Key.One, Key.NumPad1 -> PlayerKeyAction.SetSpeed(1.0f)
             Key.Two, Key.NumPad2 -> PlayerKeyAction.SetSpeed(2.0f)
             else -> null
         }
+        return shiftAction?.let(::accept)
     }
 
-    return when (event.key) {
+    val matched = when (event.key) {
         Key.K -> if (!overrides.isCustomized(CustomShortcutSlot.PlayerPlayPause)) PlayerKeyAction.PlayPause else null
         Key.Enter, Key.NumPadEnter ->
             if (!overrides.isCustomized(CustomShortcutSlot.PlayerFullscreen)) PlayerKeyAction.ToggleFullscreen else null
@@ -157,6 +183,7 @@ internal fun resolvePlayerKeyAction(
         Key.Nine, Key.NumPad9 -> PlayerKeyAction.SeekPercent(0.9f)
         else -> null
     }
+    return matched?.let(::accept)
 }
 
 internal fun calculateSeekTargetPositionMs(
@@ -352,7 +379,7 @@ internal fun Modifier.basicPlayerKeyboardShortcuts(
                         durationMs = targetPlayer.duration,
                         action = action,
                     ) ?: return@onKeyEvent false
-                    targetPlayer.seekTo(targetPosition)
+                    seekPlayerFromUserAction(targetPlayer, targetPosition)
                     true
                 }
                 PlayerKeyAction.VolumeUp -> {

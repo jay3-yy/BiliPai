@@ -9,6 +9,7 @@
     <string name="w10b_brush_thin">Thin</string>
     <string name="w10b_brush_medium">Medium</string>
     <string name="w10b_brush_thick">Thick</string>
+    <string name="w10b_brush_eraser">Eraser</string>
     <string name="w10b_annot_clip_label">Annotated Video Frame</string>
     <string name="w10b_annot_share_title">Share Annotated Frame</string>
     <string name="w10b_share_open_failed">Unable to open share sheet</string>

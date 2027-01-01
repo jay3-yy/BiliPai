@@ -88,6 +88,7 @@ fun LiveDanmakuOverlay(
     danmakuSettings: DanmakuSettings = DanmakuSettings(),
     useIndependentSurface: Boolean = false,
     surfaceVisible: Boolean = true,
+    brightnessFactor: Float = 1f,
     videoSurfaceView: android.view.View? = null,
     targetFrameRate: @Composable (DanmakuRenderView?) -> Float = { 0f },
     modifier: Modifier = Modifier
@@ -130,6 +131,7 @@ fun LiveDanmakuOverlay(
     var lastAppliedConfigKey by remember { mutableStateOf<LiveDanmakuConfigKey?>(null) }
 
     val lastTargetFrameRateRef = remember { floatArrayOf(0f) }
+    val lastBrightnessRef = remember { floatArrayOf(Float.NaN) }
     val denseFrameRateThrottledRef = remember { booleanArrayOf(false) }
     val latestTargetFrameRateHz by rememberUpdatedState(targetFrameRateHz)
 
@@ -212,6 +214,8 @@ fun LiveDanmakuOverlay(
                 setSurfaceOverlayVisible(surfaceVisible)
                 this.engine.setTargetFrameRateHz(targetFrameRateHz)
                 lastTargetFrameRateRef[0] = targetFrameRateHz
+                this.engine.setBrightnessFactor(brightnessFactor)
+                lastBrightnessRef[0] = brightnessFactor
                 layoutParams = ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT
@@ -233,6 +237,10 @@ fun LiveDanmakuOverlay(
         update = { view ->
             view.setSurfaceOverlayVisible(surfaceVisible)
             applyEffectiveTargetFrameRate(view.engine)
+            if (lastBrightnessRef[0] != brightnessFactor) {
+                view.engine.setBrightnessFactor(brightnessFactor)
+                lastBrightnessRef[0] = brightnessFactor
+            }
             val viewportWidthPx = viewportSize.width.takeIf { it > 0 } ?: view.width
             val viewportHeightPx = viewportSize.height.takeIf { it > 0 } ?: view.height
             val configKey = LiveDanmakuConfigKey(

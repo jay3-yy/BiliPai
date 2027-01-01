@@ -399,6 +399,8 @@ data class VideoPlayerOverlayState(
     val drawerHazeState: HazeState? = null,
     val statusBarBackdropHeight: androidx.compose.ui.unit.Dp = 0.dp,
     val moreMenuRequested: Boolean = false,
+    val portraitSingleTapAction: com.android.purebilibili.core.store.PortraitSingleTapAction =
+        com.android.purebilibili.core.store.PortraitSingleTapAction.TOGGLE_CONTROLS,
 ) {
     val qualityLabels get() = qualityOptions.labels
     val qualityIds get() = qualityOptions.ids
@@ -589,6 +591,7 @@ data class VideoPlayerOverlayActions(
     val onMoreMenuRequestConsumed: () -> Unit = {},
     val moreMenuSource: com.android.purebilibili.core.ui.components.AppGlassMenuSource? = null,
     val onEnterCleanScreen: (() -> Unit)? = null,
+    val onTogglePortraitSingleTapAction: (() -> Unit)? = null,
     val onOpenVideoDetails: (() -> Unit)? = null,
     val onOpenAuthorPreview: (() -> Unit)? = null,
     val onOpenLiveRoom: ((String) -> Unit)? = null,

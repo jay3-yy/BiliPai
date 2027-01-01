@@ -573,11 +573,13 @@ class LivePlayerViewModel : ViewModel() {
                             roomInfo = RoomInfo(
                                 roomId = basicInfo.room_id.takeIf { it > 0L } ?: realRoomId,
                                 title = basicInfo.title,
+                                cover = roomH5Snapshot?.cover.orEmpty(),
                                 online = basicInfo.online,
                                 liveStatus = playData.liveStatus ?: basicInfo.liveStatus,
                                 liveStartTime = playData.liveTime,
                                 isPortrait = playData.isPortrait ?: false,
-                                areaName = basicInfo.areaName
+                                areaName = basicInfo.areaName,
+                                background = roomH5Snapshot?.appBackground.orEmpty()
                             )
 
                             // 2. 根据 UID 获取用户卡片 (为了拿到头像和名字)
@@ -614,7 +616,13 @@ class LivePlayerViewModel : ViewModel() {
                          roomInfo = RoomInfo(
                             roomId = data.roomInfo?.roomId?.takeIf { it > 0L } ?: realRoomId,
                             title = data.roomInfo?.title ?: roomInfo.title,
-                            cover = data.roomInfo?.cover ?: roomH5Snapshot?.cover ?: roomInfo.cover,
+                            cover = data.roomInfo?.let { detailRoom ->
+                                detailRoom.cover
+                                    .ifBlank { detailRoom.keyframe }
+                                    .ifBlank { roomH5Snapshot?.cover.orEmpty() }
+                            }
+                                ?: roomH5Snapshot?.cover
+                                ?: roomInfo.cover,
                             areaId = data.roomInfo?.areaId ?: roomInfo.areaId,
                             areaName = data.roomInfo?.areaName ?: roomInfo.areaName,
                             parentAreaId = data.roomInfo?.parentAreaId ?: roomInfo.parentAreaId,
@@ -623,7 +631,9 @@ class LivePlayerViewModel : ViewModel() {
                             liveStatus = playData.liveStatus ?: data.roomInfo?.liveStatus ?: roomInfo.liveStatus,
                             liveStartTime = playData.liveTime.takeIf { it > 0L } ?: data.roomInfo?.liveStartTime ?: roomH5Snapshot?.liveStartTime ?: 0,
                             isPortrait = playData.isPortrait ?: (data.roomInfo?.liveScreenType == 1),
-                            background = data.roomInfo?.background ?: roomH5Snapshot?.appBackground.orEmpty(),
+                            background = data.roomInfo?.background
+                                ?.ifBlank { roomH5Snapshot?.appBackground.orEmpty() }
+                                ?: roomH5Snapshot?.appBackground.orEmpty(),
                             watchedText = data.watchedShow?.textLarge ?: data.watchedShow?.textSmall ?: roomH5Snapshot?.watchedText.orEmpty(),
                             description = data.roomInfo?.description ?: "",
                             tags = data.roomInfo?.tags ?: ""

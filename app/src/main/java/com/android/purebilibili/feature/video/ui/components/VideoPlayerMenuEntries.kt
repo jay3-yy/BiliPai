@@ -82,6 +82,7 @@ internal val fullscreenBottomControlOptions = mapOf(
 
 internal enum class PortraitMoreMenuEntry(override val id: String, override val title: String) : PlayerMenuEntry {
     CLEAN_SCREEN("clean_screen", "清屏播放"),
+    SINGLE_TAP_ACTION("single_tap_action", "竖屏单击画面"),
     DETAILS("details", "视频详情"),
     PLAYER_SETTINGS("player_settings", "播放器设置"),
     DANMAKU_TOGGLE("danmaku_toggle", "弹幕开关"),
@@ -123,6 +124,7 @@ internal fun PlayerMenuEntry.localizedTitle(): String {
         is PortraitMoreMenuEntry -> androidx.compose.ui.res.stringResource(
             when (this) {
                 PortraitMoreMenuEntry.CLEAN_SCREEN -> com.android.purebilibili.R.string.w9v_entry_clean_screen
+                PortraitMoreMenuEntry.SINGLE_TAP_ACTION -> com.android.purebilibili.R.string.pb_title_portrait_single_tap_action
                 PortraitMoreMenuEntry.DETAILS -> com.android.purebilibili.R.string.w9v_entry_details
                 PortraitMoreMenuEntry.PLAYER_SETTINGS -> com.android.purebilibili.R.string.w9v_entry_player_settings
                 PortraitMoreMenuEntry.DANMAKU_TOGGLE -> com.android.purebilibili.R.string.w9v_entry_danmaku_toggle

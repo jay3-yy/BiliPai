@@ -105,6 +105,11 @@
     <string name="pb_title_video_detail_chrome_scroll_hide_enabled">瀏覽評論時收起排序列</string>
     <string name="pb_title_pause_on_player_collapse_enabled">縮小後自動暫停</string>
     <string name="pb_title_portrait_swipe_to_fullscreen_enabled">直向螢幕上滑進入全螢幕</string>
+    <string name="pb_title_portrait_single_tap_action">直向單擊畫面</string>
+    <string name="pb_enum_portrait_tap_controls">顯隱控制列</string>
+    <string name="pb_enum_portrait_tap_play_pause">播放或暫停</string>
+    <string name="pb_portrait_single_tap_controls_desc">直向刷影片時單擊顯隱控制列，雙擊中間播放/暫停（開啟雙擊快進時兩側快進/後退）</string>
+    <string name="pb_portrait_single_tap_play_pause_desc">直向刷影片時單擊直接切換播放或暫停；隱藏控制列需透過「更多 → 清屏」</string>
     <string name="pb_title_direct_portrait_story_entry">點直向影片直接全螢幕</string>
     <string name="pb_title_portrait_only_vertical_recommendations">刷影片時僅推薦直向影片（測試）</string>
     <string name="pb_title_launch_to_portrait_feed_on_startup">開啟應用直接刷影片</string>
@@ -457,6 +462,8 @@
     <string name="pb_tablet_danmaku_off_hint">關閉後隱藏分欄右側發彈幕與彈幕開關，騰出更多標籤寬度</string>
     <string name="pb_gesture_reverse_subtitle">預設上滑進全螢幕、下滑退全螢幕；開啟後方向反轉</string>
     <string name="pb_ambient_subtitle">在橫直向播放器留白處顯示隨畫面變化的柔和光暈；HDR、Anime4K 與小窗下不啟用</string>
+    <string name="pb_title_hdr_softening_enabled">HDR 觀感柔化與彈幕壓亮</string>
+    <string name="pb_hdr_softening_subtitle">播放 HDR 或杜比視界且顯示控制列或彈幕時溫和收斂高光並壓低彈幕亮度；關閉後始終保持原生峰值亮度</string>
     <string name="pb_ambient_strength_subtitle">共用橫向與直向留白的光暈亮度，不改變影片畫面</string>
     <string name="pb_ambient_soft">柔和</string>
     <string name="pb_ambient_standard">標準</string>

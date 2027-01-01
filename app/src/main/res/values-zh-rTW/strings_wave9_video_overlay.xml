@@ -599,6 +599,7 @@
     <string name="w9v_portrait_collapse_title">收起標題</string>
     <string name="w9v_portrait_expand_title">展開標題</string>
     <string name="w9v_portrait_collapse">收起</string>
+    <string name="w9v_portrait_single_tap_switched_fmt">單擊畫面已切換為：%1$s</string>
     <string name="w9v_open_episodes">開啟選集</string>
     <string name="w9v_seek_forward_90s">快轉90秒</string>
     <string name="w9v_video_title_cd">影片標題</string>

@@ -1,6 +1,7 @@
 package com.android.purebilibili.feature.video.ui.pager
 
 import com.android.purebilibili.core.store.PortraitDanmakuDisplayAreaMode
+import com.android.purebilibili.core.store.PortraitSingleTapAction
 import com.android.purebilibili.data.model.response.Owner
 import com.android.purebilibili.data.model.response.RelatedVideo
 import com.android.purebilibili.data.model.response.Stat
@@ -15,6 +16,50 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class PortraitVideoPagerPolicyTest {
+
+    @Test
+    fun resolvePortraitSingleTapOutcome_defaultsToToggleControlsAndPreservesCleanScreenExit() {
+        assertEquals(
+            PortraitSingleTapAction.TOGGLE_CONTROLS,
+            PortraitSingleTapAction.fromStorageValue(null),
+        )
+        assertEquals(
+            PortraitSingleTapAction.TOGGLE_CONTROLS,
+            PortraitSingleTapAction.fromStorageValue("unknown_value"),
+        )
+        assertEquals(
+            PortraitSingleTapAction.TOGGLE_PLAY_PAUSE,
+            PortraitSingleTapAction.fromStorageValue("toggle_play_pause"),
+        )
+        assertEquals(
+            PortraitSingleTapOutcome.ExitCleanScreen,
+            resolvePortraitSingleTapOutcome(
+                cleanScreen = true,
+                singleTapAction = PortraitSingleTapAction.TOGGLE_CONTROLS,
+            ),
+        )
+        assertEquals(
+            PortraitSingleTapOutcome.ExitCleanScreen,
+            resolvePortraitSingleTapOutcome(
+                cleanScreen = true,
+                singleTapAction = PortraitSingleTapAction.TOGGLE_PLAY_PAUSE,
+            ),
+        )
+        assertEquals(
+            PortraitSingleTapOutcome.ToggleControls,
+            resolvePortraitSingleTapOutcome(
+                cleanScreen = false,
+                singleTapAction = PortraitSingleTapAction.TOGGLE_CONTROLS,
+            ),
+        )
+        assertEquals(
+            PortraitSingleTapOutcome.TogglePlayPauseAndEnsureControlsVisible,
+            resolvePortraitSingleTapOutcome(
+                cleanScreen = false,
+                singleTapAction = PortraitSingleTapAction.TOGGLE_PLAY_PAUSE,
+            ),
+        )
+    }
 
     @Test
     fun resolvePortraitInitialPageIndex_returnsFirstPageWhenInitialMatchesInfo() {

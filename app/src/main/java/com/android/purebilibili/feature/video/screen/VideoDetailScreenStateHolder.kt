@@ -823,7 +823,14 @@ internal fun VideoDetailScreenStateHolder(
         currentBvid = currentBvid,
         currentBvidCid = currentBvidCid
     )
-    SideEffect { onPlaybackIdentityChanged(currentBvid, playbackTargetCid) }
+    // Shared portrait fullscreen can switch the player to another video without mutating
+    // the inline route's currentBvid; keep the live playback identity accessible to exit hooks.
+    val activePlaybackIdentityRef = remember {
+        object {
+            var bvid: String = currentBvid
+            var cid: Long = playbackTargetCid
+        }
+    }
     val collapseState = rememberInlinePortraitPlayerCollapseState(currentBvid)
     androidx.compose.runtime.SideEffect { collapseState.bindMedia(playbackTargetCid) }
     val introListState = rememberSaveable(currentBvid, saver = LazyListState.Saver) {
@@ -1705,10 +1712,11 @@ internal fun VideoDetailScreenStateHolder(
                 }
                 return@action
             }
+            val exitExpectedBvid = activePlaybackIdentityRef.bvid
             if (miniPlayerMotion != null && miniPlayerManager != null &&
                 (miniPlayerManager.shouldShowInAppMiniPlayer() ||
                     (nowPlayingReturnMotionAllowed &&
-                        miniPlayerManager.canPrepareAudioNowPlayingForNavigationExit(currentBvid)))
+                        miniPlayerManager.canPrepareAudioNowPlayingForNavigationExit(exitExpectedBvid)))
             ) {
                 // 由导航统一确认小窗或播放条的落点，取帧前保留当前播放器。
                 when (action) {
@@ -1723,7 +1731,7 @@ internal fun VideoDetailScreenStateHolder(
             // 🎯 通知小窗管理器这是用户主动导航离开。
             // 有 shell sharedBounds 时延后停播，避免一镜到底落位前 surface 被掐掉。
             miniPlayerManager?.markLeavingByNavigation(
-                expectedBvid = currentBvid,
+                expectedBvid = exitExpectedBvid,
                 deferPlaybackStop = shouldDeferPlaybackStopForSharedLiveReturn(
                     cardTransitionEnabled = detailShellSharedBoundsEnabled,
                     hasSourceRoute = true,
@@ -1871,6 +1879,19 @@ internal fun VideoDetailScreenStateHolder(
     val portraitExitFrame = portraitSyncState.portraitExitFrame
     val portraitTransitionHandoff = portraitSyncState.portraitTransitionHandoff
     val portraitFullscreenGeometry = portraitSyncState.portraitFullscreenGeometry
+    val (effectivePlaybackBvid, effectivePlaybackCid) = com.android.purebilibili.feature.video.ui.pager
+        .resolveVideoDetailEffectivePlaybackIdentity(
+            currentBvid = currentBvid,
+            currentCid = playbackTargetCid,
+            isPortraitFullscreen = isPortraitFullscreen,
+            useSharedPortraitPlayer = useSharedPortraitPlayer,
+            portraitSnapshotBvid = portraitSyncSnapshotBvid,
+            portraitSnapshotCid = portraitSyncSnapshotCid,
+        )
+    activePlaybackIdentityRef.bvid = effectivePlaybackBvid
+    activePlaybackIdentityRef.cid = effectivePlaybackCid
+    SideEffect { onPlaybackIdentityChanged(effectivePlaybackBvid, effectivePlaybackCid) }
+    var isExitingPortraitToHome by remember { mutableStateOf(false) }
     // 详情页内容共享这些状态对象，Compose 生成的内容方法只捕获对象，
     // 避免把每个设置、播放器句柄和转场字段展开为独立的 DEX 参数。
     androidx.compose.runtime.CompositionLocalProvider(
@@ -2167,7 +2188,7 @@ internal fun VideoDetailScreenStateHolder(
                     "VideoDetailScreen",
                     "🛑 Disposing screen as navigation exit, notifying MiniPlayerManager"
                 )
-                miniPlayerManager?.markLeavingByNavigation(expectedBvid = currentBvid)
+                miniPlayerManager?.markLeavingByNavigation(expectedBvid = activePlaybackIdentityRef.bvid)
             } else {
                 com.android.purebilibili.core.util.Logger.d(
                     "VideoDetailScreen",
@@ -2509,6 +2530,7 @@ internal fun VideoDetailScreenStateHolder(
         val shouldPauseMainPlayer = com.android.purebilibili.feature.video.ui.pager
             .shouldPauseMainPlayerOnPortraitEnter(useSharedPlayer = useSharedPortraitPlayer)
         if (isPortraitFullscreen) {
+            isExitingPortraitToHome = false
             if (shouldPauseMainPlayer) {
                 playerState.player.pause()
                 playerState.player.volume = 0f
@@ -2524,7 +2546,7 @@ internal fun VideoDetailScreenStateHolder(
                  com.android.purebilibili.core.player.PlayerVolumeController
                      .applyPreferredVolume(playerState.player)
              }
-            if (!com.android.purebilibili.feature.video.ui.pager
+            if (!isExitingPortraitToHome && !com.android.purebilibili.feature.video.ui.pager
                     .shouldApplyDeferredPortraitRestoreOnResume(
                         hasDeferredRestore = hasDeferredPortraitRestoreAfterExternalNavigation,
                         isPortraitFullscreen = isPortraitFullscreen
@@ -2655,6 +2677,10 @@ internal fun VideoDetailScreenStateHolder(
         miniPlayerManager = miniPlayerManager,
         currentBvid = currentBvid,
         coverUrl = coverUrl,
+        isPortraitFullscreen = isPortraitFullscreen,
+        useSharedPortraitPlayer = useSharedPortraitPlayer,
+        portraitSyncSnapshotBvid = portraitSyncSnapshotBvid,
+        portraitSyncSnapshotCid = portraitSyncSnapshotCid,
     )
 
     VideoDetailNearbyControlsEffect(
@@ -3731,6 +3757,7 @@ internal fun VideoDetailScreenStateHolder(
                 exitPortraitToDetail()
             },
             onHomeClick = {
+                isExitingPortraitToHome = true
                 presentationState.setPortraitFullscreen(false)
                 handleTopBarAction(resolveVideoDetailTopBarAction(isHomeButton = true))
             },
@@ -3742,6 +3769,9 @@ internal fun VideoDetailScreenStateHolder(
                 portraitPendingSelectionBvid = updatedBvid
                 portraitSyncSnapshotBvid = updatedBvid
                 portraitSyncSnapshotCid = updatedCid
+                activePlaybackIdentityRef.bvid = updatedBvid
+                activePlaybackIdentityRef.cid = updatedCid
+                onPlaybackIdentityChanged(updatedBvid, updatedCid)
                 if (updatedCoverUrl.isNotBlank()) {
                     pendingInPageSwitchCoverUrl = updatedCoverUrl
                 }
@@ -3781,6 +3811,9 @@ internal fun VideoDetailScreenStateHolder(
                 portraitSyncSnapshotBvid = updatedBvid
                 portraitSyncSnapshotCid = updatedCid
                 portraitSyncSnapshotPositionMs = positionMs.coerceAtLeast(0L)
+                activePlaybackIdentityRef.bvid = updatedBvid
+                activePlaybackIdentityRef.cid = updatedCid
+                onPlaybackIdentityChanged(updatedBvid, updatedCid)
                 pendingMainReloadBvidAfterPortrait = updatedBvid
                 if (updatedCoverUrl.isNotBlank()) {
                     pendingInPageSwitchCoverUrl = updatedCoverUrl
@@ -5443,7 +5476,14 @@ private fun VideoDetailPlaybackMetadataEffect(
     miniPlayerManager: MiniPlayerManager?,
     currentBvid: String,
     coverUrl: String,
+    isPortraitFullscreen: Boolean,
+    useSharedPortraitPlayer: Boolean,
+    portraitSyncSnapshotBvid: String?,
+    portraitSyncSnapshotCid: Long,
 ) {
+    val latestIsPortraitFullscreen by rememberUpdatedState(isPortraitFullscreen)
+    val latestPortraitSnapshotBvid by rememberUpdatedState(portraitSyncSnapshotBvid)
+    val latestPortraitSnapshotCid by rememberUpdatedState(portraitSyncSnapshotCid)
     LaunchedEffect(uiState, isVisible, playerState.player) {
         if (uiState is VideoPlaybackUiState.Success) {
             if (!viewModel.isCurrentPlaybackSnapshot(uiState)) return@LaunchedEffect
@@ -5454,7 +5494,17 @@ private fun VideoDetailPlaybackMetadataEffect(
                 playerState.setApiDimension(dim.width, dim.height, dim.rotate)
             }
 
-            if (miniPlayerManager != null && isVisible) {
+            if (miniPlayerManager != null && isVisible &&
+                com.android.purebilibili.feature.video.ui.pager
+                    .shouldSyncInlineDetailMetadataToMiniPlayer(
+                        isPortraitFullscreen = latestIsPortraitFullscreen,
+                        useSharedPortraitPlayer = useSharedPortraitPlayer,
+                        inlineBvid = currentBvid,
+                        inlineCid = info.cid,
+                        portraitSnapshotBvid = latestPortraitSnapshotBvid,
+                        portraitSnapshotCid = latestPortraitSnapshotCid,
+                    )
+            ) {
                 // Returning to a retained page must reclaim the session even when its BVID
                 // has not changed. Cache deduplication must never gate player ownership.
                 val shouldReclaimSession = shouldReclaimVideoPlaybackSession(

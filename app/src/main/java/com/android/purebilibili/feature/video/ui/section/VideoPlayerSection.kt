@@ -140,7 +140,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import com.android.purebilibili.feature.video.ui.gesture.detectPlayerSpeedHold
 import androidx.compose.foundation.layout.*
 import com.android.purebilibili.feature.video.ui.gesture.PlayerGestureInputSurface
 import androidx.compose.foundation.clickable
@@ -2509,29 +2509,6 @@ private fun Modifier.withVideoPlayerSectionGestures(
         latestOnPortraitFullscreenState = latestOnPortraitFullscreenState,
         latestOnBackState = latestOnBackState,
     )
-    .withPlayerLongPressSpeedGesture(
-        currentPlaybackIdentity = currentPlaybackIdentity,
-        player = player,
-        isScreenLockedState = isScreenLockedState,
-        isBlockedByPanel = isMultiTouchBlockedByPanel,
-        isFullscreen = isFullscreen,
-        isPortraitFullscreen = isPortraitFullscreen,
-        currentAudioQuality = currentAudioQuality,
-        longPressSpeed = longPressSpeed,
-        longPressSpeedLockEnabled = longPressSpeedLockEnabled,
-        longPressSpeedSlideMode = longPressSpeedSlideMode,
-        longPressSpeedLockSensitivity = longPressSpeedLockSensitivity,
-        longPressSlideSession = longPressSlideSession,
-        dragGestureState = dragGestureState,
-        longPressGestureState = longPressGestureState,
-        isMultiTouchActiveState = isMultiTouchActiveState,
-        haptic = haptic,
-        startLongPressSpeedGesture = startLongPressSpeedGesture,
-        finishLongPressSpeedGesture = finishLongPressSpeedGesture,
-        unlockLockedLongPressSpeedFromGesture = unlockLockedLongPressSpeedFromGesture,
-        applyLongPressSpeed = applyLongPressSpeed,
-        lockLongPressSpeed = lockLongPressSpeed,
-    )
     .withPlayerTapGestures(
         currentPlaybackIdentity = currentPlaybackIdentity,
         player = player,
@@ -2558,6 +2535,30 @@ private fun Modifier.withVideoPlayerSectionGestures(
         haptic = haptic,
         seekSceneHaptic = seekSceneHaptic,
         commitExplicitSeek = { commitExplicitSeek(it, false) },
+    )
+    // Main 阶段从内向外分发，倍速需在画面点击消费 down 之前检查控件是否已接管。
+    .withPlayerLongPressSpeedGesture(
+        currentPlaybackIdentity = currentPlaybackIdentity,
+        player = player,
+        isScreenLockedState = isScreenLockedState,
+        isBlockedByPanel = isMultiTouchBlockedByPanel,
+        isFullscreen = isFullscreen,
+        isPortraitFullscreen = isPortraitFullscreen,
+        currentAudioQuality = currentAudioQuality,
+        longPressSpeed = longPressSpeed,
+        longPressSpeedLockEnabled = longPressSpeedLockEnabled,
+        longPressSpeedSlideMode = longPressSpeedSlideMode,
+        longPressSpeedLockSensitivity = longPressSpeedLockSensitivity,
+        longPressSlideSession = longPressSlideSession,
+        dragGestureState = dragGestureState,
+        longPressGestureState = longPressGestureState,
+        isMultiTouchActiveState = isMultiTouchActiveState,
+        haptic = haptic,
+        startLongPressSpeedGesture = startLongPressSpeedGesture,
+        finishLongPressSpeedGesture = finishLongPressSpeedGesture,
+        unlockLockedLongPressSpeedFromGesture = unlockLockedLongPressSpeedFromGesture,
+        applyLongPressSpeed = applyLongPressSpeed,
+        lockLongPressSpeed = lockLongPressSpeed,
     )
     .withPlayerDrawerGesture(
         bvid = bvid,
@@ -4469,9 +4470,9 @@ private fun VideoPlayerDanmakuOverlay(
         suppressOverlayControlsForTransition = state.suppressTransientOverlaysForTransition,
         effectiveSharedSurfaceVisible = effectiveSharedSurfaceVisible,
     )
-    val hdrPresentation = rememberVideoHdrPresentationEffect(
+    val hdrPresentation = com.android.purebilibili.feature.video.playback.policy.rememberVideoHdrPresentationEffect(
         requiresHdrSurface = requiresHdrSurface,
-        controlsVisible = controlsVisible,
+        controlsVisible = { controlsVisible.value },
         shouldShowDanmakuLayer = shouldShowDanmakuLayer,
     )
     val advancedDanmakuList by danmakuManager.advancedDanmakuFlow.collectAsStateWithLifecycle()
@@ -4674,41 +4675,6 @@ internal fun <T> PlayerAutoFullscreenEffect(
         player.addListener(listener)
         onDispose { player.removeListener(listener) }
     }
-}
-
-@Composable
-private fun rememberVideoHdrPresentationEffect(
-    requiresHdrSurface: Boolean,
-    controlsVisible: State<Boolean>,
-    shouldShowDanmakuLayer: Boolean,
-): State<com.android.purebilibili.feature.video.playback.policy.VideoHdrPresentationState> {
-    val hdrPresentation = remember(requiresHdrSurface, controlsVisible, shouldShowDanmakuLayer) {
-        derivedStateOf(structuralEqualityPolicy()) {
-            com.android.purebilibili.feature.video.playback.policy.resolveVideoHdrPresentationState(
-                isHdrContent = requiresHdrSurface,
-                controlsVisible = requiresHdrSurface && controlsVisible.value,
-                danmakuVisible = shouldShowDanmakuLayer,
-            )
-        }
-    }
-    val hdrHostActivity = LocalActivity.current
-    LaunchedEffect(hdrHostActivity, hdrPresentation) {
-        val window = hdrHostActivity?.window ?: return@LaunchedEffect
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-            snapshotFlow { hdrPresentation.value.desiredHdrHeadroom }.collect { headroom ->
-                window.desiredHdrHeadroom = headroom
-            }
-        }
-    }
-    DisposableEffect(hdrHostActivity) {
-        onDispose {
-            val window = hdrHostActivity?.window
-            if (window != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-                window.desiredHdrHeadroom = 0f
-            }
-        }
-    }
-    return hdrPresentation
 }
 
 @Composable
@@ -5733,16 +5699,11 @@ private fun Modifier.withPlayerLongPressSpeedGesture(
         if (isBlockedByPanel || !shouldEnableInlinePlayerGestures(isPortraitFullscreen)) {
             return@pointerInput
         }
-        detectDragGesturesAfterLongPress(
+        detectPlayerSpeedHold(
             onDragStart = { startOffset ->
                 startLongPressSpeedGesture(startOffset)
             },
-            onDragEnd = {
-                finishLongPressSpeedGesture()
-            },
-            onDragCancel = {
-                finishLongPressSpeedGesture()
-            },
+            onFinish = finishLongPressSpeedGesture,
             onDrag = { change, dragAmount ->
                 if (
                     !shouldEnableLongPressSpeedGesture(
@@ -5751,7 +5712,7 @@ private fun Modifier.withPlayerLongPressSpeedGesture(
                     )
                 ) {
                     change.consume()
-                    return@detectDragGesturesAfterLongPress
+                    return@detectPlayerSpeedHold
                 }
                 totalDragDistanceY += dragAmount.y
                 totalDragDistanceX += dragAmount.x
@@ -5781,7 +5742,7 @@ private fun Modifier.withPlayerLongPressSpeedGesture(
                 }
                 if (!longPressSpeedLockEnabled) {
                     change.consume()
-                    return@detectDragGesturesAfterLongPress
+                    return@detectPlayerSpeedHold
                 }
                 val lockZoneHeightPx = longPressSpeedLockSensitivity.lockZoneHeightDp.dp.toPx()
                 val minLockDragDistancePx = longPressSpeedLockSensitivity.minDragDistanceDp.dp.toPx()
@@ -5806,11 +5767,11 @@ private fun Modifier.withPlayerLongPressSpeedGesture(
                 ) {
                     unlockLockedLongPressSpeedFromGesture()
                     change.consume()
-                    return@detectDragGesturesAfterLongPress
+                    return@detectPlayerSpeedHold
                 }
                 if (longPressSpeedLocked) {
                     change.consume()
-                    return@detectDragGesturesAfterLongPress
+                    return@detectPlayerSpeedHold
                 }
                 if (
                     shouldLockLongPressSpeedInTargetZone(
@@ -5929,15 +5890,23 @@ private fun Modifier.withPlayerTapGestures(
                     FullscreenDoubleTapAction.SeekForward -> {
                         seekSceneHaptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
                         val seekMs = seekForwardSeconds * 1000L
+                        val previousPos = player.currentPosition
                         val newPos = resolveRelativeSeekTargetPosition(
-                            currentPositionMs = player.currentPosition,
+                            currentPositionMs = previousPos,
                             deltaMs = seekMs,
                             durationMs = player.duration
                         )
                         commitExplicitSeek(newPos)
+                        val actualSeconds = com.android.purebilibili.feature.video.ui.overlay
+                            .resolveDoubleTapSeekDeltaSeconds(
+                                requestedSeconds = seekForwardSeconds,
+                                previousPositionMs = previousPos,
+                                newPositionMs = newPos,
+                                durationMs = player.duration,
+                            )
                         val feedback = nextFullscreenSeekFeedbackEvent(
                             previousGeneration = seekFeedbackGeneration,
-                            deltaSeconds = seekForwardSeconds
+                            deltaSeconds = actualSeconds
                         )
                         seekFeedbackGeneration = feedback.generation
                         seekFeedbackText = feedback.text
@@ -5956,27 +5925,35 @@ private fun Modifier.withPlayerTapGestures(
                             }
                         }
                         com.android.purebilibili.core.util.Logger.d("VideoPlayerSection") {
-                            "⏩ DoubleTap right: +${seekForwardSeconds}s"
+                            "⏩ DoubleTap right: +${actualSeconds}s"
                         }
                     }
                     FullscreenDoubleTapAction.SeekBackward -> {
                         seekSceneHaptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
                         val seekMs = seekBackwardSeconds * 1000L
+                        val previousPos = player.currentPosition
                         val newPos = resolveRelativeSeekTargetPosition(
-                            currentPositionMs = player.currentPosition,
+                            currentPositionMs = previousPos,
                             deltaMs = -seekMs,
                             durationMs = player.duration
                         )
                         commitExplicitSeek(newPos)
+                        val actualSeconds = com.android.purebilibili.feature.video.ui.overlay
+                            .resolveDoubleTapSeekDeltaSeconds(
+                                requestedSeconds = seekBackwardSeconds,
+                                previousPositionMs = previousPos,
+                                newPositionMs = newPos,
+                                durationMs = player.duration,
+                            )
                         val feedback = nextFullscreenSeekFeedbackEvent(
                             previousGeneration = seekFeedbackGeneration,
-                            deltaSeconds = -seekBackwardSeconds
+                            deltaSeconds = -actualSeconds
                         )
                         seekFeedbackGeneration = feedback.generation
                         seekFeedbackText = feedback.text
                         seekFeedbackVisible = true
                         com.android.purebilibili.core.util.Logger.d("VideoPlayerSection") {
-                            "⏪ DoubleTap left: -${seekBackwardSeconds}s"
+                            "⏪ DoubleTap left: -${actualSeconds}s"
                         }
                     }
                     FullscreenDoubleTapAction.TogglePlayPause -> {
@@ -6932,6 +6909,7 @@ private fun BoxScope.VideoPlayerResumeAndSeekFeedbackOverlays(
         seekFeedbackText = seekFeedbackText,
         uiLayoutPolicy = uiLayoutPolicy,
         modifier = Modifier.align(Alignment.Center),
+        generation = seekFeedbackGeneration,
     )
 }
 

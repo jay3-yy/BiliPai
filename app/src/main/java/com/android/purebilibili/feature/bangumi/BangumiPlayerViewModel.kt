@@ -542,6 +542,7 @@ class BangumiPlayerViewModel : BasePlayerViewModel() {
                         isHevcSupported = MediaUtils.isHevcSupportedForPlayback(NetworkModule.appContext),
                         isAv1Supported = MediaUtils.isAv1SupportedForPlayback(NetworkModule.appContext),
                         isDolbyVisionSupported = MediaUtils.isDolbyVisionSupported(NetworkModule.appContext),
+                        isDolbyVisionCodecSupported = MediaUtils.dolbyVisionCodecPredicate(NetworkModule.appContext),
                     )
                     val cachedAudio = dash.audio.orEmpty().firstOrNull {
                         it.getValidUrl() == cachedState.audioUrl
@@ -1426,6 +1427,7 @@ class BangumiPlayerViewModel : BasePlayerViewModel() {
                         isHevcSupported = MediaUtils.isHevcSupportedForPlayback(NetworkModule.appContext),
                         isAv1Supported = MediaUtils.isAv1SupportedForPlayback(NetworkModule.appContext),
                         isDolbyVisionSupported = MediaUtils.isDolbyVisionSupported(NetworkModule.appContext),
+                        isDolbyVisionCodecSupported = MediaUtils.dolbyVisionCodecPredicate(NetworkModule.appContext),
                     )
                     val audio = audioSelection?.selected?.track
                     val resolvedCdn = resolveBangumiCdnUrls(

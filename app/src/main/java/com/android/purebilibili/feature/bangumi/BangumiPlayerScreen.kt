@@ -951,6 +951,15 @@ fun BangumiPlayerScreen(
             epId = currentEpisodeIdForDebug,
             positionProvider = { exoPlayer.currentPosition }
         )
+        com.android.purebilibili.feature.video.assist.AssistContentContextRegistry.publishBangumiMeta(
+            com.android.purebilibili.feature.video.assist.BangumiAssistMeta(
+                seasonId = seasonId,
+                epId = currentEpisodeIdForDebug,
+                title = nearbyBangumiTitle,
+                coverUrl = nearbyBangumiCover,
+                durationProvider = { exoPlayer.duration.coerceAtLeast(0L) },
+            ),
+        )
         com.android.purebilibili.feature.nearby.NearbyPlaybackBridge.bindBangumi(
             seasonId = seasonId,
             epId = currentEpisodeIdForDebug,
@@ -971,6 +980,10 @@ fun BangumiPlayerScreen(
         )
         onDispose {
             PlaybackHandoffRegistry.clearBangumi(seasonId, currentEpisodeIdForDebug)
+            com.android.purebilibili.feature.video.assist.AssistContentContextRegistry.clearBangumiMeta(
+                seasonId = seasonId,
+                epId = currentEpisodeIdForDebug,
+            )
             com.android.purebilibili.feature.nearby.NearbyPlaybackBridge.unbindBangumi(exoPlayer)
         }
     }

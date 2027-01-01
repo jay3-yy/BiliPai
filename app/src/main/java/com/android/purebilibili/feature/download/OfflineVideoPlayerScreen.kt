@@ -1993,6 +1993,7 @@ fun OfflineVideoPlayerScreen(
                 seekFeedbackText = seekFeedbackText,
                 uiLayoutPolicy = uiLayoutPolicy,
                 modifier = Modifier.align(Alignment.Center),
+                generation = seekFeedbackGeneration,
             )
 
             VideoPlayerJumpAheadChip(

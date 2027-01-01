@@ -343,4 +343,106 @@ class PortraitMainPlayerSyncPolicyTest {
             )
         )
     }
+
+    @Test
+    fun effectivePlaybackIdentity_tracksSwitchedPortraitVideoOnSharedPlayer() {
+        assertEquals(
+            "BV2" to 200L,
+            resolveVideoDetailEffectivePlaybackIdentity(
+                currentBvid = "BV1",
+                currentCid = 100L,
+                isPortraitFullscreen = true,
+                useSharedPortraitPlayer = true,
+                portraitSnapshotBvid = "BV2",
+                portraitSnapshotCid = 200L,
+            )
+        )
+        assertEquals(
+            "BV2" to 0L,
+            resolveVideoDetailEffectivePlaybackIdentity(
+                currentBvid = "BV1",
+                currentCid = 100L,
+                isPortraitFullscreen = true,
+                useSharedPortraitPlayer = true,
+                portraitSnapshotBvid = "BV2",
+                portraitSnapshotCid = 0L,
+            )
+        )
+        assertEquals(
+            "BV1" to 100L,
+            resolveVideoDetailEffectivePlaybackIdentity(
+                currentBvid = "BV1",
+                currentCid = 100L,
+                isPortraitFullscreen = false,
+                useSharedPortraitPlayer = true,
+                portraitSnapshotBvid = "BV2",
+                portraitSnapshotCid = 200L,
+            )
+        )
+    }
+
+    @Test
+    fun inlineDetailMetadataSync_skipsStaleDetailWhenSharedPortraitSwitched() {
+        assertFalse(
+            shouldSyncInlineDetailMetadataToMiniPlayer(
+                isPortraitFullscreen = true,
+                useSharedPortraitPlayer = true,
+                inlineBvid = "BV1",
+                inlineCid = 100L,
+                portraitSnapshotBvid = "BV2",
+                portraitSnapshotCid = 200L,
+            )
+        )
+        assertFalse(
+            shouldSyncInlineDetailMetadataToMiniPlayer(
+                isPortraitFullscreen = true,
+                useSharedPortraitPlayer = true,
+                inlineBvid = "BV1",
+                inlineCid = 100L,
+                portraitSnapshotBvid = "BV1",
+                portraitSnapshotCid = 102L,
+            )
+        )
+        assertTrue(
+            shouldSyncInlineDetailMetadataToMiniPlayer(
+                isPortraitFullscreen = true,
+                useSharedPortraitPlayer = true,
+                inlineBvid = "BV1",
+                inlineCid = 100L,
+                portraitSnapshotBvid = "BV1",
+                portraitSnapshotCid = 100L,
+            )
+        )
+        assertTrue(
+            shouldSyncInlineDetailMetadataToMiniPlayer(
+                isPortraitFullscreen = false,
+                useSharedPortraitPlayer = true,
+                inlineBvid = "BV1",
+                inlineCid = 100L,
+                portraitSnapshotBvid = "BV2",
+                portraitSnapshotCid = 200L,
+            )
+        )
+    }
+
+    @Test
+    fun resolveVideoDetailKeyForPlaybackExit_usesLatestActiveIdentityForRoute() {
+        val routeKey = com.android.purebilibili.navigation3.BiliPaiNavKey.VideoDetail(
+            bvid = "BV1",
+            cid = 100L,
+            openId = 42L,
+        )
+        val resolved = com.android.purebilibili.navigation.resolveVideoDetailKeyForPlaybackExit(
+            videoKey = routeKey,
+            activeIdentities = mapOf(42L to ("BV2" to 200L)),
+        )
+        assertEquals("BV2", resolved.bvid)
+        assertEquals(200L, resolved.cid)
+
+        val unchanged = com.android.purebilibili.navigation.resolveVideoDetailKeyForPlaybackExit(
+            videoKey = routeKey,
+            activeIdentities = mapOf(99L to ("BV3" to 300L)),
+        )
+        assertEquals(routeKey, unchanged)
+    }
 }

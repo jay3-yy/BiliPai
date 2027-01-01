@@ -15,6 +15,9 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -42,13 +45,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
+import com.android.purebilibili.core.ui.adaptive.isStylusSideButtonPressed
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -78,7 +82,7 @@ import com.android.purebilibili.core.ui.AppStatusPillBus
  * 面向平板手写笔（含笔压感动态线宽）与触屏的暂停画面批注弹层：
  * 支持多色圈画、撤销、清空、高清合成保存到相册并可一键带时间戳写入私有笔记。
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun VideoFrameAnnotationSheet(
     draft: VideoPostcardDraft,
@@ -93,6 +97,8 @@ internal fun VideoFrameAnnotationSheet(
     var savedUri by remember(draft.imageUri) { mutableStateOf<Uri?>(null) }
     var activeColorArgb by remember { mutableIntStateOf(defaultAnnotationColorArgb()) }
     var activeWidthRatio by remember { mutableFloatStateOf(0.011f) }
+    var eraserModeEnabled by remember { mutableStateOf(false) }
+    val lastStylusActivityUptimeMs = remember(draft.imageUri) { LongArray(1) }
     val strokes = remember(draft.imageUri) { mutableStateListOf<VideoAnnotationStroke>() }
     val livePoints = remember(draft.imageUri) { mutableStateListOf<NormalizedStrokePoint>() }
 
@@ -194,12 +200,75 @@ internal fun VideoFrameAnnotationSheet(
                                 .fillMaxWidth()
                                 .aspectRatio(imageAspect)
                                 .clip(AppShapes.container(ContainerLevel.Card))
-                                .pointerInput(activeColorArgb, activeWidthRatio, saving) {
+                                .pointerInput(Unit) {
+                                    awaitPointerEventScope {
+                                        while (true) {
+                                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                                            val stylusChange = event.changes.firstOrNull {
+                                                it.type == PointerType.Stylus || it.type == PointerType.Eraser
+                                            }
+                                            if (stylusChange != null) {
+                                                lastStylusActivityUptimeMs[0] = stylusChange.uptimeMillis
+                                            }
+                                        }
+                                    }
+                                }
+                                .pointerInput(activeColorArgb, activeWidthRatio, eraserModeEnabled, saving) {
                                     if (saving) return@pointerInput
                                     awaitEachGesture {
                                         val down = awaitFirstDown(requireUnconsumed = false)
+                                        if (
+                                            shouldIgnoreAnnotationTouchForPalmRejection(
+                                                pointerType = down.type,
+                                                lastStylusActivityUptimeMs = lastStylusActivityUptimeMs[0],
+                                                nowUptimeMs = down.uptimeMillis,
+                                            )
+                                        ) {
+                                            return@awaitEachGesture
+                                        }
+                                        if (down.type == PointerType.Stylus || down.type == PointerType.Eraser) {
+                                            lastStylusActivityUptimeMs[0] = down.uptimeMillis
+                                        }
                                         val w = size.width.toFloat().coerceAtLeast(1f)
                                         val h = size.height.toFloat().coerceAtLeast(1f)
+                                        val initialButtons = currentEvent.buttons
+                                        val eraseGesture = isAnnotationEraserInput(
+                                            pointerType = down.type,
+                                            isStylusSideButtonPressed = isStylusSideButtonPressed(
+                                                pointerType = down.type,
+                                                buttons = initialButtons,
+                                            ),
+                                            eraserModeEnabled = eraserModeEnabled,
+                                        )
+                                        down.consume()
+                                        if (eraseGesture) {
+                                            fun eraseAt(xPx: Float, yPx: Float) {
+                                                val nx = (xPx / w).coerceIn(0f, 1f)
+                                                val ny = (yPx / h).coerceIn(0f, 1f)
+                                                val remaining = eraseStrokesIntersectingPoint(
+                                                    strokes = strokes.toList(),
+                                                    normalizedX = nx,
+                                                    normalizedY = ny,
+                                                )
+                                                if (remaining.size != strokes.size) {
+                                                    strokes.clear()
+                                                    strokes.addAll(remaining)
+                                                    savedUri = null
+                                                }
+                                            }
+                                            eraseAt(down.position.x, down.position.y)
+                                            while (true) {
+                                                val event = awaitPointerEvent()
+                                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                                if (!change.pressed) break
+                                                if (change.type == PointerType.Stylus || change.type == PointerType.Eraser) {
+                                                    lastStylusActivityUptimeMs[0] = change.uptimeMillis
+                                                }
+                                                eraseAt(change.position.x, change.position.y)
+                                                change.consume()
+                                            }
+                                            return@awaitEachGesture
+                                        }
                                         livePoints.clear()
                                         livePoints += NormalizedStrokePoint(
                                             x = (down.position.x / w).coerceIn(0f, 1f),
@@ -207,11 +276,22 @@ internal fun VideoFrameAnnotationSheet(
                                             pressure = down.pressure,
                                         )
                                         savedUri = null
-                                        down.consume()
                                         while (true) {
                                             val event = awaitPointerEvent()
+                                            if (
+                                                down.type == PointerType.Touch &&
+                                                event.changes.any {
+                                                    it.type == PointerType.Stylus || it.type == PointerType.Eraser
+                                                }
+                                            ) {
+                                                livePoints.clear()
+                                                return@awaitEachGesture
+                                            }
                                             val change = event.changes.firstOrNull { it.id == down.id } ?: break
                                             if (!change.pressed) break
+                                            if (change.type == PointerType.Stylus || change.type == PointerType.Eraser) {
+                                                lastStylusActivityUptimeMs[0] = change.uptimeMillis
+                                            }
                                             livePoints += NormalizedStrokePoint(
                                                 x = (change.position.x / w).coerceIn(0f, 1f),
                                                 y = (change.position.y / h).coerceIn(0f, 1f),
@@ -237,56 +317,30 @@ internal fun VideoFrameAnnotationSheet(
                                 modifier = Modifier.fillMaxSize(),
                             )
                             Canvas(modifier = Modifier.fillMaxSize()) {
-                                val minSide = minOf(size.width, size.height).coerceAtLeast(1f)
-                                fun drawStroke(colorArgb: Int, widthRatio: Float, points: List<NormalizedStrokePoint>) {
-                                    if (points.isEmpty()) return
-                                    val avgPressure = points.map { it.pressure }.average().toFloat()
-                                    val strokeWidthPx = (widthRatio * minSide * resolveStylusStrokeWidthScale(avgPressure))
-                                        .coerceIn(2f, minSide * 0.06f)
-                                    val strokeColor = Color(colorArgb)
-                                    if (points.size == 1) {
-                                        drawCircle(
-                                            color = strokeColor,
-                                            radius = strokeWidthPx * 0.5f,
-                                            center = Offset(points[0].x * size.width, points[0].y * size.height),
-                                        )
-                                    } else {
-                                        val path = Path().apply {
-                                            moveTo(points[0].x * size.width, points[0].y * size.height)
-                                            for (i in 1 until points.size) {
-                                                lineTo(points[i].x * size.width, points[i].y * size.height)
-                                            }
-                                        }
-                                        drawPath(
-                                            path = path,
-                                            color = strokeColor,
-                                            style = Stroke(
-                                                width = strokeWidthPx,
-                                                cap = StrokeCap.Round,
-                                                join = StrokeJoin.Round,
-                                            ),
-                                        )
-                                    }
+                                strokes.forEach {
+                                    drawVariablePressureStroke(it.colorArgb, it.widthRatio, it.points)
                                 }
-                                strokes.forEach { drawStroke(it.colorArgb, it.widthRatio, it.points) }
                                 if (livePoints.isNotEmpty()) {
-                                    drawStroke(activeColorArgb, activeWidthRatio, livePoints)
+                                    drawVariablePressureStroke(activeColorArgb, activeWidthRatio, livePoints)
                                 }
                             }
                         }
                     }
                 }
 
-                // 笔色与粗细工具栏
-                Row(
+                // 笔色与粗细工具栏（窄屏/大字自动换行，避免裁切）
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         VIDEO_ANNOTATION_PALETTE.forEach { swatch ->
                             val argb = swatch.toArgb()
-                            val selected = activeColorArgb == argb
+                            val selected = !eraserModeEnabled && activeColorArgb == argb
                             Box(
                                 modifier = Modifier
                                     .size(28.dp)
@@ -297,22 +351,40 @@ internal fun VideoFrameAnnotationSheet(
                                         color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
                                         shape = CircleShape,
                                     )
-                                    .clickable(enabled = !saving) { activeColorArgb = argb },
+                                    .clickable(enabled = !saving) {
+                                        activeColorArgb = argb
+                                        eraserModeEnabled = false
+                                    },
                             )
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                         listOf(stringResource(R.string.w10b_brush_thin) to 0.007f, stringResource(R.string.w10b_brush_medium) to 0.011f, stringResource(R.string.w10b_brush_thick) to 0.018f).forEach { (label, ratio) ->
-                            val selected = kotlin.math.abs(activeWidthRatio - ratio) < 0.001f
+                            val selected = !eraserModeEnabled && kotlin.math.abs(activeWidthRatio - ratio) < 0.001f
                             AppTextButton(
-                                onClick = { activeWidthRatio = ratio },
+                                onClick = {
+                                    activeWidthRatio = ratio
+                                    eraserModeEnabled = false
+                                },
                                 enabled = !saving,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                             ) {
                                 AppText(
                                     text = if (selected) "[$label]" else label,
                                     color = if (selected) MaterialTheme.colorScheme.primary else AppContentColors.secondaryText(),
                                 )
                             }
+                        }
+                        val eraserLabel = stringResource(R.string.w10b_brush_eraser)
+                        AppTextButton(
+                            onClick = { eraserModeEnabled = !eraserModeEnabled },
+                            enabled = !saving,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        ) {
+                            AppText(
+                                text = if (eraserModeEnabled) "[$eraserLabel]" else eraserLabel,
+                                color = if (eraserModeEnabled) MaterialTheme.colorScheme.primary else AppContentColors.secondaryText(),
+                            )
                         }
                     }
                 }
@@ -396,5 +468,46 @@ internal fun VideoFrameAnnotationSheet(
                 }
             }
         }
+    }
+}
+
+private fun DrawScope.drawVariablePressureStroke(
+    colorArgb: Int,
+    widthRatio: Float,
+    points: List<NormalizedStrokePoint>,
+) {
+    if (points.isEmpty()) return
+    val minSide = minOf(size.width, size.height).coerceAtLeast(1f)
+    val strokeColor = Color(colorArgb)
+    if (points.size == 1) {
+        val widthPx = resolveAnnotationSegmentWidthPx(
+            widthRatio = widthRatio,
+            minSidePx = minSide,
+            startPressure = points[0].pressure,
+            endPressure = points[0].pressure,
+        )
+        drawCircle(
+            color = strokeColor,
+            radius = widthPx * 0.5f,
+            center = Offset(points[0].x * size.width, points[0].y * size.height),
+        )
+        return
+    }
+    for (i in 1 until points.size) {
+        val prev = points[i - 1]
+        val curr = points[i]
+        val widthPx = resolveAnnotationSegmentWidthPx(
+            widthRatio = widthRatio,
+            minSidePx = minSide,
+            startPressure = prev.pressure,
+            endPressure = curr.pressure,
+        )
+        drawLine(
+            color = strokeColor,
+            start = Offset(prev.x * size.width, prev.y * size.height),
+            end = Offset(curr.x * size.width, curr.y * size.height),
+            strokeWidth = widthPx,
+            cap = StrokeCap.Round,
+        )
     }
 }

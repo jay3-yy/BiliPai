@@ -63,7 +63,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.isSecondaryPressed
+import com.android.purebilibili.core.ui.adaptive.isSecondaryOrStylusActionPressed
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.focus.focusRequester
@@ -394,6 +394,10 @@ private fun FullscreenPlayerOverlayContent(
     // 拖动 seek 时手指进入顶部角落逃生口时置真，松手即取消本次 seek
     var seekCancelPending by remember { mutableStateOf(false) }
     var swipeExitAccumulatedY by remember { mutableFloatStateOf(0f) }
+    var doubleTapSeekBurst by remember(player) { mutableStateOf<FullscreenDoubleTapSeekBurst?>(null) }
+    LaunchedEffect(screenLocked) {
+        if (screenLocked) doubleTapSeekBurst = null
+    }
     val haptic = com.android.purebilibili.core.ui.rememberAppHapticFeedback(com.android.purebilibili.core.ui.AppHapticScene.PLAYER_GESTURES)
     val seekSceneHaptic = com.android.purebilibili.core.ui.rememberAppHapticFeedback(com.android.purebilibili.core.ui.AppHapticScene.PLAYER_SEEK)
     val seekAdaptiveTickHaptic = com.android.purebilibili.core.ui.rememberVelocityAdaptiveTickHaptic(
@@ -698,6 +702,42 @@ private fun FullscreenPlayerOverlayContent(
         }
     }
 
+    var tripleInFlight by remember { mutableStateOf(false) }
+    val triggerTripleAction: () -> Unit = {
+        val targetAid = miniPlayerManager.currentAid
+        if (!tripleInFlight && !miniPlayerManager.isLiveMode && targetAid > 0L) {
+            tripleInFlight = true
+            scope.launch {
+                try {
+                    com.android.purebilibili.data.repository.ActionRepository.tripleAction(targetAid)
+                        .onSuccess { result ->
+                            if (miniPlayerManager.currentAid != targetAid) return@onSuccess
+                            if (result.likeSuccess || result.coinSuccess || result.favoriteSuccess) {
+                                com.android.purebilibili.core.ui.AppStatusPillBus.success(
+                                    context.getString(R.string.w12_triple_title)
+                                )
+                            } else {
+                                com.android.purebilibili.core.ui.AppStatusPillBus.showOrToast(
+                                    context,
+                                    result.coinMessage ?: context.getString(R.string.w12_triple_title),
+                                )
+                            }
+                        }
+                        .onFailure { error ->
+                            if (error is kotlinx.coroutines.CancellationException) throw error
+                            if (miniPlayerManager.currentAid != targetAid) return@onFailure
+                            com.android.purebilibili.core.ui.AppStatusPillBus.showOrToast(
+                                context,
+                                error.message ?: context.getString(R.string.w12_triple_title),
+                            )
+                        }
+                } finally {
+                    tripleInFlight = false
+                }
+            }
+        }
+    }
+
     // 🎮 小窗展开全屏覆层的手柄场景注册与播放快捷动作订阅
     FullscreenGamepadEffects(
         player = player,
@@ -713,6 +753,7 @@ private fun FullscreenPlayerOverlayContent(
             lastInteractionTime = System.currentTimeMillis()
         },
         closeTopLayerOrExit = closeTopLayerOrExit,
+        onTripleAction = triggerTripleAction,
     )
 
     val keyboardShortcutOverrides =
@@ -732,20 +773,39 @@ private fun FullscreenPlayerOverlayContent(
             .playerKeyboardFocusTarget(rootFocusHandle)
             .onPreviewKeyEvent { event ->
                 val nativeEvent = event.nativeKeyEvent
-                val action = resolveFullscreenKeyboardAction(
-                    key = resolveFullscreenShortcutKey(
-                        keyCode = nativeEvent.keyCode,
-                        modifiers = nativeEvent.metaState,
-                        overrides = keyboardShortcutOverrides,
-                    ),
-                    isKeyDown = event.type == KeyEventType.KeyDown,
-                    hasCommandModifier = event.isCtrlPressed || event.isAltPressed || event.isMetaPressed,
-                    shortcutsEnabled = screenLocked || gesturesEnabled || event.key == Key.Escape,
+                val hasCommandModifier = event.isCtrlPressed || event.isAltPressed || event.isMetaPressed
+                val shortcutKey = resolveFullscreenShortcutKey(
+                    keyCode = nativeEvent.keyCode,
+                    modifiers = nativeEvent.metaState,
+                    overrides = keyboardShortcutOverrides,
                 )
-                if (screenLocked && action != FullscreenKeyboardAction.ToggleLock &&
-                    action != FullscreenKeyboardAction.None
+                val shortcutsEnabled = screenLocked || gesturesEnabled || event.key == Key.Escape
+                if (screenLocked && !hasCommandModifier && shortcutKey != FullscreenShortcutKey.KeyL) {
+                    if (shortcutKey != FullscreenShortcutKey.Other) {
+                        if (event.type == KeyEventType.KeyDown && nativeEvent.repeatCount == 0) {
+                            showControls = true
+                            lastInteractionTime = System.currentTimeMillis()
+                        }
+                        return@onPreviewKeyEvent true
+                    }
+                    return@onPreviewKeyEvent false
+                }
+                val action = resolveFullscreenKeyboardAction(
+                    key = shortcutKey,
+                    isKeyDown = event.type == KeyEventType.KeyDown,
+                    hasCommandModifier = hasCommandModifier,
+                    shortcutsEnabled = shortcutsEnabled,
+                    isScreenLocked = screenLocked,
+                    repeatCount = nativeEvent.repeatCount,
+                )
+                if (
+                    action == FullscreenKeyboardAction.None &&
+                    event.type == KeyEventType.KeyDown &&
+                    nativeEvent.repeatCount > 0 &&
+                    !hasCommandModifier &&
+                    shortcutsEnabled &&
+                    shortcutKey != FullscreenShortcutKey.Other
                 ) {
-                    closeTopLayerOrExit()
                     return@onPreviewKeyEvent true
                 }
                 when (action) {
@@ -756,12 +816,15 @@ private fun FullscreenPlayerOverlayContent(
                         true
                     }
                     FullscreenKeyboardAction.SeekBackward,
-                    FullscreenKeyboardAction.SeekForward -> {
+                    FullscreenKeyboardAction.SeekForward,
+                    FullscreenKeyboardAction.SeekBackwardLong,
+                    FullscreenKeyboardAction.SeekForwardLong -> {
                         val targetPlayer = player ?: return@onPreviewKeyEvent false
-                        val deltaMs = if (action == FullscreenKeyboardAction.SeekBackward) {
-                            -seekBackwardSeconds * 1_000L
-                        } else {
-                            seekForwardSeconds * 1_000L
+                        val deltaMs = when (action) {
+                            FullscreenKeyboardAction.SeekBackward -> -seekBackwardSeconds * 1_000L
+                            FullscreenKeyboardAction.SeekForward -> seekForwardSeconds * 1_000L
+                            FullscreenKeyboardAction.SeekBackwardLong -> -com.android.purebilibili.feature.video.player.KEYBOARD_SEEK_LONG_STEP_MS
+                            FullscreenKeyboardAction.SeekForwardLong -> com.android.purebilibili.feature.video.player.KEYBOARD_SEEK_LONG_STEP_MS
                         }
                         val upperBound = targetPlayer.duration.takeIf { it > 0L } ?: Long.MAX_VALUE
                         val targetPosition = (targetPlayer.currentPosition + deltaMs)
@@ -769,6 +832,43 @@ private fun FullscreenPlayerOverlayContent(
                         pendingGestureSeekPositionMs = targetPosition
                         seekPlayerFromUserAction(targetPlayer, targetPosition)
                         danmakuManager.seekTo(targetPosition)
+                        showControls = true
+                        lastInteractionTime = System.currentTimeMillis()
+                        true
+                    }
+                    is FullscreenKeyboardAction.SeekPercent -> {
+                        val targetPlayer = player ?: return@onPreviewKeyEvent false
+                        val duration = targetPlayer.duration.takeIf { it > 0L } ?: return@onPreviewKeyEvent false
+                        val targetPosition = (duration * action.fraction).toLong().coerceIn(0L, duration)
+                        pendingGestureSeekPositionMs = targetPosition
+                        seekPlayerFromUserAction(targetPlayer, targetPosition)
+                        danmakuManager.seekTo(targetPosition)
+                        showControls = true
+                        lastInteractionTime = System.currentTimeMillis()
+                        true
+                    }
+                    FullscreenKeyboardAction.TripleAction -> {
+                        triggerTripleAction()
+                        true
+                    }
+                    FullscreenKeyboardAction.VolumeUp,
+                    FullscreenKeyboardAction.VolumeDown -> {
+                        audioManager.adjustStreamVolume(
+                            AudioManager.STREAM_MUSIC,
+                            if (action == FullscreenKeyboardAction.VolumeUp) {
+                                AudioManager.ADJUST_RAISE
+                            } else {
+                                AudioManager.ADJUST_LOWER
+                            },
+                            AudioManager.FLAG_SHOW_UI,
+                        )
+                        true
+                    }
+                    FullscreenKeyboardAction.SetSpeedNormal,
+                    FullscreenKeyboardAction.SetSpeedFast -> {
+                        val targetSpeed = if (action == FullscreenKeyboardAction.SetSpeedFast) 2.0f else 1.0f
+                        playbackSpeed = targetSpeed
+                        player?.setPlaybackSpeed(targetSpeed)
                         showControls = true
                         lastInteractionTime = System.currentTimeMillis()
                         true
@@ -791,7 +891,7 @@ private fun FullscreenPlayerOverlayContent(
                         true
                     }
                     FullscreenKeyboardAction.ToggleLock -> {
-                        if (nativeEvent.repeatCount == 0 && gestureMode == FullscreenGestureMode.None) toggleLock()
+                        if (gestureMode == FullscreenGestureMode.None) toggleLock()
                         true
                     }
                     FullscreenKeyboardAction.None -> false
@@ -807,8 +907,12 @@ private fun FullscreenPlayerOverlayContent(
                 awaitPointerEventScope {
                     while (true) {
                         val event = awaitPointerEvent()
-                        if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
-                            val position = event.changes.firstOrNull()?.position ?: continue
+                        val primaryChange = event.changes.firstOrNull()
+                        if (
+                            event.type == PointerEventType.Press &&
+                            isSecondaryOrStylusActionPressed(event.buttons, primaryChange?.type)
+                        ) {
+                            val position = primaryChange?.position ?: continue
                             contextMenuOffset = with(density) {
                                 DpOffset(position.x.toDp(), position.y.toDp())
                             }
@@ -850,16 +954,29 @@ private fun FullscreenPlayerOverlayContent(
                                 FullscreenDoubleTapAction.SeekBackward -> {
                                     seekSceneHaptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
                                     val seekMs = seekBackwardSeconds * 1000L
-                                    val newPos = (p.currentPosition - seekMs).coerceAtLeast(0L)
+                                    val previousPos = p.currentPosition
+                                    val newPos = (previousPos - seekMs).coerceAtLeast(0L)
                                     pendingGestureSeekPositionMs = newPos
                                     seekPlayerFromUserAction(p, newPos)
                                     danmakuManager.seekTo(newPos)
+                                    doubleTapSeekBurst = resolveNextDoubleTapSeekBurst(
+                                        previous = doubleTapSeekBurst,
+                                        forward = false,
+                                        deltaSeconds = resolveDoubleTapSeekDeltaSeconds(
+                                            requestedSeconds = seekBackwardSeconds,
+                                            previousPositionMs = previousPos,
+                                            newPositionMs = newPos,
+                                            durationMs = p.duration,
+                                        ),
+                                        nowMs = android.os.SystemClock.elapsedRealtime(),
+                                    )
                                 }
                                 FullscreenDoubleTapAction.SeekForward -> {
                                     seekSceneHaptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
                                     val seekMs = seekForwardSeconds * 1000L
                                     val durationLimit = p.duration.coerceAtLeast(0L)
-                                    val target = p.currentPosition + seekMs
+                                    val previousPos = p.currentPosition
+                                    val target = previousPos + seekMs
                                     val newPos = if (durationLimit > 0L) {
                                         target.coerceAtMost(durationLimit)
                                     } else {
@@ -868,6 +985,17 @@ private fun FullscreenPlayerOverlayContent(
                                     pendingGestureSeekPositionMs = newPos
                                     seekPlayerFromUserAction(p, newPos)
                                     danmakuManager.seekTo(newPos)
+                                    doubleTapSeekBurst = resolveNextDoubleTapSeekBurst(
+                                        previous = doubleTapSeekBurst,
+                                        forward = true,
+                                        deltaSeconds = resolveDoubleTapSeekDeltaSeconds(
+                                            requestedSeconds = seekForwardSeconds,
+                                            previousPositionMs = previousPos,
+                                            newPositionMs = newPos,
+                                            durationMs = p.duration,
+                                        ),
+                                        nowMs = android.os.SystemClock.elapsedRealtime(),
+                                    )
                                 }
                                 FullscreenDoubleTapAction.TogglePlayPause -> {
                                     haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
@@ -1359,6 +1487,13 @@ private fun FullscreenPlayerOverlayContent(
                 Modifier.matchParentSize()
             },
         ) {
+            if (!screenLocked) {
+                com.android.purebilibili.feature.video.ui.section.PlayerDoubleTapSeekWaveOverlay(
+                    burst = doubleTapSeekBurst,
+                    onFinished = { doubleTapSeekBurst = null },
+                )
+            }
+
             if (gestureMode != FullscreenGestureMode.None &&
                 gestureMode != FullscreenGestureMode.SwipeToExit
             ) {
@@ -2091,6 +2226,7 @@ private fun FullscreenGamepadEffects(
     onPendingSeek: (Long) -> Unit,
     controls: (Boolean) -> Unit,
     closeTopLayerOrExit: () -> Unit,
+    onTripleAction: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -2099,6 +2235,7 @@ private fun FullscreenGamepadEffects(
     var gamepadSavedSpeed by remember(player) { mutableStateOf<Float?>(null) }
     val latestGamepadDanmakuEnabled by rememberUpdatedState(danmakuEnabled)
     val latestGamepadCloseOrExit by rememberUpdatedState(closeTopLayerOrExit)
+    val latestGamepadTripleAction by rememberUpdatedState(onTripleAction)
     DisposableEffect(gamepadSceneToken, player, screenLocked) {
         com.android.purebilibili.core.input.gamepad.GamepadControlEngine.registerScene(
             token = gamepadSceneToken,
@@ -2181,6 +2318,9 @@ private fun FullscreenGamepadEffects(
                             gamepadSavedSpeed = null
                         }
                     }
+                }
+                com.android.purebilibili.core.input.gamepad.GamepadPlayerAction.TripleAction -> {
+                    latestGamepadTripleAction()
                 }
                 else -> Unit
             }

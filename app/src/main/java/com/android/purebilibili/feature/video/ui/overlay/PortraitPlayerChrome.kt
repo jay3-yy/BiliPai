@@ -1,9 +1,12 @@
 package com.android.purebilibili.feature.video.ui.overlay
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import com.android.purebilibili.core.ui.components.appHorizontalScroll as horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -15,13 +18,23 @@ import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -34,6 +47,12 @@ import com.android.purebilibili.feature.video.ui.components.NativeDanmakuToggleB
 import com.android.purebilibili.feature.video.ui.components.PiliPlusDanmakuSendIcon
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.appActionWithFeedback
+
+private val PortraitOverlayTextShadow = Shadow(
+    color = Color.Black.copy(alpha = 0.65f),
+    offset = Offset(0f, 1.5f),
+    blurRadius = 6f,
+)
 
 /** 竖屏全屏的信息区独立于顶部导航；展开状态只属于当前稿件与标题。 */
 @Composable
@@ -57,7 +76,7 @@ internal fun PortraitPlayerMetadata(
 ) {
     var expanded by remember(bvid, title) { mutableStateOf(false) }
     var titleOverflows by remember(bvid, title) { mutableStateOf(false) }
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (authorName.isNotBlank()) {
             PortraitPlayerAuthorRow(
                 authorKey = bvid,
@@ -78,8 +97,10 @@ internal fun PortraitPlayerMetadata(
             AppText(
                 text = title,
                 color = Color.White,
-                fontSize = 14.sp,
+                fontSize = 14.5.sp,
                 lineHeight = 20.sp,
+                fontWeight = FontWeight.Medium,
+                style = TextStyle(shadow = PortraitOverlayTextShadow),
                 maxLines = if (expanded) 6 else 2,
                 overflow = TextOverflow.Ellipsis,
                 tapToCopyEnabled = false,
@@ -93,61 +114,99 @@ internal fun PortraitPlayerMetadata(
                         onClickLabel = titleClickLabel,
                         onClick = { expanded = !expanded },
                     )
-                    .padding(vertical = 4.dp),
+                    .padding(vertical = 2.dp),
             )
         }
+        val glassEnabled = LocalPlayerControlGlassEnabled.current
         listOfNotNull(
             episodeLabel?.let { it to onEpisodeClick },
             collectionLabel?.let { it to onCollectionClick },
         ).forEach { (label, onClick) ->
-            // 玻璃模式保留分组按压反馈。
-            PlayerControlGlassGroup(enabled = LocalPlayerControlGlassEnabled.current) {
-                Row(
+            // 玻璃模式保留分组按压反馈；原生路径使用柔和半透明底板与左侧信息对齐。
+            PlayerControlGlassGroup(enabled = glassEnabled) {
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .clickable(role = Role.Button, onClickLabel = stringResource(R.string.w9v_open_episodes), onClick = appActionWithFeedback(onClick))
-                        .padding(horizontal = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        .heightIn(min = 44.dp)
+                        .clickable(role = Role.Button, onClickLabel = stringResource(R.string.w9v_open_episodes), onClick = appActionWithFeedback(onClick)),
+                    contentAlignment = Alignment.CenterStart,
                 ) {
-                    AppIcon(Icons.Outlined.VideoLibrary, null, tint = Color.White, modifier = Modifier.size(18.dp))
-                    AppText(
-                        text = label,
-                        color = Color.White,
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        tapToCopyEnabled = false,
-                        modifier = Modifier.weight(1f),
-                    )
-                    AppIcon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, stringResource(R.string.w9v_episodes), tint = Color.White, modifier = Modifier.size(18.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (!glassEnabled) {
+                                    Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(Color.Black.copy(alpha = 0.34f))
+                                        .border(0.6.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(8.dp))
+                                } else Modifier,
+                            )
+                            .padding(horizontal = 8.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        AppIcon(Icons.Outlined.VideoLibrary, null, tint = Color.White.copy(alpha = 0.92f), modifier = Modifier.size(16.dp))
+                        AppText(
+                            text = label,
+                            color = Color.White.copy(alpha = 0.94f),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            tapToCopyEnabled = false,
+                            modifier = Modifier.weight(1f),
+                        )
+                        AppIcon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, stringResource(R.string.w9v_episodes), tint = Color.White.copy(alpha = 0.8f), modifier = Modifier.size(16.dp))
+                    }
                 }
             }
         }
         if (expanded || titleOverflows || onOpenDetails != null) {
-            Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 if (expanded || titleOverflows) {
-                    AppText(
-                        text = stringResource(if (expanded) R.string.w9v_portrait_collapse else R.string.w9v_portrait_expand_title),
-                        color = Color.White.copy(alpha = 0.8f),
-                        fontSize = 12.sp,
-                        tapToCopyEnabled = false,
+                    Box(
                         modifier = Modifier
-                            .clickable(role = Role.Button, onClick = { expanded = !expanded })
-                            .padding(vertical = 8.dp),
-                    )
+                            .heightIn(min = 36.dp)
+                            .clickable(role = Role.Button, onClick = { expanded = !expanded }),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        AppText(
+                            text = stringResource(if (expanded) R.string.w9v_portrait_collapse else R.string.w9v_portrait_expand_title),
+                            color = Color.White.copy(alpha = 0.88f),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            style = TextStyle(shadow = PortraitOverlayTextShadow),
+                            tapToCopyEnabled = false,
+                        )
+                    }
                 }
                 if (onOpenDetails != null) {
-                    AppText(
-                        text = stringResource(R.string.w9v_entry_details),
-                        color = Color.White.copy(alpha = 0.8f),
-                        fontSize = 12.sp,
-                        tapToCopyEnabled = false,
+                    Row(
                         modifier = Modifier
-                            .clickable(role = Role.Button, onClick = onOpenDetails)
-                            .padding(vertical = 8.dp),
-                    )
+                            .heightIn(min = 36.dp)
+                            .clickable(role = Role.Button, onClick = onOpenDetails),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        AppText(
+                            text = stringResource(R.string.w9v_entry_details),
+                            color = Color.White.copy(alpha = 0.9f),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            style = TextStyle(shadow = PortraitOverlayTextShadow),
+                            tapToCopyEnabled = false,
+                        )
+                        AppIcon(
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = Color.White.copy(alpha = 0.78f),
+                            modifier = Modifier.size(15.dp),
+                        )
+                    }
                 }
             }
         }
@@ -180,12 +239,14 @@ internal fun PortraitPlaybackControls(
 ) {
     val glass = LocalPlayerControlGlassEnabled.current
     val subtitleActive = subtitleControlState.trackAvailable && subtitleControlState.enabled
+    val toolsScrollState = rememberScrollState()
+    val hasOverflow by remember { derivedStateOf { toolsScrollState.maxValue > 0 } }
     val playback: @Composable () -> Unit = {
         PlayerControlGlassGroup(enabled = glass) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
-                        .width(40.dp)
+                        .width(36.dp)
                         .height(48.dp)
                         .testTag("player_play_pause")
                         .clickable(
@@ -214,7 +275,42 @@ internal fun PortraitPlaybackControls(
     val tools: @Composable () -> Unit = {
         PlayerControlGlassGroup(enabled = glass) {
             Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                modifier = Modifier
+                    .then(
+                        if (hasOverflow) {
+                            Modifier
+                                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                                .drawWithContent {
+                                    drawContent()
+                                    val fadeWidthPx = 16.dp.toPx().coerceAtMost(size.width * 0.25f)
+                                    if (toolsScrollState.canScrollBackward && fadeWidthPx > 0f) {
+                                        drawRect(
+                                            brush = Brush.horizontalGradient(
+                                                colors = listOf(Color.Transparent, Color.Black),
+                                                startX = 0f,
+                                                endX = fadeWidthPx,
+                                            ),
+                                            topLeft = Offset.Zero,
+                                            size = Size(fadeWidthPx, size.height),
+                                            blendMode = BlendMode.DstIn,
+                                        )
+                                    }
+                                    if (toolsScrollState.canScrollForward && fadeWidthPx > 0f) {
+                                        drawRect(
+                                            brush = Brush.horizontalGradient(
+                                                colors = listOf(Color.Black, Color.Transparent),
+                                                startX = size.width - fadeWidthPx,
+                                                endX = size.width,
+                                            ),
+                                            topLeft = Offset(size.width - fadeWidthPx, 0f),
+                                            size = Size(fadeWidthPx, size.height),
+                                            blendMode = BlendMode.DstIn,
+                                        )
+                                    }
+                                }
+                        } else Modifier,
+                    )
+                    .horizontalScroll(toolsScrollState),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (onMuteToggle != null) {
@@ -223,7 +319,7 @@ internal fun PortraitPlaybackControls(
                     AppIconButton(
                         onClick = onMuteToggle,
                         modifier = Modifier
-                            .width(40.dp)
+                            .width(34.dp)
                             .height(48.dp)
                             .testTag("player_mute_toggle")
                             .semantics {
@@ -235,7 +331,7 @@ internal fun PortraitPlaybackControls(
                             contentDescription = muteActionDesc,
                             tint = if (isMuted) com.android.purebilibili.core.ui.AppContentColors.accent()
                                 else Color.White,
-                            modifier = Modifier.size(22.dp),
+                            modifier = Modifier.size(21.dp),
                         )
                     }
                 }
@@ -244,25 +340,26 @@ internal fun PortraitPlaybackControls(
                     onToggle = onDanmakuToggle,
                     activeTint = com.android.purebilibili.core.ui.AppContentColors.accent(),
                     inactiveTint = Color.White.copy(alpha = 0.6f),
+                    iconSize = 21.dp,
                     modifier = Modifier
-                        .width(40.dp)
+                        .width(34.dp)
                         .height(48.dp)
                         .testTag("player_danmaku_toggle"),
                 )
                 AppIconButton(
                     onClick = onSendDanmakuClick,
                     modifier = Modifier
-                        .width(40.dp)
+                        .width(34.dp)
                         .height(48.dp)
                         .testTag("player_send_danmaku"),
                 ) {
-                    PiliPlusDanmakuSendIcon(size = 22.dp, tint = Color.White)
+                    PiliPlusDanmakuSendIcon(size = 21.dp, tint = Color.White)
                 }
                 // 字幕入口常驻；轨道未就绪或不存在时由菜单说明，避免底栏入口忽隐忽现。
                 val subtitleStateDesc = stringResource(if (subtitleActive) R.string.w9v_subtitle_state_on else R.string.w9v_subtitle_state_off)
                 AppIconButton(
                     onClick = onSubtitleClick,
-                    modifier = Modifier.width(40.dp).height(48.dp).then(subtitleModifier).semantics {
+                    modifier = Modifier.width(34.dp).height(48.dp).then(subtitleModifier).semantics {
                         stateDescription = subtitleStateDesc
                     },
                 ) {
@@ -272,7 +369,7 @@ internal fun PortraitPlaybackControls(
                         contentDescription = stringResource(R.string.w9v_entry_subtitles),
                         tint = if (subtitleActive) com.android.purebilibili.core.ui.AppContentColors.accent()
                             else Color.White.copy(alpha = 0.6f),
-                        modifier = Modifier.size(22.dp),
+                        modifier = Modifier.size(21.dp),
                     )
                 }
                 PortraitPlaybackTextAction(
@@ -296,7 +393,7 @@ internal fun PortraitPlaybackControls(
             AppIconButton(
                 onClick = onExitFullscreen,
                 modifier = Modifier
-                    .size(width = 40.dp, height = 48.dp)
+                    .size(width = 36.dp, height = 48.dp)
                     .testTag("player_fullscreen_toggle"),
             ) {
                 AppIcon(
@@ -312,7 +409,7 @@ internal fun PortraitPlaybackControls(
         val exitAction = measurables[2].measure(loose)
         val toolsEnd = constraints.maxWidth - exitAction.width
         val playbackGroup = measurables[0].measure(loose.copy(maxWidth = toolsEnd))
-        val gap = 4.dp.roundToPx()
+        val gap = 2.dp.roundToPx()
         // 退出按钮固定在末端，窄窗口只滚动中间的工具区。
         val toolsGroup = measurables[1].measure(loose.copy(
             maxWidth = (toolsEnd - playbackGroup.width - gap).coerceAtLeast(0),
@@ -339,16 +436,17 @@ private fun PortraitPlaybackTextAction(
     Box(
         modifier = modifier
             .heightIn(min = 48.dp)
-            .widthIn(min = 48.dp)
+            .widthIn(min = 36.dp)
             .clickable(role = Role.Button, onClickLabel = description, onClick = appActionWithFeedback(onClick))
-            .padding(horizontal = 6.dp),
+            .padding(horizontal = 4.dp),
         contentAlignment = Alignment.Center,
     ) {
         AppText(
             text = text,
             color = Color.White,
-            fontSize = 13.sp,
+            fontSize = 12.5.sp,
             fontWeight = FontWeight.Medium,
+            style = TextStyle(fontFeatureSettings = "tnum"),
             maxLines = 1,
             softWrap = false,
             tapToCopyEnabled = false,

@@ -289,6 +289,7 @@ internal fun resolvePortraitPlaybackStreamUrls(
             isHevcSupported = isHevcSupported,
             isAv1Supported = isAv1Supported,
             isDolbyVisionSupported = isDolbyVisionSupported,
+            isDolbyVisionCodecSupported = MediaUtils.dolbyVisionCodecPredicate(),
             preferCodec = preferCodec,
             secondPreferCodec = secondPreferCodec,
         )

@@ -1,7 +1,11 @@
 package com.android.purebilibili.feature.video
 
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import com.android.purebilibili.feature.video.ui.gesture.detectPlayerSpeedHold
 import androidx.compose.foundation.clickable
+import com.android.purebilibili.feature.video.ui.overlay.piliHeaderLikeGesture
+import com.android.purebilibili.feature.video.ui.overlay.rememberPiliHeaderTriplePressState
+import com.android.purebilibili.feature.video.ui.overlay.PILI_HEADER_TRIPLE_DELAY_MILLIS
+import com.android.purebilibili.feature.video.ui.overlay.PILI_HEADER_TRIPLE_HOLD_MILLIS
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -48,6 +52,7 @@ class PlayerTapGesturesUiRegressionTest {
     private var playbackSpeed = 1f
     private var longPressStarts = 0
 
+    private var triples = 0
     private var overlayButtonClicks = 0
     private var nativeTouches = 0
 
@@ -65,17 +70,6 @@ class PlayerTapGesturesUiRegressionTest {
                     .size(300.dp, 180.dp)
                     .testTag("player-tap-surface")
                     .pointerInput(Unit) {
-                        detectDragGesturesAfterLongPress(
-                            onDragStart = {
-                                playbackSpeed = 2f
-                                longPressStarts += 1
-                            },
-                            onDragEnd = { playbackSpeed = 1f },
-                            onDragCancel = { playbackSpeed = 1f },
-                            onDrag = { change, _ -> change.consume() }
-                        )
-                    }
-                    .pointerInput(Unit) {
                         detectPlayerTapGestures(
                             doubleTapSlopPx = doubleTapSlopPx,
                             captureSingleTap = captureSingleTap,
@@ -87,6 +81,16 @@ class PlayerTapGesturesUiRegressionTest {
                                 doubleTaps += it
                                 paused = !paused
                             }
+                        )
+                    }
+                    .pointerInput(Unit) {
+                        detectPlayerSpeedHold(
+                            onDragStart = {
+                                playbackSpeed = 2f
+                                longPressStarts += 1
+                            },
+                            onFinish = { playbackSpeed = 1f },
+                            onDrag = { change, _ -> change.consume() }
                         )
                     }
             ) {
@@ -107,6 +111,19 @@ class PlayerTapGesturesUiRegressionTest {
                                 .size(48.dp)
                                 .testTag("player-overlay-button")
                                 .clickable { overlayButtonClicks += 1 },
+                        )
+                        Box(
+                            Modifier.align(Alignment.TopEnd)
+                                .size(48.dp)
+                                .testTag("player-like-button")
+                                .then(
+                                    piliHeaderLikeGesture(
+                                        state = rememberPiliHeaderTriplePressState(),
+                                        hasTriple = false,
+                                        onLike = { overlayButtonClicks += 1 },
+                                        onTriple = { triples += 1 },
+                                    )
+                                ),
                         )
                     }
                 }
@@ -177,6 +194,27 @@ class PlayerTapGesturesUiRegressionTest {
             assertEquals(1, taps.size)
             assertEquals(1, doubleTaps.size)
             assertEquals(0, nativeTouches)
+        }
+    }
+
+    @Test
+    fun holdingLike_triplesOnceWithoutStartingPlaybackSpeed() {
+        setPlayerSurface(nativeRenderer = true, initiallyVisibleControls = true)
+        val like = rule.onNodeWithTag("player-like-button")
+        val holdMillis = maxOf(
+            viewConfiguration.longPressTimeoutMillis,
+            PILI_HEADER_TRIPLE_DELAY_MILLIS + PILI_HEADER_TRIPLE_HOLD_MILLIS,
+        ) + 150L
+        like.performTouchInput { down(center) }
+        rule.mainClock.advanceTimeBy(holdMillis)
+        like.performTouchInput { up() }
+        finishTapWindow()
+        rule.runOnIdle {
+            assertEquals(1, triples)
+            assertEquals(0, overlayButtonClicks)
+            assertEquals(0, longPressStarts)
+            assertTrue(taps.isEmpty())
+            assertTrue(doubleTaps.isEmpty())
         }
     }
 
