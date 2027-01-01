@@ -35,6 +35,24 @@ class SettingsDescriptionSearchTest {
     }
 
     @Test
+    fun playbackExitSearchMatchesCurrentTwoScenarioOptionsWithoutLegacyDuplicate() {
+        listOf("离开播放页（应用内）", "离开播放页后停止", "离开播放页后的方式", "应用内小窗").forEach { query ->
+            val results = resolveSettingsSearchResults(query, Int.MAX_VALUE)
+            assertTrue(results.none { it.settingId == "playback.mini_player_mode" }, "unexpected legacy item for $query")
+            val exitItem = results.first { it.settingId == "playback.stop_playback_on_exit" }
+            assertEquals("离开播放页（应用内）", exitItem.title)
+            assertTrue(exitItem.subtitle.contains("返回应用内其他页面时收起为悬浮小窗继续播放"))
+        }
+        listOf("切到后台或锁屏", "后台播放", "系统画中画").forEach { query ->
+            val results = resolveSettingsSearchResults(query, Int.MAX_VALUE)
+            assertTrue(results.none { it.settingId == "playback.mini_player_mode" }, "unexpected legacy item for $query")
+            val bgItem = results.first { it.settingId == "playback.background_playback_enabled" }
+            assertEquals("切到后台或锁屏", bgItem.title)
+            assertTrue(bgItem.subtitle.contains("自动进入系统画中画"))
+        }
+    }
+
+    @Test
     fun navigationRequestKeepsSearchQueryAndSettingIdentity() {
         SettingsSearchFocusController.submit(SettingsSearchTarget.PLAYBACK, SettingsSearchFocusIds.PLAYBACK_DECODER, "playback.hw_decode", query = " 绿屏 ")
         try {

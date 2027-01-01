@@ -20,6 +20,12 @@ private fun dynamicDescriptions() = mapOf(
     "navigation.visibility_mode" to SettingsManager.BottomBarVisibilityMode.entries.joinToString("；") { it.description },
     "notification.enabled" to localizedString(R.string.w16a_ddesc_bg_msg, "应用关闭后定期检查新消息；未登录时不检查。请先开启通知权限；系统通知或通知渠道已关闭"),
     "playback.video_codec_preference" to localizedString(R.string.w16a_ddesc_codec, "兼容设备最多，其他编码无法播放时优先尝试；画质与流量更平衡，多数新设备推荐；更节省流量，但需要较新的设备支持"),
+    "playback.stop_playback_on_exit" to InAppExitBehavior.entries.joinToString("；") {
+        localizedString(it.descriptionRes, it.description)
+    },
+    "playback.background_playback_enabled" to AppBackgroundBehavior.entries.joinToString("；") {
+        localizedString(it.descriptionRes, it.description)
+    },
     "playback.video_second_codec_preference" to localizedString(R.string.w16a_ddesc_codec, "兼容设备最多，其他编码无法播放时优先尝试；画质与流量更平衡，多数新设备推荐；更节省流量，但需要较新的设备支持"),
     "playback.data_saver_mode" to SettingsManager.DataSaverMode.entries.joinToString("；") { it.description },
     "playback.subtitle_auto_preference" to localizedString(R.string.w16a_ddesc_sub, "默认关闭字幕；自动开启可用字幕；自动启用一条非 AI 字幕；静音时可自动启用 AI 字幕；只开启中文字幕（含 AI 中文），没有中文字幕时不开启"),

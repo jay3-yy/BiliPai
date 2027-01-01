@@ -958,6 +958,66 @@ class VideoLoadRequestPolicyTest {
     }
 
     @Test
+    fun `matches unknown request cid only when explicitly reusing active mini player for same media`() {
+        assertTrue(
+            shouldTreatAsSamePlaybackRequest(
+                requestBvid = "BV1dynamic",
+                requestCid = 0L,
+                currentBvid = "",
+                currentCid = 0L,
+                uiBvid = "BV1dynamic",
+                uiCid = 9988L,
+                miniPlayerBvid = "BV1dynamic",
+                miniPlayerCid = 9988L,
+                miniPlayerActive = true,
+                allowUnknownCidForActiveMiniPlayer = true,
+            )
+        )
+        assertFalse(
+            shouldTreatAsSamePlaybackRequest(
+                requestBvid = "BV1dynamic",
+                requestCid = 0L,
+                currentBvid = "BV1dynamic",
+                currentCid = 1122L,
+                uiBvid = null,
+                uiCid = 0L,
+                miniPlayerBvid = "BV1dynamic",
+                miniPlayerCid = 9988L,
+                miniPlayerActive = true,
+                allowUnknownCidForActiveMiniPlayer = true,
+            )
+        )
+        assertFalse(
+            shouldTreatAsSamePlaybackRequest(
+                requestBvid = "BV1dynamic",
+                requestCid = 0L,
+                currentBvid = "",
+                currentCid = 0L,
+                uiBvid = "BV1dynamic",
+                uiCid = 9988L,
+                miniPlayerBvid = "BV1dynamic",
+                miniPlayerCid = 9988L,
+                miniPlayerActive = false,
+                allowUnknownCidForActiveMiniPlayer = true,
+            )
+        )
+        assertFalse(
+            shouldTreatAsSamePlaybackRequest(
+                requestBvid = "BV1dynamic",
+                requestCid = 0L,
+                currentBvid = "BV1dynamic",
+                currentCid = 9988L,
+                uiBvid = null,
+                uiCid = 0L,
+                miniPlayerBvid = "BV1dynamic",
+                miniPlayerCid = 9988L,
+                miniPlayerActive = true,
+                allowUnknownCidForActiveMiniPlayer = false,
+            )
+        )
+    }
+
+    @Test
     fun `clearSubtitleFields removes all subtitle data from success state`() {
         val state = VideoPlaybackUiState.Success(
             info = com.android.purebilibili.data.model.response.ViewInfo(

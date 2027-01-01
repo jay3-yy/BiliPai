@@ -592,7 +592,7 @@ internal fun VerticalPhoneDock(
         fun searchVisibility(): Float = if (searchEnabled) {
             resolveLinkedDockDetachedSearchAlpha(audioCollapseProgress(), searchFieldProgress(), inlineSearch)
         } else 0f
-        fun searchDiameter(): Dp = (if (useDirectHomeSearch) anchorSize else currentDockWidth())
+        fun searchDiameter(): Dp = currentDockWidth()
             .coerceAtMost(availableControlsHeight)
         fun searchReservation(): Dp = ((searchDiameter() + searchGap) * searchVisibility())
             .coerceAtMost(availableControlsHeight)
@@ -866,11 +866,6 @@ internal fun VerticalPhoneDock(
                 modifier = Modifier
                     .align(edgeAlignment)
                     .then(dragShift)
-                    .absoluteOffset {
-                        val inset = if (useDirectHomeSearch) (currentDockWidth() - searchDiameter()) / 2
-                        else 0.dp
-                        IntOffset(direction * inset.roundToPx(), 0)
-                    }
                     .layout { measurable, constraints ->
                         val diameter = searchDiameter()
                         val width = searchWidth().roundToPx().coerceAtMost(constraints.maxWidth)

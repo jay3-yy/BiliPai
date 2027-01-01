@@ -3213,7 +3213,8 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
             uiCid = currentSuccess?.info?.cid ?: 0L,
             miniPlayerBvid = miniPlayerManager?.currentBvid,
             miniPlayerCid = miniPlayerManager?.currentCid ?: 0L,
-            miniPlayerActive = miniPlayerManager?.isActive == true
+            miniPlayerActive = miniPlayerManager?.isActive == true,
+            allowUnknownCidForActiveMiniPlayer = player != null && miniPlayerManager?.player === player,
         )
         Logger.d(
             "PlayerVM",

@@ -1028,9 +1028,20 @@ internal fun shouldTreatAsSamePlaybackRequest(
     uiCid: Long,
     miniPlayerBvid: String?,
     miniPlayerCid: Long,
-    miniPlayerActive: Boolean
+    miniPlayerActive: Boolean,
+    allowUnknownCidForActiveMiniPlayer: Boolean = false,
 ): Boolean {
-    if (requestCid <= 0L) return false
+    if (requestCid <= 0L) {
+        if (!allowUnknownCidForActiveMiniPlayer) return false
+        return miniPlayerActive &&
+            !miniPlayerBvid.isNullOrBlank() &&
+            miniPlayerBvid == requestBvid &&
+            miniPlayerCid > 0L &&
+            (currentBvid.isBlank() || currentBvid == requestBvid) &&
+            (currentCid <= 0L || currentCid == miniPlayerCid) &&
+            (uiBvid.isNullOrBlank() || uiBvid == requestBvid) &&
+            (uiCid <= 0L || uiCid == miniPlayerCid)
+    }
 
     val effectiveBvid = currentBvid.takeIf { it.isNotBlank() }
         ?: uiBvid?.takeIf { it.isNotBlank() }
