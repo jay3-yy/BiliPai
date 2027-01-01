@@ -45,7 +45,7 @@ internal class MonoDownmixAudioSink(
             val remaining = buffer.remaining()
             if (!enabled() || remaining == 0 || currentFormat == null ||
                 currentFormat.sampleMimeType != MimeTypes.AUDIO_RAW ||
-                currentFormat.channelCount != 2 ||
+                currentFormat.channelCount < 2 ||
                 (currentFormat.pcmEncoding != C.ENCODING_PCM_16BIT &&
                     currentFormat.pcmEncoding != C.ENCODING_PCM_FLOAT)
             ) {
@@ -58,7 +58,14 @@ internal class MonoDownmixAudioSink(
                 mixingActiveBuffer = true
                 activeSourceStartPosition = buffer.position()
                 ensureScratchCapacity(remaining)
-                mixStereoToMono(buffer, activeSourceStartPosition, remaining, currentFormat.pcmEncoding, scratchBuffer)
+                mixChannelsToMono(
+                    source = buffer,
+                    sourceStartPosition = activeSourceStartPosition,
+                    sizeBytes = remaining,
+                    channelCount = currentFormat.channelCount,
+                    pcmEncoding = currentFormat.pcmEncoding,
+                    target = scratchBuffer,
+                )
                 scratchBuffer.position(0)
                 scratchBuffer.limit(remaining)
             }
@@ -105,24 +112,42 @@ internal class MonoDownmixAudioSink(
         }
     }
 
-    private fun mixStereoToMono(
+    private fun mixChannelsToMono(
         source: ByteBuffer,
         sourceStartPosition: Int,
         sizeBytes: Int,
+        channelCount: Int,
         pcmEncoding: Int,
         target: ByteBuffer,
     ) {
         when (pcmEncoding) {
             C.ENCODING_PCM_16BIT -> {
-                val alignedBytes = sizeBytes - (sizeBytes % 4)
+                val frameBytes = channelCount * 2
+                val alignedBytes = sizeBytes - (sizeBytes % frameBytes)
                 var offset = 0
-                while (offset < alignedBytes) {
-                    val left = source.getShort(sourceStartPosition + offset).toInt()
-                    val right = source.getShort(sourceStartPosition + offset + 2).toInt()
-                    val mono = ((left + right) / 2).toShort()
-                    target.putShort(offset, mono)
-                    target.putShort(offset + 2, mono)
-                    offset += 4
+                if (channelCount == 2) {
+                    while (offset < alignedBytes) {
+                        val left = source.getShort(sourceStartPosition + offset).toInt()
+                        val right = source.getShort(sourceStartPosition + offset + 2).toInt()
+                        val mono = ((left + right) / 2).toShort()
+                        target.putShort(offset, mono)
+                        target.putShort(offset + 2, mono)
+                        offset += 4
+                    }
+                } else {
+                    while (offset < alignedBytes) {
+                        var sum = 0
+                        for (ch in 0 until channelCount) {
+                            sum += source.getShort(sourceStartPosition + offset + ch * 2).toInt()
+                        }
+                        val mono = (sum / channelCount)
+                            .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+                            .toShort()
+                        for (ch in 0 until channelCount) {
+                            target.putShort(offset + ch * 2, mono)
+                        }
+                        offset += frameBytes
+                    }
                 }
                 while (offset < sizeBytes) {
                     target.put(offset, source.get(sourceStartPosition + offset))
@@ -130,15 +155,31 @@ internal class MonoDownmixAudioSink(
                 }
             }
             C.ENCODING_PCM_FLOAT -> {
-                val alignedBytes = sizeBytes - (sizeBytes % 8)
+                val frameBytes = channelCount * 4
+                val alignedBytes = sizeBytes - (sizeBytes % frameBytes)
                 var offset = 0
-                while (offset < alignedBytes) {
-                    val left = source.getFloat(sourceStartPosition + offset)
-                    val right = source.getFloat(sourceStartPosition + offset + 4)
-                    val mono = (left + right) * 0.5f
-                    target.putFloat(offset, mono)
-                    target.putFloat(offset + 4, mono)
-                    offset += 8
+                if (channelCount == 2) {
+                    while (offset < alignedBytes) {
+                        val left = source.getFloat(sourceStartPosition + offset)
+                        val right = source.getFloat(sourceStartPosition + offset + 4)
+                        val mono = (left + right) * 0.5f
+                        target.putFloat(offset, mono)
+                        target.putFloat(offset + 4, mono)
+                        offset += 8
+                    }
+                } else {
+                    val invChannels = 1f / channelCount.toFloat()
+                    while (offset < alignedBytes) {
+                        var sum = 0f
+                        for (ch in 0 until channelCount) {
+                            sum += source.getFloat(sourceStartPosition + offset + ch * 4)
+                        }
+                        val mono = sum * invChannels
+                        for (ch in 0 until channelCount) {
+                            target.putFloat(offset + ch * 4, mono)
+                        }
+                        offset += frameBytes
+                    }
                 }
                 while (offset < sizeBytes) {
                     target.put(offset, source.get(sourceStartPosition + offset))

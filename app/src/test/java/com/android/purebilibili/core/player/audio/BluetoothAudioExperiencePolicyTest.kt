@@ -172,6 +172,26 @@ class BluetoothAudioExperiencePolicyTest {
     }
 
     @Test
+    fun placeholderAddressesFallBackToProductNameInsteadOfColliding() {
+        val airPods = AudioOutputDeviceInfo(
+            kind = AudioOutputRouteKind.BLUETOOTH_A2DP,
+            productName = "AirPods Pro",
+            address = "00:00:00:00:00:00",
+        )
+        val sony = AudioOutputDeviceInfo(
+            kind = AudioOutputRouteKind.BLUETOOTH_A2DP,
+            productName = "WH-1000XM5",
+            address = "02:00:00:00:00:00",
+        )
+        assertFalse(isUsableDeviceAddress("00:00:00:00:00:00"))
+        assertFalse(isUsableDeviceAddress("02:00:00:00:00:00"))
+        assertTrue(isUsableDeviceAddress("AA:BB:CC:DD:EE:FF"))
+        assertEquals("bt_airpods_pro", airPods.profileStorageKey())
+        assertEquals("bt_wh_1000xm5", sony.profileStorageKey())
+        assertNotEquals(airPods.profileStorageKey(), sony.profileStorageKey())
+    }
+
+    @Test
     fun avSyncOffsetAdjustsVideoSchedulingInBothDirections() {
         assertEquals(850_000L, adjustVideoPresentationPositionUs(1_000_000L, -150))
         assertEquals(1_100_000L, adjustVideoPresentationPositionUs(1_000_000L, 100))
@@ -216,5 +236,85 @@ class BluetoothAudioExperiencePolicyTest {
                 headphoneHiResPolicyEnabled = false,
             ),
         )
+    }
+
+    @Test
+    fun mediaButtonSeekTrackerPairsDownAndUpAndIgnoresRepeats() {
+        val tracker = BluetoothMediaButtonSeekTracker()
+
+        assertEquals(
+            BluetoothMediaButtonDecision.CONSUME_AND_SEEK,
+            tracker.onKeyEvent(
+                keyCode = android.view.KeyEvent.KEYCODE_MEDIA_NEXT,
+                action = android.view.KeyEvent.ACTION_DOWN,
+                repeatCount = 0,
+                isSeekNavigation = true,
+            ),
+        )
+        assertEquals(
+            BluetoothMediaButtonDecision.CONSUME_ONLY,
+            tracker.onKeyEvent(
+                keyCode = android.view.KeyEvent.KEYCODE_MEDIA_NEXT,
+                action = android.view.KeyEvent.ACTION_DOWN,
+                repeatCount = 1,
+                isSeekNavigation = true,
+            ),
+        )
+        // Even if policy flipped mid-press, paired ACTION_UP is still consumed.
+        assertEquals(
+            BluetoothMediaButtonDecision.CONSUME_ONLY,
+            tracker.onKeyEvent(
+                keyCode = android.view.KeyEvent.KEYCODE_MEDIA_NEXT,
+                action = android.view.KeyEvent.ACTION_UP,
+                repeatCount = 0,
+                isSeekNavigation = false,
+            ),
+        )
+        // Subsequent non-seek press passes straight through.
+        assertEquals(
+            BluetoothMediaButtonDecision.PASS_THROUGH,
+            tracker.onKeyEvent(
+                keyCode = android.view.KeyEvent.KEYCODE_MEDIA_NEXT,
+                action = android.view.KeyEvent.ACTION_DOWN,
+                repeatCount = 0,
+                isSeekNavigation = false,
+            ),
+        )
+        assertEquals(
+            BluetoothMediaButtonDecision.PASS_THROUGH,
+            tracker.onKeyEvent(
+                keyCode = android.view.KeyEvent.KEYCODE_MEDIA_NEXT,
+                action = android.view.KeyEvent.ACTION_UP,
+                repeatCount = 0,
+                isSeekNavigation = false,
+            ),
+        )
+    }
+
+    @Test
+    fun preferredMediaRoutePicksHeadphoneOverSpeakerWhenMultipleRoutesReported() {
+        val speaker = AudioOutputDeviceInfo.SPEAKER
+        val leAudio = AudioOutputDeviceInfo(AudioOutputRouteKind.BLUETOOTH_LE_AUDIO, "Galaxy Buds")
+        val a2dp = AudioOutputDeviceInfo(AudioOutputRouteKind.BLUETOOTH_A2DP, "AirPods Pro")
+
+        assertEquals(AudioOutputDeviceInfo.UNKNOWN, selectPreferredMediaRouteDevice(emptyList()))
+        assertEquals(a2dp, selectPreferredMediaRouteDevice(listOf(a2dp)))
+        assertEquals(leAudio, selectPreferredMediaRouteDevice(listOf(speaker, leAudio, a2dp)))
+        assertEquals(a2dp, selectPreferredMediaRouteDevice(listOf(speaker, a2dp)))
+    }
+
+    @Test
+    fun bluetoothSpeakerWithoutAddressFallsBackToProductNameOrDefaultKey() {
+        val namedSpeaker = AudioOutputDeviceInfo(
+            kind = AudioOutputRouteKind.BLUETOOTH_SPEAKER,
+            productName = "JBL Flip 6",
+            address = "00:00:00:00:00:00",
+        )
+        val unnamedSpeaker = AudioOutputDeviceInfo(
+            kind = AudioOutputRouteKind.BLUETOOTH_SPEAKER,
+            productName = "",
+        )
+        assertEquals("bt_jbl_flip_6", namedSpeaker.profileStorageKey())
+        assertEquals("bt_speaker", unnamedSpeaker.profileStorageKey())
     }
 }

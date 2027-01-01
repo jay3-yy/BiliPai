@@ -4,6 +4,12 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 
 class SleepTimerFadePolicyTest {
 
@@ -114,5 +120,94 @@ class SleepTimerFadePolicyTest {
                 )
             )
         )
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `awaitSleepTimerFadeWindowMs wakes immediately when fade is enabled or extended mid-countdown`() = runTest {
+        val configFlow = MutableStateFlow(SleepTimerFadeConfig(fadeEnabled = false, fadeDurationSec = 12))
+        val enteredFadeWindows = mutableListOf<Long>()
+        val result = async {
+            awaitSleepTimerFadeWindowMs(
+                deadlineMs = 60_000L,
+                initialConfig = configFlow.value,
+                configChanges = configFlow,
+                nowElapsedMs = { testScheduler.currentTime },
+                onEnterFade = { enteredFadeWindows.add(it) },
+            )
+        }
+
+        // t=20s: remaining=40s, enable 30s fade -> should wait until t=30s (10s later)
+        advanceTimeBy(20_000L)
+        runCurrent()
+        assertFalse(result.isCompleted)
+        configFlow.value = SleepTimerFadeConfig(fadeEnabled = true, fadeDurationSec = 30)
+        runCurrent()
+        assertFalse(result.isCompleted)
+
+        // t=25s: remaining=35s, extend to 40s fade -> remaining < fade, enter fade immediately with 35s
+        advanceTimeBy(5_000L)
+        runCurrent()
+        configFlow.value = SleepTimerFadeConfig(fadeEnabled = true, fadeDurationSec = 40)
+        runCurrent()
+        assertTrue(result.isCompleted)
+        assertEquals(35_000L, result.await())
+        assertEquals(listOf(35_000L), enteredFadeWindows)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `awaitSleepTimerFadeWindowMs postpones fade when disabled or shortened mid-countdown`() = runTest {
+        val configFlow = MutableStateFlow(SleepTimerFadeConfig(fadeEnabled = true, fadeDurationSec = 30))
+        val result = async {
+            awaitSleepTimerFadeWindowMs(
+                deadlineMs = 60_000L,
+                initialConfig = configFlow.value,
+                configChanges = configFlow,
+                nowElapsedMs = { testScheduler.currentTime },
+            )
+        }
+
+        // t=10s: remaining=50s, shorten fade from 30s to 10s -> should wait until t=50s
+        advanceTimeBy(10_000L)
+        runCurrent()
+        configFlow.value = SleepTimerFadeConfig(fadeEnabled = true, fadeDurationSec = 10)
+        runCurrent()
+
+        // t=30s (original fade start): must NOT have returned
+        advanceTimeBy(20_000L)
+        runCurrent()
+        assertFalse(result.isCompleted)
+
+        // t=50s: remaining=10s -> returns 10s fade window
+        advanceTimeBy(20_000L)
+        runCurrent()
+        assertTrue(result.isCompleted)
+        assertEquals(10_000L, result.await())
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `awaitSleepTimerFadeWindowMs returns zero without entering fade when disabled`() = runTest {
+        val configFlow = MutableStateFlow(SleepTimerFadeConfig(fadeEnabled = false, fadeDurationSec = 20))
+        var entered = false
+        val result = async {
+            awaitSleepTimerFadeWindowMs(
+                deadlineMs = 15_000L,
+                initialConfig = configFlow.value,
+                configChanges = configFlow,
+                nowElapsedMs = { testScheduler.currentTime },
+                onEnterFade = { entered = true },
+            )
+        }
+
+        advanceTimeBy(14_999L)
+        runCurrent()
+        assertFalse(result.isCompleted)
+        advanceTimeBy(1L)
+        runCurrent()
+        assertTrue(result.isCompleted)
+        assertEquals(0L, result.await())
+        assertFalse(entered)
     }
 }

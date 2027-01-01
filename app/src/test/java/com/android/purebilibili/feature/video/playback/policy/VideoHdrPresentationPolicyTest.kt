@@ -53,5 +53,42 @@ class VideoHdrPresentationPolicyTest {
         )
         assertEquals(0f, pureCinema.desiredHdrHeadroom, 0.001f)
         assertEquals(1f, pureCinema.danmakuBrightnessFactor, 0.001f)
+
+        val controlsAndDanmaku = resolveVideoHdrPresentationState(
+            isHdrContent = true,
+            controlsVisible = true,
+            danmakuVisible = true,
+        )
+        assertEquals(1.6f, controlsAndDanmaku.desiredHdrHeadroom, 0.001f)
+        assertEquals(0.78f, controlsAndDanmaku.danmakuBrightnessFactor, 0.001f)
+
+        val controlsOnly = resolveVideoHdrPresentationState(
+            isHdrContent = true,
+            controlsVisible = true,
+            danmakuVisible = false,
+        )
+        assertEquals(1.8f, controlsOnly.desiredHdrHeadroom, 0.001f)
+        assertEquals(1f, controlsOnly.danmakuBrightnessFactor, 0.001f)
+    }
+
+    @Test
+    fun staleOwnerReleaseDoesNotClearNewActivePageHeadroom() {
+        val coordinator = WindowHdrHeadroomCoordinator<Any>()
+        val window = Any()
+        val oldPage = Any()
+        val newPage = Any()
+        var appliedHeadroom = 0f
+
+        coordinator.apply(window, oldPage, 1.6f) { _, value -> appliedHeadroom = value }
+        assertEquals(1.6f, appliedHeadroom, 0.001f)
+
+        // 新页面先接管窗口 headroom，随后旧页面 onDispose 释放：不得把新页面 headroom 清零
+        coordinator.apply(window, newPage, 2.5f) { _, value -> appliedHeadroom = value }
+        coordinator.release(window, oldPage) { _, value -> appliedHeadroom = value }
+        assertEquals(2.5f, appliedHeadroom, 0.001f)
+
+        // 新页面自身退出时正常恢复 0f
+        coordinator.release(window, newPage) { _, value -> appliedHeadroom = value }
+        assertEquals(0f, appliedHeadroom, 0.001f)
     }
 }

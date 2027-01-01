@@ -365,6 +365,18 @@ class PureApplication :
             return
         }
 
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            override fun onActivityResumed(activity: android.app.Activity) {
+                com.android.purebilibili.core.util.MediaUtils.updateActiveDisplayHdrTypes(activity)
+            }
+            override fun onActivityCreated(activity: android.app.Activity, savedInstanceState: android.os.Bundle?) = Unit
+            override fun onActivityStarted(activity: android.app.Activity) = Unit
+            override fun onActivityPaused(activity: android.app.Activity) = Unit
+            override fun onActivityStopped(activity: android.app.Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: android.app.Activity, outState: android.os.Bundle) = Unit
+            override fun onActivityDestroyed(activity: android.app.Activity) = Unit
+        })
+
         AppScope.ioScope.launch { NetworkModule.prewarmNetworkSettings(this@PureApplication) }
         // 尽早在 IO 线程触发冷启及高频首帧必读 SP 文件的异步加载，让后续主线程读取命中内存缓存。
         AppScope.ioScope.launch {

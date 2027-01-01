@@ -45,9 +45,13 @@ internal open class HiResCompatibleRenderersFactory(
         .setAudioOutputProvider(RoutedAudioOutputProvider(context, ::onAudioRouteChanged))
 
     private fun onAudioRouteChanged(owner: Any, route: AudioOutputDeviceInfo?) {
-        if (route != null || routedAudioOwner === owner) {
-            routedAudioOwner = owner.takeIf { route != null }
-            routedAudioProfileKey = route?.profileStorageKey()
+        if (route != null) {
+            routedAudioOwner = owner
+            routedAudioProfileKey = route.profileStorageKey()
+        } else if (routedAudioOwner === owner) {
+            // 暂停/Seek 期间保留上一次有效路由键，避免重启首帧偏移短暂跳回 0ms；
+            // 若新路由切换到扬声器或其他设备，下次非空 route 会立即覆盖。
+            routedAudioOwner = null
         }
     }
 

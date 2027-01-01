@@ -151,6 +151,7 @@ class PlaybackService : MediaSessionService() {
         const val ACTION_STOP_FOREGROUND = "com.android.purebilibili.action.STOP_FOREGROUND"
         const val ACTION_MEDIA_CONTROL = "com.android.purebilibili.action.MEDIA_CONTROL"
         const val NOTIFICATION_ID = 1002 // 必须与 MiniPlayerManager 中的 ID 一致
+        private const val SHUTDOWN_NOTIFICATION_ID = 1003
     }
 
     private var isForegroundStarted = false
@@ -321,7 +322,12 @@ class PlaybackService : MediaSessionService() {
             PlaybackServiceSelfIntentAction.STOP_STALE_SELF_INTENT -> {
                 isStoppingForStaleSelfIntent = true
                 detachAllSessions()
-                super.onStartCommand(intent, flags, startId)
+                val result = super.onStartCommand(intent, flags, startId)
+                // Media3 仅在首条自启动 Intent 的 UID 不匹配时才会调用 stopSelfSafely()；
+                // 若本实例先前已处理过启动/停止命令，迟到的自身自启动 Intent 不会触发停机，
+                // 这里补做安全前台收尾并显式 stopSelfResult，避免服务常驻在停机态跳过会话重绑或触发 FGS 超时。
+                stopSelfForStaleIntentSafely(startId)
+                result
             }
             PlaybackServiceSelfIntentAction.DELEGATE_TO_SUPER -> {
                 super.onStartCommand(intent, flags, startId)
@@ -352,6 +358,52 @@ class PlaybackService : MediaSessionService() {
         latestHandledStartId = 0
         owner?.onPlaybackServiceDestroyed()
         Logger.d(TAG, "onDestroy")
+    }
+
+    private fun stopSelfForStaleIntentSafely(startId: Int) {
+        if (!shouldStopPlaybackServiceForStartId(startId, latestHandledStartId)) return
+        try {
+            if (!isForegroundStarted) {
+                ensureNotificationChannel()
+                val shutdownNotification = NotificationCompat.Builder(this, CHANNEL_ID)
+                    .setSmallIcon(resolveNotificationIconRes(SettingsManager.getEffectiveAppIconSync(this)))
+                    .setVisibility(NotificationCompat.VISIBILITY_SECRET)
+                    .setOnlyAlertOnce(true)
+                    .setOngoing(false)
+                    .setSilent(true)
+                    .apply {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_DEFERRED)
+                        }
+                    }
+                    .build()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    ServiceCompat.startForeground(
+                        this,
+                        SHUTDOWN_NOTIFICATION_ID,
+                        shutdownNotification,
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
+                    )
+                } else {
+                    startForeground(SHUTDOWN_NOTIFICATION_ID, shutdownNotification)
+                }
+            }
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            notificationManager.cancel(SHUTDOWN_NOTIFICATION_ID)
+        } catch (e: IllegalStateException) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                e is android.app.ForegroundServiceStartNotAllowedException
+            ) {
+                Logger.w(TAG, "Stale self-intent foreground shutdown deferred by OS", e)
+            } else {
+                throw e
+            }
+        } finally {
+            if (shouldStopPlaybackServiceForStartId(startId, latestHandledStartId)) {
+                stopSelfResult(startId)
+            }
+        }
     }
 
     private fun startAsForeground(notification: Notification) {

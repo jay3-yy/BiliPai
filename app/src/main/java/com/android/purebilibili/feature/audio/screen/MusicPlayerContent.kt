@@ -2460,7 +2460,7 @@ internal fun MusicPlayerContent(
                                     label = stringResource(
                                         if (compactLandscapeLyrics) R.string.pm_aud_back_to_player else R.string.pm_aud_lyrics
                                     ),
-                                    isSelected = compactLandscapeLyrics,
+                                    isSelected = false,
                                     glassEnabled = glassEnabled,
                                     miuixBackdrop = musicBackdrop,
                                     glassTintColor = effectiveBaseColor,
@@ -6528,6 +6528,24 @@ private fun GlassIconButton(
     }
 }
 
+internal fun resolveMusicGlassTextButtonContainerColor(
+    useLiquidGlass: Boolean,
+    isSelected: Boolean,
+    isDarkEnvironment: Boolean,
+    accentColor: Color,
+    unselectedFallbackColor: Color,
+    liquidGlassTuning: LiquidGlassTuning,
+): Color = when {
+    // biliPaiFloatingDockShell 会用 surfaceAlpha 覆盖传入 alpha；液态玻璃下统一沿用深/浅色底，
+    // 避免白色 accentColor 把「返回播放」等胶囊染成浅灰白玻璃。
+    useLiquidGlass -> resolveBiliPaiBottomBarContainerColor(
+        darkTheme = isDarkEnvironment,
+        liquidGlassTuning = liquidGlassTuning,
+    )
+    isSelected -> accentColor.copy(alpha = 0.26f)
+    else -> unselectedFallbackColor
+}
+
 @Composable
 private fun GlassTextButton(
     label: String,
@@ -6543,11 +6561,14 @@ private fun GlassTextButton(
     val elasticState = rememberAppElasticPressState()
     val useLiquidGlass = glassEnabled && miuixBackdrop != null
     val shape = CircleShape.withGlassCorners(glassEnabled)
-    val containerColor = if (isSelected) {
-        MusicAccentColor.copy(alpha = 0.26f)
-    } else {
-        resolveMusicGlassContainerColor(glassTintColor, isDarkEnvironment)
-    }
+    val containerColor = resolveMusicGlassTextButtonContainerColor(
+        useLiquidGlass = useLiquidGlass,
+        isSelected = isSelected,
+        isDarkEnvironment = isDarkEnvironment,
+        accentColor = MusicAccentColor,
+        unselectedFallbackColor = resolveMusicGlassContainerColor(glassTintColor, isDarkEnvironment),
+        liquidGlassTuning = liquidGlassTuning,
+    )
     val borderColor = if (isSelected) {
         MusicAccentColor.copy(alpha = 0.40f)
     } else {
@@ -6574,7 +6595,13 @@ private fun GlassTextButton(
                 blurEnabled = !glassEnabled,
                 liquidGlassTuning = liquidGlassTuning,
             )
-            .border(0.8.dp, borderColor, shape)
+            .then(
+                if (!useLiquidGlass || isSelected) {
+                    Modifier.border(0.8.dp, borderColor, shape)
+                } else {
+                    Modifier
+                }
+            )
             .appActionClickable(onClick = onClick)
             .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center

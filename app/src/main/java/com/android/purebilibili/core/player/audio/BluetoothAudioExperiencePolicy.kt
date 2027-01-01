@@ -50,23 +50,24 @@ internal data class AudioOutputDeviceInfo(
             kind == AudioOutputRouteKind.WIRED_HEADSET ||
             kind == AudioOutputRouteKind.USB_AUDIO
 
-    /** 用于分设备记忆音效预设的稳定键；蓝牙耳机按产品名归一化，外放统一归为 speaker。 */
+    /** 用于分设备记忆音效预设的稳定键；蓝牙耳机按有效地址或产品名归一化，外放统一归为 speaker。 */
     fun profileStorageKey(): String? = when {
-        address.isNotBlank() && kind != AudioOutputRouteKind.SPEAKER &&
+        isUsableDeviceAddress(address) && kind != AudioOutputRouteKind.SPEAKER &&
             kind != AudioOutputRouteKind.UNKNOWN && !isBluetoothSco -> {
             val digest = java.security.MessageDigest.getInstance("SHA-256")
-                .digest(address.toByteArray(Charsets.UTF_8))
+                .digest(address.trim().toByteArray(Charsets.UTF_8))
                 .take(12).joinToString("") { "%02x".format(Locale.ROOT, it) }
             if (isBluetooth) "bt_$digest" else "${kind.name.lowercase(Locale.ROOT)}_$digest"
         }
-        isBluetoothMedia -> {
+        isBluetoothMedia || kind == AudioOutputRouteKind.BLUETOOTH_SPEAKER -> {
             val normalized = productName
                 .trim()
                 .lowercase(Locale.ROOT)
                 .replace(Regex("[^a-z0-9\\u4e00-\\u9fa5]+"), "_")
                 .trim('_')
                 .take(40)
-            if (normalized.isNotEmpty()) "bt_$normalized" else "bt_generic"
+            val fallback = if (kind == AudioOutputRouteKind.BLUETOOTH_SPEAKER) "bt_speaker" else "bt_generic"
+            if (normalized.isNotEmpty()) "bt_$normalized" else fallback
         }
         kind == AudioOutputRouteKind.WIRED_HEADSET -> "wired_headset"
         kind == AudioOutputRouteKind.USB_AUDIO -> "usb_audio"
@@ -88,6 +89,41 @@ internal data class AudioOutputDeviceInfo(
         val UNKNOWN = AudioOutputDeviceInfo(kind = AudioOutputRouteKind.UNKNOWN)
         val SPEAKER = AudioOutputDeviceInfo(kind = AudioOutputRouteKind.SPEAKER)
     }
+}
+
+private val PLACEHOLDER_DEVICE_ADDRESSES = setOf(
+    "00:00:00:00:00:00",
+    "02:00:00:00:00:00",
+)
+
+internal fun isUsableDeviceAddress(address: String): Boolean {
+    val trimmed = address.trim()
+    if (trimmed.isEmpty()) return false
+    return trimmed.lowercase(Locale.ROOT) !in PLACEHOLDER_DEVICE_ADDRESSES
+}
+
+/**
+ * Android 13+ `getAudioDevicesForAttributes` 在 LE Audio 广播、双蓝牙音频共享或双耳助听器等场景下
+ * 可能返回多个活跃输出设备；按媒体输出优先级挑选代表设备，避免退化为 UNKNOWN。
+ */
+internal fun selectPreferredMediaRouteDevice(
+    devices: List<AudioOutputDeviceInfo>,
+): AudioOutputDeviceInfo {
+    if (devices.isEmpty()) return AudioOutputDeviceInfo.UNKNOWN
+    if (devices.size == 1) return devices[0]
+    return devices.minByOrNull { device ->
+        when (device.kind) {
+            AudioOutputRouteKind.BLUETOOTH_LE_AUDIO -> 0
+            AudioOutputRouteKind.BLUETOOTH_A2DP -> 1
+            AudioOutputRouteKind.USB_AUDIO -> 2
+            AudioOutputRouteKind.WIRED_HEADSET -> 3
+            AudioOutputRouteKind.BLUETOOTH_SPEAKER -> 4
+            AudioOutputRouteKind.BLUETOOTH_SCO -> 5
+            AudioOutputRouteKind.SPEAKER -> 6
+            AudioOutputRouteKind.OTHER -> 7
+            AudioOutputRouteKind.UNKNOWN -> 8
+        }
+    } ?: AudioOutputDeviceInfo.UNKNOWN
 }
 
 /** 蓝牙/线控耳机下一曲、上一曲按键在播放器中的语义策略。 */
@@ -137,6 +173,54 @@ internal enum class BluetoothNavigationAction {
     PREVIOUS_ITEM,
     SEEK_FORWARD_15S,
     SEEK_BACKWARD_15S,
+}
+
+internal enum class BluetoothMediaButtonDecision {
+    PASS_THROUGH,
+    CONSUME_ONLY,
+    CONSUME_AND_SEEK,
+}
+
+/**
+ * 蓝牙/键盘上下曲按键映射为 15 秒快进退时，确保 ACTION_DOWN / ACTION_UP 成对消费，
+ * 并忽略长按连发，避免松手时把未配对的 ACTION_UP 泄露给 MediaSession 默认切曲逻辑。
+ */
+internal class BluetoothMediaButtonSeekTracker {
+    private var consumedKeyCode: Int? = null
+
+    fun onKeyEvent(
+        keyCode: Int,
+        action: Int,
+        repeatCount: Int,
+        isSeekNavigation: Boolean,
+    ): BluetoothMediaButtonDecision = when (action) {
+        android.view.KeyEvent.ACTION_DOWN -> {
+            if (!isSeekNavigation) {
+                consumedKeyCode = null
+                BluetoothMediaButtonDecision.PASS_THROUGH
+            } else {
+                consumedKeyCode = keyCode
+                if (repeatCount == 0) {
+                    BluetoothMediaButtonDecision.CONSUME_AND_SEEK
+                } else {
+                    BluetoothMediaButtonDecision.CONSUME_ONLY
+                }
+            }
+        }
+        android.view.KeyEvent.ACTION_UP -> {
+            if (consumedKeyCode == keyCode) {
+                consumedKeyCode = null
+                BluetoothMediaButtonDecision.CONSUME_ONLY
+            } else {
+                BluetoothMediaButtonDecision.PASS_THROUGH
+            }
+        }
+        else -> BluetoothMediaButtonDecision.PASS_THROUGH
+    }
+
+    fun reset() {
+        consumedKeyCode = null
+    }
 }
 
 internal const val BLUETOOTH_MEDIA_SEEK_STEP_MS = 15_000L

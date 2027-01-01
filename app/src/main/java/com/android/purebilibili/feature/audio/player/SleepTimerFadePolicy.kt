@@ -3,6 +3,9 @@ package com.android.purebilibili.feature.audio.player
 import java.time.LocalTime
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import com.android.purebilibili.R
 import com.android.purebilibili.core.util.localizedString
 
@@ -38,6 +41,11 @@ internal fun resolveSleepTimerFadeWindowMs(
     return minOf(remainingMs, configuredFadeMs)
 }
 
+internal data class SleepTimerFadeConfig(
+    val fadeEnabled: Boolean,
+    val fadeDurationSec: Int,
+)
+
 /**
  * 倒计时提前唤醒后（例如用户中途关闭淡出或缩短了淡出时长），
  * 计算在真正进入淡出或到期暂停前仍需补足的等待时长。
@@ -46,6 +54,53 @@ internal fun resolveSleepTimerPostWakeDelayMs(
     remainingMs: Long,
     fadeWindowMs: Long,
 ): Long = (remainingMs - fadeWindowMs).coerceAtLeast(0L)
+
+/**
+ * 等待到定时倒计时真正进入淡出窗口（或到期）的时刻，并返回实际应执行的淡出时长（毫秒）。
+ * 若等待期间 [configChanges] 发出不同于当前值的新配置（例如中途开启淡出或调长时长），
+ * 会立即唤醒并按新配置重新计算等待时长。
+ */
+internal suspend fun awaitSleepTimerFadeWindowMs(
+    deadlineMs: Long,
+    initialConfig: SleepTimerFadeConfig,
+    configChanges: Flow<SleepTimerFadeConfig>,
+    nowElapsedMs: () -> Long,
+    onEnterFade: suspend (Long) -> Unit = {},
+): Long {
+    var currentConfig = initialConfig
+    while (true) {
+        val remainingMs = (deadlineMs - nowElapsedMs()).coerceAtLeast(0L)
+        val configuredFadeMs = normalizeSleepTimerFadeDurationSec(currentConfig.fadeDurationSec) * 1_000L
+        val fadeWindowMs = resolveSleepTimerFadeWindowMs(
+            remainingMs = remainingMs,
+            fadeEnabled = currentConfig.fadeEnabled,
+            configuredFadeMs = configuredFadeMs,
+        )
+        val waitMs = resolveSleepTimerPostWakeDelayMs(remainingMs, fadeWindowMs)
+        if (waitMs <= 0L) {
+            if (fadeWindowMs > 0L) onEnterFade(fadeWindowMs)
+            return fadeWindowMs
+        }
+        val changed = withTimeoutOrNull(waitMs) {
+            configChanges.first { next -> next != currentConfig }
+        }
+        if (changed != null) {
+            currentConfig = changed
+            continue
+        }
+        val afterWaitRemainingMs = (deadlineMs - nowElapsedMs()).coerceAtLeast(0L)
+        val afterWaitFadeMs = resolveSleepTimerFadeWindowMs(
+            remainingMs = afterWaitRemainingMs,
+            fadeEnabled = currentConfig.fadeEnabled,
+            configuredFadeMs = configuredFadeMs,
+        )
+        if (resolveSleepTimerPostWakeDelayMs(afterWaitRemainingMs, afterWaitFadeMs) > 0L) {
+            continue
+        }
+        if (afterWaitFadeMs > 0L) onEnterFade(afterWaitFadeMs)
+        return afterWaitFadeMs
+    }
+}
 
 /**
  * 感知平方余弦平滑淡出系数，范围 [0f, 1f]，随时间单调递减，起点为 1f、终点为 0f。

@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.android.purebilibili.core.player.audio.PlayerAudioEffectPreset
 import com.android.purebilibili.core.store.MultiProcessPreferences
@@ -49,6 +50,8 @@ internal object SystemMediaPreferences {
     private val superIslandMediaShareKey = booleanPreferencesKey("super_island_media_share_enabled")
     private val loudnessNormalizationKey = booleanPreferencesKey("loudness_normalization_enabled")
     private val audioFocusEnabledKey = booleanPreferencesKey("audio_focus_enabled")
+    private val sleepTimerFadeEnabledKey = booleanPreferencesKey("sleep_timer_fade_out_enabled")
+    private val sleepTimerFadeDurationSecKey = intPreferencesKey("sleep_timer_fade_duration_sec")
 
     suspend fun observe(context: Context) {
         val baseFlow = combine(
@@ -60,6 +63,7 @@ internal object SystemMediaPreferences {
         ) { locked, privacy, accountMid, preset, amplification ->
             AudioMirrorSnapshot(locked, privacy, accountMid, preset, amplification)
         }
+        var loudnessBackfilled = false
         combine(
             baseFlow,
             SettingsManager.getSuperIslandMediaShareEnabled(context),
@@ -83,8 +87,21 @@ internal object SystemMediaPreferences {
             mirror.copy(loudnessNormalizationEnabled = enabled)
         }.combine(SettingsManager.getAudioFocusEnabled(context)) { mirror, enabled ->
             mirror.copy(audioFocusEnabled = enabled)
+        }.combine(SettingsManager.observeSleepTimerFadeConfig(context)) { mirror, fadeConfig ->
+            mirror.copy(
+                sleepTimerFadeEnabled = fadeConfig.fadeEnabled,
+                sleepTimerFadeDurationSec = fadeConfig.fadeDurationSec,
+            )
         }.distinctUntilChanged()
             .collect { mirror ->
+                if (!loudnessBackfilled) {
+                    loudnessBackfilled = true
+                    // 存量升级回填：仅在启动首轮校验，避免后续变更时与写入方竞态抖动。
+                    val miniPlayerPrefs = context.getSharedPreferences("mini_player", Context.MODE_PRIVATE)
+                    if (miniPlayerPrefs.getBoolean("loudness_normalization_enabled", false) != mirror.loudnessNormalizationEnabled) {
+                        miniPlayerPrefs.edit().putBoolean("loudness_normalization_enabled", mirror.loudnessNormalizationEnabled).apply()
+                    }
+                }
                 MultiProcessPreferences.get(context, "system_media_preferences").edit {
                     it[libraryProtectionKey] = mirror.locked
                     it[privateHistory] = mirror.privacy
@@ -101,6 +118,8 @@ internal object SystemMediaPreferences {
                     it[superIslandMediaShareKey] = mirror.superIslandMediaShareEnabled
                     it[loudnessNormalizationKey] = mirror.loudnessNormalizationEnabled
                     it[audioFocusEnabledKey] = mirror.audioFocusEnabled
+                    it[sleepTimerFadeEnabledKey] = mirror.sleepTimerFadeEnabled
+                    it[sleepTimerFadeDurationSecKey] = mirror.sleepTimerFadeDurationSec
                 }
                 com.android.purebilibili.feature.widget.PlaybackWidgetProvider.requestUpdate(context)
                 com.android.purebilibili.feature.widget.WatchLaterBangumiWidgetProvider.requestUpdate(context)
@@ -125,7 +144,19 @@ internal object SystemMediaPreferences {
         val headphoneHiResPolicyEnabled: Boolean = false,
         val loudnessNormalizationEnabled: Boolean = false,
         val audioFocusEnabled: Boolean = true,
+        val sleepTimerFadeEnabled: Boolean = true,
+        val sleepTimerFadeDurationSec: Int = SLEEP_TIMER_FADE_DURATION_DEFAULT_SEC,
     )
+
+    fun observeSleepTimerFadePreferences(context: Context): Flow<SleepTimerFadeConfig> =
+        MultiProcessPreferences.get(context, "system_media_preferences").data.map { prefs ->
+            SleepTimerFadeConfig(
+                fadeEnabled = prefs[sleepTimerFadeEnabledKey] ?: true,
+                fadeDurationSec = normalizeSleepTimerFadeDurationSec(
+                    prefs[sleepTimerFadeDurationSecKey] ?: SLEEP_TIMER_FADE_DURATION_DEFAULT_SEC
+                ),
+            )
+        }.distinctUntilChanged()
 
     fun observeHeadphoneHiResPolicyEnabled(context: Context): Flow<Boolean> =
         MultiProcessPreferences.get(context, "system_media_preferences").data

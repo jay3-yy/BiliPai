@@ -170,6 +170,30 @@ class MediaQueueSyncPolicyTest {
     }
 
     @Test
+    fun queueAwarePlayerCommandsShouldStripStopCommandWhilePreservingPlaybackAndQueueControls() {
+        val base = Player.Commands.Builder()
+            .add(Player.COMMAND_PLAY_PAUSE)
+            .add(Player.COMMAND_STOP)
+            .add(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)
+            .add(Player.COMMAND_SEEK_TO_NEXT)
+            .build()
+
+        val result = buildQueueAwarePlayerCommands(
+            baseCommands = base,
+            hasNext = true,
+            hasPrevious = false,
+        )
+
+        assertFalse(result.contains(Player.COMMAND_STOP))
+        assertTrue(result.contains(Player.COMMAND_PLAY_PAUSE))
+        assertTrue(result.contains(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM))
+        assertTrue(result.contains(Player.COMMAND_SEEK_TO_NEXT))
+        assertTrue(result.contains(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM))
+        assertFalse(result.contains(Player.COMMAND_SEEK_TO_PREVIOUS))
+        assertFalse(result.contains(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM))
+    }
+
+    @Test
     fun virtualSessionQueueShouldBeDisabledWhenTimelineWindowCountDoesNotMatchPlaylist() {
         assertFalse(
             shouldExposeVirtualQueueToSession(

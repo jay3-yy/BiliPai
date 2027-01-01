@@ -876,6 +876,7 @@ class VideoPlaybackUseCase(
             return null
         }
 
+        val dvCodecPredicate = MediaUtils.dolbyVisionCodecPredicate(appContext ?: NetworkModule.appContext)
         val match = Dash(video = exactQualityVideos).getBestVideo(
             targetQn = requestedQuality,
             preferCodec = videoCodecPreference,
@@ -883,6 +884,7 @@ class VideoPlaybackUseCase(
             isHevcSupported = isHevcSupported,
             isAv1Supported = isAv1Supported,
             isDolbyVisionSupported = isDolbyVisionSupported,
+            isDolbyVisionCodecSupported = dvCodecPredicate,
         ) ?: run {
             Logger.d("VideoPlaybackUseCase", " Cache exact match has no playable URL for $qualityId")
             return null
@@ -912,7 +914,8 @@ class VideoPlaybackUseCase(
             isHevcSupported = isHevcSupported,
             isAv1Supported = isAv1Supported,
             isDolbyVisionSupported = isDolbyVisionSupported,
-            isDolbyAudioSupported = isDolbyAudioSupported
+            isDolbyAudioSupported = isDolbyAudioSupported,
+            isDolbyVisionCodecSupported = dvCodecPredicate,
         )
         if (videoUrl.isNotEmpty()) {
             if (applyToPlayer) {
@@ -1163,6 +1166,7 @@ class VideoPlaybackUseCase(
             if (dash.video.isNotEmpty() && tracks.isEmpty()) return null
             dash.copy(video = tracks)
         }
+        val dvCodecPredicate = MediaUtils.dolbyVisionCodecPredicate(appContext ?: NetworkModule.appContext)
         val dashVideo = playableDash?.getBestVideo(
             targetQuality,
             preferCodec = videoCodecPreference,
@@ -1170,6 +1174,7 @@ class VideoPlaybackUseCase(
             isHevcSupported = isHevcSupported,
             isAv1Supported = isAv1Supported,
             isDolbyVisionSupported = isDolbyVisionSupported,
+            isDolbyVisionCodecSupported = dvCodecPredicate,
         )
         val candidates = playUrlData.dash?.let { dash ->
             collectAudioStreamCandidates(dash, isDolbyAudioSupported, isDolbyAudioSoftwareDecoded)
@@ -1200,7 +1205,8 @@ class VideoPlaybackUseCase(
             isHevcSupported = isHevcSupported,
             isAv1Supported = isAv1Supported,
             isDolbyVisionSupported = isDolbyVisionSupported,
-            isDolbyAudioSupported = isDolbyAudioSupported
+            isDolbyAudioSupported = isDolbyAudioSupported,
+            isDolbyVisionCodecSupported = dvCodecPredicate,
         )
         return PlaybackSelectionResult(
             targetQuality = targetQuality,
@@ -1238,7 +1244,8 @@ class VideoPlaybackUseCase(
         isHevcSupported: Boolean,
         isAv1Supported: Boolean,
         isDolbyVisionSupported: Boolean,
-        isDolbyAudioSupported: Boolean
+        isDolbyAudioSupported: Boolean,
+        isDolbyVisionCodecSupported: ((String) -> Boolean)? = null,
     ): AdaptiveDashPlaybackSource? {
         val adaptiveTrackSet = dash?.let { sourceDash ->
             buildAdaptiveDashTrackSet(
@@ -1251,7 +1258,8 @@ class VideoPlaybackUseCase(
                 isHevcSupported = isHevcSupported,
                 isAv1Supported = isAv1Supported,
                 isDolbyVisionSupported = isDolbyVisionSupported,
-                isDolbyAudioSupported = isDolbyAudioSupported
+                isDolbyAudioSupported = isDolbyAudioSupported,
+                isDolbyVisionCodecSupported = isDolbyVisionCodecSupported,
             )
         } ?: return null
 

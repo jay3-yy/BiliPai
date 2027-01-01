@@ -87,8 +87,8 @@ internal object AudioOutputRouteMonitor {
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     private fun mediaRoute(audioManager: AudioManager): AudioOutputDeviceInfo {
         val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build()
-        return audioManager.getAudioDevicesForAttributes(attributes).singleOrNull()?.let(::describe)
-            ?: AudioOutputDeviceInfo.UNKNOWN
+        val devices = audioManager.getAudioDevicesForAttributes(attributes).map(::describe)
+        return selectPreferredMediaRouteDevice(devices)
     }
 
     fun describe(device: AudioDeviceInfo): AudioOutputDeviceInfo {
@@ -107,11 +107,14 @@ internal object AudioOutputRouteMonitor {
             type == AudioDeviceInfo.TYPE_BLE_BROADCAST -> AudioOutputRouteKind.BLUETOOTH_LE_AUDIO
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             type == AudioDeviceInfo.TYPE_BLE_HEADSET -> AudioOutputRouteKind.BLUETOOTH_LE_AUDIO
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
+            type == AudioDeviceInfo.TYPE_HEARING_AID -> AudioOutputRouteKind.BLUETOOTH_LE_AUDIO
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             type == AudioDeviceInfo.TYPE_BLE_SPEAKER -> AudioOutputRouteKind.BLUETOOTH_SPEAKER
         type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP -> AudioOutputRouteKind.BLUETOOTH_A2DP
         type == AudioDeviceInfo.TYPE_USB_HEADSET ||
-            type == AudioDeviceInfo.TYPE_USB_DEVICE -> AudioOutputRouteKind.USB_AUDIO
+            type == AudioDeviceInfo.TYPE_USB_DEVICE ||
+            type == AudioDeviceInfo.TYPE_USB_ACCESSORY -> AudioOutputRouteKind.USB_AUDIO
         type == AudioDeviceInfo.TYPE_WIRED_HEADSET ||
             type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES -> AudioOutputRouteKind.WIRED_HEADSET
         type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> AudioOutputRouteKind.SPEAKER

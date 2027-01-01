@@ -54,7 +54,8 @@ fun buildAdaptiveDashTrackSet(
     isHevcSupported: Boolean,
     isAv1Supported: Boolean,
     isDolbyVisionSupported: Boolean = true,
-    isDolbyAudioSupported: Boolean = true
+    isDolbyAudioSupported: Boolean = true,
+    isDolbyVisionCodecSupported: ((String) -> Boolean)? = null,
 ): AdaptiveDashTrackSet {
     val supportedVideos = dash.video
         .filter { it.getValidUrl().isNotBlank() }
@@ -64,7 +65,7 @@ fun buildAdaptiveDashTrackSet(
                 "avc1" -> true
                 "hev1" -> isHevcSupported
                 "av01" -> isAv1Supported
-                "dvh1" -> isDolbyVisionSupported
+                "dvh1" -> isDolbyVisionSupported && (isDolbyVisionCodecSupported?.invoke(video.codecs) ?: true)
                 else -> false
             }
         }
@@ -89,6 +90,7 @@ fun buildAdaptiveDashTrackSet(
                 isHevcSupported = isHevcSupported,
                 isAv1Supported = isAv1Supported,
                 isDolbyVisionSupported = isDolbyVisionSupported,
+                isDolbyVisionCodecSupported = isDolbyVisionCodecSupported,
             ) ?: return@flatMap emptyList()
             if (mode is PlaybackQualityMode.LOCKED) {
                 listOf(selected)

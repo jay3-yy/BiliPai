@@ -142,4 +142,41 @@ class MusicPlayerContentColorPolicyTest {
         assertEquals(lightForeground, result)
         assertTrue(calculateContrastRatio(result, darkBackground) >= 4.5f)
     }
+
+    @Test
+    fun glassTextButtonUsesDarkGlassBaseEvenWhenSelectedInLiquidGlassMode() {
+        val tuning = com.android.purebilibili.feature.home.components.resolveLiquidGlassTuning(progress = 0.5f)
+        val expectedDarkGlass = com.android.purebilibili.feature.home.components.resolveBiliPaiBottomBarContainerColor(
+            darkTheme = true,
+            liquidGlassTuning = tuning,
+        )
+        val unselected = resolveMusicGlassTextButtonContainerColor(
+            useLiquidGlass = true,
+            isSelected = false,
+            isDarkEnvironment = true,
+            accentColor = Color.White,
+            unselectedFallbackColor = Color.Black.copy(alpha = 0.42f),
+            liquidGlassTuning = tuning,
+        )
+        val selected = resolveMusicGlassTextButtonContainerColor(
+            useLiquidGlass = true,
+            isSelected = true,
+            isDarkEnvironment = true,
+            accentColor = Color.White,
+            unselectedFallbackColor = Color.Black.copy(alpha = 0.42f),
+            liquidGlassTuning = tuning,
+        )
+        assertEquals(expectedDarkGlass, unselected)
+        assertEquals(expectedDarkGlass, selected)
+
+        val nonGlassSelected = resolveMusicGlassTextButtonContainerColor(
+            useLiquidGlass = false,
+            isSelected = true,
+            isDarkEnvironment = true,
+            accentColor = Color.White,
+            unselectedFallbackColor = Color.Black.copy(alpha = 0.42f),
+            liquidGlassTuning = tuning,
+        )
+        assertEquals(Color.White.copy(alpha = 0.26f), nonGlassSelected)
+    }
 }

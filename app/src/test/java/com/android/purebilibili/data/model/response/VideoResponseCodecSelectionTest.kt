@@ -182,4 +182,50 @@ class VideoResponseCodecSelectionTest {
         )
         assertEquals(hevcFallback, preferredDvSelection)
     }
+
+    @Test
+    fun `getBestVideo filters unsupported dolby vision profile per track`() {
+        val profile5 = DashVideo(
+            id = 126,
+            baseUrl = "https://example.com/dv_p5.m4s",
+            codecs = "dvh1.05.06",
+            bandwidth = 12_000_000,
+        )
+        val profile8 = DashVideo(
+            id = 126,
+            baseUrl = "https://example.com/dv_p8.m4s",
+            codecs = "dvhe.08.06",
+            bandwidth = 14_000_000,
+        )
+        val hevcFallback = DashVideo(
+            id = 126,
+            baseUrl = "https://example.com/hevc.m4s",
+            codecs = "hev1.2.4.L153.B0",
+            bandwidth = 10_000_000,
+        )
+
+        // 设备仅支持 Profile 8 时，跳过码率更低的 Profile 5 并选中 Profile 8
+        val selectedProfile8 = Dash(video = listOf(profile5, profile8, hevcFallback)).getBestVideo(
+            targetQn = 126,
+            preferCodec = "dvh1",
+            secondPreferCodec = "hev1",
+            isHevcSupported = true,
+            isAv1Supported = false,
+            isDolbyVisionSupported = true,
+            isDolbyVisionCodecSupported = { codecs -> codecs.startsWith("dvhe.08") },
+        )
+        assertEquals(profile8, selectedProfile8)
+
+        // 仅含 Profile 5 且设备不支持 Profile 5 时，回退至 HEVC
+        val fallbackToHevc = Dash(video = listOf(profile5, hevcFallback)).getBestVideo(
+            targetQn = 126,
+            preferCodec = "dvh1",
+            secondPreferCodec = "hev1",
+            isHevcSupported = true,
+            isAv1Supported = false,
+            isDolbyVisionSupported = true,
+            isDolbyVisionCodecSupported = { codecs -> codecs.startsWith("dvhe.08") },
+        )
+        assertEquals(hevcFallback, fallbackToHevc)
+    }
 }

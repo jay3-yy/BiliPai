@@ -847,6 +847,9 @@ internal fun buildQueueAwarePlayerCommands(
     hasPrevious: Boolean
 ): Player.Commands {
     val builder = baseCommands.buildUpon()
+    // 通知栏仅提供上一首/播放暂停/下一首，滑动移除和任务清理均走独立路径；
+    // 移除 COMMAND_STOP 可避免部分系统媒体面板在重连会话后误发 stop() 使播放器停在 STATE_IDLE（playWhenReady 仍为 true）。
+    builder.remove(Player.COMMAND_STOP)
     builder.remove(Player.COMMAND_SEEK_TO_NEXT)
     builder.remove(Player.COMMAND_SEEK_TO_PREVIOUS)
     builder.remove(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
@@ -1247,41 +1250,23 @@ class MiniPlayerManager private constructor(private val context: Context) :
             }
         }
         sleepTimerJob = scope.launch {
-            val remainingBeforeFade = (timer.deadlineMs - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
-            val fadeEnabled = SettingsManager.getSleepTimerFadeOutEnabledSync(context)
-            val configuredFadeMs = SettingsManager.getSleepTimerFadeDurationSecSync(context) * 1_000L
-            val fadeWindowMs = com.android.purebilibili.feature.audio.player.resolveSleepTimerFadeWindowMs(
-                remainingMs = remainingBeforeFade,
-                fadeEnabled = fadeEnabled,
-                configuredFadeMs = configuredFadeMs,
-            )
-            val waitMs = (remainingBeforeFade - fadeWindowMs).coerceAtLeast(0L)
-            if (waitMs > 0L) delay(waitMs)
-            if (_sleepTimer.value?.timer != timer) return@launch
-            var remainingNow = (timer.deadlineMs - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
-            var actualFadeMs = com.android.purebilibili.feature.audio.player.resolveSleepTimerFadeWindowMs(
-                remainingMs = remainingNow,
-                fadeEnabled = SettingsManager.getSleepTimerFadeOutEnabledSync(context),
-                configuredFadeMs = SettingsManager.getSleepTimerFadeDurationSecSync(context) * 1_000L,
-            )
-            val extraWaitMs = com.android.purebilibili.feature.audio.player.resolveSleepTimerPostWakeDelayMs(
-                remainingMs = remainingNow,
-                fadeWindowMs = actualFadeMs,
-            )
-            if (extraWaitMs > 0L) {
-                delay(extraWaitMs)
-                if (_sleepTimer.value?.timer != timer) return@launch
-                remainingNow = (timer.deadlineMs - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
-                actualFadeMs = com.android.purebilibili.feature.audio.player.resolveSleepTimerFadeWindowMs(
-                    remainingMs = remainingNow,
+            val actualFadeMs = com.android.purebilibili.feature.audio.player.awaitSleepTimerFadeWindowMs(
+                deadlineMs = timer.deadlineMs,
+                initialConfig = com.android.purebilibili.feature.audio.player.SleepTimerFadeConfig(
                     fadeEnabled = SettingsManager.getSleepTimerFadeOutEnabledSync(context),
-                    configuredFadeMs = SettingsManager.getSleepTimerFadeDurationSecSync(context) * 1_000L,
-                )
-            }
+                    fadeDurationSec = SettingsManager.getSleepTimerFadeDurationSecSync(context),
+                ),
+                configChanges = SettingsManager.observeSleepTimerFadeConfig(context),
+                nowElapsedMs = SystemClock::elapsedRealtime,
+                onEnterFade = { fadeMs ->
+                    if (_sleepTimer.value?.timer == timer) {
+                        sleepLiveUpdateJob?.cancel()
+                        postLocalCountdown(fadeMs, fadingOut = true)
+                    }
+                },
+            )
+            if (_sleepTimer.value?.timer != timer) return@launch
             sleepLiveUpdateJob?.cancel()
-            if (actualFadeMs > 0L) {
-                postLocalCountdown(actualFadeMs, fadingOut = true)
-            }
             cancelSmoothResumeFadeIn()
             val activeTarget = _sleepTimer.value?.takeIf { it.timer == timer }?.player ?: player
             if (activeTarget != null) {
@@ -3628,6 +3613,7 @@ class MiniPlayerManager private constructor(private val context: Context) :
     /** Publish the current resume entry before exit cleanup, including stop-on-exit sessions. */
     fun prepareAudioNowPlayingForNavigationExit(expectedBvid: String? = null): Boolean {
         if (!canPrepareAudioNowPlayingForNavigationExit(expectedBvid)) return false
+        val effectiveDurationMs = player?.duration?.takeIf { it > 0L } ?: duration
         PlaylistManager.adoptCurrentPlayback(
             PlaylistItem(
                 bvid = currentBvid.orEmpty(),
@@ -3635,7 +3621,7 @@ class MiniPlayerManager private constructor(private val context: Context) :
                 title = currentTitle,
                 cover = currentCover,
                 owner = currentOwner,
-                duration = duration.coerceAtLeast(0L) / 1000L,
+                duration = effectiveDurationMs.coerceAtLeast(0L) / 1000L,
             )
         )
         val keepAudioModeReturn = AudioNowPlayingSession.active.value &&
@@ -4077,9 +4063,16 @@ class MiniPlayerManager private constructor(private val context: Context) :
     ) {
         if (_externalPlayer !== expectedPlayer) return
         cancelSleepAfterCurrentForSwitch(expectedPlayer, bvid, cid)
+        val identityChanged = currentBvid != bvid || (cid > 0L && currentCid != cid)
         currentBvid = bvid
         currentCid = cid
         currentAid = aid
+        if (identityChanged) {
+            if (cachedUiState?.info?.let { it.bvid != bvid || (cid > 0L && it.cid != cid) } == true) {
+                cachedUiState = null
+            }
+            duration = expectedPlayer.duration.takeIf { it > 0L } ?: 0L
+        }
         updateMediaMetadata(title, owner, coverUrl)
         if (expectedPlayer === pageOwnedSessionPlayer && expectedPlayer.playWhenReady &&
             !BackgroundManager.isInBackground
@@ -4358,9 +4351,13 @@ class MiniPlayerManager private constructor(private val context: Context) :
         Logger.d(TAG, "📺 setLiveInfo: roomId=$roomId, title=$title, uname=$uname")
         val keepMiniMode = isMiniMode && isLiveMode && currentRoomId == roomId &&
             isPlayerManaged(externalPlayer)
+        val roomChanged = !isLiveMode || currentRoomId != roomId
+        if (roomChanged) {
+            cachedArtworkBitmap = null
+            currentCover = ""
+        }
         currentRoomId = roomId
         currentTitle = title
-        currentCover = cover
         currentOwner = uname
         currentLiveUname = uname
         currentBvid = null  // 直播没有 bvid
@@ -5123,8 +5120,12 @@ class MiniPlayerManager private constructor(private val context: Context) :
         )
         currentTitle = title
         currentOwner = artist
+        val coverChanged = previousCoverUrl != effectiveCoverUrl
         if (effectiveCoverUrl.isNotBlank()) {
             currentCover = effectiveCoverUrl
+        }
+        if (coverChanged && effectiveCoverUrl.isNotBlank()) {
+            cachedArtworkBitmap = null
         }
         isPlaying = resolveNotificationIsPlaying(
             playerIsPlaying = currentPlayer.isPlaying,
@@ -5150,10 +5151,7 @@ class MiniPlayerManager private constructor(private val context: Context) :
 
         // 先同步推送首条标准 MediaStyle 通知（带缓存大图或无图），避免切后台时被异步封面下载阻塞
         val shouldReloadArtwork = effectiveCoverUrl.isNotBlank() &&
-            (cachedArtworkBitmap == null || previousCoverUrl != effectiveCoverUrl)
-        if (previousCoverUrl.isNotBlank() && effectiveCoverUrl.isNotBlank() && previousCoverUrl != effectiveCoverUrl) {
-            cachedArtworkBitmap = null
-        }
+            (cachedArtworkBitmap == null || coverChanged)
         pushNotification(title, artist, bitmap = null)
         notificationMetadataJob?.cancel()
         if (shouldReloadArtwork) {

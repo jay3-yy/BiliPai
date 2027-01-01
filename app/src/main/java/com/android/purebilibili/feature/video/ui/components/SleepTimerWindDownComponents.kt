@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DarkMode
@@ -166,67 +167,86 @@ internal fun SleepTimerFadePreferenceRow(
     }
 
     if (showDurationDialog && onFadeDurationSecChange != null) {
-        var inputText by remember(fadeDurationSec) { mutableStateOf(fadeDurationSec.toString()) }
-        val parsedSec = remember(inputText) { parseSleepTimerFadeDurationInput(inputText) }
-        val showError = inputText.isNotBlank() && parsedSec == null
-
-        AppAlertDialog(
-            onDismissRequest = { showDurationDialog = false },
-            title = { AppText(stringResource(R.string.w10v_sleep_fade_dur_title)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        SLEEP_TIMER_FADE_DURATION_PRESETS_SEC.forEach { preset ->
-                            AppFilterChip(
-                                selected = parsedSec == preset,
-                                onClick = { inputText = preset.toString() },
-                                label = { AppText(stringResource(R.string.w10v_sec_fmt, preset)) },
-                            )
-                        }
-                    }
-                    AppOutlinedTextField(
-                        value = inputText,
-                        onValueChange = { value -> inputText = value.filter(Char::isDigit).take(3) },
-                        singleLine = true,
-                        label = { AppText(stringResource(R.string.w10v_custom_sec_label)) },
-                        placeholder = { AppText("$SLEEP_TIMER_FADE_DURATION_MIN_SEC–$SLEEP_TIMER_FADE_DURATION_MAX_SEC") },
-                        isError = showError,
-                        supportingText = {
-                            AppText(
-                                if (showError) {
-                                    stringResource(R.string.w10v_sec_range_hint_fmt, SLEEP_TIMER_FADE_DURATION_MIN_SEC, SLEEP_TIMER_FADE_DURATION_MAX_SEC)
-                                } else {
-                                    stringResource(R.string.w10v_fade_preview_fmt, parsedSec ?: fadeDurationSec)
-                                }
-                            )
-                        },
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Number,
-                            imeAction = ImeAction.Done,
-                        ),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            },
-            confirmButton = {
-                AppDialogAction(
-                    enabled = parsedSec != null,
-                    onClick = {
-                        parsedSec?.let(onFadeDurationSecChange)
-                        showDurationDialog = false
-                    },
-                ) { AppText(stringResource(R.string.w10v_save)) }
-            },
-            dismissButton = {
-                AppDialogAction(onClick = { showDurationDialog = false }) { AppText(stringResource(R.string.w10v_cancel)) }
+        SleepTimerFadeDurationDialog(
+            fadeDurationSec = fadeDurationSec,
+            onDismiss = { showDurationDialog = false },
+            onConfirm = { seconds ->
+                onFadeDurationSecChange(seconds)
+                showDurationDialog = false
             },
         )
     }
+}
+
+/**
+ * 定时关闭渐弱淡出时长设置弹窗：同时提供快捷预设与 3–120 秒自定义输入。
+ */
+@Composable
+internal fun SleepTimerFadeDurationDialog(
+    fadeDurationSec: Int,
+    onDismiss: () -> Unit,
+    onConfirm: (Int) -> Unit,
+) {
+    var inputText by remember(fadeDurationSec) { mutableStateOf(fadeDurationSec.toString()) }
+    val parsedSec = remember(inputText) { parseSleepTimerFadeDurationInput(inputText) }
+    val showError = inputText.isNotBlank() && parsedSec == null
+
+    AppAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { AppText(stringResource(R.string.w10v_sleep_fade_dur_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    SLEEP_TIMER_FADE_DURATION_PRESETS_SEC.forEach { preset ->
+                        AppFilterChip(
+                            selected = parsedSec == preset,
+                            onClick = { inputText = preset.toString() },
+                            label = { AppText(stringResource(R.string.w10v_sec_fmt, preset)) },
+                        )
+                    }
+                }
+                AppOutlinedTextField(
+                    value = inputText,
+                    onValueChange = { value -> inputText = value.filter(Char::isDigit).take(3) },
+                    singleLine = true,
+                    label = { AppText(stringResource(R.string.w10v_custom_sec_label)) },
+                    placeholder = { AppText("$SLEEP_TIMER_FADE_DURATION_MIN_SEC–$SLEEP_TIMER_FADE_DURATION_MAX_SEC") },
+                    isError = showError,
+                    supportingText = {
+                        AppText(
+                            if (showError) {
+                                stringResource(R.string.w10v_sec_range_hint_fmt, SLEEP_TIMER_FADE_DURATION_MIN_SEC, SLEEP_TIMER_FADE_DURATION_MAX_SEC)
+                            } else {
+                                stringResource(R.string.w10v_fade_preview_fmt, parsedSec ?: fadeDurationSec)
+                            }
+                        )
+                    },
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Number,
+                        imeAction = ImeAction.Done,
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onDone = { parsedSec?.let(onConfirm) },
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            AppDialogAction(
+                enabled = parsedSec != null,
+                onClick = { parsedSec?.let(onConfirm) },
+            ) { AppText(stringResource(R.string.w10v_save)) }
+        },
+        dismissButton = {
+            AppDialogAction(onClick = onDismiss) { AppText(stringResource(R.string.w10v_cancel)) }
+        },
+    )
 }
 
 /**

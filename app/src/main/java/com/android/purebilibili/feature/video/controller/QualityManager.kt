@@ -154,14 +154,16 @@ class QualityManager {
         isVip: Boolean,
         isHdrSupported: Boolean = true,
         isDolbyVisionSupported: Boolean = true,
-        serverPlayableQualities: List<Int> = emptyList()
+        serverPlayableQualities: List<Int> = emptyList(),
+        isHdrVividSupported: Boolean = isHdrSupported,
     ): QualityPermissionResult {
         // [New] 检查是否开启“解锁高画质” - REVERTED
         // if (context != null) ...
         
         val label = getQualityLabel(qualityId)
         val supportedByDevice = when (qualityId) {
-            125, 129 -> isHdrSupported
+            125 -> isHdrSupported
+            129 -> isHdrVividSupported
             126 -> isDolbyVisionSupported
             else -> true
         }

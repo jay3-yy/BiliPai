@@ -214,6 +214,7 @@ fun Dash.getBestVideo(
     isHevcSupported: Boolean = true,
     isAv1Supported: Boolean = false,
     isDolbyVisionSupported: Boolean = true,
+    isDolbyVisionCodecSupported: ((String) -> Boolean)? = null,
 ): DashVideo? {
     if (video.isEmpty()) {
         android.util.Log.w("VideoResponse", " getBestVideo: video list is empty!")
@@ -253,6 +254,7 @@ fun Dash.getBestVideo(
                 isHevcSupported = isHevcSupported,
                 isAv1Supported = isAv1Supported,
                 isDolbyVisionSupported = isDolbyVisionSupported,
+                isDolbyVisionCodecSupported = isDolbyVisionCodecSupported,
             )
         }.thenBy { video -> normalizedSelectionBandwidth(video.bandwidth) }
     ).firstOrNull()
@@ -271,6 +273,7 @@ private fun videoPlaybackSelectionScore(
     isHevcSupported: Boolean,
     isAv1Supported: Boolean,
     isDolbyVisionSupported: Boolean,
+    isDolbyVisionCodecSupported: ((String) -> Boolean)? = null,
 ): Int {
     var score = 0
     val codecFormat = VideoDecodeFormat.fromCodecs(video.codecs)
@@ -286,7 +289,7 @@ private fun videoPlaybackSelectionScore(
         isAvc -> true
         isHevc -> isHevcSupported
         isAv1 -> isAv1Supported
-        isDolbyVision -> isDolbyVisionSupported
+        isDolbyVision -> isDolbyVisionSupported && (isDolbyVisionCodecSupported?.invoke(video.codecs) ?: true)
         else -> false
     }
 
