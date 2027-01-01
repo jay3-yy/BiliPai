@@ -329,7 +329,7 @@
     <string name="w16a_sdesc_loudness">自動平衡不同影片間的響度差異（切換後重新播放生效）；關閉後保留原始響度</string>
     <string name="w16a_sdesc_pip_prereq">請先關閉「離開播放頁後停止」，或先開啟「背景播放」</string>
     <string name="w16a_sdesc_mob_q">關閉「自動最高畫質」後生效；僅於行動網路環境生效</string>
-    <string name="w16a_sdesc_aud_ui">專輯封面雙頁沉浸或播客隨聽卡片與快捷互動控制，可於聽影片頂列或更多選單切換</string>
+    <string name="w16a_sdesc_aud_ui">專輯封面雙頁沉浸、播客隨聽卡片或純歌詞頁，可於聽影片頂列或更多選單切換</string>
     <string name="w16a_sdesc_pod_vid">僅於播客隨聽介面生效；關閉時僅顯示音訊封面且不解碼視訊軌更省電省流</string>
     <string name="w16a_sdesc_aud_lyrics">經典全螢幕歌詞或大字逐字高亮歌詞，可於聽影片右上角選單暫時切換</string>
     <string name="w16a_sdesc_hide_rel">隱藏影片詳情頁中的相關推薦區域，不影響自動連播</string>

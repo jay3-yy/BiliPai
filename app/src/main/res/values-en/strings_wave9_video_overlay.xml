@@ -267,6 +267,10 @@
     <string name="w9v_scroll_current">Jump to current</string>
     <string name="w9v_order_asc">Ascending</string>
     <string name="w9v_order_desc">Descending</string>
+    <string name="w9v_play_order_asc_short">Play Asc</string>
+    <string name="w9v_play_order_desc_short">Play Desc</string>
+    <string name="w9v_play_order_switched_asc">Auto-play order: ascending (next episode)</string>
+    <string name="w9v_play_order_switched_desc">Auto-play order: descending (previous episode)</string>
     <string name="w9v_order_asc_short">Asc</string>
     <string name="w9v_order_desc_short">Desc</string>
     <string name="w9v_part_index_fmt">Part %1$d</string>
@@ -547,7 +551,7 @@
     <string name="w9v_seek_backward_sec_label">Backward seconds (double-tap left)</string>
     <string name="w9v_long_press_speed_section">Long-press speed</string>
     <string name="w9v_long_press_speed_lock_title">Lock long-press speed</string>
-    <string name="w9v_long_press_speed_lock_sub">Drag up/down while holding to lock speed</string>
+    <string name="w9v_long_press_speed_lock_sub">Drag to top/bottom edge while holding to lock; repeat or tap badge to unlock</string>
     <string name="w9v_speed_lock_toast_title">Speed lock toast</string>
     <string name="w9v_speed_lock_toast_sub">Show bottom pill when locking or unlocking speed</string>
     <string name="w9v_two_finger_v_speed_title">Two-finger vertical speed swipe</string>

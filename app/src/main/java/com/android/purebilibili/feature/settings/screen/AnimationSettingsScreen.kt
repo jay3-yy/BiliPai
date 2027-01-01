@@ -96,6 +96,7 @@ private fun localizedAnimationSettingTitle(settingId: String): String {
             "animation.video_free_drag_return_enabled" -> R.string.animation_title_video_free_drag_return
             "animation.pager_swipe_sensitivity" -> R.string.animation_title_pager_swipe_sensitivity
             "animation.skeleton_breathing_enabled" -> R.string.animation_title_skeleton
+            "animation.comment_sort_blur_enabled" -> R.string.animation_title_comment_sort_blur
             "animation.header_blur_enabled" -> R.string.animation_title_header_blur
             "animation.progressive_top_blur_enabled" -> R.string.animation_title_progressive_blur
             "animation.progressive_top_fade_enabled" -> R.string.animation_title_progressive_fade
@@ -269,6 +270,8 @@ private fun AnimationSettingsContent(
         .collectAsStateWithLifecycle(initialValue = true)
     val seekPreviewPendulumEnabled by remember(context) { SettingsManager.getSeekPreviewPendulumEnabled(context) }
         .collectAsStateWithLifecycle(initialValue = true)
+    val commentSortBlurEnabled by remember(context) { SettingsManager.getCommentSortBlurEnabled(context) }
+        .collectAsStateWithLifecycle(initialValue = true)
     val skeletonBreathingEnabled = com.android.purebilibili.core.ui.skeleton.rememberSkeletonBreathingEnabled()
     val appNavigationSettings = rememberSettingsNavigationConfiguration()
     val transitionWindowConfiguration = LocalConfiguration.current
@@ -335,24 +338,6 @@ private fun AnimationSettingsContent(
         AppSegmentOption(true, stringResource(R.string.animation_settings_container_morph)),
         AppSegmentOption(false, stringResource(R.string.animation_settings_container_default)),
     )
-    val basePredictiveBackStyleOptions = listOf(
-            AppSegmentOption(BiliPaiPredictiveBackAnimationStyle.MIUIX, "Miuix"),
-            AppSegmentOption(BiliPaiPredictiveBackAnimationStyle.AOSP, "AOSP"),
-            AppSegmentOption(BiliPaiPredictiveBackAnimationStyle.IOS, stringResource(R.string.animation_page_ios)),
-            AppSegmentOption(BiliPaiPredictiveBackAnimationStyle.FADE, stringResource(R.string.animation_page_fade)),
-            AppSegmentOption(
-                value = BiliPaiPredictiveBackAnimationStyle.NO_TRANSITION,
-                label = stringResource(R.string.animation_page_instant),
-                description = stringResource(R.string.animation_page_instant_summary),
-            ),
-    )
-    val predictiveBackStyleOptions = remember(predictiveBackStyle, basePredictiveBackStyleOptions) {
-        if (basePredictiveBackStyleOptions.any { it.value == predictiveBackStyle }) {
-            basePredictiveBackStyleOptions
-        } else {
-            basePredictiveBackStyleOptions + AppSegmentOption(predictiveBackStyle, predictiveBackStyle.name)
-        }
-    }
     val predictiveBackExitDirection = remember(appNavigationSettings.predictiveBackExitDirection) {
         BiliPaiPredictiveBackExitDirection.fromStorageValue(
             appNavigationSettings.predictiveBackExitDirection
@@ -442,7 +427,7 @@ private fun AnimationSettingsContent(
                 val textureLabel = hapticTexture.localizedLabel()
                 SettingsDetailLinks(navigation.links, navigation.open) { detail ->
                     when (detail) {
-                        SettingsDetail.Return -> predictiveBackStyleOptions.firstOrNull { it.value == predictiveBackStyle }?.label
+                        SettingsDetail.Return -> predictiveBackStyle.pageTransitionLabel()
                         SettingsDetail.Touch -> textureLabel
                         SettingsDetail.Transition -> motionTierLabel
                         else -> null
@@ -903,23 +888,17 @@ private fun AnimationSettingsContent(
                         )
                     }
                     AppPreferenceDivider()
+                    PageTransitionLivePreview(
+                        style = predictiveBackStyle,
+                        exitDirection = predictiveBackExitDirection,
+                        blurEnabled = appNavigationSettings.miuixTransitionBlurEnabled,
+                    )
                     SettingsItemAnchor("animation.page_transition_style") {
-                        SettingsSingleChoicePreference(
-                            icon = rememberSettingsSemanticIcon(SettingsIconRole.PREDICTIVE_BACK),
-                            title = stringResource(R.string.animation_back_title),
-                            subtitle = stringResource(R.string.animation_back_summary),
-                            options = predictiveBackStyleOptions,
-                            selectedValue = predictiveBackStyle,
-                            onSelectionChange = { style ->
-                                scope.launch {
-                                    SettingsManager.setPredictiveBackAnimationStyle(
-                                        context,
-                                        style.storageValue,
-                                    )
-                                }
-                            },
-                            iconTint = AppContentColors.secondaryText()
-                        )
+                        PageTransitionPreference(predictiveBackStyle) { style ->
+                            scope.launch {
+                                SettingsManager.setPredictiveBackAnimationStyle(context, style.storageValue)
+                            }
+                        }
                     }
                     if (predictiveBackStyle != BiliPaiPredictiveBackAnimationStyle.NONE &&
                         predictiveBackStyle != BiliPaiPredictiveBackAnimationStyle.NO_TRANSITION
@@ -1174,6 +1153,25 @@ private fun AnimationSettingsContent(
                         }
                         // 「点按文字复制」唯一入口位于「界面外观 -> 文字与显示大小」。
                         // 加载占位动画不是玻璃/模糊效果,归入页面动效分组。
+                        AppPreferenceDivider()
+                        SettingsItemAnchor("animation.comment_sort_blur_enabled") {
+                            AppSwitchPreference(
+                                icon = rememberSettingsSemanticIcon(SettingsIconRole.COMMENT_SORT_BLUR),
+                                title = localizedAnimationSettingTitle("animation.comment_sort_blur_enabled"),
+                                subtitle = if (commentSortBlurEnabled) {
+                                    stringResource(R.string.animation_comment_sort_blur_on)
+                                } else {
+                                    stringResource(R.string.animation_comment_sort_blur_off)
+                                },
+                                checked = commentSortBlurEnabled,
+                                onCheckedChange = { enabled ->
+                                    scope.launch {
+                                        SettingsManager.setCommentSortBlurEnabled(context, enabled)
+                                    }
+                                },
+                                iconTint = AppContentColors.secondaryText(),
+                            )
+                        }
                         AppPreferenceDivider()
                         SettingsItemAnchor("animation.skeleton_breathing_enabled") {
                             AppSwitchPreference(

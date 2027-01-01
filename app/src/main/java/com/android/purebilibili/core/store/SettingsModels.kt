@@ -548,9 +548,9 @@ enum class FullscreenAspectRatio(val value: Int, private val defaultLabel: Strin
 
 /** 章节可视层的展示方式；隐藏时仍保留章节列表入口。 */
 enum class ChapterDisplayMode(val value: Int, private val defaultLabel: String, private val defaultDescription: String) {
-    HIDDEN(0, "彻底隐藏", "隐藏章节分段条和当前章节标题，仍可打开章节列表"),
-    WITH_CONTROLS(1, "随控制栏显示", "仅在控制栏展开时显示章节，收起后不遮挡画面字幕"),
-    PERSISTENT(2, "底部常驻", "横屏全屏收起控制栏后仍显示章节条，可能遮挡视频自带字幕");
+    HIDDEN(0, "彻底隐藏", "不显示章节分段条和章节标题，仍可从菜单打开章节列表"),
+    WITH_CONTROLS(1, "随控制栏显示", "展开播放控制栏时显示章节，收起后一起隐藏，不遮挡字幕"),
+    PERSISTENT(2, "收起时常驻", "横屏全屏收起控制栏后仍保留章节条；放在底部时可能遮挡字幕");
     val label: String
         get() = when (this) {
             HIDDEN -> R.string.pb_enum_chapter_hidden_label
@@ -574,8 +574,8 @@ enum class ChapterDisplayMode(val value: Int, private val defaultLabel: String, 
 
 /** 横屏全屏时章节分段条的展示位置。 */
 enum class ChapterBarPosition(val value: Int, private val defaultLabel: String, private val defaultDescription: String) {
-    BOTTOM(0, "底部", "横屏全屏时在底部进度条区域显示章节分段条"),
-    TOP(1, "顶部", "横屏全屏时在顶部标题栏下方显示章节分段条，常驻时不遮挡底部字幕");
+    BOTTOM(0, "底部", "横屏全屏时放在底部控制区（进度条上方）"),
+    TOP(1, "顶部", "横屏全屏时放在顶部标题栏下方，收起常驻也不遮挡底部字幕");
 
     val label: String
         get() = when (this) {
@@ -600,10 +600,10 @@ enum class BottomProgressBehavior(
     private val defaultLabel: String,
     private val defaultDescription: String
 ) {
-    ALWAYS_SHOW(0, "始终展示", "控件隐藏时始终显示底部细进度条"),
-    ALWAYS_HIDE(1, "始终隐藏", "不显示底部细进度条"),
-    ONLY_SHOW_FULLSCREEN(2, "仅全屏时展示", "仅横屏全屏且控件隐藏时显示"),
-    ONLY_HIDE_FULLSCREEN(3, "仅全屏时隐藏", "非全屏且控件隐藏时显示");
+    ALWAYS_SHOW(0, "始终展示", "收起控制栏后，在画面最底边显示细进度条（竖屏和全屏都显示）"),
+    ALWAYS_HIDE(1, "始终隐藏", "收起控制栏后，画面最底边不显示细进度条"),
+    ONLY_SHOW_FULLSCREEN(2, "仅全屏时展示", "仅横屏全屏且收起控制栏时，在画面最底边显示细进度条"),
+    ONLY_HIDE_FULLSCREEN(3, "仅全屏时隐藏", "仅竖屏/非全屏且收起控制栏时，在画面最底边显示细进度条");
     val label: String
         get() = when (this) {
             ALWAYS_SHOW -> R.string.pb_bottom_prog_always_show

@@ -110,6 +110,7 @@ internal fun resolveArcLyricViewportProfile(
     tiltScale: Float = 1.0f,
     curveDirection: com.android.purebilibili.core.store.ArcLyricsCurveDirection =
         com.android.purebilibili.core.store.ArcLyricsCurveDirection.LEFT,
+    embeddedLyricsPane: Boolean = false,
 ): ArcLyricViewportProfile {
     val clampedScale = tiltScale.coerceIn(0.5f, 1.5f)
     val base = when (layout) {
@@ -145,11 +146,11 @@ internal fun resolveArcLyricViewportProfile(
                 primaryTextSizeSp = if (isShortViewport) 22f else 24f,
                 secondaryTextSizeSp = 13f,
                 lineSpacingDp = if (isShortViewport) 14 else 16,
-                focusOffsetRatio = 0.44f,
+                focusOffsetRatio = if (embeddedLyricsPane) 0.38f else 0.44f,
                 horizontalPaddingStartDp = 16,
                 horizontalPaddingEndDp = 22,
-                topContentPaddingDp = 24,
-                bottomContentPaddingDp = 32,
+                topContentPaddingDp = if (embeddedLyricsPane) 12 else 24,
+                bottomContentPaddingDp = if (embeddedLyricsPane) 24 else 32,
                 applySystemBarInsets = false,
             )
         }
@@ -157,22 +158,41 @@ internal fun resolveArcLyricViewportProfile(
         else -> {
             // Mobile portrait / narrow multi-window: gentler tilt & inward arc indent so no glyphs clip.
             val isNarrow = widthDp < 380
-            ArcLyricViewportProfile(
-                maxRotationZDeg = if (isNarrow) 7f else 8.5f,
-                maxRotationXDeg = if (isNarrow) 10f else 12f,
-                baseRotationYDeg = -4f,
-                arcCurveIndentDp = if (isNarrow) 5f else 8f,
-                minScale = 0.86f,
-                primaryTextSizeSp = if (isNarrow) 24f else 26f,
-                secondaryTextSizeSp = 14f,
-                lineSpacingDp = 19,
-                focusOffsetRatio = if (fullScreenLyrics) 0.43f else 0.40f,
-                horizontalPaddingStartDp = if (isNarrow) 20 else 24,
-                horizontalPaddingEndDp = if (isNarrow) 22 else 28,
-                topContentPaddingDp = 64,
-                bottomContentPaddingDp = if (fullScreenLyrics) 196 else 72,
-                applySystemBarInsets = true,
-            )
+            if (embeddedLyricsPane) {
+                ArcLyricViewportProfile(
+                    maxRotationZDeg = if (isNarrow) 6.5f else 8f,
+                    maxRotationXDeg = if (isNarrow) 9.5f else 11.5f,
+                    baseRotationYDeg = -4f,
+                    arcCurveIndentDp = if (isNarrow) 5f else 7.5f,
+                    minScale = 0.86f,
+                    primaryTextSizeSp = if (isNarrow) 22f else 24f,
+                    secondaryTextSizeSp = 13.5f,
+                    lineSpacingDp = 16,
+                    focusOffsetRatio = 0.36f,
+                    horizontalPaddingStartDp = if (isNarrow) 14 else 18,
+                    horizontalPaddingEndDp = if (isNarrow) 16 else 20,
+                    topContentPaddingDp = 14,
+                    bottomContentPaddingDp = 28,
+                    applySystemBarInsets = false,
+                )
+            } else {
+                ArcLyricViewportProfile(
+                    maxRotationZDeg = if (isNarrow) 7f else 8.5f,
+                    maxRotationXDeg = if (isNarrow) 10f else 12f,
+                    baseRotationYDeg = -4f,
+                    arcCurveIndentDp = if (isNarrow) 5f else 8f,
+                    minScale = 0.86f,
+                    primaryTextSizeSp = if (isNarrow) 24f else 26f,
+                    secondaryTextSizeSp = 14f,
+                    lineSpacingDp = 19,
+                    focusOffsetRatio = if (fullScreenLyrics) 0.43f else 0.40f,
+                    horizontalPaddingStartDp = if (isNarrow) 20 else 24,
+                    horizontalPaddingEndDp = if (isNarrow) 22 else 28,
+                    topContentPaddingDp = 64,
+                    bottomContentPaddingDp = if (fullScreenLyrics) 196 else 72,
+                    applySystemBarInsets = true,
+                )
+            }
         }
     }
     val resolvedIndentDp = (base.arcCurveIndentDp * clampedScale).coerceAtMost(20f)

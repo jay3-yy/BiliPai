@@ -22,6 +22,7 @@ internal fun settingsSearchResultTitleResource(settingId: String): Int? = when (
     "animation.back_exit_direction" -> R.string.animation_exit_direction_title
     "animation.video_free_drag_return_enabled" -> R.string.animation_title_video_free_drag_return
     "animation.header_blur_enabled" -> R.string.animation_title_header_blur
+    "animation.comment_sort_blur_enabled" -> R.string.animation_title_comment_sort_blur
     "animation.progressive_top_blur_enabled" -> R.string.animation_title_progressive_blur
     "appearance.splash_icon_animation_enabled" -> R.string.appearance_splash_animation_title
     PROGRESSIVE_BLUR_RENDERER_SETTING_ID -> R.string.animation_progressive_renderer_title
@@ -68,6 +69,7 @@ internal fun settingsSearchResultSummaryResource(settingId: String): Int? = when
     AI_REPLY_FILTER_SETTING_ID -> R.string.ai_reply_filter_description
     SUB_REPLY_STYLE_SETTING_ID -> R.string.sub_reply_style_summary
     CARD_REMOVAL_DISSOLVE_SETTING_ID -> R.string.animation_card_removal_dissolve_summary
+    "animation.comment_sort_blur_enabled" -> R.string.animation_comment_sort_blur_summary
     SETTINGS_ICON_GLYPHS_SETTING_ID -> R.string.appearance_settings_icon_glyphs_summary
     "legacy.001" -> SettingsRootCategory.APPEARANCE_THEME.subtitleResource()
     "legacy.045" -> SettingsRootCategory.ANIMATION_HAPTICS.subtitleResource()

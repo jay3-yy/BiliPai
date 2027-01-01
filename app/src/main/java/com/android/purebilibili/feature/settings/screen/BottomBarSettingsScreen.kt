@@ -857,6 +857,13 @@ private fun BottomBarSettingsContent(
                                 )
                             }
                             AppPreferenceDivider()
+                            HeaderCollapseLivePreview(
+                                collapseSearch = homeHeaderCollapseMode.collapseSearch,
+                                collapseTabs = homeHeaderCollapseMode.collapseTabs,
+                                restoreOnReverseScroll = homeHeaderCollapseMode != HomeHeaderCollapseMode.SHOW_AT_TOP_ONLY,
+                                showTabsRow = !hideTopTabs,
+                                searchFirst = homeTopLayoutOrder == HomeTopLayoutOrder.SEARCH_THEN_TABS,
+                            )
                             SettingsItemAnchor("appearance.is_header_collapse_enabled") {
                                 SettingsSingleChoicePreference(
                                     icon = rememberSettingsVector(R.drawable.ph_detective_24, R.drawable.ms_troubleshoot_24),

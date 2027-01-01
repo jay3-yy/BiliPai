@@ -25,6 +25,16 @@ import com.android.purebilibili.navigation3.SettingsSharedContainerBounds
 import com.android.purebilibili.navigation3.SystemWindowControlNeighbors
 import kotlin.math.abs
 
+/**
+ * 页面上报给共享容器的顶/底导航栏通栏遮挡边界（宿主像素坐标系）。
+ * 卡片进入或返回落槽时，若源卡片被导航栏部分遮挡，飞行容器据此在宿主坐标系平滑裁切被遮挡一侧，
+ * 避免卡片在返回途中压在导航栏上方、落位最后一帧才突然被导航栏重新遮挡。
+ */
+internal data class SharedContainerChromeOcclusionBounds(
+    val topOcclusionPx: Float = 0f,
+    val bottomOcclusionPx: Float = Float.POSITIVE_INFINITY,
+)
+
 internal class SettingsSharedContainerOrigin(
     val owner: BiliPaiNavKey,
     color: Color,
@@ -43,6 +53,8 @@ internal class SettingsSharedContainerOrigin(
     var capturedHostSize: IntSize = IntSize.Zero
     var depthZoomPivot: Offset = Offset(0.5f, 0.5f)
     var resolveSourceRectInHost: (() -> Rect?)? = null
+    var capturedOcclusionBounds: SharedContainerChromeOcclusionBounds? = null
+    var resolveOcclusionBoundsInHost: (() -> SharedContainerChromeOcclusionBounds?)? = null
     var captureGeneration by mutableIntStateOf(0)
     var releaseCapturedLayer: (() -> Unit)? = null
     var capturedSourceLayer by mutableStateOf<GraphicsLayer?>(null)
@@ -63,6 +75,8 @@ internal class SettingsSharedContainerOrigin(
         if (sharedBounds != null) return
         SystemWindowControlNeighbors.clearSharedOrigin(this)
         pressedRectInHost = null
+        capturedOcclusionBounds = null
+        resolveOcclusionBoundsInHost = null
         captureGeneration = 0
         releaseCapturedLayer?.invoke()
         releaseCapturedLayer = null
@@ -310,6 +324,28 @@ internal class SettingsSharedContainerSources(
     val sources = mutableStateMapOf<BiliPaiNavKey, SettingsSharedContainerOrigin>()
     var hostOrigin = Offset.Zero
     var hostSize = IntSize.Zero
+    private val ownerOcclusionProviders =
+        HashMap<BiliPaiNavKey, () -> SharedContainerChromeOcclusionBounds>()
+
+    fun registerOwnerOcclusionProvider(
+        owner: BiliPaiNavKey,
+        provider: () -> SharedContainerChromeOcclusionBounds,
+    ) {
+        ownerOcclusionProviders[owner] = provider
+    }
+
+    fun unregisterOwnerOcclusionProvider(
+        owner: BiliPaiNavKey,
+        provider: () -> SharedContainerChromeOcclusionBounds,
+    ) {
+        if (ownerOcclusionProviders[owner] === provider) {
+            ownerOcclusionProviders.remove(owner)
+        }
+    }
+
+    fun resolveOwnerOcclusionBounds(owner: BiliPaiNavKey): SharedContainerChromeOcclusionBounds? {
+        return ownerOcclusionProviders[owner]?.invoke()
+    }
 
     fun detachedOrigin(owner: BiliPaiNavKey, identity: Any): SettingsSharedContainerOrigin? =
         sources.values.singleOrNull {
@@ -374,6 +410,11 @@ internal class SettingsSharedContainerSources(
             origin.capturedRectInHost = null
             origin.capturedHostSize = IntSize.Zero
             origin.depthZoomPivot = Offset(0.5f, 0.5f)
+        }
+        val ownerKey = origin.owner
+        origin.capturedOcclusionBounds = resolveOwnerOcclusionBounds(ownerKey)
+        origin.resolveOcclusionBoundsInHost = {
+            resolveOwnerOcclusionBounds(ownerKey) ?: origin.capturedOcclusionBounds
         }
         origin.resolveSourceRectInHost = {
             val live = origin.coordinates?.let {

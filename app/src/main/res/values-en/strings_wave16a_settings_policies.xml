@@ -329,7 +329,7 @@
     <string name="w16a_sdesc_loudness">Levels volume differences across videos (restarts stream to apply); preserves original volume when off</string>
     <string name="w16a_sdesc_pip_prereq">Disable \"Stop on Exit\" or enable \"Background Play\" first</string>
     <string name="w16a_sdesc_mob_q">Applies on cellular networks when \"Auto Highest Quality\" is off</string>
-    <string name="w16a_sdesc_aud_ui">Choose between immersive dual-page cover art or podcast cards with quick interaction controls</string>
+    <string name="w16a_sdesc_aud_ui">Choose album cover, podcast cards, or lyrics-only view; switchable in the Audio top bar or menu</string>
     <string name="w16a_sdesc_pod_vid">Applies in Podcast UI: shows audio cover without decoding video to save power/data when off, or live card preview when on</string>
     <string name="w16a_sdesc_aud_lyrics">Choose classic fullscreen lyrics or large word-by-word highlighted lyrics</string>
     <string name="w16a_sdesc_hide_rel">Hides the Related Videos section on the detail page without affecting autoplay</string>

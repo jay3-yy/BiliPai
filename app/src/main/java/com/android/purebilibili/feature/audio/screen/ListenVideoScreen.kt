@@ -314,7 +314,7 @@ internal fun ListenVideoRoute(
     val remoteSleepTimer by miniPlayerManager.remoteSleepTimer.collectAsStateWithLifecycle()
     val audioSessionActive by com.android.purebilibili.feature.audio.player.AudioNowPlayingSession.active
         .collectAsStateWithLifecycle()
-    val activeSleepTimer = localSleepTimer?.takeIf { it.player === miniPlayerManager.player }?.timer
+    val activeSleepTimer = localSleepTimer?.resolveForPlayer(miniPlayerManager.player)
         ?: remoteSleepTimer.takeIf { miniPlayerManager.isActive }
     val sleepTimerMinutes = (activeSleepTimer as? PlaybackSleepTimer.Countdown)?.minutes
     val sleepAfterCurrent = activeSleepTimer is PlaybackSleepTimer.AfterCurrent

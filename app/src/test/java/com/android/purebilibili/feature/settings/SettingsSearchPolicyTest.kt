@@ -42,6 +42,17 @@ class SettingsSearchPolicyTest {
     }
 
     @Test
+    fun commentSortBlurToggleIsSearchableByTitleAndSkeletonAlias() {
+        listOf("评论区切换模糊动画", "评论区模糊", "评论骨架屏").forEach { query ->
+            val result = resolveSettingsSearchResults(query)
+                .first { it.settingId == "animation.comment_sort_blur_enabled" }
+
+            assertEquals(SettingsSearchTarget.ANIMATION, result.target)
+            assertEquals("animation_page", result.focusId)
+        }
+    }
+
+    @Test
     fun queryByChineseKeyword_hitsExpectedSetting() {
         val results = resolveSettingsSearchResults("缓存")
 

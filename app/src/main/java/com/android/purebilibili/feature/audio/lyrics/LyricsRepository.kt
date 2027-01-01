@@ -1,12 +1,16 @@
 package com.android.purebilibili.feature.audio.lyrics
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.math.abs
 
 internal const val LYRIC_PROVIDER_TIMEOUT_MS = 5_000L
 internal const val LYRIC_TOTAL_TIMEOUT_MS = 6_000L
@@ -47,7 +51,8 @@ internal class LyricsRepository(
     private val cache: LyricsCache,
     private val nowMs: () -> Long = System::currentTimeMillis,
     private val providerTimeoutMs: Long = LYRIC_PROVIDER_TIMEOUT_MS,
-    private val totalTimeoutMs: Long = LYRIC_TOTAL_TIMEOUT_MS
+    private val totalTimeoutMs: Long = LYRIC_TOTAL_TIMEOUT_MS,
+    private val computationDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     suspend fun load(
         cacheKey: String,
@@ -72,7 +77,11 @@ internal class LyricsRepository(
 
         bilibiliLyrics
             ?.takeIf { it.isNotBlank() }
-            ?.let { parseSplLyrics(it, source = LyricSource.BILIBILI) }
+            ?.let { raw ->
+                withContext(computationDispatcher) {
+                    parseSplLyrics(raw, source = LyricSource.BILIBILI)
+                }
+            }
             ?.takeIf { it.lines.isNotEmpty() }
             ?.let { document ->
                 val cached = document.copy(fetchedAtMs = nowMs())
@@ -81,13 +90,17 @@ internal class LyricsRepository(
             }
 
         val attempt = withTimeoutOrNull(totalTimeoutMs) {
-            val searchQueries = automaticSearchQueries(query)
+            val searchQueries = withContext(computationDispatcher) {
+                automaticSearchQueries(query)
+            }
             val search = searchAllProviders(searchQueries)
             if (search.completedProviderCount == 0 && providers.isNotEmpty()) {
                 return@withTimeoutOrNull LyricsLoadResult.Failed
             }
-            val rankedCandidates = rankedCandidates(searchQueries, search.candidates, automatic = true)
-                .filter { (_, score) -> score >= LYRIC_MATCH_MINIMUM_SCORE }
+            val rankedCandidates = withContext(computationDispatcher) {
+                rankedCandidates(searchQueries, search.candidates, automatic = true)
+                    .filter { (_, score) -> score >= LYRIC_MATCH_MINIMUM_SCORE }
+            }
             if (rankedCandidates.isEmpty()) {
                 return@withTimeoutOrNull LyricsLoadResult.NotFound
             }
@@ -100,12 +113,14 @@ internal class LyricsRepository(
                     fetchFailed = true
                     continue
                 }
-                val document = parseSplLyrics(
-                    primary = raw.primary,
-                    translation = raw.translation,
-                    romanization = raw.romanization,
-                    source = candidate.source
-                ).takeIf { it.lines.isNotEmpty() }
+                val document = withContext(computationDispatcher) {
+                    parseSplLyrics(
+                        primary = raw.primary,
+                        translation = raw.translation,
+                        romanization = raw.romanization,
+                        source = candidate.source
+                    )
+                }.takeIf { it.lines.isNotEmpty() }
                     ?.let { parsed ->
                         parsed.copy(
                             remoteId = candidate.remoteId,
@@ -129,9 +144,13 @@ internal class LyricsRepository(
 
     suspend fun search(query: LyricQuery): List<LyricCandidate> {
         return withTimeoutOrNull(totalTimeoutMs) {
-            val queries = automaticSearchQueries(query)
+            val queries = withContext(computationDispatcher) {
+                automaticSearchQueries(query)
+            }
             val search = searchAllProviders(queries)
-            rankedCandidates(queries, search.candidates).map { it.first }
+            withContext(computationDispatcher) {
+                rankedCandidates(queries, search.candidates).map { it.first }
+            }
         }.orEmpty()
     }
 
@@ -146,12 +165,14 @@ internal class LyricsRepository(
         val provider = providers.firstOrNull { it.source == providerCandidate.source }
             ?: return LyricsLoadResult.NotFound
         val raw = providerRequest { provider.fetch(providerCandidate) } ?: return LyricsLoadResult.Failed
-        val document = parseSplLyrics(
-            primary = raw.primary,
-            translation = raw.translation,
-            romanization = raw.romanization,
-            source = providerCandidate.source
-        ).copy(
+        val document = withContext(computationDispatcher) {
+            parseSplLyrics(
+                primary = raw.primary,
+                translation = raw.translation,
+                romanization = raw.romanization,
+                source = providerCandidate.source
+            )
+        }.copy(
             remoteId = providerCandidate.remoteId,
             manuallySelected = true,
             fetchedAtMs = nowMs()
@@ -183,29 +204,51 @@ internal class LyricsRepository(
         null
     }
 
-    private fun rankedCandidates(
+    private suspend fun rankedCandidates(
         queries: List<LyricQuery>,
         candidates: List<LyricCandidate>,
         automatic: Boolean = false,
     ): List<Pair<LyricCandidate, Double>> {
-        val bestScores = linkedMapOf<String, Pair<LyricCandidate, Double>>()
-        queries.forEach { query ->
-            rankLyricCandidates(
-                query,
-                candidates,
-                durationToleranceMs = if (automatic) LYRIC_MATCH_DURATION_TOLERANCE_MS else Long.MAX_VALUE,
-            )
-                .filter { !automatic || isAutomaticLyricCandidateAllowed(query, it) }
-                .forEach { candidate ->
-                    val score = scoreLyricCandidate(query, candidate)
-                    val key = lyricCandidateIdentity(candidate)
-                    val previous = bestScores[key]
-                    if (previous == null || score > previous.second) {
-                        bestScores[key] = candidate to score
-                    }
-                }
+        if (queries.isEmpty() || candidates.isEmpty()) return emptyList()
+        val uniqueCandidates = linkedMapOf<String, LyricCandidate>()
+        for (candidate in candidates) {
+            uniqueCandidates.putIfAbsent(lyricCandidateIdentity(candidate), candidate)
         }
-        return bestScores.values.sortedByDescending { it.second }
+        currentCoroutineContext().ensureActive()
+        val preparedCandidates = uniqueCandidates.entries.map { (key, candidate) ->
+            key to PreparedLyricCandidate(candidate)
+        }
+        val durationToleranceMs = if (automatic) LYRIC_MATCH_DURATION_TOLERANCE_MS else Long.MAX_VALUE
+        val bestScores = linkedMapOf<String, Triple<LyricCandidate, Double, Long>>()
+        for (query in queries) {
+            currentCoroutineContext().ensureActive()
+            val preparedQuery = PreparedLyricQuery(query)
+            for ((key, preparedCandidate) in preparedCandidates) {
+                val score = scorePreparedLyricCandidateForRanking(
+                    preparedQuery = preparedQuery,
+                    preparedCandidate = preparedCandidate,
+                    automatic = automatic,
+                    durationToleranceMs = durationToleranceMs,
+                ) ?: continue
+                val candidate = preparedCandidate.candidate
+                val durationDiff = if (query.durationMs > 0L && candidate.durationMs > 0L) {
+                    abs(query.durationMs - candidate.durationMs)
+                } else {
+                    Long.MAX_VALUE
+                }
+                val previous = bestScores[key]
+                if (previous == null || score > previous.second) {
+                    bestScores[key] = Triple(candidate, score, durationDiff)
+                }
+            }
+        }
+        return bestScores.values
+            .sortedWith(
+                compareByDescending<Triple<LyricCandidate, Double, Long>> { it.second }
+                    .thenBy { lyricProviderPriority(it.first.source) }
+                    .thenBy { it.third }
+            )
+            .map { it.first to it.second }
     }
 }
 
@@ -229,19 +272,23 @@ private fun cachedLyricsMatchQuery(document: LyricDocument, query: LyricQuery): 
     return lyricMatchCacheMetadata(query).all { (key, value) -> document.metadata[key] == value }
 }
 
+private val lyricQuotedSearchTitlePattern = Regex("[《「『]([^》」』]+)[》」』]")
+private val lyricTrackNumberPrefixPattern = Regex("^(?:\\d{1,4}\\s*[.、·_－-]\\s*|\\d{1,4}\\s)+")
+private val lyricDashSeparatorPattern = Regex("\\s*[-–—]\\s*")
+
 private fun automaticSearchQueries(query: LyricQuery): List<LyricQuery> {
-    val quotedTitle = Regex("[《「『]([^》」』]+)[》」』]")
+    val quotedTitle = lyricQuotedSearchTitlePattern
         .find(query.title)
         ?.groupValues
         ?.getOrNull(1)
-    val extractedArtist = Regex("([\\p{L}\\p{N}·][\\p{L}\\p{N}· _-]{1,24})\\s*[《「『]")
+    val extractedArtist = lyricPerformerPattern
         .find(query.title)
         ?.groupValues
         ?.getOrNull(1)
-    val withoutPrefix = query.title.replace(Regex("^(?:【[^】]*】|\\[[^]]*])+"), "").trim()
+    val withoutPrefix = query.title.replace(lyricBracketedPrefixPattern, "").trim()
     // 去掉文件名开头的音轨序号，如 "004.周杰伦-七里香" / "01 - 七里香"
     val withoutTrackNumber = withoutPrefix
-        .replace(Regex("^(?:\\d{1,4}\\s*[.、·_－-]\\s*|\\d{1,4}\\s)+"), "")
+        .replace(lyricTrackNumberPrefixPattern, "")
         .trim()
     val withoutVideoNoise = stripLyricVideoNoise(withoutTrackNumber).trim()
     val titleVariants = listOf(
@@ -260,7 +307,7 @@ private fun automaticSearchQueries(query: LyricQuery): List<LyricQuery> {
         .distinct()
     // "周杰伦-七里香" / "周杰伦 - 七里香"：把连字符两侧当作 歌手-歌名 拆出
     val dashSegments = withoutTrackNumber
-        .split(Regex("\\s*[-–—]\\s*"))
+        .split(lyricDashSeparatorPattern)
         .map(String::trim)
         .filter { it.isNotEmpty() && it.length <= 30 }
     val generated = buildList {

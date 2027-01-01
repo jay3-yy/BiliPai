@@ -267,6 +267,10 @@
     <string name="w9v_scroll_current">跳至目前</string>
     <string name="w9v_order_asc">正序播放</string>
     <string name="w9v_order_desc">倒序播放</string>
+    <string name="w9v_play_order_asc_short">正序連播</string>
+    <string name="w9v_play_order_desc_short">倒序連播</string>
+    <string name="w9v_play_order_switched_asc">已切換為正序連播，播完將自動播放下一集</string>
+    <string name="w9v_play_order_switched_desc">已切換為倒序連播，播完將自動播放上一集</string>
     <string name="w9v_order_asc_short">順序</string>
     <string name="w9v_order_desc_short">倒序</string>
     <string name="w9v_part_index_fmt">第%1$dP</string>
@@ -536,7 +540,7 @@
     <string name="w9v_seek_backward_sec_label">倒轉秒數（雙擊左側）</string>
     <string name="w9v_long_press_speed_section">長按倍速</string>
     <string name="w9v_long_press_speed_lock_title">長按倍速鎖定</string>
-    <string name="w9v_long_press_speed_lock_sub">長按後拖至上下區域保持倍速</string>
+    <string name="w9v_long_press_speed_lock_sub">長按拖至上下邊緣鎖速，再次長按拖至邊緣或點標籤解鎖</string>
     <string name="w9v_speed_lock_toast_title">倍速鎖定與解鎖氣泡</string>
     <string name="w9v_speed_lock_toast_sub">鎖定或解除倍速鎖定時顯示底部提示氣泡</string>
     <string name="w9v_two_finger_v_speed_title">雙指上下滑動調倍速</string>

@@ -419,6 +419,7 @@ internal enum class SettingsIconRole(
     MODAL_SHEET_DEPTH(R.drawable.ms_dialogs_24, R.drawable.ph_app_window_24),
     INTERACTIVE_IME_SCROLL(R.drawable.ms_keyboard_24, R.drawable.ph_keyboard_24),
     SEEK_PREVIEW_PENDULUM(R.drawable.ic_settings_progress_relative_drag_24),
+    COMMENT_SORT_BLUR(R.drawable.ms_chat_bubble_outline_24, R.drawable.ph_chat_circle_24),
     APP_ORIENTATION_POLICY(R.drawable.ms_screen_rotation_24, R.drawable.ph_device_rotate_24),
 }
 

@@ -225,37 +225,18 @@ internal suspend fun createAssistantSettingPlan(
 ): AssistantSettingPlan {
     val current = readAssistantToggleValue(context, actionId)
     val target = requestedTarget ?: !current
-    val currentStopExit = if (actionId == AssistantToggleActionId.BACKGROUND_PLAYBACK) {
-        SettingsManager.getStopPlaybackOnExit(context).first()
-    } else {
-        null
-    }
-    val previousStopExit = if (actionId == AssistantToggleActionId.BACKGROUND_PLAYBACK && target) {
-        currentStopExit
-    } else {
-        null
-    }
     return AssistantSettingPlan(
         actionId = actionId,
         expectedValue = current,
         targetValue = target,
-        coupledStopExitValue = previousStopExit,
-        expectedCoupledStopExitValue = currentStopExit,
     )
 }
 
 internal fun AssistantSettingPlan.toUndoPlan(): AssistantSettingPlan {
-    val postApplyCoupledStopExit = when {
-        actionId != AssistantToggleActionId.BACKGROUND_PLAYBACK -> null
-        targetValue -> false
-        else -> expectedCoupledStopExitValue
-    }
     return AssistantSettingPlan(
         actionId = actionId,
         expectedValue = targetValue,
         targetValue = expectedValue,
-        coupledStopExitValue = coupledStopExitValue,
-        expectedCoupledStopExitValue = postApplyCoupledStopExit,
         isUndo = true,
     )
 }
@@ -272,7 +253,7 @@ internal suspend fun applyAssistantSettingPlan(
 )
 
 /**
- * 写入层互斥比较与更新：确认和撤销都同时核对主值与联动关联值，防止手动修改后被旧快照覆盖。
+ * 写入层互斥比较与更新：确认和撤销都核对主值，防止手动修改后被旧快照覆盖。
  */
 internal suspend fun applyAssistantSettingPlanWithAccessors(
     plan: AssistantSettingPlan,
@@ -285,32 +266,12 @@ internal suspend fun applyAssistantSettingPlanWithAccessors(
     if (latest != plan.expectedValue) {
         return@withLock AssistantApplyResult.Stale(latest)
     }
-    if (plan.actionId == AssistantToggleActionId.BACKGROUND_PLAYBACK && plan.expectedCoupledStopExitValue != null) {
-        val latestCoupled = readValue(AssistantToggleActionId.STOP_PLAYBACK_ON_EXIT)
-        if (latestCoupled != plan.expectedCoupledStopExitValue) {
-            return@withLock AssistantApplyResult.Stale(latest)
-        }
-    }
     if (!isCurrent()) return@withLock AssistantApplyResult.Cancelled
     writeValue(plan.actionId, plan.targetValue)
-    if (plan.isUndo && plan.actionId == AssistantToggleActionId.BACKGROUND_PLAYBACK && plan.coupledStopExitValue == true) {
-        if (!isCurrent()) return@withLock AssistantApplyResult.Cancelled
-        writeValue(AssistantToggleActionId.STOP_PLAYBACK_ON_EXIT, true)
-    }
     if (!isCurrent()) return@withLock AssistantApplyResult.Cancelled
     val actual = readValue(plan.actionId)
     if (actual != plan.targetValue) {
         return@withLock AssistantApplyResult.ReadbackMismatch(actual)
-    }
-    if (plan.actionId == AssistantToggleActionId.BACKGROUND_PLAYBACK) {
-        val expectedStop = when {
-            plan.isUndo && plan.coupledStopExitValue != null -> plan.coupledStopExitValue
-            plan.targetValue -> false
-            else -> plan.expectedCoupledStopExitValue
-        }
-        if (expectedStop != null && readValue(AssistantToggleActionId.STOP_PLAYBACK_ON_EXIT) != expectedStop) {
-            return@withLock AssistantApplyResult.ReadbackMismatch(actual)
-        }
     }
     AssistantApplyResult.Applied(plan, actual)
 }

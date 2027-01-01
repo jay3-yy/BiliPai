@@ -3,11 +3,132 @@ package com.android.purebilibili.feature.settings
 import android.content.Context
 import androidx.annotation.StringRes
 import com.android.purebilibili.R
+import com.android.purebilibili.core.store.ResolvedPlaybackExitPreferences
 import com.android.purebilibili.core.store.SettingsManager
 
 /**
- * 将「离开播放页后停止」「后台播放」「小窗播放模式」三个强耦合开关合并为单一语义选择，
- * 底层仍写回原有三个偏好键以保持业务消费与旧配置导入完全兼容。
+ * 场景一：离开播放页（返回首页或应用内其他页面）时的播放行为。
+ */
+internal enum class InAppExitBehavior(
+    val label: String,
+    val description: String,
+    @StringRes val labelRes: Int,
+    @StringRes val descriptionRes: Int,
+) {
+    STOP(
+        label = "停止播放",
+        description = "返回首页或应用内其他页面时立即停止播放",
+        labelRes = R.string.pb_in_app_exit_stop_label,
+        descriptionRes = R.string.pb_in_app_exit_stop_desc,
+    ),
+    BACKGROUND_AUDIO(
+        label = "后台音频播放",
+        description = "返回首页或应用内其他页面时继续播放声音",
+        labelRes = R.string.pb_in_app_exit_bg_audio_label,
+        descriptionRes = R.string.pb_in_app_exit_bg_audio_desc,
+    ),
+    IN_APP_MINI(
+        label = "应用内小窗",
+        description = "返回应用内其他页面时收起为悬浮小窗继续播放",
+        labelRes = R.string.pb_in_app_exit_mini_label,
+        descriptionRes = R.string.pb_in_app_exit_mini_desc,
+    ),
+}
+
+/**
+ * 场景二：应用切到后台（回到桌面、切换其他应用或锁屏）时的播放行为。
+ */
+internal enum class AppBackgroundBehavior(
+    val label: String,
+    val description: String,
+    @StringRes val labelRes: Int,
+    @StringRes val descriptionRes: Int,
+) {
+    STOP(
+        label = "停止播放",
+        description = "切到桌面、其他应用或锁屏时立即停止播放",
+        labelRes = R.string.pb_app_bg_stop_label,
+        descriptionRes = R.string.pb_app_bg_stop_desc,
+    ),
+    BACKGROUND_AUDIO(
+        label = "后台音频播放",
+        description = "切到桌面、其他应用或锁屏时继续后台播放声音",
+        labelRes = R.string.pb_app_bg_audio_label,
+        descriptionRes = R.string.pb_app_bg_audio_desc,
+    ),
+    SYSTEM_PIP(
+        label = "系统画中画",
+        description = "切到桌面或其他应用时自动进入系统画中画，锁屏时继续播音",
+        labelRes = R.string.pb_app_bg_pip_label,
+        descriptionRes = R.string.pb_app_bg_pip_desc,
+    );
+
+    val supportsSystemPip: Boolean get() = this == SYSTEM_PIP
+}
+
+internal fun resolveInAppExitBehavior(
+    stopPlaybackOnExit: Boolean,
+    miniPlayerMode: SettingsManager.MiniPlayerMode,
+): InAppExitBehavior {
+    if (stopPlaybackOnExit) return InAppExitBehavior.STOP
+    return if (miniPlayerMode.supportsInAppMiniPlayer) {
+        InAppExitBehavior.IN_APP_MINI
+    } else {
+        InAppExitBehavior.BACKGROUND_AUDIO
+    }
+}
+
+internal fun resolveAppBackgroundBehavior(
+    backgroundPlaybackEnabled: Boolean,
+    miniPlayerMode: SettingsManager.MiniPlayerMode,
+): AppBackgroundBehavior {
+    if (!backgroundPlaybackEnabled) return AppBackgroundBehavior.STOP
+    return if (miniPlayerMode.supportsSystemPip) {
+        AppBackgroundBehavior.SYSTEM_PIP
+    } else {
+        AppBackgroundBehavior.BACKGROUND_AUDIO
+    }
+}
+
+internal fun resolveStoredPlaybackExitTriple(
+    inAppExit: InAppExitBehavior,
+    appBackground: AppBackgroundBehavior,
+): ResolvedPlaybackExitPreferences {
+    val stopPlaybackOnExit = inAppExit == InAppExitBehavior.STOP
+    val backgroundPlaybackEnabled = appBackground != AppBackgroundBehavior.STOP
+    val miniPlayerMode = when {
+        inAppExit == InAppExitBehavior.IN_APP_MINI && appBackground == AppBackgroundBehavior.SYSTEM_PIP ->
+            SettingsManager.MiniPlayerMode.IN_APP_AND_SYSTEM_PIP
+        inAppExit == InAppExitBehavior.IN_APP_MINI ->
+            SettingsManager.MiniPlayerMode.IN_APP_ONLY
+        appBackground == AppBackgroundBehavior.SYSTEM_PIP ->
+            SettingsManager.MiniPlayerMode.SYSTEM_PIP
+        else ->
+            SettingsManager.MiniPlayerMode.OFF
+    }
+    return ResolvedPlaybackExitPreferences(
+        miniPlayerMode = miniPlayerMode,
+        stopPlaybackOnExit = stopPlaybackOnExit,
+        backgroundPlaybackEnabled = backgroundPlaybackEnabled,
+    )
+}
+
+internal suspend fun applyPlaybackExitScenarios(
+    context: Context,
+    inAppExit: InAppExitBehavior,
+    appBackground: AppBackgroundBehavior,
+) {
+    val resolved = resolveStoredPlaybackExitTriple(inAppExit, appBackground)
+    SettingsManager.setPlaybackExitScenarios(
+        context = context,
+        stopPlaybackOnExit = resolved.stopPlaybackOnExit,
+        backgroundPlaybackEnabled = resolved.backgroundPlaybackEnabled,
+        miniPlayerMode = resolved.miniPlayerMode,
+    )
+}
+
+/**
+ * 兼容历史测试与调用方的五态摘要映射。
  */
 internal enum class PlaybackExitBehavior(
     val label: String,
@@ -87,9 +208,12 @@ internal suspend fun applyPlaybackExitBehavior(
     context: Context,
     behavior: PlaybackExitBehavior,
 ) {
-    SettingsManager.setBackgroundPlaybackEnabled(context, behavior.backgroundPlaybackEnabled)
-    SettingsManager.setStopPlaybackOnExit(context, behavior.stopPlaybackOnExit)
-    SettingsManager.setMiniPlayerMode(context, behavior.miniPlayerMode)
+    SettingsManager.setPlaybackExitScenarios(
+        context = context,
+        stopPlaybackOnExit = behavior.stopPlaybackOnExit,
+        backgroundPlaybackEnabled = behavior.backgroundPlaybackEnabled,
+        miniPlayerMode = behavior.miniPlayerMode,
+    )
 }
 
 /**

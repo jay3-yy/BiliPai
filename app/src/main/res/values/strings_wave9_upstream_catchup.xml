@@ -14,6 +14,7 @@
     <string name="w9u_require_header_blur_off">关闭顶栏磨砂后生效</string>
     <string name="w9u_music_ui_style_album">专辑封面</string>
     <string name="w9u_music_ui_style_podcast">播客随听</string>
+    <string name="w9u_music_ui_style_lyrics_only">纯歌词页</string>
     <string name="w9u_podcast_card_preview_short">卡片视频预览</string>
     <string name="w9u_podcast_card_cover_short">仅音频封面</string>
     <string name="w9u_music_menu_group_playback">播放控制</string>

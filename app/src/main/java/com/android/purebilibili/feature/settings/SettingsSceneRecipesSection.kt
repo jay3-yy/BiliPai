@@ -173,13 +173,22 @@ internal fun AppearanceSceneRecipesSection(
         undo?.let { AppearanceUndoButton(viewModel, it) }
     }
 
+    val themeSwitchTransitionController = com.android.purebilibili.core.theme.LocalThemeSwitchTransitionController.current
+
     pendingRecipe?.let { recipe ->
         AppearanceRecipeDialog(
             recipe = recipe,
             onDismiss = { pendingRecipe = null },
             onApply = {
                 pendingRecipe = null
-                viewModel.applyAppearanceRecipe(recipe)
+                val controller = themeSwitchTransitionController
+                if (controller != null) {
+                    controller.runTransition {
+                        viewModel.applyAppearanceRecipe(recipe)
+                    }
+                } else {
+                    viewModel.applyAppearanceRecipe(recipe)
+                }
             },
         )
     }
@@ -190,18 +199,26 @@ internal fun AppearanceSceneRecipesSection(
             items = customizedItems,
             onDismiss = { confirmReset = false },
             onReset = {
-                viewModel.applySceneRecipe { context ->
-                    SettingsManager.setThemePresentation(
-                        context,
-                        AppUiStyle.MATERIAL3,
-                        liquidGlassEnabled = false,
-                    )
-                    SettingsManager.setThemeMode(context, AppThemeMode.FOLLOW_SYSTEM, disableSchedule = true)
-                    SettingsManager.setDarkThemeStyle(context, DarkThemeStyle.DEFAULT)
-                    SettingsManager.setDynamicColor(context, true)
-                    SettingsManager.setFocusViewingHideStatsEnabled(context, false)
-                    viewModel.clearAppearanceUndo()
-                    AppStatusPillBus.showOrToast(context, localizedString(R.string.w16b_recipe_reset_app_msg, "已恢复默认外观风格"))
+                val commitReset = {
+                    viewModel.applySceneRecipe { context ->
+                        SettingsManager.setThemePresentation(
+                            context,
+                            AppUiStyle.MATERIAL3,
+                            liquidGlassEnabled = false,
+                        )
+                        SettingsManager.setThemeMode(context, AppThemeMode.FOLLOW_SYSTEM, disableSchedule = true)
+                        SettingsManager.setDarkThemeStyle(context, DarkThemeStyle.DEFAULT)
+                        SettingsManager.setDynamicColor(context, true)
+                        SettingsManager.setFocusViewingHideStatsEnabled(context, false)
+                        viewModel.clearAppearanceUndo()
+                        AppStatusPillBus.showOrToast(context, localizedString(R.string.w16b_recipe_reset_app_msg, "已恢复默认外观风格"))
+                    }
+                }
+                val controller = themeSwitchTransitionController
+                if (controller != null) {
+                    controller.runTransition(onCommit = commitReset)
+                } else {
+                    commitReset()
                 }
             },
         )
@@ -363,8 +380,12 @@ internal fun PlaybackSceneRecipesSection(
                 viewModel.applySceneRecipe { context ->
                     SettingsManager.setPlaybackCompletionBehavior(context, PlaybackCompletionBehavior.CONTINUE_CURRENT_LOGIC)
                     SettingsManager.setAutoPlay(context, true)
-                    SettingsManager.setBackgroundPlaybackEnabled(context, false)
-                    SettingsManager.setStopPlaybackOnExit(context, true)
+                    SettingsManager.setPlaybackExitScenarios(
+                        context = context,
+                        stopPlaybackOnExit = true,
+                        backgroundPlaybackEnabled = false,
+                        miniPlayerMode = SettingsManager.MiniPlayerMode.OFF,
+                    )
                     SettingsManager.setVideoAmbientEnabled(context, false)
                     SettingsManager.setLoudnessNormalizationEnabled(context, false)
                     SettingsManager.setLongPressSpeedLockEnabled(context, false)

@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.purebilibili.core.ui.LocalComponentMotionEnabled
 import com.android.purebilibili.core.ui.LocalSystemReduceMotion
 import com.android.purebilibili.core.ui.motion.AppMotionEasing
@@ -93,6 +94,21 @@ internal fun resolveListSortBlurVisualFrame(
 @Composable
 internal fun isListSortBlurMotionEnabled(): Boolean =
     !LocalSystemReduceMotion.current && LocalComponentMotionEnabled.current
+
+internal fun resolveCommentSortBlurTransitionEnabled(
+    settingEnabled: Boolean,
+    systemReduceMotion: Boolean = false,
+    componentMotionEnabled: Boolean = true,
+): Boolean = settingEnabled && !systemReduceMotion && componentMotionEnabled
+
+@Composable
+internal fun rememberCommentSortBlurTransitionEnabled(): Boolean {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val enabled by remember(context) {
+        com.android.purebilibili.core.store.SettingsManager.getCommentSortBlurEnabled(context)
+    }.collectAsStateWithLifecycle(initialValue = true)
+    return enabled
+}
 
 /**
  * 统一的列表排序 / 正倒序切换虚化柔焦过渡：

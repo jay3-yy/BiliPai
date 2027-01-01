@@ -66,6 +66,58 @@ class PlaybackConsolidatedPolicyTest {
     }
 
     @Test
+    fun splitPlaybackScenarios_roundTripAllNineIndependentCombinations() {
+        for (inApp in InAppExitBehavior.entries) {
+            for (appBg in AppBackgroundBehavior.entries) {
+                val stored = resolveStoredPlaybackExitTriple(inApp, appBg)
+                assertEquals(
+                    inApp,
+                    resolveInAppExitBehavior(
+                        stopPlaybackOnExit = stored.stopPlaybackOnExit,
+                        miniPlayerMode = stored.miniPlayerMode,
+                    ),
+                    "inApp mismatch for ($inApp, $appBg) -> $stored",
+                )
+                assertEquals(
+                    appBg,
+                    resolveAppBackgroundBehavior(
+                        backgroundPlaybackEnabled = stored.backgroundPlaybackEnabled,
+                        miniPlayerMode = stored.miniPlayerMode,
+                    ),
+                    "appBg mismatch for ($inApp, $appBg) -> $stored",
+                )
+            }
+        }
+    }
+
+    @Test
+    fun splitPlaybackScenarios_supportOfficialStopOnHomeWithAppBackgroundAudioAndPip() {
+        val officialAudio = resolveStoredPlaybackExitTriple(
+            inAppExit = InAppExitBehavior.STOP,
+            appBackground = AppBackgroundBehavior.BACKGROUND_AUDIO,
+        )
+        assertTrue(officialAudio.stopPlaybackOnExit)
+        assertTrue(officialAudio.backgroundPlaybackEnabled)
+        assertEquals(SettingsManager.MiniPlayerMode.OFF, officialAudio.miniPlayerMode)
+
+        val officialPip = resolveStoredPlaybackExitTriple(
+            inAppExit = InAppExitBehavior.STOP,
+            appBackground = AppBackgroundBehavior.SYSTEM_PIP,
+        )
+        assertTrue(officialPip.stopPlaybackOnExit)
+        assertTrue(officialPip.backgroundPlaybackEnabled)
+        assertEquals(SettingsManager.MiniPlayerMode.SYSTEM_PIP, officialPip.miniPlayerMode)
+
+        val inAppMiniOnly = resolveStoredPlaybackExitTriple(
+            inAppExit = InAppExitBehavior.IN_APP_MINI,
+            appBackground = AppBackgroundBehavior.STOP,
+        )
+        assertFalse(inAppMiniOnly.stopPlaybackOnExit)
+        assertFalse(inAppMiniOnly.backgroundPlaybackEnabled)
+        assertEquals(SettingsManager.MiniPlayerMode.IN_APP_ONLY, inAppMiniOnly.miniPlayerMode)
+    }
+
+    @Test
     fun twoFingerSpeedMode_enforcesMutualExclusion() {
         assertEquals(TwoFingerSpeedGestureMode.OFF, resolveTwoFingerSpeedGestureMode(false, false))
         assertEquals(TwoFingerSpeedGestureMode.VERTICAL, resolveTwoFingerSpeedGestureMode(true, false))

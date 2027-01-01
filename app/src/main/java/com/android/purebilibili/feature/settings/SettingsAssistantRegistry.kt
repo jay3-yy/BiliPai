@@ -570,24 +570,12 @@ private fun buildNavigationAndHomeControls(): List<NativeSettingControl> = listO
 private fun buildPlaybackControls(): List<NativeSettingControl> = listOf(
     NativeSettingControl(
         settingId = "playback.background_playback_enabled",
-        title = "后台播放",
+        title = "切到后台或锁屏（后台播放）",
         category = SettingsRootCategory.PLAYBACK_QUALITY,
         valueKind = NativeSettingValueKind.BooleanKind(),
         legacyIds = listOf("legacy.049"),
-        keywords = listOf("后台播放", "锁屏播放", "后台听音频"),
-        coupledSettingIds = listOf("playback.stop_playback_on_exit"),
-        describeEffect = boolEffect("切到后台或锁屏后继续播放音频", "切到后台或锁屏后不再继续后台播放"),
-        coupledHint = { targetRaw, coupledBefore ->
-            if (targetRaw == "true" && coupledBefore["playback.stop_playback_on_exit"] == "true") {
-                "开启后台播放会同时关闭「离开播放页后停止」。"
-            } else {
-                null
-            }
-        },
-        expectedCoupledPostValues = { targetRaw, coupledBefore ->
-            if (targetRaw == "true") mapOf("playback.stop_playback_on_exit" to "false")
-            else coupledBefore
-        },
+        keywords = listOf("后台播放", "锁屏播放", "后台听音频", "切到后台或锁屏", "软件后台"),
+        describeEffect = boolEffect("切到桌面、其他应用或锁屏后继续后台播放声音", "切到桌面、其他应用或锁屏后停止播放"),
         readRaw = { ctx -> SettingsManager.getBackgroundPlaybackEnabled(ctx).first().toString() },
         writeRaw = { ctx, raw -> SettingsManager.setBackgroundPlaybackEnabled(ctx, raw == "true") },
     ),
@@ -596,8 +584,8 @@ private fun buildPlaybackControls(): List<NativeSettingControl> = listOf(
         title = "离开播放页后停止",
         category = SettingsRootCategory.PLAYBACK_QUALITY,
         valueKind = NativeSettingValueKind.BooleanKind(),
-        keywords = listOf("退出停止播放", "离开停止"),
-        describeEffect = boolEffect("返回或离开播放页时立即停止播放", "离开播放页时保留当前播放或进入小窗"),
+        keywords = listOf("退出停止播放", "离开停止", "离开播放页", "返回首页停止"),
+        describeEffect = boolEffect("返回首页或应用内其他页面时立即停止播放", "返回应用内其他页面时继续播音或进入小窗"),
         readRaw = { ctx -> SettingsManager.getStopPlaybackOnExit(ctx).first().toString() },
         writeRaw = { ctx, raw -> SettingsManager.setStopPlaybackOnExit(ctx, raw == "true") },
     ),

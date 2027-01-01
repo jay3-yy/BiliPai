@@ -61,6 +61,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -696,26 +698,43 @@ private fun AppearanceSettingsContent(
                                 },
                             )
                             AppPreferenceDivider()
-                            SettingsSingleChoicePreference(
-                                icon = rememberSettingsSemanticIcon(SettingsIconRole.THEME_MODE),
-                                title = "${themeModeTitle}：$selectedThemeModeLabel",
-                                subtitle = themeModeSubtitle,
-                                options = themeModeOptions,
-                                // 每个选项配迷你屏幕示意图：跟随系统为浅深对角拼接，浅色/深色
-                                // 各自按当前种子推导的方案着色，选中前即可看到实际观感。
-                                optionLeading = { mode ->
-                                    ThemeOptionPreviewThumb(
-                                        kind = when (mode) {
-                                            AppThemeMode.FOLLOW_SYSTEM -> ThemeOptionPreviewKind.FOLLOW_SYSTEM
-                                            AppThemeMode.LIGHT -> ThemeOptionPreviewKind.LIGHT
-                                            AppThemeMode.DARK -> ThemeOptionPreviewKind.DARK
-                                        },
-                                        palettes = themeOptionPreviewPalettes,
-                                    )
+                            var themeModeAnchor by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Unspecified) }
+                            Box(
+                                modifier = Modifier.onGloballyPositioned { coordinates ->
+                                    themeModeAnchor = coordinates.boundsInWindow().center
                                 },
-                                selectedValue = state.themeMode,
-                                onSelectionChange = viewModel::setThemeMode
-                            )
+                            ) {
+                                SettingsSingleChoicePreference(
+                                    icon = rememberSettingsSemanticIcon(SettingsIconRole.THEME_MODE),
+                                    title = "${themeModeTitle}：$selectedThemeModeLabel",
+                                    subtitle = themeModeSubtitle,
+                                    options = themeModeOptions,
+                                    // 每个选项配迷你屏幕示意图：跟随系统为浅深对角拼接，浅色/深色
+                                    // 各自按当前种子推导的方案着色，选中前即可看到实际观感。
+                                    optionLeading = { mode ->
+                                        ThemeOptionPreviewThumb(
+                                            kind = when (mode) {
+                                                AppThemeMode.FOLLOW_SYSTEM -> ThemeOptionPreviewKind.FOLLOW_SYSTEM
+                                                AppThemeMode.LIGHT -> ThemeOptionPreviewKind.LIGHT
+                                                AppThemeMode.DARK -> ThemeOptionPreviewKind.DARK
+                                            },
+                                            palettes = themeOptionPreviewPalettes,
+                                        )
+                                    },
+                                    selectedValue = state.themeMode,
+                                    onSelectionChange = { mode ->
+                                        if (mode == state.themeMode) return@SettingsSingleChoicePreference
+                                        val controller = themeSwitchTransitionController
+                                        if (controller != null) {
+                                            controller.runTransition(anchorInWindow = themeModeAnchor) {
+                                                viewModel.setThemeMode(mode)
+                                            }
+                                        } else {
+                                            viewModel.setThemeMode(mode)
+                                        }
+                                    },
+                                )
+                            }
                             AppPreferenceDivider()
 
                             SettingsItemAnchor("appearance.md3_color_source") {
@@ -723,21 +742,38 @@ private fun AppearanceSettingsContent(
                                 val skinRestrictions = remember(uiSkinState) {
                                     com.android.purebilibili.core.plugin.skin.resolveUiSkinSettingRestrictions(uiSkinState)
                                 }
-                                SettingsSingleChoicePreference(
-                                    icon = rememberSettingsSemanticIcon(SettingsIconRole.MD3_COLOR_SOURCE),
-                                    title = settingItemTitle("appearance.md3_color_source"),
-                                    subtitle = when {
-                                        skinRestrictions.restrictAccentColor ->
-                                            "已由皮肤「${skinRestrictions.activeSkinName.orEmpty()}」接管全局强调色，停用皮肤后自动恢复"
-                                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
-                                            context.getString(R.string.appearance_md3_color_source_wallpaper_summary)
-                                        else ->
-                                            context.getString(R.string.appearance_md3_color_source_fallback_summary)
+                                var colorSourceAnchor by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Unspecified) }
+                                Box(
+                                    modifier = Modifier.onGloballyPositioned { coordinates ->
+                                        colorSourceAnchor = coordinates.boundsInWindow().center
                                     },
-                                    options = md3ColorSourceOptions,
-                                    selectedValue = state.md3ColorSource,
-                                    onSelectionChange = viewModel::setMd3ColorSource
-                                )
+                                ) {
+                                    SettingsSingleChoicePreference(
+                                        icon = rememberSettingsSemanticIcon(SettingsIconRole.MD3_COLOR_SOURCE),
+                                        title = settingItemTitle("appearance.md3_color_source"),
+                                        subtitle = when {
+                                            skinRestrictions.restrictAccentColor ->
+                                                "已由皮肤「${skinRestrictions.activeSkinName.orEmpty()}」接管全局强调色，停用皮肤后自动恢复"
+                                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
+                                                context.getString(R.string.appearance_md3_color_source_wallpaper_summary)
+                                            else ->
+                                                context.getString(R.string.appearance_md3_color_source_fallback_summary)
+                                        },
+                                        options = md3ColorSourceOptions,
+                                        selectedValue = state.md3ColorSource,
+                                        onSelectionChange = { source ->
+                                            if (source == state.md3ColorSource) return@SettingsSingleChoicePreference
+                                            val controller = themeSwitchTransitionController
+                                            if (controller != null) {
+                                                controller.runTransition(anchorInWindow = colorSourceAnchor) {
+                                                    viewModel.setMd3ColorSource(source)
+                                                }
+                                            } else {
+                                                viewModel.setMd3ColorSource(source)
+                                            }
+                                        },
+                                    )
+                                }
                             }
                             AppPreferenceDivider()
                             SettingsItemAnchor("appearance.theme_skins") {
@@ -795,11 +831,25 @@ private fun AppearanceSettingsContent(
         if (page == SettingsDetail.Controls) {
             item(key = "appearance_controls", contentType = "settings_preference_group") {
                 AppPreferenceGroup {
+                    val themeTransitionDisabledReason = com.android.purebilibili.core.theme.resolveThemeSwitchTransitionDisabledReason(
+                        preferred = themeConfiguration.themeSwitchTransitionStyle,
+                        animationsEnabled = com.android.purebilibili.core.ui.LocalAppThemeConfig.current.uiEntranceAnimationEnabled,
+                        systemReduceMotion = com.android.purebilibili.core.ui.LocalSystemReduceMotion.current,
+                    )
+                    ThemeSwitchTransitionLivePreview(
+                        style = themeConfiguration.themeSwitchTransitionStyle,
+                    )
                     SettingsItemAnchor("appearance.theme_switch_transition_style") {
                         SettingsSingleChoicePreference(
                             icon = rememberSettingsSemanticIcon(SettingsIconRole.THEME_SWITCH_TRANSITION),
                             title = stringResource(R.string.appearance_theme_switch_transition_title),
-                            subtitle = themeConfiguration.themeSwitchTransitionStyle.localizedDescription(),
+                            subtitle = when (themeTransitionDisabledReason) {
+                                com.android.purebilibili.core.theme.ThemeSwitchTransitionDisabledReason.SYSTEM_REDUCE_MOTION ->
+                                    stringResource(R.string.appearance_theme_transition_paused_reduce_motion)
+                                com.android.purebilibili.core.theme.ThemeSwitchTransitionDisabledReason.ANIMATIONS_DISABLED ->
+                                    stringResource(R.string.appearance_theme_transition_paused_entrance_off)
+                                null -> themeConfiguration.themeSwitchTransitionStyle.localizedDescription()
+                            },
                             options = themeSwitchTransitionOptions,
                             selectedValue = themeConfiguration.themeSwitchTransitionStyle,
                             onSelectionChange = viewModel::setThemeSwitchTransitionStyle,
@@ -1006,7 +1056,15 @@ private fun AppearanceSettingsContent(
                                         },
                                         selectedValue = state.darkThemeStyle,
                                         onSelectionChange = { style ->
-                                            viewModel.setDarkThemeStyle(style)
+                                            if (style == state.darkThemeStyle) return@SettingsSingleChoicePreference
+                                            val controller = themeSwitchTransitionController
+                                            if (controller != null) {
+                                                controller.runTransition {
+                                                    viewModel.setDarkThemeStyle(style)
+                                                }
+                                            } else {
+                                                viewModel.setDarkThemeStyle(style)
+                                            }
                                         }
                                     )
                                 }
@@ -1342,9 +1400,13 @@ private fun AppearanceSettingsContent(
                                                             )
                                                         }
 
+                                                        var swatchAnchor by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Unspecified) }
                                                         Box(
                                                             modifier = Modifier
                                                                 .aspectRatio(1f) // Ensure square aspect ratio for perfect circles
+                                                                .onGloballyPositioned { coordinates ->
+                                                                    swatchAnchor = coordinates.boundsInWindow().center
+                                                                }
                                                                 .graphicsLayer {
                                                                     scaleX = scale
                                                                     scaleY = scale
@@ -1355,10 +1417,18 @@ private fun AppearanceSettingsContent(
                                                                     else AppSurfaceTokens.cardContainer()
                                                                 )
                                                                 .clickable {
-                                                                    if (state.seedPaletteStyle.enabled) {
-                                                                        viewModel.applyMd3CustomColor(formatMd3CustomColorHex(color))
+                                                                    val commit = {
+                                                                        if (state.seedPaletteStyle.enabled) {
+                                                                            viewModel.applyMd3CustomColor(formatMd3CustomColorHex(color))
+                                                                        } else {
+                                                                            viewModel.setThemeColorIndex(index)
+                                                                        }
+                                                                    }
+                                                                    val controller = themeSwitchTransitionController
+                                                                    if (controller != null) {
+                                                                        controller.runTransition(anchorInWindow = swatchAnchor, onCommit = commit)
                                                                     } else {
-                                                                        viewModel.setThemeColorIndex(index)
+                                                                        commit()
                                                                     }
                                                                 },
                                                             contentAlignment = Alignment.Center
@@ -2787,6 +2857,12 @@ private fun AppearanceSettingsContent(
             item(key = "home_browsing") {
                 Box(modifier = Modifier.entrance()) {
                     AppPreferenceGroup {
+                        HeaderCollapseLivePreview(
+                            collapseSearch = commonListHeaderCollapseMode != CommonListHeaderCollapseMode.ALWAYS_VISIBLE,
+                            collapseTabs = false,
+                            restoreOnReverseScroll = commonListHeaderCollapseMode == CommonListHeaderCollapseMode.SHOW_ON_REVERSE_SCROLL,
+                            showTabsRow = false,
+                        )
                         SettingsItemAnchor("appearance.common_list_header_collapse_mode") {
                             SettingsSingleChoicePreference(
                                 icon = rememberSettingsSemanticIcon(SettingsIconRole.HEADER_COLLAPSE),

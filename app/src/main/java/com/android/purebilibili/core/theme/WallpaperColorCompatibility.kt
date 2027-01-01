@@ -44,18 +44,30 @@ internal fun isManualWallpaperSeedCurrent(currentId: Int, savedId: Int?): Boolea
     private set
 
 /** A large hue mismatch is a compatibility heuristic, not proof that an overlay is stale.
- * Respect explicit preset palettes. Only wallpaper-selected palettes may use this fallback. */
+ * Respect explicit preset palettes and require an explicit primary wallpaper palette index
+ * (`color_index == 0`). Secondary/tertiary indexes and missing/unknown metadata can be
+ * intentionally far from WallpaperColors.primaryColor, so they cannot prove the system palette is
+ * stale. Fallback also runs only when none of the wallpaper's extracted chromatic colors match the
+ * active system accent hue. */
 internal fun shouldUseWallpaperColorFallback(
     wallpaperArgb: Int,
     systemArgb: Int,
     colorSource: String?,
+    colorIndex: String? = null,
+    wallpaperCandidatesArgb: List<Int> = listOf(wallpaperArgb),
 ): Boolean {
-    if (colorSource != "home_wallpaper") return false
+    if (colorSource != "home_wallpaper" || colorIndex?.trim()?.toIntOrNull() != 0) return false
     val wallpaper = Hct.fromInt(wallpaperArgb)
     val system = Hct.fromInt(systemArgb)
-    val distance = abs(wallpaper.hue - system.hue)
-    return wallpaper.chroma >= 12 && system.chroma >= 12 &&
-        min(distance, 360 - distance) > 60
+    if (wallpaper.chroma < 12 || system.chroma < 12) return false
+    val candidates = if (wallpaperCandidatesArgb.isEmpty()) listOf(wallpaperArgb) else wallpaperCandidatesArgb
+    val matchesAnyCandidate = candidates.any { candidateArgb ->
+        val candidate = Hct.fromInt(candidateArgb)
+        if (candidate.chroma < 12) return@any false
+        val distance = abs(candidate.hue - system.hue)
+        min(distance, 360 - distance) <= 60
+    }
+    return !matchesAnyCandidate
 }
 
 @androidx.annotation.RequiresApi(android.os.Build.VERSION_CODES.S)
@@ -67,14 +79,20 @@ private fun readWallpaperColors(context: Context): WallpaperColorCompatibility {
         ?: return WallpaperColorCompatibility(wallpaperId = id)
     val primary = colors.primaryColor.toArgb()
     val candidates = listOfNotNull(colors.primaryColor, colors.secondaryColor, colors.tertiaryColor)
+    val candidateArgbs = candidates.map { it.toArgb() }
     val seed = if (Hct.fromInt(primary).chroma >= 12) primary else
         candidates.maxByOrNull { Hct.fromInt(it.toArgb()).chroma }?.toArgb() ?: primary
-    val colorSource = runCatching {
+    val overlayJson = runCatching {
         JSONObject(Settings.Secure.getString(context.contentResolver, "theme_customization_overlay_packages") ?: "{}")
-            .optString("android.theme.customization.color_source")
     }.getOrNull()
+    val colorSource = overlayJson?.optString("android.theme.customization.color_source")?.takeIf { it.isNotEmpty() }
+    val colorIndex = overlayJson?.optString("android.theme.customization.color_index")?.takeIf { it.isNotEmpty() }
     val useFallback = shouldUseWallpaperColorFallback(
-        seed, context.getColor(android.R.color.system_accent1_500), colorSource,
+        wallpaperArgb = seed,
+        systemArgb = context.getColor(android.R.color.system_accent1_500),
+        colorSource = colorSource,
+        colorIndex = colorIndex,
+        wallpaperCandidatesArgb = candidateArgbs,
     )
     return WallpaperColorCompatibility(id, if (useFallback) Color(seed) else null, true)
 }

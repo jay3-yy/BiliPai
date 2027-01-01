@@ -16,10 +16,28 @@ private data class LyricCandidateMatch(
     val score: Double
 )
 
+internal class PreparedLyricQuery(val query: LyricQuery) {
+    val titleVariants: List<String> = lyricTitleMatchVariants(query.title)
+    val performerVariants: List<String> = extractPerformerVariants(query.originalTitle)
+    val artistVariants: List<String> = buildList {
+        addAll(lyricArtistMatchVariants(query.artist))
+        addAll(performerVariants)
+    }.filter(String::isNotBlank).distinct()
+    val originalVersions: Set<Int> = extractLyricVersionIndices(query.originalTitle)
+    val performerKnown: Boolean = (!query.artistIsUploader && query.artist.isNotBlank()) ||
+        performerVariants.isNotEmpty()
+}
+
+internal class PreparedLyricCandidate(val candidate: LyricCandidate) {
+    val titleVariants: List<String> = lyricTitleMatchVariants(candidate.title)
+    val artistVariants: List<String> = lyricArtistMatchVariants(candidate.artist)
+    val versions: Set<Int> = extractLyricVersionIndices(candidate.title)
+}
+
 internal fun scoreLyricCandidate(
     query: LyricQuery,
     candidate: LyricCandidate
-): Double = matchLyricCandidate(query, candidate).score
+): Double = matchLyricCandidate(PreparedLyricQuery(query), PreparedLyricCandidate(candidate)).score
 
 /**
  * Returns candidates in the order in which they should be presented or fetched.
@@ -31,9 +49,10 @@ internal fun rankLyricCandidates(
     candidates: List<LyricCandidate>,
     durationToleranceMs: Long = LYRIC_MATCH_DURATION_TOLERANCE_MS
 ): List<LyricCandidate> {
+    val preparedQuery = PreparedLyricQuery(query)
     return candidates
         .asSequence()
-        .map { matchLyricCandidate(query, it) }
+        .map { matchLyricCandidate(preparedQuery, PreparedLyricCandidate(it)) }
         .filter { match ->
             isDurationAllowed(
                 query = query,
@@ -45,7 +64,7 @@ internal fun rankLyricCandidates(
         }
         .sortedWith(
             compareByDescending<LyricCandidateMatch> { it.score }
-                .thenBy { providerPriority(it.candidate.source) }
+                .thenBy { lyricProviderPriority(it.candidate.source) }
                 .thenBy {
                     if (query.durationMs > 0L && it.candidate.durationMs > 0L) {
                         abs(query.durationMs - it.candidate.durationMs)
@@ -64,8 +83,44 @@ internal fun selectBestLyricCandidate(
     minimumScore: Double = LYRIC_MATCH_MINIMUM_SCORE,
     durationToleranceMs: Long = LYRIC_MATCH_DURATION_TOLERANCE_MS
 ): LyricCandidate? {
-    return rankLyricCandidates(query, candidates, durationToleranceMs)
-        .firstOrNull { isAutomaticLyricCandidateAllowed(query, it, minimumScore, durationToleranceMs) }
+    val preparedQuery = PreparedLyricQuery(query)
+    val preparedCandidates = candidates.map(::PreparedLyricCandidate)
+    return preparedCandidates
+        .asSequence()
+        .map { preparedCandidate ->
+            preparedCandidate to matchLyricCandidate(preparedQuery, preparedCandidate)
+        }
+        .filter { (_, match) ->
+            isDurationAllowed(
+                query = query,
+                candidate = match.candidate,
+                titleScore = match.titleScore,
+                artistScore = match.artistScore,
+                durationToleranceMs = durationToleranceMs
+            )
+        }
+        .sortedWith(
+            compareByDescending<Pair<PreparedLyricCandidate, LyricCandidateMatch>> { it.second.score }
+                .thenBy { lyricProviderPriority(it.second.candidate.source) }
+                .thenBy {
+                    if (query.durationMs > 0L && it.second.candidate.durationMs > 0L) {
+                        abs(query.durationMs - it.second.candidate.durationMs)
+                    } else {
+                        Long.MAX_VALUE
+                    }
+                }
+        )
+        .firstOrNull { (preparedCandidate, match) ->
+            isAutomaticLyricCandidateAllowed(
+                preparedQuery = preparedQuery,
+                preparedCandidate = preparedCandidate,
+                match = match,
+                minimumScore = minimumScore,
+                durationToleranceMs = durationToleranceMs,
+            )
+        }
+        ?.second
+        ?.candidate
 }
 
 /** 自动采用要求版本一致；UP 名称不是已确认的演唱者，缺少歌手证据时收紧时长条件。 */
@@ -75,15 +130,72 @@ internal fun isAutomaticLyricCandidateAllowed(
     minimumScore: Double = LYRIC_MATCH_MINIMUM_SCORE,
     durationToleranceMs: Long = LYRIC_MATCH_DURATION_TOLERANCE_MS,
 ): Boolean {
-    if (!lyricVersionsMatch(query.originalTitle, candidate.title)) return false
+    val preparedQuery = PreparedLyricQuery(query)
+    val preparedCandidate = PreparedLyricCandidate(candidate)
+    if (preparedQuery.originalVersions != preparedCandidate.versions) return false
     if (query.durationMs > 0L && candidate.durationMs > 0L &&
         abs(query.durationMs - candidate.durationMs) > durationToleranceMs
     ) return false
-    val match = matchLyricCandidate(query, candidate)
+    val match = matchLyricCandidate(preparedQuery, preparedCandidate)
+    return isAutomaticLyricCandidateAllowed(
+        preparedQuery = preparedQuery,
+        preparedCandidate = preparedCandidate,
+        match = match,
+        minimumScore = minimumScore,
+        durationToleranceMs = durationToleranceMs,
+    )
+}
+
+internal fun scorePreparedLyricCandidateForRanking(
+    preparedQuery: PreparedLyricQuery,
+    preparedCandidate: PreparedLyricCandidate,
+    automatic: Boolean,
+    minimumScore: Double = LYRIC_MATCH_MINIMUM_SCORE,
+    durationToleranceMs: Long = if (automatic) LYRIC_MATCH_DURATION_TOLERANCE_MS else Long.MAX_VALUE,
+): Double? {
+    val query = preparedQuery.query
+    val candidate = preparedCandidate.candidate
+    if (automatic) {
+        if (preparedQuery.originalVersions != preparedCandidate.versions) return null
+        if (query.durationMs > 0L && candidate.durationMs > 0L &&
+            abs(query.durationMs - candidate.durationMs) > durationToleranceMs
+        ) return null
+    }
+    val match = matchLyricCandidate(preparedQuery, preparedCandidate)
+    if (!isDurationAllowed(
+            query = query,
+            candidate = candidate,
+            titleScore = match.titleScore,
+            artistScore = match.artistScore,
+            durationToleranceMs = durationToleranceMs
+        )
+    ) return null
+    if (automatic && !isAutomaticLyricCandidateAllowed(
+            preparedQuery = preparedQuery,
+            preparedCandidate = preparedCandidate,
+            match = match,
+            minimumScore = minimumScore,
+            durationToleranceMs = durationToleranceMs,
+        )
+    ) return null
+    return match.score
+}
+
+private fun isAutomaticLyricCandidateAllowed(
+    preparedQuery: PreparedLyricQuery,
+    preparedCandidate: PreparedLyricCandidate,
+    match: LyricCandidateMatch,
+    minimumScore: Double,
+    durationToleranceMs: Long,
+): Boolean {
+    val query = preparedQuery.query
+    val candidate = preparedCandidate.candidate
+    if (preparedQuery.originalVersions != preparedCandidate.versions) return false
+    if (query.durationMs > 0L && candidate.durationMs > 0L &&
+        abs(query.durationMs - candidate.durationMs) > durationToleranceMs
+    ) return false
     if (match.score < minimumScore || match.titleScore < 0.72) return false
-    val performerKnown = (!query.artistIsUploader && query.artist.isNotBlank()) ||
-        extractPerformerVariants(query.originalTitle).isNotEmpty()
-    if (performerKnown) return match.artistScore >= 0.50
+    if (preparedQuery.performerKnown) return match.artistScore >= 0.50
     return match.titleScore >= 0.90 && query.durationMs > 0L && candidate.durationMs > 0L &&
         abs(query.durationMs - candidate.durationMs) <= durationToleranceMs
 }
@@ -97,10 +209,31 @@ private val lyricVersionPatterns = listOf(
     Regex("\\bslowed\\b|降速版|慢速版", RegexOption.IGNORE_CASE),
 )
 
+private val lyricQuotedTitlePatterns = listOf(
+    Regex("《([^》]+)》"),
+    Regex("「([^」]+)」"),
+    Regex("『([^』]+)』"),
+    Regex("[“\"]([^”\"]+)[”\"]"),
+)
+
+private val lyricTitleSeparatorPattern = Regex("\\s+[-|｜]\\s+")
+
+private val lyricArtistSeparatorPattern = Regex(
+    "(?i)\\s*(?:[,，、/&+·;；]|\\bfeat\\.?\\b|\\bft\\.?\\b|\\bfeaturing\\b|\\bwith\\b)\\s*"
+)
+
+internal val lyricPerformerPattern = Regex("([\\p{L}\\p{N}·][\\p{L}\\p{N}· _-]{1,24})\\s*[《「『]")
+
+internal val lyricBracketedPrefixPattern = Regex("^(?:【[^】]*】|\\[[^]]*])+")
+
+private val lyricNonWordPattern = Regex("[^\\p{L}\\p{N}]")
+
+private fun extractLyricVersionIndices(value: String): Set<Int> = lyricVersionPatterns
+    .mapIndexedNotNull { index, pattern -> index.takeIf { pattern.containsMatchIn(value) } }
+    .toSet()
+
 internal fun lyricVersionsMatch(left: String, right: String): Boolean {
-    fun versions(value: String): Set<Int> = lyricVersionPatterns
-        .mapIndexedNotNull { index, pattern -> index.takeIf { pattern.containsMatchIn(value) } }.toSet()
-    return versions(left) == versions(right)
+    return extractLyricVersionIndices(left) == extractLyricVersionIndices(right)
 }
 
 /** 行内容必须有相似性，时间靠近本身不足以证明是同一句歌词。 */
@@ -112,28 +245,24 @@ internal fun lyricLinesMatch(left: String, right: String): Boolean {
 }
 
 private fun matchLyricCandidate(
-    query: LyricQuery,
-    candidate: LyricCandidate
+    preparedQuery: PreparedLyricQuery,
+    preparedCandidate: PreparedLyricCandidate
 ): LyricCandidateMatch {
     val titleScore = maximumVariantSimilarity(
-        lyricTitleMatchVariants(query.title),
-        lyricTitleMatchVariants(candidate.title)
+        preparedQuery.titleVariants,
+        preparedCandidate.titleVariants
     )
-    val queryArtistVariants = buildList {
-        addAll(lyricArtistMatchVariants(query.artist))
-        addAll(extractPerformerVariants(query.originalTitle))
-    }.filter(String::isNotBlank).distinct()
     val artistScore = maximumVariantSimilarity(
-        queryArtistVariants,
-        lyricArtistMatchVariants(candidate.artist)
+        preparedQuery.artistVariants,
+        preparedCandidate.artistVariants
     )
     val durationScore = lyricDurationScore(
-        query = query,
-        candidate = candidate,
+        query = preparedQuery.query,
+        candidate = preparedCandidate.candidate,
         strongMetadata = titleScore >= 0.86 && artistScore >= 0.72
     )
     return LyricCandidateMatch(
-        candidate = candidate,
+        candidate = preparedCandidate.candidate,
         titleScore = titleScore,
         artistScore = artistScore,
         durationScore = durationScore,
@@ -142,18 +271,13 @@ private fun matchLyricCandidate(
 }
 
 private fun lyricTitleMatchVariants(value: String): List<String> {
-    val quoted = listOf(
-        Regex("《([^》]+)》"),
-        Regex("「([^」]+)」"),
-        Regex("『([^』]+)』"),
-        Regex("[“\"]([^”\"]+)[”\"]")
-    ).flatMap { pattern ->
+    val quoted = lyricQuotedTitlePatterns.flatMap { pattern ->
         pattern.findAll(value).map { match ->
             normalizeLyricMatchText(stripLyricVideoNoise(match.groupValues[1]), removeBracketedPrefix = true)
         }.toList()
     }
     val cleaned = stripLyricVideoNoise(value)
-    val separatorParts = cleaned.split(Regex("\\s+[-|｜]\\s+"))
+    val separatorParts = cleaned.split(lyricTitleSeparatorPattern)
     return (quoted + listOf(value, cleaned) + separatorParts).map {
         normalizeLyricMatchText(it, removeBracketedPrefix = true)
     }
@@ -163,9 +287,7 @@ private fun lyricTitleMatchVariants(value: String): List<String> {
 
 private fun lyricArtistMatchVariants(value: String): List<String> {
     val cleaned = stripLyricVideoNoise(value)
-    val parts = cleaned.split(
-        Regex("(?i)\\s*(?:[,，、/&+·;；]|\\bfeat\\.?\\b|\\bft\\.?\\b|\\bfeaturing\\b|\\bwith\\b)\\s*")
-    )
+    val parts = cleaned.split(lyricArtistSeparatorPattern)
     return (listOf(value, cleaned) + parts)
         .map(::normalizeLyricMatchText)
         .filter(String::isNotBlank)
@@ -173,7 +295,7 @@ private fun lyricArtistMatchVariants(value: String): List<String> {
 }
 
 private fun extractPerformerVariants(value: String): List<String> {
-    return Regex("([\\p{L}\\p{N}·][\\p{L}\\p{N}· _-]{1,24})\\s*[《「『]")
+    return lyricPerformerPattern
         .findAll(value)
         .map { match -> normalizeLyricMatchText(match.groupValues[1]) }
         .filter(String::isNotBlank)
@@ -233,7 +355,7 @@ private fun isDurationAllowed(
     return abs(query.durationMs - candidate.durationMs) <= allowedTolerance
 }
 
-private fun providerPriority(source: LyricSource): Int = when (source) {
+internal fun lyricProviderPriority(source: LyricSource): Int = when (source) {
     LyricSource.NETEASE -> 0
     LyricSource.QQ_MUSIC -> 1
     LyricSource.KUGOU -> 2
@@ -249,11 +371,11 @@ private fun normalizeLyricMatchText(
     val normalized = Normalizer.normalize(value, Normalizer.Form.NFKC)
         .lowercase()
     val withoutPrefix = if (removeBracketedPrefix) {
-        normalized.replace(Regex("^(?:【[^】]*】|\\[[^]]*])+"), "")
+        normalized.replace(lyricBracketedPrefixPattern, "")
     } else {
         normalized
     }
-    return withoutPrefix.replace(Regex("[^\\p{L}\\p{N}]"), "")
+    return withoutPrefix.replace(lyricNonWordPattern, "")
 }
 
 private fun stringSimilarity(left: String, right: String): Double {

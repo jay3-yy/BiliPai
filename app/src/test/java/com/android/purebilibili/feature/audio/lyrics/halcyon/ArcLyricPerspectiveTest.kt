@@ -156,4 +156,27 @@ class ArcLyricPerspectiveTest {
             ).translationXDp > 0f
         )
     }
+
+    @Test
+    fun `embedded lyrics pane drops system bar insets and uses compact padding`() {
+        val fullScreen = resolveArcLyricViewportProfile(
+            layout = MusicPlayerLayout.COMPACT_PAGER,
+            widthDp = 390,
+            heightDp = 844,
+            fullScreenLyrics = true,
+            embeddedLyricsPane = false,
+        )
+        val embedded = resolveArcLyricViewportProfile(
+            layout = MusicPlayerLayout.COMPACT_PAGER,
+            widthDp = 390,
+            heightDp = 844,
+            fullScreenLyrics = false,
+            embeddedLyricsPane = true,
+        )
+
+        assertTrue(fullScreen.applySystemBarInsets)
+        assertFalse(embedded.applySystemBarInsets)
+        assertTrue(embedded.topContentPaddingDp < fullScreen.topContentPaddingDp)
+        assertTrue(embedded.bottomContentPaddingDp < fullScreen.bottomContentPaddingDp)
+    }
 }

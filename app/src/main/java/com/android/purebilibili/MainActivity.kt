@@ -1066,6 +1066,7 @@ class MainActivity : AppCompatActivity() {
         
         // 初始化小窗管理器
         miniPlayerManager = MiniPlayerManager.getInstance(this)
+        miniPlayerManager.attachSleepTimerActivity(this)
         PlaybackHandoffRegistry.setAvailabilityListener {
             window.decorView.post { refreshAndroid17HandoffAvailability() }
         }
@@ -1337,14 +1338,52 @@ class MainActivity : AppCompatActivity() {
 
             // 6. 传入参数
             val systemReduceMotion = com.android.purebilibili.core.ui.motion.rememberSystemReduceMotion()
+            val themeStateKey = remember(
+                appThemeSettings.uiStyle,
+                liquidGlassEnabled,
+                themeMode,
+                useDarkTheme,
+                useAmoledDarkTheme,
+                themeColorIndex,
+                md3ColorSource,
+                md3CustomColorHex,
+                effectiveDynamicColor,
+                skinAccentColorHex,
+                themeRoleOverrides,
+                appThemeSettings.seedPaletteStyle,
+                colorStyle,
+                colorSpec,
+                colorContrast,
+            ) {
+                listOf(
+                    appThemeSettings.uiStyle,
+                    liquidGlassEnabled,
+                    themeMode,
+                    useDarkTheme,
+                    useAmoledDarkTheme,
+                    themeColorIndex,
+                    md3ColorSource,
+                    md3CustomColorHex,
+                    effectiveDynamicColor,
+                    skinAccentColorHex,
+                    themeRoleOverrides,
+                    appThemeSettings.seedPaletteStyle,
+                    colorStyle,
+                    colorSpec,
+                    colorContrast,
+                )
+            }
+            val paletteTransitionEnabled = uiEntranceAnimationEnabled &&
+                appThemeSettings.themeSwitchTransitionStyle != com.android.purebilibili.core.theme.ThemeSwitchTransitionStyle.NONE
             com.android.purebilibili.core.theme.ThemeSwitchSnapshotHost(
                 preferredStyle = appThemeSettings.themeSwitchTransitionStyle,
                 animationsEnabled = uiEntranceAnimationEnabled,
                 systemReduceMotion = systemReduceMotion,
+                themeStateKey = themeStateKey,
             ) {
             PureBiliBiliTheme(
                 syncLauncherIcon = true,
-                themeTransitionEnabled = uiEntranceAnimationEnabled,
+                themeTransitionEnabled = paletteTransitionEnabled,
                 liquidGlassEnabled = liquidGlassEnabled,
                 uiStyle = appThemeSettings.uiStyle,
                 themeMode = themeMode,

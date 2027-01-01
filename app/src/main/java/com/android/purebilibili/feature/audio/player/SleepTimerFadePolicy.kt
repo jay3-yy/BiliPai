@@ -99,3 +99,67 @@ data class SleepTimerFinishedEvent(
 
 internal fun resolveSleepTimerRepeatMinutes(event: SleepTimerFinishedEvent): Int =
     event.durationMinutes?.takeIf { it > 0 } ?: SLEEP_TIMER_QUICK_EXTEND_MINUTES
+
+internal fun resolveLocalSleepTimerForPlayer(
+    activeOwner: Any?,
+    activeTimer: PlaybackSleepTimer?,
+    queriedOwner: Any?,
+): PlaybackSleepTimer? = when (activeTimer) {
+    null -> null
+    is PlaybackSleepTimer.Countdown -> activeTimer
+    is PlaybackSleepTimer.AfterCurrent -> activeTimer.takeIf { queriedOwner != null && activeOwner === queriedOwner }
+}
+
+internal fun resolveSleepTimerAfterPlayerDetach(
+    currentOwner: Any?,
+    currentTimer: PlaybackSleepTimer?,
+    detachedOwner: Any,
+    nowElapsedMs: Long,
+): Pair<Any?, PlaybackSleepTimer>? = when (currentTimer) {
+    null -> null
+    is PlaybackSleepTimer.Countdown -> {
+        if (currentTimer.deadlineMs <= nowElapsedMs) {
+            null
+        } else if (currentOwner === detachedOwner) {
+            null to currentTimer
+        } else {
+            currentOwner to currentTimer
+        }
+    }
+    is PlaybackSleepTimer.AfterCurrent -> {
+        if (currentOwner === detachedOwner) null else currentOwner to currentTimer
+    }
+}
+
+internal fun resolveSleepTimerAfterPlayerAttach(
+    currentOwner: Any?,
+    currentTimer: PlaybackSleepTimer?,
+    incomingOwner: Any,
+    nowElapsedMs: Long,
+): Pair<Any?, PlaybackSleepTimer>? = when (currentTimer) {
+    null -> null
+    is PlaybackSleepTimer.Countdown -> {
+        if (currentTimer.deadlineMs <= nowElapsedMs) null else incomingOwner to currentTimer
+    }
+    is PlaybackSleepTimer.AfterCurrent -> currentOwner to currentTimer
+}
+
+internal fun shouldRestoreRemoteSleepTimerOnVideoResume(
+    timer: PlaybackSleepTimer?,
+    isSameVideo: Boolean,
+    nowElapsedMs: Long,
+): Boolean = when (timer) {
+    null -> false
+    is PlaybackSleepTimer.Countdown -> timer.deadlineMs > nowElapsedMs
+    is PlaybackSleepTimer.AfterCurrent -> isSameVideo
+}
+
+internal fun shouldRearmCountdownSleepTimerJob(
+    wasFadingInterrupted: Boolean,
+    isTimerJobActive: Boolean,
+    timer: PlaybackSleepTimer?,
+): Boolean = timer is PlaybackSleepTimer.Countdown && (wasFadingInterrupted || !isTimerJobActive)
+
+internal fun shouldSuppressNextWatchSuggestionForSleepTimer(
+    timer: PlaybackSleepTimer?,
+): Boolean = timer is PlaybackSleepTimer.AfterCurrent

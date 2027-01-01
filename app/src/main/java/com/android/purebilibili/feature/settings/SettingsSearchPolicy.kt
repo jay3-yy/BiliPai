@@ -102,7 +102,7 @@ private fun settingsSearchIndex(): List<SettingsSearchEntry> = listOf(
         title = localizedString(R.string.settings_search_legacy_002_title, "首页与推荐"),
         subtitle = localizedString(R.string.settings_search_legacy_002_summary, "首页卡片、推荐内容、动态和更新时间表"),
         section = localizedString(R.string.settings_title, "设置"),
-        aliases = listOf("番剧影视更新时间表", "列表顶栏显示", "首页与推荐", "列表页顶栏折叠", "搜索顶栏", "收藏顶栏", "历史记录顶部栏", "稍后再看顶部栏", "列表顶部栏", "仅回顶显示", "上滑时显示", "首页", "推荐", "推荐流", "首页展示", "首页壁纸", "壁纸效果", "刷新数量", "动态栏位", "动态顶栏", "追番时间表", "影视时间表", "电影时间线", "展示番剧影视时间表", "首页顶栏收起", "动态图片", "动态详情图片", "缩略图", "展开大图", "展开图片", "图文动态", "图片展示", "专注观赏", "无数字焦虑", "隐藏播放量", "隐藏点赞数", "纯净观赏")
+        aliases = listOf("番剧影视更新时间表", "列表顶栏显示", "首页与推荐", "列表页顶栏折叠", "搜索顶栏", "收藏顶栏", "历史记录顶部栏", "稍后再看顶部栏", "列表顶部栏", "仅回顶显示", "上滑时显示", "首页", "推荐", "推荐流", "首页展示", "首页壁纸", "壁纸效果", "刷新数量", "动态栏位", "动态稍后再看", "动态稍后看", "动态历史", "动态顶栏", "追番时间表", "影视时间表", "电影时间线", "展示番剧影视时间表", "首页顶栏收起", "动态图片", "动态详情图片", "缩略图", "展开大图", "展开图片", "图文动态", "图片展示", "专注观赏", "无数字焦虑", "隐藏播放量", "隐藏点赞数", "纯净观赏")
     ),
     SettingsSearchEntry(
         settingId = "legacy.003",
@@ -908,7 +908,7 @@ private fun settingsSearchIndex(): List<SettingsSearchEntry> = listOf(
         title = localizedString(R.string.pb_section_mini_bg, "小窗与后台"),
         subtitle = localizedString(R.string.w16a_srch_mini_bg_sub, "设置离开播放页后停止、后台继续、进入小窗，以及听视频默认界面与歌词样式"),
         section = settingsDestinationCopy(SettingsSearchTarget.PLAYBACK).title,
-        aliases = listOf("点底部视频入口听视频", "听视频时自动隐藏标题", "重新打开后继续播放", "底部视频入口", "后台播放 / 画中画 / 小窗 / 歌词界面", "后台播放", "画中画", "pip", "小窗", "小窗画中画", "音频焦点", "自动进入画中画", "离开播放页后停止", "视频小横条", "听视频小横条", "听视频横条", "当前视频条", "点击小横条", "小横条跳转详情", "小横条跳转听视频", "now playing", "听视频界面", "播客随听", "专辑封面", "歌词界面", "听视频歌词", "沉浸歌词", "沉浸式歌词", "经典歌词", "逐字歌词", "逐字", "halcyon", "歌词样式"),
+        aliases = listOf("点底部视频入口听视频", "听视频时自动隐藏标题", "重新打开后继续播放", "底部视频入口", "后台播放 / 画中画 / 小窗 / 歌词界面", "后台播放", "画中画", "pip", "小窗", "小窗画中画", "音频焦点", "自动进入画中画", "离开播放页后停止", "视频小横条", "听视频小横条", "听视频横条", "当前视频条", "点击小横条", "小横条跳转详情", "小横条跳转听视频", "now playing", "听视频界面", "播客随听", "专辑封面", "纯歌词页", "无唱片歌词", "无唱片", "歌词界面", "听视频歌词", "沉浸歌词", "沉浸式歌词", "经典歌词", "逐字歌词", "逐字", "halcyon", "歌词样式"),
         focusId = SettingsSearchFocusIds.PLAYBACK_MINI_PLAYER
     ),
     SettingsSearchEntry(

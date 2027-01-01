@@ -102,4 +102,36 @@ class ListSortBlurTransitionTest {
         assertEquals(1f, tail.alpha)
         assertTrue(tail.blurRadiusDp > 0f)
     }
+
+    @Test
+    fun commentSortBlurToggle_disablesTransitionWhenSettingOffOrMotionReduced() {
+        assertTrue(
+            resolveCommentSortBlurTransitionEnabled(
+                settingEnabled = true,
+                systemReduceMotion = false,
+                componentMotionEnabled = true,
+            )
+        )
+        kotlin.test.assertFalse(
+            resolveCommentSortBlurTransitionEnabled(
+                settingEnabled = false,
+                systemReduceMotion = false,
+                componentMotionEnabled = true,
+            )
+        )
+        kotlin.test.assertFalse(
+            resolveCommentSortBlurTransitionEnabled(
+                settingEnabled = true,
+                systemReduceMotion = true,
+                componentMotionEnabled = true,
+            )
+        )
+        kotlin.test.assertFalse(
+            resolveCommentSortBlurTransitionEnabled(
+                settingEnabled = true,
+                systemReduceMotion = false,
+                componentMotionEnabled = false,
+            )
+        )
+    }
 }

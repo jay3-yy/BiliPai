@@ -123,4 +123,17 @@ class PlaybackPreferencesSettingsTest {
         assertFalse(explicitStopDisabledAlone.stopPlaybackOnExit)
         assertTrue(explicitStopDisabledAlone.backgroundPlaybackEnabled)
     }
+
+    @Test
+    fun musicPlayerUiStyleSupportsLyricsOnlyAndCyclesThreeWays() {
+        val settings = SettingsManager.mapPlaybackPreferencesSettings(
+            mutablePreferencesOf(
+                intPreferencesKey("music_player_ui_style") to SettingsManager.MusicPlayerUiStyle.LYRICS_ONLY.value,
+            )
+        )
+        assertEquals(SettingsManager.MusicPlayerUiStyle.LYRICS_ONLY, settings.musicPlayerUiStyle)
+        assertEquals(SettingsManager.MusicPlayerUiStyle.PODCAST, SettingsManager.MusicPlayerUiStyle.ALBUM.next())
+        assertEquals(SettingsManager.MusicPlayerUiStyle.LYRICS_ONLY, SettingsManager.MusicPlayerUiStyle.PODCAST.next())
+        assertEquals(SettingsManager.MusicPlayerUiStyle.ALBUM, SettingsManager.MusicPlayerUiStyle.LYRICS_ONLY.next())
+    }
 }

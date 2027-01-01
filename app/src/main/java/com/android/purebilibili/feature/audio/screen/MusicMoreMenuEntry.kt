@@ -20,6 +20,7 @@ internal fun MusicMoreMenuGroup.localizedTitle(): String = stringResource(titleR
 internal fun SettingsManager.MusicPlayerUiStyle.localizedLabel(): String = when (this) {
     SettingsManager.MusicPlayerUiStyle.ALBUM -> stringResource(R.string.w9u_music_ui_style_album)
     SettingsManager.MusicPlayerUiStyle.PODCAST -> stringResource(R.string.w9u_music_ui_style_podcast)
+    SettingsManager.MusicPlayerUiStyle.LYRICS_ONLY -> stringResource(R.string.w9u_music_ui_style_lyrics_only)
 }
 
 internal data class MusicMoreMenuSection(

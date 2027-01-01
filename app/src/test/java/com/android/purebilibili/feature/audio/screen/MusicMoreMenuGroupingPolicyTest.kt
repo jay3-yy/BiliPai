@@ -22,6 +22,13 @@ class MusicMoreMenuGroupingPolicyTest {
 
         assertTrue(isMusicMoreMenuEntrySupportedForStyle(MusicMoreMenuEntry.SPEED, SettingsManager.MusicPlayerUiStyle.ALBUM))
         assertTrue(isMusicMoreMenuEntrySupportedForStyle(MusicMoreMenuEntry.SPEED, SettingsManager.MusicPlayerUiStyle.PODCAST))
+
+        assertFalse(isMusicMoreMenuEntrySupportedForStyle(MusicMoreMenuEntry.COVER_STYLE, SettingsManager.MusicPlayerUiStyle.LYRICS_ONLY))
+        assertFalse(isMusicMoreMenuEntrySupportedForStyle(MusicMoreMenuEntry.TITLE_COLLAPSE, SettingsManager.MusicPlayerUiStyle.LYRICS_ONLY))
+        assertFalse(isMusicMoreMenuEntrySupportedForStyle(MusicMoreMenuEntry.PODCAST_VIDEO_PREVIEW, SettingsManager.MusicPlayerUiStyle.LYRICS_ONLY))
+        assertFalse(isMusicMoreMenuEntrySupportedForStyle(MusicMoreMenuEntry.PODCAST_CARD_SUBTITLE_OVERLAY, SettingsManager.MusicPlayerUiStyle.LYRICS_ONLY))
+        assertTrue(isMusicMoreMenuEntrySupportedForStyle(MusicMoreMenuEntry.LYRICS_STYLE, SettingsManager.MusicPlayerUiStyle.LYRICS_ONLY))
+        assertTrue(isMusicMoreMenuEntrySupportedForStyle(MusicMoreMenuEntry.SPEED, SettingsManager.MusicPlayerUiStyle.LYRICS_ONLY))
     }
 
     @Test

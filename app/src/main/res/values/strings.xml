@@ -447,7 +447,12 @@
     <string name="animation_speed_standard">标准</string>
     <string name="animation_speed_slow">慢速</string>
     <string name="animation_speed_custom">自定</string>
-    <string name="animation_back_style_none">无</string>
+    <string name="animation_group_platform">平台与经典</string>
+    <string name="animation_group_slide">方向滑动</string>
+    <string name="animation_group_fade">淡入与混合</string>
+    <string name="animation_group_reveal">缩放与展开</string>
+    <string name="animation_group_off">关闭动画</string>
+    <string name="animation_back_style_none">仅关闭返回手势预览</string>
     <string name="animation_back_style_none_summary">仅关闭返回手势预览，保留常规页面滑动</string>
     <string name="animation_page_instant_summary">关闭所有页面过渡动画，立即切换页面</string>
     <string name="animation_back_style_scale">缩放</string>
@@ -736,6 +741,10 @@
     <string name="animation_title_video_free_drag_return">视频自由跟手返回</string>
     <string name="animation_title_video_speed">视频转场速度</string>
     <string name="animation_title_skeleton">加载占位动画</string>
+    <string name="animation_title_comment_sort_blur">评论区切换模糊动画</string>
+    <string name="animation_comment_sort_blur_summary">开启时切换评论排序使用柔焦模糊过渡，关闭后恢复骨架屏加载动画</string>
+    <string name="animation_comment_sort_blur_on">切换评论排序时使用柔焦模糊过渡动画</string>
+    <string name="animation_comment_sort_blur_off">已关闭，切换评论排序恢复原先的骨架加载动画</string>
     <string name="animation_title_header_blur">顶部栏磨砂</string>
     <string name="animation_title_progressive_blur">顶栏渐进模糊</string>
     <string name="animation_title_progressive_fade">顶栏纯色渐变</string>

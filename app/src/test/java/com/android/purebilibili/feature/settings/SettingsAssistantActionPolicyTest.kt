@@ -150,24 +150,20 @@ class SettingsAssistantActionPolicyTest {
     }
 
     @Test
-    fun undoPlanFlipsDirectionAndPreservesCoupledStopExitFlag() {
+    fun undoPlanFlipsDirectionWithoutCouplingStopOnExit() {
         val plan = AssistantSettingPlan(
             actionId = AssistantToggleActionId.BACKGROUND_PLAYBACK,
             expectedValue = false,
             targetValue = true,
-            coupledStopExitValue = true,
-            expectedCoupledStopExitValue = true,
         )
         val undo = plan.toUndoPlan()
         assertEquals(true, undo.expectedValue)
         assertEquals(false, undo.targetValue)
-        assertEquals(true, undo.coupledStopExitValue)
-        assertEquals(false, undo.expectedCoupledStopExitValue)
         assertTrue(undo.isUndo)
     }
 
     @Test
-    fun coupledSettingDriftBeforeConfirmOrUndoReturnsStaleWithoutOverwriting() = runBlocking {
+    fun backgroundPlaybackToggleDoesNotOverwriteStopOnExit() = runBlocking {
         val store = mutableMapOf(
             AssistantToggleActionId.BACKGROUND_PLAYBACK to false,
             AssistantToggleActionId.STOP_PLAYBACK_ON_EXIT to true,
@@ -176,61 +172,19 @@ class SettingsAssistantActionPolicyTest {
             actionId = AssistantToggleActionId.BACKGROUND_PLAYBACK,
             expectedValue = false,
             targetValue = true,
-            coupledStopExitValue = true,
-            expectedCoupledStopExitValue = true,
         )
 
-        // 确认前用户手动改了联动设置 STOP_PLAYBACK_ON_EXIT -> Stale，不写入
-        store[AssistantToggleActionId.STOP_PLAYBACK_ON_EXIT] = false
-        val staleBeforeApply = applyAssistantSettingPlanWithAccessors(
-            plan = plan,
-            isCurrent = { true },
-            readValue = { store.getValue(it) },
-            writeValue = { k, v -> store[k] = v },
-        )
-        assertIs<AssistantApplyResult.Stale>(staleBeforeApply)
-        assertEquals(false, store[AssistantToggleActionId.BACKGROUND_PLAYBACK])
-
-        store[AssistantToggleActionId.STOP_PLAYBACK_ON_EXIT] = true
-        val missingCoupledWrite = applyAssistantSettingPlanWithAccessors(
-            plan = plan,
-            isCurrent = { true },
-            readValue = { store.getValue(it) },
-            writeValue = { k, v -> store[k] = v },
-        )
-        assertIs<AssistantApplyResult.ReadbackMismatch>(missingCoupledWrite)
-        store[AssistantToggleActionId.BACKGROUND_PLAYBACK] = false
-
-        // 恢复初始值后正常应用（开启后台播放同时联动关闭退出停播）
-        store[AssistantToggleActionId.STOP_PLAYBACK_ON_EXIT] = true
         val applied = applyAssistantSettingPlanWithAccessors(
             plan = plan,
             isCurrent = { true },
             readValue = { store.getValue(it) },
-            writeValue = { k, v ->
-                store[k] = v
-                if (k == AssistantToggleActionId.BACKGROUND_PLAYBACK && v) {
-                    store[AssistantToggleActionId.STOP_PLAYBACK_ON_EXIT] = false
-                }
-            },
+            writeValue = { k, v -> store[k] = v },
         )
         assertIs<AssistantApplyResult.Applied>(applied)
         assertEquals(true, store[AssistantToggleActionId.BACKGROUND_PLAYBACK])
-        assertEquals(false, store[AssistantToggleActionId.STOP_PLAYBACK_ON_EXIT])
+        assertEquals(true, store[AssistantToggleActionId.STOP_PLAYBACK_ON_EXIT])
 
-        // 撤销前如果用户手动改回 STOP_PLAYBACK_ON_EXIT = true -> 撤销返回 Stale，不覆盖
-        store[AssistantToggleActionId.STOP_PLAYBACK_ON_EXIT] = true
-        val staleUndo = applyAssistantSettingPlanWithAccessors(
-            plan = plan.toUndoPlan(),
-            isCurrent = { true },
-            readValue = { store.getValue(it) },
-            writeValue = { k, v -> store[k] = v },
-        )
-        assertIs<AssistantApplyResult.Stale>(staleUndo)
-        assertEquals(true, store[AssistantToggleActionId.BACKGROUND_PLAYBACK])
-
-        // 保持联动状态一致时，撤销同时恢复主值与联动值
-        store[AssistantToggleActionId.STOP_PLAYBACK_ON_EXIT] = false
+        // 撤销仅恢复后台播放开关，不覆盖离开播放页停止设置
         val undone = applyAssistantSettingPlanWithAccessors(
             plan = plan.toUndoPlan(),
             isCurrent = { true },

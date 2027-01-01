@@ -468,6 +468,7 @@ object SettingsManager {
     internal val KEY_MODAL_SHEET_DEPTH_ENABLED = booleanPreferencesKey("modal_sheet_depth_enabled")
     internal val KEY_INTERACTIVE_IME_SCROLL_ENABLED = booleanPreferencesKey("interactive_ime_scroll_enabled")
     internal val KEY_SEEK_PREVIEW_PENDULUM_ENABLED = booleanPreferencesKey("seek_preview_pendulum_enabled")
+    internal val KEY_COMMENT_SORT_BLUR_ENABLED = booleanPreferencesKey("comment_sort_blur_enabled")
     internal val KEY_UI_ENTRANCE_ANIMATION_ENABLED =
         booleanPreferencesKey("ui_entrance_animation_enabled")
     internal val KEY_FOLDABLE_UNFOLD_EFFECT_ENABLED =
@@ -3120,6 +3121,14 @@ object SettingsManager {
 
     suspend fun setSeekPreviewPendulumEnabled(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences -> preferences[KEY_SEEK_PREVIEW_PENDULUM_ENABLED] = value }
+    }
+
+    fun getCommentSortBlurEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
+        .map { preferences -> preferences[KEY_COMMENT_SORT_BLUR_ENABLED] ?: true }
+        .distinctUntilChanged()
+
+    suspend fun setCommentSortBlurEnabled(context: Context, value: Boolean) {
+        context.settingsDataStore.edit { preferences -> preferences[KEY_COMMENT_SORT_BLUR_ENABLED] = value }
     }
 
     fun getUiEntranceAnimationEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
@@ -6681,21 +6690,35 @@ object SettingsManager {
 
     fun effectiveBackgroundPlayback(context: Context): Flow<Boolean> = context.settingsDataStore.data
         .map { preferences ->
-            val resolved = resolvePlaybackExitPreferences(preferences)
-            !resolved.stopPlaybackOnExit && resolved.backgroundPlaybackEnabled
+            resolvePlaybackExitPreferences(preferences).backgroundPlaybackEnabled
         }
         .distinctUntilChanged()
 
     suspend fun setBackgroundPlaybackEnabled(context: Context, value: Boolean) {
-        // 菜单记忆与设置页使用同一次写入，避免中途离开页面只改了一项。
         context.settingsDataStore.edit { preferences ->
             preferences[KEY_BACKGROUND_PLAYBACK_ENABLED] = value
-            if (value) preferences[KEY_STOP_PLAYBACK_ON_EXIT] = false
         }
-        val editor = context.getSharedPreferences("mini_player", Context.MODE_PRIVATE).edit()
+        context.getSharedPreferences("mini_player", Context.MODE_PRIVATE).edit()
             .putBoolean("background_playback_enabled", value)
-        if (value) editor.putBoolean("stop_playback_on_exit", false)
-        editor.apply()
+            .apply()
+    }
+
+    internal suspend fun setPlaybackExitScenarios(
+        context: Context,
+        stopPlaybackOnExit: Boolean,
+        backgroundPlaybackEnabled: Boolean,
+        miniPlayerMode: MiniPlayerMode,
+    ) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[KEY_STOP_PLAYBACK_ON_EXIT] = stopPlaybackOnExit
+            preferences[KEY_BACKGROUND_PLAYBACK_ENABLED] = backgroundPlaybackEnabled
+            preferences[KEY_MINI_PLAYER_MODE] = miniPlayerMode.value
+        }
+        context.getSharedPreferences("mini_player", Context.MODE_PRIVATE).edit()
+            .putBoolean("stop_playback_on_exit", stopPlaybackOnExit)
+            .putBoolean("background_playback_enabled", backgroundPlaybackEnabled)
+            .putInt("mode", miniPlayerMode.value)
+            .apply()
     }
 
     fun getBackgroundPlaybackEnabledSync(context: Context): Boolean {
@@ -6993,25 +7016,29 @@ object SettingsManager {
      * 听视频界面风格。
      * - ALBUM: 专辑封面沉浸界面（封面/唱片 + 歌词双页）
      * - PODCAST: 播客随听界面（封面卡片 + 作者关注 + 互动统计 + 15秒快进退）
+     * - LYRICS_ONLY: 纯歌词页（隐藏唱片/封面，上半区专注歌名与大面积歌词，保留底部播放控制）
      */
     enum class MusicPlayerUiStyle(val value: Int, private val defaultLabel: String) {
         ALBUM(0, "专辑封面"),
-        PODCAST(1, "播客随听");
+        PODCAST(1, "播客随听"),
+        LYRICS_ONLY(2, "纯歌词页");
     val label: String
         get() = when (this) {
             ALBUM -> R.string.pm_aud_album_art
             PODCAST -> R.string.pb_enum_music_ui_podcast
-            else -> null
-        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
+            LYRICS_ONLY -> R.string.pb_enum_music_ui_lyrics_only
+        }.let { localizedString(it, defaultLabel) }
 
     fun next(): MusicPlayerUiStyle = when (this) {
             ALBUM -> PODCAST
-            PODCAST -> ALBUM
+            PODCAST -> LYRICS_ONLY
+            LYRICS_ONLY -> ALBUM
         }
 
         companion object {
             fun fromValue(value: Int): MusicPlayerUiStyle = when (value) {
                 1 -> PODCAST
+                2 -> LYRICS_ONLY
                 else -> ALBUM
             }
         }
