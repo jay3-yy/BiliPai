@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release714_hl_free_drag_t">全域自由跟手返回與動效打磨</string>
+    <string name="release714_hl_free_drag_d">支援在影片、直播、番劇與聽影片等頁面橫滑或頂部下拉全向拖動浮卡並平滑收斂圓角；同步升級級聯選單右滑返回、搜尋狀態變形圖示、彈窗粒子消散與底欄角標對齊。</string>
+    <string name="release714_hl_free_drag_badge">手勢動效</string>
+    <string name="release714_hl_player_controls_t">直式單擊策略、雙擊波紋與全螢幕快捷鍵</string>
+    <string name="release714_hl_player_controls_d">新增「直式單擊畫面」選項（顯隱控制列 / 播放暫停），雙擊快進升級連擊累加與波紋箭頭動畫，全螢幕鍵盤補齊百分比跳轉、長步進、音量、倍速與三連等快捷鍵。</string>
+    <string name="release714_hl_player_controls_badge">播放互動</string>
+    <string name="release714_hl_hdr_audio_t">HDR 觀感柔化、藍牙路由與睡眠定時升級</string>
+    <string name="release714_hl_hdr_audio_d">新增「HDR 觀感柔化與彈幕壓亮」開關與杜比視界精確探測；優化藍牙與 USB 音訊路由、多聲道合單聲道、斷連回退淡入、睡眠定時中途重算與背景播放穩定性。</string>
+    <string name="release714_hl_hdr_audio_badge">影音體驗</string>
+    <string name="release714_hl_stylus_input_t">畫面批註橡皮擦、鍵鼠適配與彈幕預覽</string>
+    <string name="release714_hl_stylus_input_d">畫面批註新增橡皮擦、逐段壓感與手掌防誤觸；優化懸停文字選取、滾輪平滑累積、Escape/Ctrl+F 讓位、私訊手寫輸入、彈幕暫停預覽及系統 AssistContent 分享內容。</string>
+    <string name="release714_hl_stylus_input_badge">效率適配</string>
+</resources>

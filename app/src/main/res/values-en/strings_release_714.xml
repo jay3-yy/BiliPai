@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release714_hl_free_drag_t">Global Free-Drag Return &amp; Motion Polish</string>
+    <string name="release714_hl_free_drag_d">Drag floating cards in any direction via swipe or pull-down across Video, Live, Bangumi, and Listen Video with smooth corner settling, plus cascading menu swipe-back, morphing search icon, dialog dissolve handoff, and aligned dock badges.</string>
+    <string name="release714_hl_free_drag_badge">Gestures</string>
+    <string name="release714_hl_player_controls_t">Portrait Single-Tap, Seek Waves &amp; Fullscreen Shortcuts</string>
+    <string name="release714_hl_player_controls_d">Added a Portrait Single-Tap option (toggle controls / play-pause), cumulative double-tap seek waves, and expanded fullscreen keyboard shortcuts for percent jumps, long seeks, volume, speed, and triple action.</string>
+    <string name="release714_hl_player_controls_badge">Playback</string>
+    <string name="release714_hl_hdr_audio_t">HDR Softening, Audio Routing &amp; Sleep Timer Upgrades</string>
+    <string name="release714_hl_hdr_audio_d">Added HDR softening and danmaku dimming with accurate Dolby Vision codec checks, plus improved Bluetooth/USB audio routing, multichannel mono downmix, disconnect rewind persistence, live sleep-timer updates, and background stability.</string>
+    <string name="release714_hl_hdr_audio_badge">AV Quality</string>
+    <string name="release714_hl_stylus_input_t">Annotation Eraser, Desktop Input &amp; Danmaku Preview</string>
+    <string name="release714_hl_stylus_input_d">Added eraser tools, per-segment pressure width, and palm rejection for frame annotations, plus mouse text selection hover, smooth wheel accumulation, Escape/Ctrl+F yielding, chat handwriting, paused danmaku previews, and AssistContent context.</string>
+    <string name="release714_hl_stylus_input_badge">Input &amp; Tools</string>
+</resources>

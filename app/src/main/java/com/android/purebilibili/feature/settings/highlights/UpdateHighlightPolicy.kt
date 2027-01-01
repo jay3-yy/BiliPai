@@ -1507,7 +1507,7 @@ internal val updateHighlightCatalog: List<UpdateHighlight>
         release0155Highlights(700) + release0156Highlights(701) + release0157Highlights(702) +
         release0158Highlights(704) + release0159Highlights(705) + release0160Highlights(707) +
         release0161Highlights(708) + release0162Highlights(709) + release0163Highlights(712) +
-        release0164Highlights(713)
+        release0164Highlights(713) + release0165Highlights(714)
 
 private fun supportAuthorHighlight(versionCode: Int): UpdateHighlight = UpdateHighlight(
     id = "support_author_polish_$versionCode",
@@ -1876,6 +1876,48 @@ private fun release0153Highlights(versionCode: Int): List<UpdateHighlight> = lis
         badge = localizedString(R.string.w16a_hl_home_settings_btn, "首页设置"),
         actionLabel = localizedString(R.string.w16a_hl_home_settings_btn, "首页设置"),
         icon = UpdateHighlightIcon.HOME,
+    ),
+)
+
+private fun release0165Highlights(versionCode: Int): List<UpdateHighlight> = listOf(
+    supportAuthorHighlight(versionCode),
+    UpdateHighlight(
+        id = "global_free_drag_return_0165_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release714_hl_free_drag_t, "全局自由跟手返回与动效打磨"),
+        description = localizedString(R.string.release714_hl_free_drag_d, "支持在视频、直播、番剧与听视频等页面横滑或顶部下拉全向拖动浮卡并平滑收敛圆角；同步升级级联菜单右滑返回、搜索状态变形图标、弹窗粒子消散与底栏角标对齐。"),
+        badge = localizedString(R.string.release714_hl_free_drag_badge, "手势动效"),
+        action = UpdateHighlightAction.OPEN_APPEARANCE_SETTINGS,
+        actionLabel = localizedString(R.string.release655_hl_appearance_action, "外观设置"),
+        icon = UpdateHighlightIcon.PREDICTIVE_BACK_GESTURE,
+    ),
+    UpdateHighlight(
+        id = "portrait_tap_and_fullscreen_shortcuts_0165_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release714_hl_player_controls_t, "竖屏单击策略、双击波纹与全屏快捷键"),
+        description = localizedString(R.string.release714_hl_player_controls_d, "新增「竖屏单击画面」选项（显隐控制栏 / 播放暂停），双击快进升级连击累加与波纹箭头动画，全屏键盘补齐百分比跳转、长步进、音量、倍速与三连等快捷键。"),
+        badge = localizedString(R.string.release714_hl_player_controls_badge, "播放交互"),
+        action = UpdateHighlightAction.OPEN_PLAYBACK_SETTINGS,
+        actionLabel = localizedString(R.string.release653_hl_player_action, "播放设置"),
+        icon = UpdateHighlightIcon.PLAY_CIRCLE,
+    ),
+    UpdateHighlight(
+        id = "hdr_softening_audio_sleep_0165_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release714_hl_hdr_audio_t, "HDR 观感柔化、蓝牙路由与睡眠定时升级"),
+        description = localizedString(R.string.release714_hl_hdr_audio_d, "新增「HDR 观感柔化与弹幕压亮」开关与杜比视界精确探测；优化蓝牙与 USB 音频路由、多声道合单声道、断连回退淡入、睡眠定时中途重算与后台播放稳定性。"),
+        badge = localizedString(R.string.release714_hl_hdr_audio_badge, "影音体验"),
+        action = UpdateHighlightAction.OPEN_PLAYBACK_SETTINGS,
+        actionLabel = localizedString(R.string.release653_hl_player_action, "播放设置"),
+        icon = UpdateHighlightIcon.HEADPHONES,
+    ),
+    UpdateHighlight(
+        id = "stylus_desktop_danmaku_0165_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release714_hl_stylus_input_t, "画面批注橡皮擦、键鼠适配与弹幕预览"),
+        description = localizedString(R.string.release714_hl_stylus_input_d, "画面批注新增橡皮擦、逐段压感与手掌防误触；优化悬停文字划选、滚轮平滑累积、Escape/Ctrl+F 让位、私信手写输入、弹幕暂停预览及系统 AssistContent 分享上下文。"),
+        badge = localizedString(R.string.release714_hl_stylus_input_badge, "效率适配"),
+        icon = UpdateHighlightIcon.AUTO_FIX_HIGH,
     ),
 )
 
