@@ -1322,9 +1322,10 @@ class DynamicScreenStatePolicyTest {
     }
 
     @Test
-    fun `sidebar visible users keep updates ahead of live users in updates only priority mode`() {
+    fun `sidebar keeps live rows together while preserving unread priority within each group`() {
         val sortedUsers = sortDynamicFollowedUsers(
             users = listOf(
+                buildSidebarUser(4L, name = "liveUpdated", lastActiveTs = 50L, isLive = true),
                 buildSidebarUser(1L, name = "liveOnly", lastActiveTs = 300L, isLive = true),
                 buildSidebarUser(2L, name = "updatedUp", lastActiveTs = 100L, isLive = false),
                 buildSidebarUser(3L, name = "normalUp", lastActiveTs = 200L, isLive = false),
@@ -1332,16 +1333,14 @@ class DynamicScreenStatePolicyTest {
             pinnedUserIds = emptySet(),
             hiddenUserIds = emptySet(),
             showHidden = true,
-            sortUpdateMids = setOf(2L),
+            sortUpdateMids = setOf(2L, 4L),
             sortMode = com.android.purebilibili.core.store.home.DynamicUpListSortMode.UPDATES_ONLY_PRIORITY,
         )
-        val visible = resolveDynamicSidebarVisibleUsers(
-            users = sortedUsers,
-            selfUid = 0L,
-            showLiveUsers = true,
-            sortMode = com.android.purebilibili.core.store.home.DynamicUpListSortMode.UPDATES_ONLY_PRIORITY,
-        )
-        assertEquals(listOf(2L, 1L, 3L), visible.map { it.uid })
+        assertEquals(listOf(2L, 4L, 1L, 3L), sortedUsers.map { it.uid })
+        val expanded = resolveDynamicSidebarVisibleUsers(sortedUsers, selfUid = 0L, showLiveUsers = true)
+        val collapsed = resolveDynamicSidebarVisibleUsers(sortedUsers, selfUid = 0L, showLiveUsers = false)
+        assertEquals(listOf(4L, 1L, 2L, 3L), expanded.map { it.uid })
+        assertEquals(listOf(2L, 3L), collapsed.map { it.uid })
     }
 
     @Test

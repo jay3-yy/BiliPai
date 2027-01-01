@@ -44,6 +44,7 @@ import com.android.purebilibili.core.ui.AppSurfaceTokens
 import com.android.purebilibili.core.ui.LocalAppThemeConfig
 import com.android.purebilibili.core.ui.motion.AppMotionTokens
 import com.android.purebilibili.core.ui.motion.GlassMorphSprings
+import com.android.purebilibili.core.ui.motion.verticalPositionAutoAnimate
 import com.android.purebilibili.core.ui.performance.isLowBlurBudgetForced
 import com.android.purebilibili.core.ui.rememberAppChevronUpIcon
 import com.android.purebilibili.feature.home.components.biliPaiFloatingDockShell
@@ -70,6 +71,7 @@ fun AppLiquidGlassBackToTopButton(
     draggable: Boolean = true,
     statusBarCanScroll: (() -> Boolean)? = null,
     statusBarOverlay: Boolean = false,
+    autoAnimatePosition: Boolean = true,
 ) {
     if (statusBarCanScroll != null) {
         StatusBarScrollToTopHandler(overlay = statusBarOverlay) {
@@ -141,7 +143,9 @@ fun AppLiquidGlassBackToTopButton(
 
     AnimatedVisibility(
         visible = visible,
-        modifier = modifier.offset(y = (-28).dp),
+        modifier = modifier
+            .verticalPositionAutoAnimate(enabled = autoAnimatePosition && visible && !isDragging)
+            .offset(y = (-28).dp),
         enter = fadeIn(animationSpec = AppMotionTokens.standardSpec()) +
             scaleIn(
                 animationSpec = if (glassActive) {

@@ -841,11 +841,15 @@ fun AppNavigation(
         val wallpaperPalette = navWallpaperState.wallpaperPalette
         val isLightBackground = navWallpaperState.isLightBackground
         val isDataSaverActiveForGlobalWallpaper = navWallpaperState.isDataSaverActiveForGlobalWallpaper
+        val activeVideoPlaybackIdentities = remember { mutableMapOf<Long, Pair<String, Long>>() }
         NavigationVideoRouteExitEffect(
             currentNavigation3Key = currentNavigation3Key,
             currentRoute = currentRoute,
             navigation3BackStack = navigation3BackStack,
             miniPlayerManager = miniPlayerManager,
+            resolveExpectedBvid = { key ->
+                resolveVideoDetailKeyForPlaybackExit(key, activeVideoPlaybackIdentities).bvid
+            },
         )
 
         var navigationHostOriginInRoot by remember { mutableStateOf(Offset.Zero) }
@@ -1227,6 +1231,9 @@ fun AppNavigation(
         androidx.compose.runtime.SideEffect {
             val removed = preparedVideoPlayers.keys.filter { it !in retainedVideoOpenIds }
             removed.forEach { preparedVideoPlayers.remove(it)?.dispose() }
+            if (activeVideoPlaybackIdentities.size > 16) {
+                activeVideoPlaybackIdentities.keys.retainAll(retainedVideoOpenIds)
+            }
         }
         var lastLiveAreaDetailOpenId by remember { mutableLongStateOf(0L) }
         var lastSearchOpenId by remember { mutableLongStateOf(0L) }
@@ -1236,14 +1243,15 @@ fun AppNavigation(
             audioNowPlayingPrepared: Boolean = false,
         ) {
             val manager = miniPlayerManager ?: return
+            val effectiveKey = resolveVideoDetailKeyForPlaybackExit(videoKey, activeVideoPlaybackIdentities)
             // Returning to a retained detail is a session replacement, not a mini/audio exit.
             if (targetKey is BiliPaiNavKey.VideoDetail) {
-                manager.markLeavingByNavigation(expectedBvid = videoKey.bvid, forceStop = true)
+                manager.markLeavingByNavigation(expectedBvid = effectiveKey.bvid, forceStop = true)
                 return
             }
-            if (audioNowPlayingPrepared || manager.prepareAudioNowPlayingForNavigationExit(videoKey.bvid)) {
+            if (audioNowPlayingPrepared || manager.prepareAudioNowPlayingForNavigationExit(effectiveKey.bvid)) {
                 manager.markLeavingByNavigation(
-                    expectedBvid = videoKey.bvid,
+                    expectedBvid = effectiveKey.bvid,
                     audioNowPlayingPrepared = true,
                     deferPlaybackStop = com.android.purebilibili.feature.video.screen
                         .shouldDeferPlaybackStopForSharedLiveReturn(
@@ -1258,7 +1266,7 @@ fun AppNavigation(
             } else if (shouldMarkNavigationLeaveBeforeVideoExit(isMiniMode = manager.isMiniMode)) {
                 // 卡片过渡开启时延后停播：完整进入后再返回需要 live surface 跟壳缩。
                 manager.markLeavingByNavigation(
-                    expectedBvid = videoKey.bvid,
+                    expectedBvid = effectiveKey.bvid,
                     deferPlaybackStop = com.android.purebilibili.feature.video.screen
                         .shouldDeferPlaybackStopForSharedLiveReturn(
                             cardTransitionEnabled = cardTransitionEnabled,
@@ -1324,13 +1332,14 @@ fun AppNavigation(
                 )
             ) return false
 
+            val effectiveKey = resolveVideoDetailKeyForPlaybackExit(videoKey, activeVideoPlaybackIdentities)
             // 从播放条展开的会话已经有对应的返回源，继续沿用原有的一镜到底。
             val sourceSession = navigation3ReturnSession.transitionSession
-            if (hasCardReturnSource && sourceSession != null && sourceSession.bvid == videoKey.bvid &&
+            if (hasCardReturnSource && sourceSession != null && sourceSession.bvid == effectiveKey.bvid &&
                 sourceSession.sourceChromeSnapshot?.isNowPlayingBar == true &&
                 sourceSession.refreshedForReturn().hasUsableSourceGeometry
             ) return false
-            return miniPlayerManager?.canPrepareAudioNowPlayingForNavigationExit(videoKey.bvid) == true
+            return miniPlayerManager?.canPrepareAudioNowPlayingForNavigationExit(effectiveKey.bvid) == true
         }
 
         fun startNowPlayingBarHandoff(
@@ -1344,7 +1353,8 @@ fun AppNavigation(
             val motion = miniPlayerMotion ?: return false
             val manager = miniPlayerManager ?: return false
             val player = manager.player ?: return false
-            val landing = NowPlayingBarLanding(videoKey.bvid, manager.currentCid) {
+            val effectiveKey = resolveVideoDetailKeyForPlaybackExit(videoKey, activeVideoPlaybackIdentities)
+            val landing = NowPlayingBarLanding(effectiveKey.bvid, manager.currentCid) {
                 navigation3BackStack.lastOrNull() == targetKey && companionVideoDetailKey == null
             }
             return motion.tryStart(
@@ -1355,7 +1365,7 @@ fun AppNavigation(
                     val playbackMatches = manager.player === player &&
                         manager.currentBvid == landing.bvid && manager.currentCid == landing.cid
                     val prepared = if (playbackMatches) {
-                        manager.prepareAudioNowPlayingForNavigationExit(videoKey.bvid)
+                        manager.prepareAudioNowPlayingForNavigationExit(effectiveKey.bvid)
                     } else false
                     if (hasMotion && !prepared) motion.handoff?.let { motion.finish(it) }
                     onCommit(prepared)
@@ -4677,7 +4687,12 @@ fun AppNavigation(
                     androidx.compose.runtime.SideEffect {
                         if (videoDetailPlaybackSessionActive) {
                             (hostActivity as? com.android.purebilibili.feature.video.VideoActivity)
-                                ?.updateOwnedVideoBvid(videoKey.bvid)
+                                ?.updateOwnedVideoBvid(
+                                    resolveVideoDetailKeyForPlaybackExit(
+                                        videoKey,
+                                        activeVideoPlaybackIdentities,
+                                    ).bvid
+                                )
                         }
                     }
 
@@ -4701,6 +4716,13 @@ fun AppNavigation(
                         isPlaybackSessionActive = videoDetailPlaybackSessionActive && videoActivityPlaybackActive &&
                             !officialVideoChildActive,
                         isOrientationOwner = videoActivityWindowVisible && navigation3BackStack.lastOrNull() == videoKey,
+                        onPlaybackIdentityChanged = { activeBvid, activeCid ->
+                            activeVideoPlaybackIdentities[videoKey.openId] = activeBvid to activeCid
+                            if (videoDetailPlaybackSessionActive) {
+                                (hostActivity as? com.android.purebilibili.feature.video.VideoActivity)
+                                    ?.updateOwnedVideoBvid(activeBvid)
+                            }
+                        },
                         startInFullscreen = videoKey.fullscreen,
                         startAudioFromRoute = videoKey.startAudio,
                         autoEnterPortraitFromRoute = videoKey.autoPortrait,
@@ -7048,12 +7070,30 @@ private fun NavigationRouteOrientationEffect(
     )
 }
 
+internal fun resolveVideoDetailKeyForPlaybackExit(
+    videoKey: BiliPaiNavKey.VideoDetail,
+    activeIdentities: Map<Long, Pair<String, Long>>,
+): BiliPaiNavKey.VideoDetail {
+    val (activeBvid, activeCid) = activeIdentities[videoKey.openId] ?: return videoKey
+    val normalizedBvid = activeBvid.trim()
+    if (normalizedBvid.isBlank()) return videoKey
+    return if (normalizedBvid == videoKey.bvid && (activeCid <= 0L || activeCid == videoKey.cid)) {
+        videoKey
+    } else {
+        videoKey.copy(
+            bvid = normalizedBvid,
+            cid = activeCid.takeIf { it > 0L } ?: videoKey.cid,
+        )
+    }
+}
+
 @Composable
 private fun NavigationVideoRouteExitEffect(
     currentNavigation3Key: BiliPaiNavKey?,
     currentRoute: String?,
     navigation3BackStack: List<BiliPaiNavKey>,
     miniPlayerManager: MiniPlayerManager?,
+    resolveExpectedBvid: (BiliPaiNavKey.VideoDetail) -> String = { it.bvid },
 ) {
     var previousRouteForStopPolicy by remember { mutableStateOf<String?>(null) }
     var previousVideoKeyForStopPolicy by remember { mutableStateOf<BiliPaiNavKey.VideoDetail?>(null) }
@@ -7067,7 +7107,9 @@ private fun NavigationVideoRouteExitEffect(
             )
         ) {
             if (miniPlayerManager?.isMiniMode != true) {
-                miniPlayerManager?.markLeavingByNavigation(expectedBvid = previousVideoKeyForStopPolicy?.bvid)
+                miniPlayerManager?.markLeavingByNavigation(
+                    expectedBvid = previousVideoKeyForStopPolicy?.let(resolveExpectedBvid)
+                )
             }
         }
         previousRouteForStopPolicy = currentRoute

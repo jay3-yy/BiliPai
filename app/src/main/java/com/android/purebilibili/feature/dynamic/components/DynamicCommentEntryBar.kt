@@ -1,6 +1,7 @@
 package com.android.purebilibili.feature.dynamic.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.text.handwriting.handwritingDetector
 import com.android.purebilibili.core.ui.components.appActionClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
@@ -146,6 +147,7 @@ internal fun DynamicCommentEntryBar(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(if (liquidChromeActive) Color.Transparent else containerColor, shape)
+                    .then(if (enabled) Modifier.handwritingDetector { onClick() } else Modifier)
                     .appActionClickable(enabled = enabled, role = Role.Button, onClick = onClick)
                     .padding(horizontal = dimensions.horizontalPadding),
                 verticalAlignment = Alignment.CenterVertically,
@@ -165,6 +167,7 @@ internal fun DynamicCommentEntryBar(
                 .appElasticPress(enabled = enabled)
                 .clip(AppShapes.container(ContainerLevel.Card))
                 .background(containerColor)
+                .then(if (enabled) Modifier.handwritingDetector { onClick() } else Modifier)
                 .appActionClickable(enabled = enabled, role = Role.Button, onClick = onClick)
                 .padding(horizontal = dimensions.horizontalPadding),
             contentAlignment = Alignment.CenterStart,

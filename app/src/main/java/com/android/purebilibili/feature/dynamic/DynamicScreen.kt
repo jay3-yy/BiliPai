@@ -1214,7 +1214,6 @@ fun DynamicScreen(
                                 showHiddenUsers = showHiddenUsers,
                                 hiddenCount = effectiveHiddenCount,
                                 uplistUpdateMids = state.uplistUpdateMids,
-                                upListSortMode = upListSortMode,
                                 onToggleShowHidden = { viewModel.toggleShowHiddenUsers() },
                                 onTogglePin = { viewModel.togglePinUser(it) },
                                 onToggleHidden = { viewModel.toggleHiddenUser(it) },

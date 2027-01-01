@@ -10,15 +10,21 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerId
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.Role
@@ -65,8 +71,46 @@ internal fun resolveScrollCompactIconScale(progress: Float, glassEnabled: Boolea
     return base + overshoot * 0.70f
 }
 
+internal val LocalDockNavigationInteractive = compositionLocalOf { true }
+
 /** Expanded glass must preserve the indicator's press/drag overflow beyond the resting shell. */
 internal fun shouldClipScrollCompactNavigation(progress: Float): Boolean = progress > 0f
+
+/**
+ * Blocks accidental taps on fading-out navigation items without swallowing
+ * scroll drags aimed at the feed behind the collapsing dock.
+ * Tracks only new down events per pointer so restarting mid-scroll never
+ * falsely consumes the end of an already-active drag gesture.
+ */
+internal suspend fun PointerInputScope.consumeHiddenDockTaps() {
+    val touchSlop = viewConfiguration.touchSlop
+    awaitPointerEventScope {
+        val downPositions = mutableMapOf<PointerId, Offset>()
+        val draggedIds = mutableSetOf<PointerId>()
+        while (true) {
+            val changes = awaitPointerEvent(PointerEventPass.Initial).changes
+            for (change in changes) {
+                val id = change.id
+                if (change.changedToDownIgnoreConsumed()) {
+                    downPositions[id] = change.position
+                    draggedIds.remove(id)
+                } else {
+                    val downPosition = downPositions[id] ?: continue
+                    if (id !in draggedIds && (change.position - downPosition).getDistance() > touchSlop) {
+                        draggedIds.add(id)
+                    }
+                    if (!change.pressed) {
+                        if (id !in draggedIds) {
+                            change.consume()
+                        }
+                        downPositions.remove(id)
+                        draggedIds.remove(id)
+                    }
+                }
+            }
+        }
+    }
+}
 
 /** Keeps the full navigation measured while only the surface and visible region contract. */
 @Composable
@@ -136,6 +180,9 @@ internal fun ScrollCompactNavigation(
         }
     }
     Box(Modifier.fillMaxSize()) {
+        // Place the unplaced-when-collapsed gate on an outer Box so skipping
+        // placeRelative leaves the inner child LayoutNode unplaced (child.isPlaced=false)
+        // and skipped by Compose hit testing once collapsed.
         Box(
             Modifier.fillMaxSize()
                 .layout { measurable, constraints ->
@@ -144,39 +191,45 @@ internal fun ScrollCompactNavigation(
                         // No hidden targets or focusable tabs remain behind the compact circle.
                         if (progress.value < 0.999f) placeable.placeRelative(0, 0)
                     }
-                }
-                .graphicsLayer {
-                    val raw = progress.value
-                    val amount = raw.coerceIn(0f, 1f)
-                    // 展开态内容在前 58% 收窄过程自然退场并轻微向左聚拢微缩，避免被裁切框生硬腰斩。
-                    alpha = 1f - (amount / 0.58f).coerceIn(0f, 1f)
-                    if (amount > 0f) {
-                        translationX = -amount * (buttonSizePx * 0.16f)
-                        val contentScale = 1f - amount * 0.05f
-                        scaleX = contentScale
-                        scaleY = contentScale
-                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
-                    } else if (raw < 0f && glassEnabled) {
-                        val (sx, sy) = resolveScrollCompactSquashScale(raw, glassEnabled = true)
-                        scaleX = sx
-                        scaleY = sy
-                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
-                    }
-                    val shouldClip = shouldClipScrollCompactNavigation(raw)
-                    if (shouldClip) {
-                        shape = morphClipShape
-                    }
-                    // Morphing needs a mask; the fully expanded dock must allow the original
-                    // indicator and shell to bloom outside their resting bounds.
-                    clip = shouldClip
-                }
-                .then(if (compact) Modifier.clearAndSetSemantics {} else Modifier)
-                .pointerInput(compact) {
-                    if (compact) awaitPointerEventScope {
-                        while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
-                    }
                 },
-        ) { content() }
+        ) {
+            Box(
+                Modifier.fillMaxSize()
+                    .graphicsLayer {
+                        val raw = progress.value
+                        val amount = raw.coerceIn(0f, 1f)
+                        // 展开态内容在前 58% 收窄过程自然退场并轻微向左聚拢微缩，避免被裁切框生硬腰斩。
+                        alpha = 1f - (amount / 0.58f).coerceIn(0f, 1f)
+                        if (amount > 0f) {
+                            translationX = -amount * (buttonSizePx * 0.16f)
+                            val contentScale = 1f - amount * 0.05f
+                            scaleX = contentScale
+                            scaleY = contentScale
+                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
+                        } else if (raw < 0f && glassEnabled) {
+                            val (sx, sy) = resolveScrollCompactSquashScale(raw, glassEnabled = true)
+                            scaleX = sx
+                            scaleY = sy
+                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
+                        }
+                        val shouldClip = shouldClipScrollCompactNavigation(raw)
+                        if (shouldClip) {
+                            shape = morphClipShape
+                        }
+                        // Morphing needs a mask; the fully expanded dock must allow the original
+                        // indicator and shell to bloom outside their resting bounds.
+                        clip = shouldClip
+                    }
+                    .then(if (compact) Modifier.clearAndSetSemantics {} else Modifier)
+                    .pointerInput(compact) {
+                        if (compact) consumeHiddenDockTaps()
+                    },
+            ) {
+                CompositionLocalProvider(LocalDockNavigationInteractive provides !compact) {
+                    content()
+                }
+            }
+        }
         Box(
             Modifier
                 .layout { measurable, _ ->

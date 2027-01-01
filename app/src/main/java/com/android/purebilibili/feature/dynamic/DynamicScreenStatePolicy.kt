@@ -968,18 +968,10 @@ internal fun resolveDynamicSidebarVisibleUsers(
     users: List<SidebarUser>,
     selfUid: Long,
     showLiveUsers: Boolean?,
-    sortMode: com.android.purebilibili.core.store.home.DynamicUpListSortMode =
-        com.android.purebilibili.core.store.home.DynamicUpListSortMode.UPDATES_FIRST,
 ): List<SidebarUser> {
     val nonAllUsers = users.filterNot { isDynamicUpPanelAllShortcut(it.uid) }
     val shortcutUsers = nonAllUsers.filter { isDynamicUpPanelShortcut(it.uid, selfUid) }
-    if (sortMode == com.android.purebilibili.core.store.home.DynamicUpListSortMode.UPDATES_ONLY_PRIORITY) {
-        val orderedUsers = nonAllUsers.filter { user ->
-            !isDynamicUpPanelShortcut(user.uid, selfUid) &&
-                (showLiveUsers == true || !user.isLive)
-        }
-        return shortcutUsers + orderedUsers
-    }
+    // Live 折叠按钮下的直播行必须连续，各组内部沿用已选排序。
     val liveUsers = nonAllUsers.filter { it.isLive && !isDynamicUpPanelShortcut(it.uid, selfUid) }
     val restUsers = nonAllUsers.filter { !it.isLive && !isDynamicUpPanelShortcut(it.uid, selfUid) }
     return buildList {

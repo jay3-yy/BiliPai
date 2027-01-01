@@ -13,6 +13,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -23,6 +24,8 @@ import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
+import com.android.purebilibili.core.ui.AppHapticScene
+import com.android.purebilibili.core.ui.rememberAppHapticFeedback
 import top.yukonga.miuix.kmp.nav.gesture.NavFreeDragDriver
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -127,6 +130,39 @@ internal enum class VideoFreeDragArbitrationResult {
  *   上报到达滚动边界后的未消费余量时接管，避免误抢页签切换或剧集横滑。
  */
 internal const val FREE_DRAG_BOTTOM_SWIPE_UP_EDGE_DP = 64f
+internal const val FREE_DRAG_CANCEL_HYSTERESIS_RATIO = 0.19f
+
+internal enum class FreeDragThresholdHaptic {
+    NONE,
+    ENTER_COMMIT_ZONE,
+    EXIT_COMMIT_ZONE,
+}
+
+/**
+ * 自由拖拽跨提交阈值触觉状态机（带滞回区）：
+ * 仅在位移首次越过提交线（24% 短边）或回退到滞回线（19% 短边）以内时发一次触觉，
+ * 避免用户在阈值附近微调时连续抖震。
+ */
+internal fun resolveFreeDragThresholdCrossing(
+    wasInCommitZone: Boolean,
+    dx: Float,
+    dy: Float,
+    hostWidthPx: Float,
+    hostHeightPx: Float,
+): Pair<Boolean, FreeDragThresholdHaptic> {
+    if (!dx.isFinite() || !dy.isFinite() || hostWidthPx <= 1f || hostHeightPx <= 1f) {
+        return wasInCommitZone to FreeDragThresholdHaptic.NONE
+    }
+    val shortSide = minOf(hostWidthPx, hostHeightPx)
+    val dist = hypot(dx, dy)
+    return if (!wasInCommitZone && dist >= shortSide * FREE_DRAG_COMMIT_DISTANCE_RATIO) {
+        true to FreeDragThresholdHaptic.ENTER_COMMIT_ZONE
+    } else if (wasInCommitZone && dist <= shortSide * FREE_DRAG_CANCEL_HYSTERESIS_RATIO) {
+        false to FreeDragThresholdHaptic.EXIT_COMMIT_ZONE
+    } else {
+        wasInCommitZone to FreeDragThresholdHaptic.NONE
+    }
+}
 
 internal fun resolveVideoFreeDragClaim(
     enabled: Boolean,
@@ -192,10 +228,14 @@ internal fun resolveVideoFreeDragClaim(
         FreeDragHorizontalSwipeMode.BIDIRECTIONAL -> true
         FreeDragHorizontalSwipeMode.START_TO_END -> if (isRtl) totalDx < 0f else totalDx > 0f
     }
+    // 当页面同时允许下拉与当前方向的横滑时，合并 45° 附近的斜向下拉扇区，避免单手弧形下拉掉进死区。
+    val isAllowedDiagonalPullDown = !isHorizontal && !isDownward && !isUpward &&
+        totalDy > 0f && allowPullDown && horizontalDirectionAllowed
 
     if (!childConsumed) {
         if (isHorizontal && horizontalDirectionAllowed) return VideoFreeDragArbitrationResult.Claim
         if (isDownward && allowPullDown) return VideoFreeDragArbitrationResult.Claim
+        if (isAllowedDiagonalPullDown) return VideoFreeDragArbitrationResult.Claim
         return if (dist > safeSlop * 2f) {
             VideoFreeDragArbitrationResult.Yield
         } else {
@@ -211,6 +251,13 @@ internal fun resolveVideoFreeDragClaim(
         return VideoFreeDragArbitrationResult.Claim
     }
     if (isDownward && allowPullDown && postScrollUnconsumedY >= boundarySlop) {
+        return VideoFreeDragArbitrationResult.Claim
+    }
+    if (isAllowedDiagonalPullDown && (
+            postScrollUnconsumedY >= boundarySlop ||
+                (abs(postScrollUnconsumedX) >= boundarySlop && postScrollUnconsumedX * totalDx > 0f)
+            )
+    ) {
         return VideoFreeDragArbitrationResult.Claim
     }
     if (abs(postScrollUnconsumedX) < 0.5f && abs(postScrollUnconsumedY) < 0.5f && dist > safeSlop * 1.6f) {
@@ -265,6 +312,8 @@ internal fun Modifier.videoDetailFreeDragReturnHost(
 ): Modifier = composed {
     if (!enabled || driver == null) return@composed this
     val stableRegion = remember(regionState) { regionState }
+    val navigationHaptic = rememberAppHapticFeedback(AppHapticScene.NAVIGATION)
+    val latestNavigationHaptic = rememberUpdatedState(navigationHaptic)
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val composeDensity = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
@@ -368,6 +417,7 @@ internal fun Modifier.videoDetailFreeDragReturnHost(
             val hostH = size.height.toFloat().coerceAtLeast(1f)
             var lastX = anchorX
             var lastY = anchorY
+            var inCommitZone = false
             var forceCancel = false
             var loopFinished = false
 
@@ -403,6 +453,27 @@ internal fun Modifier.videoDetailFreeDragReturnHost(
                     lastY = change.position.y
                     val dx = lastX - anchorX
                     val dy = lastY - anchorY
+                    val (nextCommitZone, thresholdHaptic) = resolveFreeDragThresholdCrossing(
+                        wasInCommitZone = inCommitZone,
+                        dx = dx,
+                        dy = dy,
+                        hostWidthPx = hostW,
+                        hostHeightPx = hostH,
+                    )
+                    inCommitZone = nextCommitZone
+                    when (thresholdHaptic) {
+                        FreeDragThresholdHaptic.ENTER_COMMIT_ZONE -> {
+                            latestNavigationHaptic.value.performHapticFeedback(
+                                HapticFeedbackType.GestureThresholdActivate,
+                            )
+                        }
+                        FreeDragThresholdHaptic.EXIT_COMMIT_ZONE -> {
+                            latestNavigationHaptic.value.performHapticFeedback(
+                                HapticFeedbackType.SegmentTick,
+                            )
+                        }
+                        FreeDragThresholdHaptic.NONE -> Unit
+                    }
                     val progress = resolveFreeDragProgress(dx, dy, hostW, hostH).coerceAtLeast(0.002f)
                     driver.update(
                         sessionId = sessionId,

@@ -100,6 +100,55 @@ class DissolveRenderPolicyTest {
     }
 
     @Test
+    fun `shouldAwaitCardDissolveVisualWork waits while modal sheet releases window focus`() {
+        assertTrue(
+            shouldAwaitCardDissolveVisualWork(
+                isDissolving = true,
+                entryVisible = true,
+                resumed = true,
+                visualWorkActive = false,
+                reduceMotion = false,
+            ),
+        )
+        assertFalse(
+            shouldAwaitCardDissolveVisualWork(
+                isDissolving = true,
+                entryVisible = false,
+                resumed = true,
+                visualWorkActive = false,
+                reduceMotion = false,
+            ),
+        )
+        assertFalse(
+            shouldAwaitCardDissolveVisualWork(
+                isDissolving = true,
+                entryVisible = true,
+                resumed = false,
+                visualWorkActive = false,
+                reduceMotion = false,
+            ),
+        )
+        assertFalse(
+            shouldAwaitCardDissolveVisualWork(
+                isDissolving = true,
+                entryVisible = true,
+                resumed = true,
+                visualWorkActive = false,
+                reduceMotion = true,
+            ),
+        )
+        assertFalse(
+            shouldAwaitCardDissolveVisualWork(
+                isDissolving = true,
+                entryVisible = true,
+                resumed = true,
+                visualWorkActive = true,
+                reduceMotion = false,
+            ),
+        )
+    }
+
+    @Test
     fun `global dissolve manager tracks concurrent cards without leaking jiggle state`() {
         DissolveAnimationManager.stopDissolving()
         try {

@@ -61,9 +61,12 @@ internal data class SharedContainerFreeDragSample(
     val cornerProgress: Float,
     val rotationZ: Float,
     val contentOpen: Float,
+    val floatProgress: Float = (1f - cornerProgress).coerceIn(0f, 1f),
+    val commitReady: Boolean = false,
 )
 
 internal const val FREE_DRAG_PREVIEW_FRACTION = 0.44f
+internal const val FREE_DRAG_COMMIT_DISTANCE_RATIO = 0.24f
 private const val FREE_DRAG_MAX_VELOCITY_PX_PER_SEC = 4800f
 private const val FREE_DRAG_MAX_PROGRESS = 0.999f
 private const val FREE_DRAG_MIN_SCALE = 0.60f
@@ -136,7 +139,7 @@ internal fun shouldCommitFreeDragReturn(
     if (speed >= 780f * safeDensity && radialVelocity >= 260f * safeDensity && dist >= 28f * safeDensity) {
         return true
     }
-    return dist >= shortSide * 0.24f
+    return dist >= shortSide * FREE_DRAG_COMMIT_DISTANCE_RATIO
 }
 
 /** 拖动时整页以按下点为枢轴等比缩放，原卡片宽高仅在确认返回后参与计算。 */
@@ -175,7 +178,7 @@ internal fun resolveFreeDragCardPose(
     // 沿手指方向轻微倾斜。二次抓取只应用相对转角，保持指下的内容不滑移。
     val previousTilt = grab?.rotationZ ?: 0f
     val horizontal = (safeDx / resolveFreeDragReferenceExtentPx(safeW, safeH)).coerceIn(-1f, 1f)
-    val tilt = previousTilt + (1.2f * horizontal - previousTilt) * easeT
+    val tilt = previousTilt + (2.2f * horizontal - previousTilt) * easeT
     val radians = (tilt - previousTilt) * (kotlin.math.PI / 180.0).toFloat()
     val c = cos(radians)
     val s = sin(radians)
@@ -309,9 +312,11 @@ internal class SharedContainerFreeDragController {
             }
             val anchorX = if (grabPose == null) activeGesture.initialTouchX else grabX
             val anchorY = if (grabPose == null) activeGesture.initialTouchY else grabY
+            val dx = activeGesture.touchX - anchorX
+            val dy = activeGesture.touchY - anchorY
             val pose = resolveFreeDragCardPose(
-                dx = activeGesture.touchX - anchorX,
-                dy = activeGesture.touchY - anchorY,
+                dx = dx,
+                dy = dy,
                 initialTouchX = anchorX,
                 initialTouchY = anchorY,
                 progress = if (activeGesture.freeDrag) 0f else activeGesture.progress - grabProgress,
@@ -323,11 +328,18 @@ internal class SharedContainerFreeDragController {
             updateVelocityEstimate(pose, activeGesture, frameNanos)
             engaged = true
             lastRenderedPose = pose
+            val totalDx = activeGesture.touchX - activeGesture.initialTouchX
+            val totalDy = activeGesture.touchY - activeGesture.initialTouchY
+            val shortSide = minOf(hostWidthPx, hostHeightPx)
+            val commitReady = totalDx.isFinite() && totalDy.isFinite() &&
+                hypot(totalDx, totalDy) >= shortSide * FREE_DRAG_COMMIT_DISTANCE_RATIO
             return SharedContainerFreeDragSample(
                 geometry = pose.toDeterministicGeometry(hostWidthPx, hostHeightPx, scaleDestinationToWidth),
                 cornerProgress = pose.cornerProgress,
                 rotationZ = pose.rotationZ,
                 contentOpen = 1f,
+                floatProgress = (1f - pose.cornerProgress).coerceIn(0f, 1f),
+                commitReady = commitReady,
             )
         }
 
@@ -386,11 +398,18 @@ internal class SharedContainerFreeDragController {
             rotationZ = start.rotationZ * freeDragSmoothstep(0f, 1f, remaining),
         )
         lastRenderedPose = curPose
+        val settleFloatProgress = if (commit) {
+            ((1f - curPose.cornerProgress) * remaining).coerceIn(0f, 1f)
+        } else {
+            (1f - curPose.cornerProgress).coerceIn(0f, 1f)
+        }
         return SharedContainerFreeDragSample(
             geometry = curPose.toDeterministicGeometry(hostWidthPx, hostHeightPx, scaleDestinationToWidth),
             cornerProgress = curPose.cornerProgress,
             rotationZ = curPose.rotationZ,
             contentOpen = if (commit) remaining else 1f,
+            floatProgress = settleFloatProgress,
+            commitReady = false,
         )
     }
 

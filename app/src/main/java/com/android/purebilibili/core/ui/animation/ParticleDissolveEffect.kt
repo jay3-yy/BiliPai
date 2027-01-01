@@ -28,6 +28,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.window.DialogWindowProvider
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import com.android.purebilibili.core.store.CardRemovalDissolveMode
 import com.android.purebilibili.core.ui.LocalSystemReduceMotion
 import com.android.purebilibili.core.ui.animation.gl.THANOS_QUICK_TIME_SCALE
@@ -192,6 +195,20 @@ internal fun shouldRunCardDissolveEffect(
     reduceMotion: Boolean = false,
 ): Boolean = isDissolving && entryVisible && visualWorkActive && !reduceMotion
 
+/**
+ * 弹窗/底部表单（如首页「不感兴趣」原因面板、删除确认框）在点击确认并关闭的当帧，
+ * 宿主 Activity 窗口尚未立刻拿回 windowFocus，此时视觉工作门控会短暂为 false。
+ * 只要宿主页面仍可见、处于 RESUMED 且未开启系统减弱动效，就应等待弹窗收起后再挂粒子层，
+ * 而不是当帧直接跳过动画完成移除。
+ */
+internal fun shouldAwaitCardDissolveVisualWork(
+    isDissolving: Boolean,
+    entryVisible: Boolean,
+    resumed: Boolean,
+    visualWorkActive: Boolean,
+    reduceMotion: Boolean = false,
+): Boolean = isDissolving && entryVisible && resumed && !reduceMotion && !visualWorkActive
+
 @Composable
 fun DissolvableVideoCard(
     isDissolving: Boolean,
@@ -225,11 +242,21 @@ fun DissolvableVideoCard(
     val latestIsDissolving by rememberUpdatedState(isDissolving)
     val publishGlobalState = shouldPublishGlobalDissolveState(publishGlobalDissolveState)
     val navEntryVisible = top.yukonga.miuix.kmp.nav.core.LocalNavEntryContentVisible.current
+    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val hostResumed = lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
     val visualWorkActive = com.android.purebilibili.core.ui.rememberVisualWorkActive()
+    val latestVisualWorkActive by rememberUpdatedState(visualWorkActive)
     val reduceMotion = LocalSystemReduceMotion.current
     val canRunDissolveEffect = shouldRunCardDissolveEffect(
         isDissolving = isDissolving,
         entryVisible = navEntryVisible,
+        visualWorkActive = visualWorkActive,
+        reduceMotion = reduceMotion,
+    )
+    val canHostDissolveEffect = canRunDissolveEffect || shouldAwaitCardDissolveVisualWork(
+        isDissolving = isDissolving,
+        entryVisible = navEntryVisible,
+        resumed = hostResumed,
         visualWorkActive = visualWorkActive,
         reduceMotion = reduceMotion,
     )
@@ -298,13 +325,27 @@ fun DissolvableVideoCard(
         }
     }
 
-    LaunchedEffect(isDissolving, cardId, canRunDissolveEffect) {
+    LaunchedEffect(isDissolving, cardId, canHostDissolveEffect) {
         if (!isDissolving || hasCompletedCurrentDissolve) {
             return@LaunchedEffect
         }
-        if (!canRunDissolveEffect) {
+        if (!canHostDissolveEffect) {
             // 页面已被上层路由覆盖、退后台或开启系统减弱动效时，
             // 禁止挂载粒子层，直接完成收口，避免错位重播或违反无障碍设置。
+            effectView?.dispose()
+            effectView = null
+            keepContentHidden = keepInvisibleAfterDissolve
+            dispatchCompletionOnce()
+            return@LaunchedEffect
+        }
+        val visualReady = if (latestVisualWorkActive) {
+            true
+        } else {
+            withTimeoutOrNull(1_000L) {
+                snapshotFlow { latestVisualWorkActive }.first { it }
+            } == true
+        }
+        if (!visualReady) {
             effectView?.dispose()
             effectView = null
             keepContentHidden = keepInvisibleAfterDissolve

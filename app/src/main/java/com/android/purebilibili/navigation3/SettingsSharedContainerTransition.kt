@@ -403,15 +403,27 @@ internal fun resolveSharedContainerCornerRadiusPx(
     floatingFloorPx: Float,
     windowHasNoCorners: Boolean,
     freeDragActive: Boolean = false,
+    freeDragCommitting: Boolean = false,
 ): Float {
     val t = if (open.isFinite()) open.coerceIn(0f, 1f) else 0f
     if (freeDragActive) {
-        // 自由跟手拖拽悬浮态：卡片尚未落槽，四角至少维持悬浮圆角下限，
-        // 防止平铺/组内条目拖远（open -> 0）后退化为 90° 直角矩形。
+        // 自由跟手拖拽悬浮态：悬浮中保持柔和圆角下限；
+        // 直角屏/分屏起手极初段（t > 0.92）从 0 平滑圆化，Commit 落槽末段（t < 0.28）平滑收敛回真实来源圆角。
+        val safeSource = sourcePx.coerceAtLeast(0f)
+        val safeDest = destinationPx.coerceAtLeast(0f)
         val floor = floatingFloorPx.coerceAtLeast(0f)
-        val floatingSource = maxOf(sourcePx.coerceAtLeast(0f), floor)
-        val floatingDest = if (windowHasNoCorners) floor else maxOf(destinationPx.coerceAtLeast(0f), floor)
-        return floatingSource + (floatingDest - floatingSource) * t
+        val floatingSource = maxOf(safeSource, floor)
+        val effectiveSource = if (freeDragCommitting) {
+            safeSource + (floatingSource - safeSource) * smoothstep(0f, 0.28f, t)
+        } else {
+            floatingSource
+        }
+        val effectiveDest = if (windowHasNoCorners) {
+            if (freeDragCommitting) floor else floor * (1f - smoothstep(0.92f, 1f, t))
+        } else {
+            maxOf(safeDest, floor)
+        }
+        return effectiveSource + (effectiveDest - effectiveSource) * t
     }
     if (!windowHasNoCorners) {
         return resolveDetachedContainerCornerRadiusPx(sourcePx, destinationPx, t, floatingFloorPx)
@@ -484,11 +496,22 @@ internal fun resolveSharedContainerShadowElevationPx(
     density: Float,
     isVideoMediaCard: Boolean,
     reducedMotion: Boolean = false,
+    freeDragActive: Boolean = false,
+    freeDragFloatProgress: Float = 0f,
+    freeDragCommitReady: Boolean = false,
 ): Float {
     if (reducedMotion || !open.isFinite() || !density.isFinite() || density <= 0f) return 0f
     val t = open.coerceIn(0f, 1f)
-    if (t <= 0.005f || t >= 0.995f) return 0f
     val maxDp = if (isVideoMediaCard) 12f else 10f
+    if (freeDragActive) {
+        val safeFloat = if (freeDragFloatProgress.isFinite()) freeDragFloatProgress.coerceIn(0f, 1f) else 0f
+        if (t <= 0.005f || safeFloat <= 0.002f) return 0f
+        val liftCurve = smoothstep(0f, 0.35f, safeFloat)
+        val landingFade = smoothstep(0.005f, 0.12f, t)
+        val readyBoost = if (freeDragCommitReady) 1.25f else 1f
+        return maxDp * density * liftCurve * landingFade * readyBoost
+    }
+    if (t <= 0.005f || t >= 0.995f) return 0f
     return maxDp * density * sin(PI.toFloat() * t)
 }
 
@@ -702,12 +725,44 @@ internal fun resolveSharedContainerGlassRimAlpha(
     liquidGlassEnabled: Boolean,
     lowBlurBudget: Boolean,
     motionTier: MotionTier,
+    freeDragActive: Boolean = false,
+    freeDragFloatProgress: Float = 0f,
+    freeDragCommitReady: Boolean = false,
 ): Float {
     if (!liquidGlassEnabled || lowBlurBudget || motionTier == MotionTier.Reduced) return 0f
     val t = if (open.isFinite()) open.coerceIn(0f, 1f) else return 0f
+    if (freeDragActive) {
+        val safeFloat = if (freeDragFloatProgress.isFinite()) freeDragFloatProgress.coerceIn(0f, 1f) else 0f
+        if (t <= 0.02f || safeFloat <= 0.005f) return 0f
+        val lift = smoothstep(0f, 0.25f, safeFloat) * smoothstep(0.02f, 0.14f, t)
+        val peak = if (freeDragCommitReady) 0.34f else 0.24f
+        return (peak * lift).coerceIn(0f, 0.34f)
+    }
     if (t <= 0.04f || t >= 0.96f) return 0f
     val edgeRamp = sharedGlassHighlightEnvelope(t)
     return (0.26f * sin(PI * t).toFloat() * edgeRamp).coerceIn(0f, 0.26f)
+}
+
+/**
+ * 原生 MD3 / Miuix 与低模糊预算路径在自由拖拽悬浮时的自适应细轮廓线透明度：
+ * 深色页配柔和亮边、浅色页配极淡暗边，防止深色浮卡融进深色底页。
+ */
+internal fun resolveSharedContainerNativeOutlineAlpha(
+    open: Float,
+    freeDragActive: Boolean,
+    freeDragFloatProgress: Float,
+    freeDragCommitReady: Boolean,
+    isLightPage: Boolean,
+    motionTier: MotionTier,
+): Float {
+    if (!freeDragActive || motionTier == MotionTier.Reduced) return 0f
+    val t = if (open.isFinite()) open.coerceIn(0f, 1f) else return 0f
+    val safeFloat = if (freeDragFloatProgress.isFinite()) freeDragFloatProgress.coerceIn(0f, 1f) else 0f
+    if (t <= 0.02f || safeFloat <= 0.005f) return 0f
+    val lift = smoothstep(0f, 0.28f, safeFloat) * smoothstep(0.02f, 0.14f, t)
+    val base = if (isLightPage) 0.08f else 0.12f
+    val ready = if (isLightPage) 0.13f else 0.19f
+    return ((if (freeDragCommitReady) ready else base) * lift).coerceIn(0f, 0.22f)
 }
 
 // 临近来源时只减薄底板，交接前恢复原色，避免文字、封面跟着变淡。
@@ -781,6 +836,45 @@ private class SharedContainerGlassRimCache {
             outline = outline,
             brush = brush,
             alpha = rimAlpha,
+            style = stroke,
+        )
+    }
+
+    fun drawSolid(
+        scope: DrawScope,
+        screenWidth: Float,
+        screenHeight: Float,
+        tl: Float,
+        tr: Float,
+        br: Float,
+        bl: Float,
+        color: Color,
+        alpha: Float,
+        strokeWidthPx: Float,
+    ) {
+        if (alpha <= 0.005f) return
+        val outline = cachedOutline?.takeIf {
+            abs(lastW - screenWidth) <= 0.1f && abs(lastH - screenHeight) <= 0.1f &&
+                abs(lastTl - tl) <= 0.05f && abs(lastTr - tr) <= 0.05f &&
+                abs(lastBr - br) <= 0.05f && abs(lastBl - bl) <= 0.05f
+        } ?: scaledGlassOutline(screenWidth, screenHeight, tl, tr, br, bl).also {
+            lastW = screenWidth
+            lastH = screenHeight
+            lastTl = tl
+            lastTr = tr
+            lastBr = br
+            lastBl = bl
+            cachedOutline = it
+        }
+        val stroke = cachedStroke?.takeIf { lastStrokeWidth == strokeWidthPx }
+            ?: Stroke(width = strokeWidthPx).also {
+                lastStrokeWidth = strokeWidthPx
+                cachedStroke = it
+            }
+        scope.drawOutline(
+            outline = outline,
+            color = color,
+            alpha = alpha,
             style = stroke,
         )
     }
@@ -1474,6 +1568,8 @@ internal data class DeterministicSharedContainerFrame(
     val alphas: DeterministicSharedContainerAlpha,
     val freeDragActive: Boolean = false,
     val freeDragRotationZ: Float = 0f,
+    val freeDragFloatProgress: Float = 0f,
+    val freeDragCommitReady: Boolean = false,
     val contentOpen: Float = openFraction,
 )
 
@@ -1699,6 +1795,8 @@ internal class SettingsSharedContainerBounds(
             alphas = alphas,
             freeDragActive = freeDragSample != null,
             freeDragRotationZ = freeDragSample?.rotationZ ?: 0f,
+            freeDragFloatProgress = freeDragSample?.floatProgress ?: 0f,
+            freeDragCommitReady = freeDragSample?.commitReady ?: false,
             contentOpen = contentOpen,
         )
         cachedFrameScope = scope
@@ -2157,12 +2255,13 @@ internal fun settingsSharedContainerDestination(
                     val startBottomPx = origin.bottomRadius.toPx()
                     val floatingFloorPx = DETACHED_FLOATING_CORNER_FLOOR_DP.toPx()
                     val cornerP = frame.cornerProgress
+                    val freeDragCommitting = frame.freeDragActive && scope.settle?.phase == NavSettlePhase.Commit
                     shape = shapeCache.resolve(
                         glass = liquidGlassEnabled(),
-                        tlPx = resolveSharedContainerCornerRadiusPx(startTopPx, corners.topLeft, cornerP, floatingFloorPx, windowHasNoCorners, frame.freeDragActive),
-                        trPx = resolveSharedContainerCornerRadiusPx(startTopPx, corners.topRight, cornerP, floatingFloorPx, windowHasNoCorners, frame.freeDragActive),
-                        brPx = resolveSharedContainerCornerRadiusPx(startBottomPx, corners.bottomRight, cornerP, floatingFloorPx, windowHasNoCorners, frame.freeDragActive),
-                        blPx = resolveSharedContainerCornerRadiusPx(startBottomPx, corners.bottomLeft, cornerP, floatingFloorPx, windowHasNoCorners, frame.freeDragActive),
+                        tlPx = resolveSharedContainerCornerRadiusPx(startTopPx, corners.topLeft, cornerP, floatingFloorPx, windowHasNoCorners, frame.freeDragActive, freeDragCommitting),
+                        trPx = resolveSharedContainerCornerRadiusPx(startTopPx, corners.topRight, cornerP, floatingFloorPx, windowHasNoCorners, frame.freeDragActive, freeDragCommitting),
+                        brPx = resolveSharedContainerCornerRadiusPx(startBottomPx, corners.bottomRight, cornerP, floatingFloorPx, windowHasNoCorners, frame.freeDragActive, freeDragCommitting),
+                        blPx = resolveSharedContainerCornerRadiusPx(startBottomPx, corners.bottomLeft, cornerP, floatingFloorPx, windowHasNoCorners, frame.freeDragActive, freeDragCommitting),
                         outerScaleX = geometry.outerScaleX,
                         outerScaleY = geometry.outerScaleY,
                     )
@@ -2171,6 +2270,9 @@ internal fun settingsSharedContainerDestination(
                         density = this.density,
                         isVideoMediaCard = isVideoMediaCard,
                         reducedMotion = isReduced,
+                        freeDragActive = frame.freeDragActive,
+                        freeDragFloatProgress = frame.freeDragFloatProgress,
+                        freeDragCommitReady = frame.freeDragCommitReady,
                     )
                     ambientShadowColor = Color.Black.copy(alpha = 0.20f)
                     spotShadowColor = Color.Black.copy(alpha = 0.26f)
@@ -2304,13 +2406,30 @@ internal fun settingsSharedContainerDestination(
                             }
                         }
                     }
+                    val activeMotionTier = motionTier()
                     val rimAlpha = resolveSharedContainerGlassRimAlpha(
                         open = openFraction,
                         liquidGlassEnabled = liquidGlassEnabled(),
                         lowBlurBudget = lowBlurBudgetForced(),
-                        motionTier = motionTier(),
+                        motionTier = activeMotionTier,
+                        freeDragActive = frame.freeDragActive,
+                        freeDragFloatProgress = frame.freeDragFloatProgress,
+                        freeDragCommitReady = frame.freeDragCommitReady,
                     )
-                    if (rimAlpha > 0.005f && openFraction < SHARED_CONTAINER_FULLY_OPEN) {
+                    val isLightPage = (if (color.alpha > 0.01f) color else origin.color).luminance() > 0.5f
+                    val nativeOutlineAlpha = if (rimAlpha <= 0.005f) {
+                        resolveSharedContainerNativeOutlineAlpha(
+                            open = openFraction,
+                            freeDragActive = frame.freeDragActive,
+                            freeDragFloatProgress = frame.freeDragFloatProgress,
+                            freeDragCommitReady = frame.freeDragCommitReady,
+                            isLightPage = isLightPage,
+                            motionTier = activeMotionTier,
+                        )
+                    } else 0f
+                    if ((rimAlpha > 0.005f || nativeOutlineAlpha > 0.005f) &&
+                        (openFraction < SHARED_CONTAINER_FULLY_OPEN || frame.freeDragActive)
+                    ) {
                         val corners = bounds.destinationCorners
                         val windowHasNoCorners = corners.topLeft <= 0.5f && corners.topRight <= 0.5f &&
                             corners.bottomRight <= 0.5f && corners.bottomLeft <= 0.5f
@@ -2321,10 +2440,11 @@ internal fun settingsSharedContainerDestination(
                         val screenHeight = (size.height * geometry.outerScaleY).coerceAtLeast(1f)
                         val maxCorner = minOf(screenWidth, screenHeight) * 0.5f
                         val cornerP = frame.cornerProgress
-                        val tl = resolveSharedContainerCornerRadiusPx(startTopPx, corners.topLeft, cornerP, floatingFloorPx, windowHasNoCorners, frame.freeDragActive).coerceIn(0f, maxCorner)
-                        val tr = resolveSharedContainerCornerRadiusPx(startTopPx, corners.topRight, cornerP, floatingFloorPx, windowHasNoCorners, frame.freeDragActive).coerceIn(0f, maxCorner)
-                        val br = resolveSharedContainerCornerRadiusPx(startBottomPx, corners.bottomRight, cornerP, floatingFloorPx, windowHasNoCorners, frame.freeDragActive).coerceIn(0f, maxCorner)
-                        val bl = resolveSharedContainerCornerRadiusPx(startBottomPx, corners.bottomLeft, cornerP, floatingFloorPx, windowHasNoCorners, frame.freeDragActive).coerceIn(0f, maxCorner)
+                        val freeDragCommitting = frame.freeDragActive && scope.settle?.phase == NavSettlePhase.Commit
+                        val tl = resolveSharedContainerCornerRadiusPx(startTopPx, corners.topLeft, cornerP, floatingFloorPx, windowHasNoCorners, frame.freeDragActive, freeDragCommitting).coerceIn(0f, maxCorner)
+                        val tr = resolveSharedContainerCornerRadiusPx(startTopPx, corners.topRight, cornerP, floatingFloorPx, windowHasNoCorners, frame.freeDragActive, freeDragCommitting).coerceIn(0f, maxCorner)
+                        val br = resolveSharedContainerCornerRadiusPx(startBottomPx, corners.bottomRight, cornerP, floatingFloorPx, windowHasNoCorners, frame.freeDragActive, freeDragCommitting).coerceIn(0f, maxCorner)
+                        val bl = resolveSharedContainerCornerRadiusPx(startBottomPx, corners.bottomLeft, cornerP, floatingFloorPx, windowHasNoCorners, frame.freeDragActive, freeDragCommitting).coerceIn(0f, maxCorner)
                         // 逆缩放还原至 1:1 屏幕像素坐标系绘制描边，保证扁宽胶囊四边恒为均匀 0.75dp，
                         // 杜绝非等比缩放导致左右竖边变粗闪烁。
                         scale(
@@ -2332,17 +2452,32 @@ internal fun settingsSharedContainerDestination(
                             scaleY = 1f / geometry.outerScaleY,
                             pivot = Offset.Zero,
                         ) {
-                            glassRimCache.draw(
-                                scope = this,
-                                screenWidth = screenWidth,
-                                screenHeight = screenHeight,
-                                tl = tl,
-                                tr = tr,
-                                br = br,
-                                bl = bl,
-                                rimAlpha = rimAlpha,
-                                strokeWidthPx = 0.75.dp.toPx(),
-                            )
+                            if (rimAlpha > 0.005f) {
+                                glassRimCache.draw(
+                                    scope = this,
+                                    screenWidth = screenWidth,
+                                    screenHeight = screenHeight,
+                                    tl = tl,
+                                    tr = tr,
+                                    br = br,
+                                    bl = bl,
+                                    rimAlpha = rimAlpha,
+                                    strokeWidthPx = 0.75.dp.toPx(),
+                                )
+                            } else {
+                                glassRimCache.drawSolid(
+                                    scope = this,
+                                    screenWidth = screenWidth,
+                                    screenHeight = screenHeight,
+                                    tl = tl,
+                                    tr = tr,
+                                    br = br,
+                                    bl = bl,
+                                    color = if (isLightPage) Color.Black else Color.White,
+                                    alpha = nativeOutlineAlpha,
+                                    strokeWidthPx = 0.75.dp.toPx(),
+                                )
+                            }
                         }
                     }
                 }

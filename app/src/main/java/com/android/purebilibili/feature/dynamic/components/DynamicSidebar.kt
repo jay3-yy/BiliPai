@@ -244,8 +244,6 @@ fun DynamicSidebar(
     showHiddenUsers: Boolean,
     hiddenCount: Int,
     uplistUpdateMids: Set<Long> = emptySet(),
-    upListSortMode: com.android.purebilibili.core.store.home.DynamicUpListSortMode =
-        com.android.purebilibili.core.store.home.DynamicUpListSortMode.UPDATES_FIRST,
     onToggleShowHidden: () -> Unit,
     onTogglePin: (Long) -> Unit,
     onToggleHidden: (Long) -> Unit,
@@ -321,12 +319,11 @@ fun DynamicSidebar(
     val limitLiveRows by remember(expanded, foldProgress) {
         derivedStateOf { foldProgress != null && (!expanded || foldProgress.value < 1f) }
     }
-    val visibleUsers = remember(users, selfUid, includeLiveRows, limitLiveRows, foldRows, upListSortMode) {
+    val visibleUsers = remember(users, selfUid, includeLiveRows, limitLiveRows, foldRows) {
         val rows = resolveDynamicSidebarVisibleUsers(
             users = users,
             selfUid = selfUid,
             showLiveUsers = includeLiveRows,
-            sortMode = upListSortMode,
         )
         if (includeLiveRows && limitLiveRows && foldRows.size < liveUsers.size) {
             val animatedIds = foldRows.mapTo(mutableSetOf()) { it.uid }

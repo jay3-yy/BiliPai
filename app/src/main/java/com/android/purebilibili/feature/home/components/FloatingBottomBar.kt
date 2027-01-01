@@ -873,14 +873,16 @@ fun FloatingBottomBar(
     val onSelectedLatest = rememberUpdatedState(onSelected)
     val haptic = rememberHapticFeedback(com.android.purebilibili.core.ui.AppHapticScene.NAVIGATION)
     val latestHaptic by rememberUpdatedState(haptic)
-    val interactionEnabled by rememberUpdatedState(enabled)
+    val dockNavInteractive = LocalDockNavigationInteractive.current
+    val effectiveEnabled = enabled && dockNavInteractive
+    val interactionEnabled by rememberUpdatedState(effectiveEnabled)
     val hapticsEnabled by rememberUpdatedState(
-        isLiquidGlassMode && enabled && com.android.purebilibili.core.ui.LocalAppThemeConfig.current.hapticFeedbackEnabled
+        isLiquidGlassMode && effectiveEnabled && com.android.purebilibili.core.ui.LocalAppThemeConfig.current.hapticFeedbackEnabled
     )
     val touchSlopPx by rememberUpdatedState(LocalViewConfiguration.current.touchSlop)
     val gestureHaptics = remember(safeTabsCount, isLiquidGlassMode) { LiquidDockHapticPolicy() }
     val glassActionFeedback: (() -> Unit) -> Unit = { action ->
-        if (enabled) {
+        if (effectiveEnabled) {
             if (isLiquidGlassMode) {
                 AppActionHaptics.runAction {
                     if (hapticsEnabled) latestHaptic(HapticType.LIGHT)

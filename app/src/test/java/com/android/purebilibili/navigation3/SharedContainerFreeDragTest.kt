@@ -3,6 +3,7 @@ package com.android.purebilibili.navigation3
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import com.android.purebilibili.core.ui.adaptive.MotionTier
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -985,6 +986,237 @@ class SharedContainerFreeDragTest {
                 leftSystemGestureInsetPx = 72f,
                 rightSystemGestureInsetPx = 72f,
             ),
+        )
+    }
+
+    @Test
+    fun diagonalPullDownClaimsWhenBothAxesAllowedAndYieldsWhenRestricted() {
+        // 45° 斜向下拉（dx = 60, dy = 60）：同时允许横滑与下拉时直接接管，避免 45° 死区失灵。
+        assertEquals(
+            VideoFreeDragArbitrationResult.Claim,
+            resolveVideoFreeDragClaim(
+                enabled = true,
+                downY = 1200f,
+                playerBottomPx = 680,
+                totalDx = 60f,
+                totalDy = 60f,
+                touchSlop = 24f,
+                childConsumed = false,
+                allowHorizontalSwipe = true,
+                allowPullDown = true,
+                postScrollUnconsumedX = 0f,
+                postScrollUnconsumedY = 0f,
+                density = 3f,
+            ),
+        )
+        // 子容器已消费但顶部越界余量到达阈值时，45° 斜向下拉同样接管。
+        assertEquals(
+            VideoFreeDragArbitrationResult.Claim,
+            resolveVideoFreeDragClaim(
+                enabled = true,
+                downY = 1200f,
+                playerBottomPx = 680,
+                totalDx = 60f,
+                totalDy = 60f,
+                touchSlop = 24f,
+                childConsumed = true,
+                allowHorizontalSwipe = true,
+                allowPullDown = true,
+                postScrollUnconsumedX = 0f,
+                postScrollUnconsumedY = 24f,
+                density = 3f,
+            ),
+        )
+        // 禁止下拉时，45° 斜拉超过 2x slop 应让出，不误抢纵向滚动。
+        assertEquals(
+            VideoFreeDragArbitrationResult.Yield,
+            resolveVideoFreeDragClaim(
+                enabled = true,
+                downY = 1200f,
+                playerBottomPx = 0,
+                totalDx = 60f,
+                totalDy = 60f,
+                touchSlop = 24f,
+                childConsumed = false,
+                allowHorizontalSwipe = true,
+                allowPullDown = false,
+                postScrollUnconsumedX = 0f,
+                postScrollUnconsumedY = 0f,
+                density = 3f,
+                horizontalSwipeMode = FreeDragHorizontalSwipeMode.START_TO_END,
+            ),
+        )
+        // 向上 45° 斜滑即使同时允许横滑和下拉也绝不接管。
+        assertEquals(
+            VideoFreeDragArbitrationResult.Yield,
+            resolveVideoFreeDragClaim(
+                enabled = true,
+                downY = 1200f,
+                playerBottomPx = 680,
+                totalDx = 60f,
+                totalDy = -60f,
+                touchSlop = 24f,
+                childConsumed = false,
+                allowHorizontalSwipe = true,
+                allowPullDown = true,
+                postScrollUnconsumedX = 0f,
+                postScrollUnconsumedY = 0f,
+                density = 3f,
+            ),
+        )
+    }
+
+    @Test
+    fun thresholdCrossingHapticsUseHysteresisWithoutChatter() {
+        val w = 1080f
+        val h = 2400f
+        // 未越过 24% 短边（259.2px）前不触发。
+        assertEquals(false to FreeDragThresholdHaptic.NONE, resolveFreeDragThresholdCrossing(false, 0f, 200f, w, h))
+        // 首次越过 24% 短边触发 ENTER_COMMIT_ZONE。
+        assertEquals(true to FreeDragThresholdHaptic.ENTER_COMMIT_ZONE, resolveFreeDragThresholdCrossing(false, 0f, 270f, w, h))
+        // 在滞回带（19%..24%，即 205.2..259.2px）内轻微回退不重复触发、不退出提交区。
+        assertEquals(true to FreeDragThresholdHaptic.NONE, resolveFreeDragThresholdCrossing(true, 0f, 230f, w, h))
+        // 退回 19% 短边以内触发 EXIT_COMMIT_ZONE。
+        assertEquals(false to FreeDragThresholdHaptic.EXIT_COMMIT_ZONE, resolveFreeDragThresholdCrossing(true, 0f, 180f, w, h))
+        // 再次越过提交线时重新触发 ENTER_COMMIT_ZONE。
+        assertEquals(true to FreeDragThresholdHaptic.ENTER_COMMIT_ZONE, resolveFreeDragThresholdCrossing(false, 200f, 200f, w, h))
+    }
+
+    @Test
+    fun freeDragCornersAvoidFlatScreenStartJumpAndConvergeOnCommit() {
+        // 直角屏/分屏起手（open=1f）平滑从 0px 起步，不硬跳到 54px。
+        assertEquals(
+            0f,
+            resolveSharedContainerCornerRadiusPx(
+                sourcePx = 24f,
+                destinationPx = 0f,
+                open = 1f,
+                floatingFloorPx = 54f,
+                windowHasNoCorners = true,
+                freeDragActive = true,
+                freeDragCommitting = false,
+            ),
+            0.01f,
+        )
+        // 拖离起手区后保持至少悬浮圆角下限。
+        val midFlat = resolveSharedContainerCornerRadiusPx(
+            sourcePx = 0f,
+            destinationPx = 0f,
+            open = 0.5f,
+            floatingFloorPx = 54f,
+            windowHasNoCorners = true,
+            freeDragActive = true,
+            freeDragCommitting = false,
+        )
+        assertEquals(54f, midFlat, 0.01f)
+        // Commit 落槽末段（open -> 0f）精准收敛回真实来源圆角（12dp / 0dp），消除贴槽瞬间跳变。
+        assertEquals(
+            36f,
+            resolveSharedContainerCornerRadiusPx(
+                sourcePx = 36f,
+                destinationPx = 80f,
+                open = 0f,
+                floatingFloorPx = 54f,
+                windowHasNoCorners = false,
+                freeDragActive = true,
+                freeDragCommitting = true,
+            ),
+            0.01f,
+        )
+        assertEquals(
+            0f,
+            resolveSharedContainerCornerRadiusPx(
+                sourcePx = 0f,
+                destinationPx = 80f,
+                open = 0f,
+                floatingFloorPx = 54f,
+                windowHasNoCorners = false,
+                freeDragActive = true,
+                freeDragCommitting = true,
+            ),
+            0.01f,
+        )
+    }
+
+    @Test
+    fun freeDragShadowAndOutlinesRespondToFloatProgressAndCommitReady() {
+        val earlyShadow = resolveSharedContainerShadowElevationPx(
+            open = 0.94f,
+            density = 3f,
+            isVideoMediaCard = true,
+            freeDragActive = true,
+            freeDragFloatProgress = 0.25f,
+            freeDragCommitReady = false,
+        )
+        val readyShadow = resolveSharedContainerShadowElevationPx(
+            open = 0.80f,
+            density = 3f,
+            isVideoMediaCard = true,
+            freeDragActive = true,
+            freeDragFloatProgress = 0.50f,
+            freeDragCommitReady = true,
+        )
+        assertTrue("free drag lifts shadow early even when open > 0.9", earlyShadow > 15f)
+        assertTrue("commit-ready state boosts shadow elevation", readyShadow > 40f)
+
+        val glassEarly = resolveSharedContainerGlassRimAlpha(
+            open = 0.97f,
+            liquidGlassEnabled = true,
+            lowBlurBudget = false,
+            motionTier = MotionTier.Full,
+            freeDragActive = true,
+            freeDragFloatProgress = 0.20f,
+            freeDragCommitReady = false,
+        )
+        val glassReady = resolveSharedContainerGlassRimAlpha(
+            open = 0.80f,
+            liquidGlassEnabled = true,
+            lowBlurBudget = false,
+            motionTier = MotionTier.Full,
+            freeDragActive = true,
+            freeDragFloatProgress = 0.45f,
+            freeDragCommitReady = true,
+        )
+        assertTrue("glass rim lights up immediately on free drag lift", glassEarly > 0.1f)
+        assertTrue("glass rim intensifies when commit-ready", glassReady > glassEarly)
+
+        val darkNative = resolveSharedContainerNativeOutlineAlpha(
+            open = 0.82f,
+            freeDragActive = true,
+            freeDragFloatProgress = 0.4f,
+            freeDragCommitReady = false,
+            isLightPage = false,
+            motionTier = MotionTier.Full,
+        )
+        val darkNativeReady = resolveSharedContainerNativeOutlineAlpha(
+            open = 0.82f,
+            freeDragActive = true,
+            freeDragFloatProgress = 0.4f,
+            freeDragCommitReady = true,
+            isLightPage = false,
+            motionTier = MotionTier.Full,
+        )
+        val lightNative = resolveSharedContainerNativeOutlineAlpha(
+            open = 0.82f,
+            freeDragActive = true,
+            freeDragFloatProgress = 0.4f,
+            freeDragCommitReady = false,
+            isLightPage = true,
+            motionTier = MotionTier.Full,
+        )
+        assertTrue("dark native outline is stronger than light native outline", darkNative > lightNative && lightNative > 0.05f)
+        assertTrue("native outline intensifies when commit-ready", darkNativeReady > darkNative)
+        assertEquals(
+            0f,
+            resolveSharedContainerNativeOutlineAlpha(
+                open = 0.82f,
+                freeDragActive = true,
+                freeDragFloatProgress = 0.4f,
+                freeDragCommitReady = true,
+                isLightPage = false,
+                motionTier = MotionTier.Reduced,
+            ),
+            0.0001f,
         )
     }
 }

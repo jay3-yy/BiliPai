@@ -212,6 +212,14 @@ fun DynamicDetailScreen(
         detailViewModel.load(dynamicId, loadFailedMessage)
     }
 
+    val assistDynamicItem = (loadedUiState as? DynamicDetailUiState.Success)?.item
+    com.android.purebilibili.feature.video.assist.BindAssistPageContext(
+        context = com.android.purebilibili.feature.video.assist.AssistPageContext.Dynamic(
+            dynamicId = dynamicId,
+            authorName = assistDynamicItem?.modules?.module_author?.name,
+            description = assistDynamicItem?.modules?.module_dynamic?.desc?.text,
+        ),
+    )
     val uiState = if (contentTransitionReady) loadedUiState else DynamicDetailUiState.Loading
     androidx.compose.runtime.CompositionLocalProvider(
         com.android.purebilibili.core.ui.transition.LocalDynamicCommentPreviewVisible provides false,

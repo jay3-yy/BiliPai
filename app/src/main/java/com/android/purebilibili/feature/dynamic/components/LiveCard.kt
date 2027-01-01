@@ -197,7 +197,7 @@ private fun DynamicLiveRoomCard(
                     )
                     DynamicLiveBadge(
                         modifier = Modifier
-                            .align(Alignment.TopStart)
+                            .align(Alignment.TopEnd)
                             .padding(AppSpacingTokens.Small),
                     )
                 }
