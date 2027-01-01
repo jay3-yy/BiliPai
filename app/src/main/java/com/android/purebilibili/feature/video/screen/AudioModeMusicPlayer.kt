@@ -1160,7 +1160,7 @@ internal fun AudioModeMusicPlayer(
                 currentBvid = info.bvid,
                 currentCid = info.cid,
                 onDismiss = { showCollectionSheet = false },
-                onEpisodeClick = { episode ->
+                onEpisodeClick = { episode, _ ->
                     showCollectionSheet = false
                     viewModel.loadVideo(
                         bvid = episode.bvid,

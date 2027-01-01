@@ -110,7 +110,7 @@ internal fun resolvePlayerMediaSwitchAxis(
     isFullscreen: Boolean,
     isPortraitFullscreen: Boolean,
 ): PlayerMediaSwitchAxis = when {
-    isFullscreen && isPortraitFullscreen -> PlayerMediaSwitchAxis.Vertical
+    isPortraitFullscreen || (isFullscreen && !isLandscapeWindow) -> PlayerMediaSwitchAxis.Vertical
     isLandscapeWindow -> PlayerMediaSwitchAxis.Horizontal
     else -> PlayerMediaSwitchAxis.Vertical
 }
@@ -145,7 +145,7 @@ internal fun shouldRetainPreviousSnapshotOnTransientCidReset(
 
 /**
  * 根据同序列内的索引变化自动判断前进 (+1) 或后退 (-1)：
- * 优先级：同视频分 P -> 同合集 / 番剧季 -> 外部播放列表 -> 默认前进 (+1)。
+ * 优先级：同视频分 P -> 外部播放列表 -> 同合集 / 番剧季 -> 默认前进 (+1)。
  */
 internal fun resolvePlayerMediaSwitchStepSign(
     previous: PlayerMediaOrderSnapshot,
@@ -159,6 +159,12 @@ internal fun resolvePlayerMediaSwitchStepSign(
     ) {
         return if ((current.pageIndex < previous.pageIndex) != current.reversePages) -1 else 1
     }
+    if (previous.playlistIndex != null &&
+        current.playlistIndex != null &&
+        previous.playlistIndex != current.playlistIndex
+    ) {
+        return if (current.playlistIndex < previous.playlistIndex) -1 else 1
+    }
     if (!previous.seasonKey.isNullOrBlank() &&
         previous.seasonKey == current.seasonKey &&
         previous.seasonIndex != null &&
@@ -166,12 +172,6 @@ internal fun resolvePlayerMediaSwitchStepSign(
         previous.seasonIndex != current.seasonIndex
     ) {
         return if (current.seasonIndex < previous.seasonIndex) -1 else 1
-    }
-    if (previous.playlistIndex != null &&
-        current.playlistIndex != null &&
-        previous.playlistIndex != current.playlistIndex
-    ) {
-        return if (current.playlistIndex < previous.playlistIndex) -1 else 1
     }
     return 1
 }
@@ -187,10 +187,10 @@ internal fun resolvePlayerMediaSwitchDirection(
     isPortraitFullscreen: Boolean,
     isInPipMode: Boolean,
 ): PlayerMediaSwitchDirection {
-    if (isInPipMode || !isPlayerMediaSwitchTransition(previous, current)) {
+    if (isInPipMode || previous == null || current == null || !isPlayerMediaSwitchTransition(previous, current)) {
         return PlayerMediaSwitchDirection.None
     }
-    val kind = current!!.kind ?: playbackStep(resolvePlayerMediaSwitchStepSign(previous!!, current) > 0)
+    val kind = current.kind ?: playbackStep(resolvePlayerMediaSwitchStepSign(previous, current) > 0)
     return resolveSwitchDirection(kind, resolvePlayerMediaSwitchAxis(
         isLandscapeWindow, isFullscreen, isPortraitFullscreen,
     ))
@@ -211,14 +211,13 @@ internal fun resolveSwitchDirection(
     } else PlayerMediaSwitchDirection.FromLeft
 }
 
-internal fun switchKindFromDirection(raw: String?): PlaybackSwitchKind? = when (
-    resolvePlayerMediaSwitchDirectionFromWireValue(raw, PlayerMediaSwitchDirection.None)
-) {
-    PlayerMediaSwitchDirection.FromTop -> PlaybackSwitchKind.FromTop
-    PlayerMediaSwitchDirection.FromBottom -> PlaybackSwitchKind.FromBottom
-    PlayerMediaSwitchDirection.FromLeft -> PlaybackSwitchKind.Backward
-    PlayerMediaSwitchDirection.FromRight -> PlaybackSwitchKind.Forward
-    PlayerMediaSwitchDirection.None -> null
+internal fun switchKindFromDirection(raw: String?): PlaybackSwitchKind? = when (raw) {
+    com.android.purebilibili.feature.video.screen.VIDEO_SWITCH_GESTURE -> PlaybackSwitchKind.Gesture
+    PlayerMediaSwitchDirection.FromTop.wireValue -> PlaybackSwitchKind.FromTop
+    PlayerMediaSwitchDirection.FromBottom.wireValue -> PlaybackSwitchKind.FromBottom
+    PlayerMediaSwitchDirection.FromLeft.wireValue -> PlaybackSwitchKind.Backward
+    PlayerMediaSwitchDirection.FromRight.wireValue -> PlaybackSwitchKind.Forward
+    else -> null
 }
 
 /** 在离开旧详情前读取合集展示顺序，Loading 阶段不再依赖新片详情。 */
@@ -317,16 +316,13 @@ internal fun buildVideoMediaOrderSnapshot(
     val successInfo = (uiState as? VideoPlaybackUiState.Success)
         ?.info
         ?.takeIf { it.bvid == cleanBvid }
-    val effectiveCid = when {
-        (successInfo?.cid ?: 0L) > 0L -> successInfo!!.cid
-        requestCid > 0L -> requestCid
-        else -> 0L
-    }
+    val effectiveCid = successInfo?.cid?.takeIf { it > 0L } ?: requestCid.coerceAtLeast(0L)
     val pageIndex = successInfo?.pages?.takeIf { it.size > 1 }?.let { pages ->
         pages.indexOfFirst { it.cid == effectiveCid }.takeIf { it >= 0 }
     }
     val effectiveSeason = successInfo?.ugc_season ?: ugcSeason
-    val seasonKey = effectiveSeason?.let(::resolveCollectionSubscriptionId)?.takeIf { it > 0L }?.let { "ugc:$it" }
+    val seasonKey = effectiveSeason?.let(::resolveCollectionSubscriptionId)
+        ?.takeIf { it > 0L }?.let { "ugc:$it" }
     val seasonIndex = effectiveSeason?.let { season ->
         val episodes = season.episodesInPublishOrder()
         episodes.indexOfFirst { ep ->
@@ -429,7 +425,10 @@ internal fun rememberPlayerMediaSwitchMotionState(
     frameReady: Boolean,
     enabled: Boolean,
 ): PlayerMediaSwitchMotionState? {
-    var timeline by remember { mutableStateOf(PlayerMediaSwitchTimeline()) }
+    // 改变窗口、退出全屏时直接落位，旧坐标系下的等待与进度不带到新宿主。
+    var timeline by remember(isLandscapeWindow, isFullscreen, isPortraitFullscreen) {
+        mutableStateOf(PlayerMediaSwitchTimeline())
+    }
     val next = timeline.observe(
         snapshot, isLandscapeWindow, isFullscreen, isPortraitFullscreen, enabled && !isInPipMode,
     )
@@ -459,14 +458,14 @@ internal fun Modifier.playerMediaSwitchLayer(
     surfaceTransformSupportedProvider: () -> Boolean,
     reducedMotionProvider: () -> Boolean,
 ): Modifier = if (state == null) this else graphicsLayer {
-    val direction = state.direction
+    if (!surfaceTransformSupportedProvider()) return@graphicsLayer
     val frame = resolvePlayerMediaSwitchLayerFrame(
-        direction = direction,
+        direction = state.direction,
         progress = state.progress.value,
         widthPx = size.width,
         heightPx = size.height,
         reducedMotion = reducedMotionProvider(),
-        surfaceTransformSupported = surfaceTransformSupportedProvider(),
+        surfaceTransformSupported = true,
     )
     transformOrigin = TransformOrigin.Center
     translationX = frame.translationXPx

@@ -8,6 +8,7 @@ internal const val VIDEO_NAV_TARGET_CID_KEY = "video_nav_target_cid"
 internal const val VIDEO_NAV_COVER_URL_KEY = "video_nav_cover_url"
 internal const val VIDEO_NAV_FROM_RECOMMENDATION_KEY = "video_nav_from_recommendation"
 internal const val VIDEO_SWITCH_GESTURE = "gesture"
+internal const val VIDEO_NAV_FORWARD_KEY = "video_nav_forward"
 internal const val VIDEO_NAV_SWITCH_DIRECTION_KEY = "video_nav_switch_direction"
 
 /**
@@ -47,11 +48,12 @@ internal fun buildVideoNavigationOptions(
     isVertical: Boolean? = null,
     fromRecommendation: Boolean = false,
     switchDirection: String? = null,
+    forward: Boolean? = null,
 ): Bundle? {
     val normalizedCover = coverUrl?.trim().orEmpty()
     val normalizedDirection = switchDirection?.trim().orEmpty()
     if (targetCid <= 0L && normalizedCover.isEmpty() && !startInFullscreen &&
-        isVertical == null && !fromRecommendation && normalizedDirection.isEmpty()
+        isVertical == null && !fromRecommendation && normalizedDirection.isEmpty() && forward == null
     ) return base
     return Bundle().apply {
         if (base != null) {
@@ -72,6 +74,7 @@ internal fun buildVideoNavigationOptions(
         if (fromRecommendation) {
             putBoolean(VIDEO_NAV_FROM_RECOMMENDATION_KEY, true)
         }
+        if (forward != null) putBoolean(VIDEO_NAV_FORWARD_KEY, forward)
         if (normalizedDirection.isNotEmpty()) {
             putString(VIDEO_NAV_SWITCH_DIRECTION_KEY, normalizedDirection)
         }

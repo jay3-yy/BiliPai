@@ -1386,11 +1386,14 @@ internal fun VideoContentSection(
                     currentCid = info.cid,
                     inlinePanel = true,
                     onDismiss = { showCollectionSheet = false },
-                    onEpisodeClick = { episode ->
+                    onEpisodeClick = { episode, forward ->
                         showCollectionSheet = false
                         onRelatedVideoClick(
                             episode.bvid,
-                            buildVideoNavigationOptions(targetCid = episode.cid)
+                            buildVideoNavigationOptions(
+                                targetCid = episode.cid,
+                                forward = forward,
+                            )
                         )
                     }
                 )

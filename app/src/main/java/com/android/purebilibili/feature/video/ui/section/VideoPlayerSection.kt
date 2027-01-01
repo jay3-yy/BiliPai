@@ -1443,9 +1443,18 @@ private fun VideoPlayerSectionContent(
     var totalDragDistanceX by dragGestureState.totalDragDistanceX
     // 上滑/下滑进入全屏的拖动跟随提示进度 0..1；手势结束后由 gestureMode 复位渲染。
     var swipeToFullscreenHintFraction by dragGestureState.swipeToFullscreenHintFraction
-    LaunchedEffect(currentPlaybackIdentity, isFullscreen) {
+    LaunchedEffect(currentPlaybackIdentity, isFullscreen, isInPipMode, uiState is VideoPlaybackUiState.Error) {
+        val leave = !isFullscreen || isInPipMode
+        if (!leave && dragGestureState.swipeEpisodeCommitted.value && state.switchKind == PlaybackSwitchKind.Gesture &&
+            uiState !is VideoPlaybackUiState.Error
+        ) {
+            // 同页切换可能在松手的下一帧就进入 Loading。让已提交的预览滑到终点再交接。
+            val generation = dragGestureState.swipeEpisodeCommitGeneration
+            snapshotFlow { dragGestureState.swipeEpisodeDragOffsetY.isRunning }.first { !it }
+            if (generation != dragGestureState.swipeEpisodeCommitGeneration) return@LaunchedEffect
+        }
         if (dragGestureState.swipeEpisodeCommitted.value ||
-            (!isFullscreen && (dragGestureState.swipeEpisodeDragOffsetY.value != 0f ||
+            (leave && (dragGestureState.swipeEpisodeDragOffsetY.value != 0f ||
                 dragGestureState.swipeEpisodeActiveTarget.value != null))
         ) {
             dragGestureState.swipeEpisodeCommitJob?.cancel()
@@ -2705,10 +2714,12 @@ private fun BoxScope.VideoPlayerOutputAndCoverStage(
     val isLandscapeWindow = LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     val reducedSwitchMotion = !LocalComponentMotionEnabled.current ||
         com.android.purebilibili.core.ui.LocalSystemReduceMotion.current
-    val externalPlaylist by com.android.purebilibili.feature.video.player.PlaylistManager.playlist
-        .collectAsStateWithLifecycle()
-    val externalPlaylistIndex by com.android.purebilibili.feature.video.player.PlaylistManager.currentIndex
-        .collectAsStateWithLifecycle()
+    val externalPlaylist = if (state.hasExternalPlaylist) {
+        com.android.purebilibili.feature.video.player.PlaylistManager.playlist.collectAsStateWithLifecycle().value
+    } else emptyList()
+    val externalPlaylistIndex = if (state.hasExternalPlaylist) {
+        com.android.purebilibili.feature.video.player.PlaylistManager.currentIndex.collectAsStateWithLifecycle().value
+    } else -1
     val mediaSwitchSnapshot = remember(
         bvid,
         state.requestCid,
@@ -2741,7 +2752,7 @@ private fun BoxScope.VideoPlayerOutputAndCoverStage(
             state.isPlayerSurfaceReady && revealState.outputReadyForCoverReveal &&
             (hasCurrentOutputFrame || hasStartedSmoothReveal),
         enabled = playerVisualWorkActive && !state.isAudioOnly && !forceCoverDuringReturnAnimation &&
-            !state.liveBackPreview && uiState !is VideoPlaybackUiState.Error,
+            !state.liveBackPreview && !manualStartState.loadFailed,
     )
 
     VideoPlayerOutputStage(
@@ -7021,15 +7032,6 @@ private fun VideoPlayerCoverLayer(
             }
             Box(
                 modifier = coverContainerModifier
-                    .then(
-                        mediaSwitchMotionState?.let { switchState ->
-                            Modifier.playerMediaSwitchLayer(
-                                state = switchState,
-                                surfaceTransformSupportedProvider = { true },
-                                reducedMotionProvider = reducedMotionProvider,
-                            )
-                        } ?: Modifier,
-                    )
                     .clickable(
                         enabled = entryPresentationSpec.enableManualStartCoverOverlay && manualStartAvailable,
                     ) {
@@ -7091,6 +7093,12 @@ private fun VideoPlayerCoverLayer(
                         coverLoad.value.keepPreview(openingCoverAlpha?.value ?: 1f)
                     }
                 }
+                // 只移动图像，手动播放按钮和命中区不跟随位移或首帧等待。
+                val coverMotion = Modifier.playerMediaSwitchLayer(
+                    state = mediaSwitchMotionState,
+                    surfaceTransformSupportedProvider = { true },
+                    reducedMotionProvider = reducedMotionProvider,
+                )
                 if (coverUnderlay != null && showUnderlay) {
                     androidx.compose.foundation.Image(
                         painter = coverUnderlay,
@@ -7098,7 +7106,7 @@ private fun VideoPlayerCoverLayer(
                         contentScale = if (coverUnderlay === openingCoverPainter) ContentScale.Crop else coverContentScale,
                         colorFilter = if (coverUnderlay === openingCoverPainter) null else rememberContentImageDimFilter(),
                         alignment = Alignment.Center,
-                        modifier = Modifier.matchParentSize().reportVideoDetailEntryCoverDraw(entryCover) {
+                        modifier = Modifier.matchParentSize().then(coverMotion).reportVideoDetailEntryCoverDraw(entryCover) {
                             showUnderlay
                         },
                     )
@@ -7125,7 +7133,7 @@ private fun VideoPlayerCoverLayer(
                             openingCoverNeedsBlend = false
                             coverLoad.value = OpeningCoverLoad.Failed
                         },
-                        modifier = Modifier.fillMaxSize().then(
+                        modifier = Modifier.fillMaxSize().then(coverMotion).then(
                             if (openingCoverAlpha != null) Modifier.graphicsLayer { alpha = openingCoverAlpha.value }
                             else Modifier,
                         ).reportVideoDetailEntryCoverDraw(entryCover) {

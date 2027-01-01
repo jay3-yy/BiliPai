@@ -1088,11 +1088,10 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
      * 与“presentation 领先于 VM”（如从子详情页返回，应恢复旧视频）。
      * UI 发起的切换（合集面板选集等）在调用 loadVideo 前已同步 presentation，不打此标记。
      */
-    @Volatile
-    internal var playerAdvance: PlaybackSwitch? = null
-        private set
+    private val _playerAdvance = MutableStateFlow<PlaybackSwitch?>(null)
+    internal val playerAdvance = _playerAdvance.asStateFlow()
 
-    internal fun peekInPageInitiatedPlaybackIdentityBvid(): String? = playerAdvance?.bvid
+    internal fun peekInPageInitiatedPlaybackIdentityBvid(): String? = _playerAdvance.value?.bvid
 
     private fun markInPageInitiatedPlayback(
         bvid: String,
@@ -1100,11 +1099,11 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         cover: String = "",
         forward: Boolean = true,
     ) {
-        playerAdvance = PlaybackSwitch(bvid, cid, playbackStep(forward), cover)
+        _playerAdvance.value = PlaybackSwitch(bvid, cid, playbackStep(forward), cover)
     }
 
     internal fun clearPlayerAdvance() {
-        playerAdvance = null
+        _playerAdvance.value = null
     }
 
     private var playerInfoJob: Job? = null
@@ -3429,7 +3428,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         clearInteractiveChoiceRuntime()
         creatorWatchProgress.reset(TodayWatchProfileStore.currentSession(), requestedStartPositionMs / 1000L)
         onlineCountRequest.value = null
-        if (playerAdvance?.bvid != playbackRequest.bvid) clearPlayerAdvance()
+        if (_playerAdvance.value?.bvid != playbackRequest.bvid) clearPlayerAdvance()
         val loadRequestContext = playbackSessionStore.beginLoadRequest(playbackRequest)
         val requestToken = loadRequestContext.requestToken
         val loadAccount = com.android.purebilibili.data.repository.videoPlaybackAccountScope()

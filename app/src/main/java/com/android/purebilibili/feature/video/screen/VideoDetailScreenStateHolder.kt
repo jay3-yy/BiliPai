@@ -1073,9 +1073,10 @@ internal fun VideoDetailScreenStateHolder(
                     targetBvid = targetBvid,
                     targetCid = resolvedCid,
                     autoPlay = true,
-                    kind = when (val raw = resolveVideoNavigationSwitchDirection(options)) {
-                        VIDEO_SWITCH_GESTURE -> PlaybackSwitchKind.Gesture
-                        else -> switchKindFromDirection(raw)
+                    kind = when {
+                        options?.containsKey(VIDEO_NAV_FORWARD_KEY) == true ->
+                            playbackStep(options.getBoolean(VIDEO_NAV_FORWARD_KEY))
+                        else -> switchKindFromDirection(resolveVideoNavigationSwitchDirection(options))
                     },
                     targetCover = options?.getString(VIDEO_NAV_COVER_URL_KEY).orEmpty(),
                 )
@@ -1398,7 +1399,7 @@ internal fun VideoDetailScreenStateHolder(
     }
     // 继承全屏时按新视频重新选方向。播放器实际解码尺寸优先于接口 dimension，接口优先于路由软提示。
     // 连播只推进播放器，保留详情路由、播放器实例与返回锚点。
-    val advance = viewModel.playerAdvance
+    val advance by viewModel.playerAdvance.collectAsStateWithLifecycle()
     val outputSwitch = resolvePlayerOutputTarget(currentBvid, playbackTargetCid, advance, selectedSwitch)
     val outputBvid = outputSwitch.bvid
     val outputInfo = (uiState as? VideoPlaybackUiState.Success)?.info
@@ -2917,7 +2918,7 @@ internal fun VideoDetailScreenStateHolder(
     }
     val targetInfo = outputInfo ?: detailContentState?.info?.takeIf { it.bvid == outputBvid }
     val videoPlayerSectionTarget = remember(
-        bvid, coverUrl, outputBvid, outputRequestCid, outputSwitch,
+        bvid, coverUrl, outputSwitch, advance,
         pendingInPageSwitchCoverUrl, targetInfo?.ugc_season, targetInfo?.pic,
     ) {
         val seasonCover = resolveUgcSeasonEpisodeCoverUrl(
@@ -3012,7 +3013,9 @@ internal fun VideoDetailScreenStateHolder(
             inlinePlayerScale = layout.scale,
             isFullscreen = layout.isFullscreen,
             playerState = playerState,
-            uiState = uiState,
+            uiState = if (uiSuccessState != null && outputInfo == null &&
+                !viewModel.isCurrentPlaybackSnapshot(uiSuccessState)
+            ) VideoPlaybackUiState.Loading.Initial else uiState,
             engagementState = engagementState,
             engagementActions = engagementActions,
             isPipMode = isPipMode,

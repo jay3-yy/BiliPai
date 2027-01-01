@@ -94,6 +94,14 @@ class PlayerMediaSwitchMotionTest {
     }
 
     @Test
+    fun `external playlist takes precedence over a conflicting season order`() {
+        val a = PlayerMediaOrderSnapshot("A:1", "A", 1L, seasonKey = "s", seasonIndex = 1, playlistIndex = 0)
+        val b = PlayerMediaOrderSnapshot("B:2", "B", 2L, seasonKey = "s", seasonIndex = 0, playlistIndex = 1)
+        assertEquals(PlayerMediaSwitchDirection.FromRight, PlayerMediaSwitchTimeline(a).show(b).motion?.direction)
+        assertEquals(PlayerMediaSwitchDirection.FromLeft, PlayerMediaSwitchTimeline(b).show(a).motion?.direction)
+    }
+
+    @Test
     fun `rapid bangumi changes isolate late covers and pip cancels a pending transition`() {
         val ep1 = buildBangumiMediaOrderSnapshot(1L, 10L, 100L, 0)
         val ep2 = buildBangumiMediaOrderSnapshot(1L, 20L, 200L, 1)

@@ -111,7 +111,7 @@ fun CollectionSheet(
     currentCid: Long = 0L,
     currentVideoInfo: com.android.purebilibili.data.model.response.ViewInfo? = null,
     onDismiss: () -> Unit,
-    onEpisodeClick: (UgcEpisode) -> Unit,
+    onEpisodeClick: (episode: UgcEpisode, forward: Boolean?) -> Unit,
     inlinePanel: Boolean = false,
 ) {
     val lfmtContext = androidx.compose.ui.platform.LocalContext.current
@@ -426,7 +426,8 @@ fun CollectionSheet(
                     sortedEpisodes,
                     key = { _, episode -> "${selectedSectionIndex}-${episode.bvid}-${episode.cid}-${episode.id}" },
                     contentType = { _, episode -> episode.pages.size > 1 },
-                ) { _, episode ->
+                ) { index, episode ->
+                    val forward = (index > currentIndex).takeIf { currentIndex >= 0 && index != currentIndex }
                     val isCurrentEpisode = isCurrentUgcEpisode(
                         currentBvid = currentBvid,
                         currentCid = currentCid,
@@ -440,7 +441,7 @@ fun CollectionSheet(
                         onClick = {
                             if (!isCurrentEpisode) {
                                 selectionHaptic(HapticType.LIGHT)
-                                onEpisodeClick(episode)
+                                onEpisodeClick(episode, forward)
                             }
                         },
                         onPartClick = { part ->
@@ -448,7 +449,7 @@ fun CollectionSheet(
                             if (episode.bvid != currentBvid || part.cid != currentCid) {
                                 selectionHaptic(HapticType.LIGHT)
                             }
-                            onEpisodeClick(episode.copy(cid = part.cid))
+                            onEpisodeClick(episode.copy(cid = part.cid), forward)
                         }
                     )
                 }

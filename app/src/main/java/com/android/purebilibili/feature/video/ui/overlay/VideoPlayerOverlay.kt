@@ -1419,6 +1419,7 @@ private fun VideoPlayerOverlayContent(
                     com.android.purebilibili.feature.video.screen.buildVideoNavigationOptions(
                         targetCid = target.cid,
                         switchDirection = resolveSwitchDirection(playbackStep(forward), axis).wireValue,
+                        forward = forward,
                     ),
                 )
             }
