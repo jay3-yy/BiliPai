@@ -2263,8 +2263,8 @@ fun ReplyItemView(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            // 用户名不挂长按复制：列表滑动时易误触连复制多个用户名。
-                            // 需要时用评论长按菜单「复制用户名」。
+                            // 用户名不挂复制：列表滑动时易误触连复制多个用户名。
+                            // 需要时用评论长按菜单「复制用户名」；点击与头像共用作者跳转和长按菜单。
                             AppText(
                                 text = item.member.uname,
                                 fontSize = VideoCommentTypographyTokens.author,
@@ -2278,7 +2278,13 @@ fun ReplyItemView(
                                 ),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
+                                modifier = Modifier
+                                    .weight(1f, fill = false)
+                                    .appCombinedClickable(
+                                        onClick = appActionWithFeedback { authorHeader.onClick() },
+                                        onLongClick = openLongPressActions,
+                                    ),
+                                tapToCopyEnabled = false,
                             )
 
                             if (replyOfficialBadge != null) {
