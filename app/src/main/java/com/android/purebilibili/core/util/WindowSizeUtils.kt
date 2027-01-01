@@ -310,15 +310,21 @@ fun rememberAppWindowAdaptiveInfo(
         )
     }
     val inputConnectionState by produceState(
-        initialValue = context.hasPrecisePointer() to
+        initialValue = Triple(
+            context.hasPrecisePointer(),
+            context.hasHardwareKeyboard(),
             com.android.purebilibili.core.input.gamepad.GamepadControlEngine.hasConnectedGamepad(context),
+        ),
         key1 = context,
     ) {
         val inputManager = context.getSystemService(InputManager::class.java)
             ?: return@produceState
         fun refresh() {
-            value = context.hasPrecisePointer() to
-                com.android.purebilibili.core.input.gamepad.GamepadControlEngine.hasConnectedGamepad(context)
+            value = Triple(
+                context.hasPrecisePointer(),
+                context.hasHardwareKeyboard(),
+                com.android.purebilibili.core.input.gamepad.GamepadControlEngine.hasConnectedGamepad(context),
+            )
         }
         val listener = object : InputManager.InputDeviceListener {
             override fun onInputDeviceAdded(deviceId: Int) = refresh()
@@ -330,8 +336,9 @@ fun rememberAppWindowAdaptiveInfo(
         inputManager.registerInputDeviceListener(listener, null)
         awaitDispose { inputManager.unregisterInputDeviceListener(listener) }
     }
-    val (precisePointerConnected, gamepadConnected) = inputConnectionState
-    val hardwareKeyboardConnected = configuration.keyboard != Configuration.KEYBOARD_NOKEYS
+    val (precisePointerConnected, inputHardwareKeyboardConnected, gamepadConnected) = inputConnectionState
+    val hardwareKeyboardConnected =
+        configuration.keyboard != Configuration.KEYBOARD_NOKEYS || inputHardwareKeyboardConnected
     val adaptiveInfo = remember(
         windowSizeClass,
         foldingFeatureInfo,
@@ -434,12 +441,41 @@ internal fun isPrecisePointerSource(sources: Int): Boolean {
         (sources and InputDevice.SOURCE_BLUETOOTH_STYLUS) == InputDevice.SOURCE_BLUETOOTH_STYLUS
 }
 
+internal fun isPhysicalPrecisePointerDevice(
+    isVirtual: Boolean,
+    isEnabled: Boolean,
+    sources: Int,
+): Boolean = !isVirtual && isEnabled && isPrecisePointerSource(sources)
+
+internal fun isPhysicalHardwareKeyboardDevice(
+    isVirtual: Boolean,
+    isEnabled: Boolean,
+    keyboardType: Int,
+): Boolean = !isVirtual && isEnabled && keyboardType == InputDevice.KEYBOARD_TYPE_ALPHABETIC
+
 private fun Context.hasPrecisePointer(): Boolean {
     val inputManager = getSystemService(InputManager::class.java) ?: return false
     return inputManager.inputDeviceIds.any { deviceId ->
         val device = inputManager.getInputDevice(deviceId) ?: return@any false
         val deviceEnabled = Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1 || device.isEnabled
-        deviceEnabled && isPrecisePointerSource(device.sources)
+        isPhysicalPrecisePointerDevice(
+            isVirtual = device.isVirtual,
+            isEnabled = deviceEnabled,
+            sources = device.sources,
+        )
+    }
+}
+
+private fun Context.hasHardwareKeyboard(): Boolean {
+    val inputManager = getSystemService(InputManager::class.java) ?: return false
+    return inputManager.inputDeviceIds.any { deviceId ->
+        val device = inputManager.getInputDevice(deviceId) ?: return@any false
+        val deviceEnabled = Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1 || device.isEnabled
+        isPhysicalHardwareKeyboardDevice(
+            isVirtual = device.isVirtual,
+            isEnabled = deviceEnabled,
+            keyboardType = device.keyboardType,
+        )
     }
 }
 

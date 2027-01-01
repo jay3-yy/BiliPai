@@ -166,4 +166,119 @@ class VideoPlayerDesktopPointerPolicyTest {
             ),
         )
     }
+
+    @Test
+    fun `scroll wheel accumulator fires immediately on discrete ticks and batches fractional trackpad deltas`() {
+        val accumulator = ScrollWheelStepAccumulator()
+
+        // Discrete standard wheel notch fires right away.
+        assertEquals(
+            PlayerScrollWheelAction.VolumeUp,
+            accumulator.consume(
+                scrollDeltaX = 0f,
+                scrollDeltaY = -1f,
+                isShiftPressed = false,
+                eventTimeMs = 100L,
+                isFullscreen = true,
+                isScreenLocked = false,
+                isInPipMode = false,
+                hasActiveSidePanelOrComposer = false,
+            ),
+        )
+
+        // Small trackpad deltas accumulate until threshold.
+        repeat(4) { index ->
+            assertNull(
+                accumulator.consume(
+                    scrollDeltaX = 0f,
+                    scrollDeltaY = 0.2f,
+                    isShiftPressed = false,
+                    eventTimeMs = 200L + index * 16L,
+                    isFullscreen = true,
+                    isScreenLocked = false,
+                    isInPipMode = false,
+                    hasActiveSidePanelOrComposer = false,
+                ),
+            )
+        }
+        assertEquals(
+            PlayerScrollWheelAction.VolumeDown,
+            accumulator.consume(
+                scrollDeltaX = 0f,
+                scrollDeltaY = 0.2f,
+                isShiftPressed = false,
+                eventTimeMs = 280L,
+                isFullscreen = true,
+                isScreenLocked = false,
+                isInPipMode = false,
+                hasActiveSidePanelOrComposer = false,
+            ),
+        )
+
+        // Direction reversal clears stale residual instead of fighting the new direction.
+        assertNull(
+            accumulator.consume(
+                scrollDeltaX = 0f,
+                scrollDeltaY = 0.6f,
+                isShiftPressed = false,
+                eventTimeMs = 400L,
+                isFullscreen = true,
+                isScreenLocked = false,
+                isInPipMode = false,
+                hasActiveSidePanelOrComposer = false,
+            ),
+        )
+        assertNull(
+            accumulator.consume(
+                scrollDeltaX = 0f,
+                scrollDeltaY = -0.6f,
+                isShiftPressed = false,
+                eventTimeMs = 420L,
+                isFullscreen = true,
+                isScreenLocked = false,
+                isInPipMode = false,
+                hasActiveSidePanelOrComposer = false,
+            ),
+        )
+        assertEquals(
+            PlayerScrollWheelAction.VolumeUp,
+            accumulator.consume(
+                scrollDeltaX = 0f,
+                scrollDeltaY = -0.4f,
+                isShiftPressed = false,
+                eventTimeMs = 440L,
+                isFullscreen = true,
+                isScreenLocked = false,
+                isInPipMode = false,
+                hasActiveSidePanelOrComposer = false,
+            ),
+        )
+
+        // Single huge delta emits once without queueing residual phantom steps.
+        assertEquals(
+            PlayerScrollWheelAction.SeekRelative(5_000L),
+            accumulator.consume(
+                scrollDeltaX = 3.0f,
+                scrollDeltaY = 0f,
+                isShiftPressed = false,
+                eventTimeMs = 500L,
+                isFullscreen = true,
+                isScreenLocked = false,
+                isInPipMode = false,
+                hasActiveSidePanelOrComposer = false,
+            ),
+        )
+        assertNull(
+            accumulator.consume(
+                scrollDeltaX = 0.1f,
+                scrollDeltaY = 0f,
+                isShiftPressed = false,
+                eventTimeMs = 520L,
+                isFullscreen = true,
+                isScreenLocked = false,
+                isInPipMode = false,
+                hasActiveSidePanelOrComposer = false,
+            ),
+        )
+    }
 }

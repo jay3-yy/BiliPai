@@ -148,6 +148,9 @@ internal fun CommentEmoteTextField(
         },
         factory = { context ->
             CommentEmoteEditText(context, emoteSizePx, emotePaddingPx).also { view ->
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    view.setIsHandwritingDelegate(true)
+                }
                 editor = view
                 view.onValueChange = { currentOnValueChange(it) }
                 view.onEditingRequested = { currentOnBeginEditing() }

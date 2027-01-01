@@ -29,6 +29,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.handwriting.handwritingHandler
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -1050,6 +1051,7 @@ fun ChatInputBar(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 40.dp, max = 112.dp)
+                            .handwritingHandler()
                             .focusRequester(inputFocus)
                             .onFocusChanged { if (it.isFocused) onInputFocus() }
                             .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -1077,7 +1079,11 @@ fun ChatInputBar(
                 com.android.purebilibili.core.ui.components.AppCompactInputField(
                     value = text,
                     onValueChange = onTextChange,
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 112.dp).onFocusChanged { if (it.hasFocus) onInputFocus() },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 112.dp)
+                        .handwritingHandler()
+                        .onFocusChanged { if (it.hasFocus) onInputFocus() },
                     focusRequester = inputFocus,
                     placeholder = stringResource(R.string.pm_msg_input_placeholder),
                     containerColor = panelColor,

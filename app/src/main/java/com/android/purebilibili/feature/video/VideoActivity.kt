@@ -234,6 +234,21 @@ open class VideoActivity : FragmentActivity() {
             HandoffActivityData.createWebHandoff(Uri.parse("https://www.bilibili.com"))
         }
     }
+
+    @Volatile
+    private var assistPrivacyModeEnabled = true
+
+    override fun onProvideAssistContent(outContent: android.app.assist.AssistContent) {
+        super.onProvideAssistContent(outContent)
+        val snapshot = com.android.purebilibili.feature.video.assist.resolvePlaybackAssistSnapshotFromMemory(
+            payload = currentPlaybackHandoffPayload(),
+            miniPlayerManager = MiniPlayerManager.getInstance(this),
+            privacyModeEnabled = assistPrivacyModeEnabled,
+            windowFlags = window?.attributes?.flags ?: 0,
+            includePageRegistry = false,
+        ) ?: return
+        com.android.purebilibili.feature.video.assist.applyPlaybackAssistContent(outContent, snapshot)
+    }
     
 
     //  1. 权限回调
@@ -250,6 +265,11 @@ open class VideoActivity : FragmentActivity() {
         )?.let { officialReturnBlurEnabled = it }
         lifecycleScope.launch {
             applyPreferredDisplayMode(SettingsManager.getScreenDisplayModeId(this@VideoActivity).first())
+        }
+        lifecycleScope.launch {
+            SettingsManager.getPrivacyModeEnabled(this@VideoActivity).collect { enabled ->
+                assistPrivacyModeEnabled = enabled
+            }
         }
         val initialDarkTheme = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
             android.content.res.Configuration.UI_MODE_NIGHT_YES
@@ -578,6 +598,7 @@ open class VideoActivity : FragmentActivity() {
                         { userEnabled -> com.android.purebilibili.core.ui.blur.rememberAppScaffoldHazeHandle(userEnabled) },
                     LocalAppWindowAdaptiveInfo provides appWindowAdaptiveInfo,
                     com.android.purebilibili.core.ui.adaptive.LocalKeyboardShortcutOverrides provides keyboardShortcutOverrides,
+                    com.android.purebilibili.core.ui.adaptive.LocalMouseTextSelectionHoverTracker provides mouseTextSelectionHoverTracker,
                     com.android.purebilibili.core.ui.LocalHingeSafeOverlayRegions provides
                         com.android.purebilibili.core.ui.adaptive.rememberHingeSafeOverlayRegions(
                             adaptiveInfo = appWindowAdaptiveInfo
@@ -728,21 +749,26 @@ open class VideoActivity : FragmentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) {
+            mouseTextSelectionHoverTracker.clear()
+        }
         com.android.purebilibili.core.input.gamepad.GamepadControlEngine.onActivityWindowFocusChanged(this, hasFocus)
     }
+
+    private val escapeFallbackDispatcher =
+        com.android.purebilibili.core.ui.adaptive.ActivityEscapeFallbackDispatcher()
 
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
         if (com.android.purebilibili.core.input.gamepad.GamepadControlEngine.handleKeyEvent(event)) {
             return true
         }
-        if (
-            event.keyCode == android.view.KeyEvent.KEYCODE_ESCAPE &&
-            !event.isCtrlPressed && !event.isAltPressed && !event.isMetaPressed
-        ) {
-            if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-                onBackPressedDispatcher.onBackPressed()
-            }
-            return true
+        if (event.keyCode == android.view.KeyEvent.KEYCODE_ESCAPE) {
+            return escapeFallbackDispatcher.dispatch(
+                event = event,
+                isSuppressed = com.android.purebilibili.core.store.KeyboardShortcutStore.isCapturingShortcut,
+                superDispatch = { super.dispatchKeyEvent(it) },
+                onBack = { onBackPressedDispatcher.onBackPressed() },
+            )
         }
         return super.dispatchKeyEvent(event)
     }
@@ -756,13 +782,16 @@ open class VideoActivity : FragmentActivity() {
 
     private val primaryMouseTouchScrollAdapter =
         com.android.purebilibili.core.ui.adaptive.PrimaryMouseTouchScrollAdapter()
+    private val mouseTextSelectionHoverTracker =
+        com.android.purebilibili.core.ui.adaptive.MouseTextSelectionHoverTracker()
 
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
         com.android.purebilibili.core.input.gamepad.GamepadControlEngine.observeActivityTouchEvent(ev)
         val focused = currentFocus
         val allowMouseTouchScroll = !isInMultiWindowMode &&
-            focused !is android.widget.EditText &&
-            focused !is android.webkit.WebView
+            focused?.onCheckIsTextEditor() != true &&
+            focused !is android.webkit.WebView &&
+            !mouseTextSelectionHoverTracker.isMouseOverSelectionContainer
         return primaryMouseTouchScrollAdapter.dispatch(
             event = ev,
             allowRewrite = allowMouseTouchScroll,
@@ -778,6 +807,7 @@ open class VideoActivity : FragmentActivity() {
             com.android.purebilibili.core.ui.adaptive.buildAppKeyboardShortcutGroups(
                 context = this,
                 overrides = com.android.purebilibili.core.store.KeyboardShortcutStore.current,
+                includeAppShortcuts = false,
             )
         )
         super.onProvideKeyboardShortcuts(data, menu, deviceId)

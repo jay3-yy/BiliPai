@@ -17,7 +17,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
-import androidx.compose.ui.input.pointer.isSecondaryPressed
+import com.android.purebilibili.core.ui.adaptive.isSecondaryOrStylusActionPressed
 import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -86,6 +86,105 @@ internal fun resolveVideoPlayerScrollWheelAction(
     }
 }
 
+internal const val SCROLL_WHEEL_STEP_THRESHOLD = 0.95f
+internal const val SCROLL_WHEEL_ACCUMULATOR_RESET_MS = 250L
+
+/**
+ * 合并触控板双指轻滑与无极滚轮的细粒度 `scrollDelta`，避免微小帧增量连续触发整档音量或 5s 跳转。
+ * 标准鼠标滚轮单格（±1.0f）仍会立即响应，不会引入滞后。
+ */
+internal class ScrollWheelStepAccumulator(
+    private val threshold: Float = SCROLL_WHEEL_STEP_THRESHOLD,
+    private val resetTimeoutMs: Long = SCROLL_WHEEL_ACCUMULATOR_RESET_MS,
+) {
+    private var accumulatedX = 0f
+    private var accumulatedY = 0f
+    private var lastShiftPressed = false
+    private var lastEventTimeMs = 0L
+
+    fun reset() {
+        accumulatedX = 0f
+        accumulatedY = 0f
+        lastEventTimeMs = 0L
+    }
+
+    fun consume(
+        scrollDeltaX: Float,
+        scrollDeltaY: Float,
+        isShiftPressed: Boolean,
+        eventTimeMs: Long,
+        isFullscreen: Boolean,
+        isScreenLocked: Boolean,
+        isInPipMode: Boolean,
+        hasActiveSidePanelOrComposer: Boolean,
+        seekStepMs: Long = KEYBOARD_SEEK_SHORT_STEP_MS,
+        allowSeek: Boolean = true,
+    ): PlayerScrollWheelAction? {
+        if (!isFullscreen || isScreenLocked || isInPipMode || hasActiveSidePanelOrComposer) {
+            reset()
+            return null
+        }
+        val elapsed = eventTimeMs - lastEventTimeMs
+        if (lastEventTimeMs > 0L && (elapsed < 0L || elapsed > resetTimeoutMs)) {
+            accumulatedX = 0f
+            accumulatedY = 0f
+        }
+        if (lastShiftPressed != isShiftPressed) {
+            accumulatedX = 0f
+            accumulatedY = 0f
+            lastShiftPressed = isShiftPressed
+        }
+        lastEventTimeMs = eventTimeMs
+
+        val absX = abs(scrollDeltaX)
+        val absY = abs(scrollDeltaY)
+        if (absX < 0.01f && absY < 0.01f) return null
+
+        val useHorizontal = absX > absY
+        if (useHorizontal) {
+            accumulatedY = 0f
+            if ((accumulatedX > 0f && scrollDeltaX < 0f) || (accumulatedX < 0f && scrollDeltaX > 0f)) {
+                accumulatedX = 0f
+            }
+            accumulatedX += scrollDeltaX
+            if (abs(accumulatedX) < threshold) return null
+            val step = if (accumulatedX > 0f) threshold else -threshold
+            accumulatedX = if (abs(scrollDeltaX) >= threshold) 0f else accumulatedX - step
+            return resolveVideoPlayerScrollWheelAction(
+                scrollDeltaX = step,
+                scrollDeltaY = 0f,
+                isShiftPressed = isShiftPressed,
+                isFullscreen = isFullscreen,
+                isScreenLocked = isScreenLocked,
+                isInPipMode = isInPipMode,
+                hasActiveSidePanelOrComposer = hasActiveSidePanelOrComposer,
+                seekStepMs = seekStepMs,
+                allowSeek = allowSeek,
+            )
+        } else {
+            accumulatedX = 0f
+            if ((accumulatedY > 0f && scrollDeltaY < 0f) || (accumulatedY < 0f && scrollDeltaY > 0f)) {
+                accumulatedY = 0f
+            }
+            accumulatedY += scrollDeltaY
+            if (abs(accumulatedY) < threshold) return null
+            val step = if (accumulatedY > 0f) threshold else -threshold
+            accumulatedY = if (abs(scrollDeltaY) >= threshold) 0f else accumulatedY - step
+            return resolveVideoPlayerScrollWheelAction(
+                scrollDeltaX = 0f,
+                scrollDeltaY = step,
+                isShiftPressed = isShiftPressed,
+                isFullscreen = isFullscreen,
+                isScreenLocked = isScreenLocked,
+                isInPipMode = isInPipMode,
+                hasActiveSidePanelOrComposer = hasActiveSidePanelOrComposer,
+                seekStepMs = seekStepMs,
+                allowSeek = allowSeek,
+            )
+        }
+    }
+}
+
 internal fun shouldWakeControlsOnDesktopHoverMove(
     controlsVisible: Boolean,
     isInPipMode: Boolean,
@@ -133,30 +232,60 @@ internal fun Modifier.withVideoPlayerDesktopPointerInteractions(
 
     return this
         .pointerInput(pointerState, density) {
+            val touchSlop = viewConfiguration.touchSlop
             var lastHoverPosition: Offset? = null
             var lastHoverWakeMs = 0L
+            var secondaryDownPos: Offset? = null
             awaitPointerEventScope {
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
+                    val primaryChange = event.changes.firstOrNull()
+                    val secondaryActive = isSecondaryOrStylusActionPressed(
+                        buttons = event.buttons,
+                        pointerType = primaryChange?.type,
+                    )
                     when (event.type) {
                         PointerEventType.Press -> {
                             if (
-                                event.buttons.isSecondaryPressed &&
+                                secondaryActive &&
                                 !currentInPip &&
                                 !currentScreenLocked &&
                                 !currentBlockedByPanel
                             ) {
-                                val position = event.changes.firstOrNull()?.position ?: continue
-                                pointerState.contextMenuOffset = with(density) {
-                                    DpOffset(position.x.toDp(), position.y.toDp())
-                                }
-                                pointerState.contextMenuVisible = true
+                                secondaryDownPos = primaryChange?.position
                                 event.changes.forEach { it.consume() }
+                            } else {
+                                secondaryDownPos = null
+                            }
+                        }
+
+                        PointerEventType.Release -> {
+                            val downPos = secondaryDownPos
+                            if (downPos != null && (!secondaryActive || event.changes.none { it.pressed })) {
+                                secondaryDownPos = null
+                                event.changes.forEach { it.consume() }
+                                val releasePos = primaryChange?.position ?: downPos
+                                if (
+                                    !currentInPip &&
+                                    !currentScreenLocked &&
+                                    !currentBlockedByPanel &&
+                                    (releasePos - downPos).getDistance() <= touchSlop
+                                ) {
+                                    pointerState.contextMenuOffset = with(density) {
+                                        DpOffset(releasePos.x.toDp(), releasePos.y.toDp())
+                                    }
+                                    pointerState.contextMenuVisible = true
+                                }
                             }
                         }
 
                         PointerEventType.Move -> {
                             val change = event.changes.firstOrNull() ?: continue
+                            secondaryDownPos?.let { downPos ->
+                                if ((change.position - downPos).getDistance() > touchSlop) {
+                                    secondaryDownPos = null
+                                }
+                            }
                             val isHoverPointer =
                                 (change.type == PointerType.Mouse || change.type == PointerType.Stylus) &&
                                     !change.pressed
@@ -185,22 +314,26 @@ internal fun Modifier.withVideoPlayerDesktopPointerInteractions(
 
                         PointerEventType.Exit -> {
                             lastHoverPosition = null
+                            secondaryDownPos = null
                         }
                     }
                 }
             }
         }
         .pointerInput(playerState, danmakuManager, audioManager) {
+            val wheelAccumulator = ScrollWheelStepAccumulator()
             awaitPointerEventScope {
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Main)
                     if (event.type != PointerEventType.Scroll) continue
                     if (event.changes.any { it.isConsumed }) continue
                     val delta = event.changes.fold(Offset.Zero) { acc, change -> acc + change.scrollDelta }
-                    val action = resolveVideoPlayerScrollWheelAction(
+                    val eventTimeMs = event.changes.firstOrNull()?.uptimeMillis ?: SystemClock.uptimeMillis()
+                    val action = wheelAccumulator.consume(
                         scrollDeltaX = delta.x,
                         scrollDeltaY = delta.y,
                         isShiftPressed = event.keyboardModifiers.isShiftPressed,
+                        eventTimeMs = eventTimeMs,
                         isFullscreen = currentFullscreen,
                         isScreenLocked = currentScreenLocked,
                         isInPipMode = currentInPip,
@@ -268,31 +401,61 @@ internal fun Modifier.withBasicDesktopPlayerPointerInteractions(
 
     return this
         .pointerInput(pointerState, density) {
+            val touchSlop = viewConfiguration.touchSlop
             var lastHoverPosition: Offset? = null
             var lastHoverWakeMs = 0L
+            var secondaryDownPos: Offset? = null
             awaitPointerEventScope {
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
+                    val primaryChange = event.changes.firstOrNull()
+                    val secondaryActive = isSecondaryOrStylusActionPressed(
+                        buttons = event.buttons,
+                        pointerType = primaryChange?.type,
+                    )
                     when (event.type) {
                         PointerEventType.Press -> {
                             if (
-                                event.buttons.isSecondaryPressed &&
+                                secondaryActive &&
                                 !currentInPip &&
                                 !currentScreenLocked &&
                                 !currentBlocked
                             ) {
-                                val position = event.changes.firstOrNull()?.position ?: continue
-                                pointerState.contextMenuOffset = with(density) {
-                                    DpOffset(position.x.toDp(), position.y.toDp())
-                                }
-                                pointerState.contextMenuVisible = true
+                                secondaryDownPos = primaryChange?.position
                                 event.changes.forEach { it.consume() }
+                            } else {
+                                secondaryDownPos = null
+                            }
+                        }
+
+                        PointerEventType.Release -> {
+                            val downPos = secondaryDownPos
+                            if (downPos != null && (!secondaryActive || event.changes.none { it.pressed })) {
+                                secondaryDownPos = null
+                                event.changes.forEach { it.consume() }
+                                val releasePos = primaryChange?.position ?: downPos
+                                if (
+                                    !currentInPip &&
+                                    !currentScreenLocked &&
+                                    !currentBlocked &&
+                                    (releasePos - downPos).getDistance() <= touchSlop
+                                ) {
+                                    pointerState.contextMenuOffset = with(density) {
+                                        DpOffset(releasePos.x.toDp(), releasePos.y.toDp())
+                                    }
+                                    pointerState.contextMenuVisible = true
+                                }
                             }
                         }
 
                         PointerEventType.Move -> {
-                            val showHandler = currentOnShowControls ?: continue
                             val change = event.changes.firstOrNull() ?: continue
+                            secondaryDownPos?.let { downPos ->
+                                if ((change.position - downPos).getDistance() > touchSlop) {
+                                    secondaryDownPos = null
+                                }
+                            }
+                            val showHandler = currentOnShowControls ?: continue
                             val isHoverPointer =
                                 (change.type == PointerType.Mouse || change.type == PointerType.Stylus) &&
                                     !change.pressed
@@ -321,22 +484,26 @@ internal fun Modifier.withBasicDesktopPlayerPointerInteractions(
 
                         PointerEventType.Exit -> {
                             lastHoverPosition = null
+                            secondaryDownPos = null
                         }
                     }
                 }
             }
         }
         .pointerInput(player, audioManager) {
+            val wheelAccumulator = ScrollWheelStepAccumulator()
             awaitPointerEventScope {
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Main)
                     if (event.type != PointerEventType.Scroll) continue
                     if (event.changes.any { it.isConsumed }) continue
                     val delta = event.changes.fold(Offset.Zero) { acc, change -> acc + change.scrollDelta }
-                    val action = resolveVideoPlayerScrollWheelAction(
+                    val eventTimeMs = event.changes.firstOrNull()?.uptimeMillis ?: SystemClock.uptimeMillis()
+                    val action = wheelAccumulator.consume(
                         scrollDeltaX = delta.x,
                         scrollDeltaY = delta.y,
                         isShiftPressed = event.keyboardModifiers.isShiftPressed,
+                        eventTimeMs = eventTimeMs,
                         isFullscreen = currentFullscreen,
                         isScreenLocked = currentScreenLocked,
                         isInPipMode = currentInPip,

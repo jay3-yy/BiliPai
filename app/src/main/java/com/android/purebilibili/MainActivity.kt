@@ -942,6 +942,20 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    @Volatile
+    private var assistPrivacyModeEnabled = true
+
+    override fun onProvideAssistContent(outContent: android.app.assist.AssistContent) {
+        super.onProvideAssistContent(outContent)
+        val snapshot = com.android.purebilibili.feature.video.assist.resolvePlaybackAssistSnapshotFromMemory(
+            payload = currentPlaybackHandoffPayload(),
+            miniPlayerManager = if (::miniPlayerManager.isInitialized) miniPlayerManager else null,
+            privacyModeEnabled = assistPrivacyModeEnabled,
+            windowFlags = window?.attributes?.flags ?: 0,
+        ) ?: return
+        com.android.purebilibili.feature.video.assist.applyPlaybackAssistContent(outContent, snapshot)
+    }
+
     private fun refreshSystemThemeSnapshot(reason: String) {
         val currentSystemInDark = resolveMainActivitySystemInDarkTheme(
             resources.configuration.uiMode
@@ -1067,6 +1081,11 @@ class MainActivity : AppCompatActivity() {
         // 初始化小窗管理器
         miniPlayerManager = MiniPlayerManager.getInstance(this)
         miniPlayerManager.attachSleepTimerActivity(this)
+        lifecycleScope.launch {
+            SettingsManager.getPrivacyModeEnabled(this@MainActivity).collect { enabled ->
+                assistPrivacyModeEnabled = enabled
+            }
+        }
         PlaybackHandoffRegistry.setAvailabilityListener {
             window.decorView.post { refreshAndroid17HandoffAvailability() }
         }
@@ -1452,6 +1471,7 @@ class MainActivity : AppCompatActivity() {
                         LocalAppWindowAdaptiveInfo provides appWindowAdaptiveInfo,
                         com.android.purebilibili.core.ui.adaptive.LocalExternalDragShareEnabled provides externalDragShareEnabled,
                         com.android.purebilibili.core.ui.adaptive.LocalKeyboardShortcutOverrides provides keyboardShortcutOverrides,
+                        com.android.purebilibili.core.ui.adaptive.LocalMouseTextSelectionHoverTracker provides mouseTextSelectionHoverTracker,
                         com.android.purebilibili.core.ui.LocalHingeSafeOverlayRegions provides
                             com.android.purebilibili.core.ui.adaptive.rememberHingeSafeOverlayRegions(
                                 adaptiveInfo = appWindowAdaptiveInfo
@@ -2587,18 +2607,20 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private val escapeFallbackDispatcher =
+        com.android.purebilibili.core.ui.adaptive.ActivityEscapeFallbackDispatcher()
+
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
         if (com.android.purebilibili.core.input.gamepad.GamepadControlEngine.handleKeyEvent(event)) {
             return true
         }
-        if (
-            event.keyCode == android.view.KeyEvent.KEYCODE_ESCAPE &&
-            !event.isCtrlPressed && !event.isAltPressed && !event.isMetaPressed
-        ) {
-            if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-                onBackPressedDispatcher.onBackPressed()
-            }
-            return true
+        if (event.keyCode == android.view.KeyEvent.KEYCODE_ESCAPE) {
+            return escapeFallbackDispatcher.dispatch(
+                event = event,
+                isSuppressed = com.android.purebilibili.core.store.KeyboardShortcutStore.isCapturingShortcut,
+                superDispatch = { super.dispatchKeyEvent(it) },
+                onBack = { onBackPressedDispatcher.onBackPressed() },
+            )
         }
         // 键鼠全局快捷键：仅纯 Ctrl 组合（Ctrl+K/F、Ctrl+,、Ctrl+数字），
         // 普通字符键由聚焦的 TextField 自行消费，录制自定义键位时也放行给录制弹窗。
@@ -2606,6 +2628,7 @@ class MainActivity : AppCompatActivity() {
             resolveAppShortcutAction(
                 event = event,
                 overrides = com.android.purebilibili.core.store.KeyboardShortcutStore.current,
+                allowFindAlias = currentFocus !is android.webkit.WebView,
             )?.let { action ->
                 when (action) {
                     AppShortcutAction.OpenSearch -> pendingRoute = "search"
@@ -2627,13 +2650,16 @@ class MainActivity : AppCompatActivity() {
 
     private val primaryMouseTouchScrollAdapter =
         com.android.purebilibili.core.ui.adaptive.PrimaryMouseTouchScrollAdapter()
+    private val mouseTextSelectionHoverTracker =
+        com.android.purebilibili.core.ui.adaptive.MouseTextSelectionHoverTracker()
 
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
         com.android.purebilibili.core.input.gamepad.GamepadControlEngine.observeActivityTouchEvent(ev)
         val focused = currentFocus
         val allowMouseTouchScroll = !isInMultiWindowMode &&
-            focused !is android.widget.EditText &&
-            focused !is android.webkit.WebView
+            focused?.onCheckIsTextEditor() != true &&
+            focused !is android.webkit.WebView &&
+            !mouseTextSelectionHoverTracker.isMouseOverSelectionContainer
         return primaryMouseTouchScrollAdapter.dispatch(
             event = ev,
             allowRewrite = allowMouseTouchScroll,
@@ -2642,6 +2668,9 @@ class MainActivity : AppCompatActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) {
+            mouseTextSelectionHoverTracker.clear()
+        }
         com.android.purebilibili.core.input.gamepad.GamepadControlEngine.onActivityWindowFocusChanged(this, hasFocus)
     }
 

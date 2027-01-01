@@ -1,11 +1,17 @@
 package com.android.purebilibili.core.ui.adaptive
 
+import android.app.Application
 import android.view.KeyEvent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], manifest = Config.NONE, application = Application::class)
 class AppShortcutPolicyTest {
 
     private fun createKeyEvent(
@@ -26,6 +32,19 @@ class AppShortcutPolicyTest {
         assertEquals(
             AppShortcutAction.OpenSearch,
             resolveAppShortcutAction(createKeyEvent(KeyEvent.KEYCODE_F, metaState = KeyEvent.META_CTRL_ON)),
+        )
+        assertNull(
+            resolveAppShortcutAction(
+                createKeyEvent(KeyEvent.KEYCODE_F, metaState = KeyEvent.META_CTRL_ON),
+                allowFindAlias = false,
+            ),
+        )
+        assertEquals(
+            AppShortcutAction.OpenSearch,
+            resolveAppShortcutAction(
+                createKeyEvent(KeyEvent.KEYCODE_K, metaState = KeyEvent.META_CTRL_ON),
+                allowFindAlias = false,
+            ),
         )
         assertEquals(
             AppShortcutAction.OpenSettings,
@@ -140,5 +159,54 @@ class AppShortcutPolicyTest {
         assertTrue((KeyEvent.KEYCODE_F to 0) in combinations)
         assertTrue((KeyEvent.KEYCODE_M to 0) in combinations)
         assertTrue((KeyEvent.KEYCODE_DPAD_RIGHT to KeyEvent.META_SHIFT_ON) in combinations)
+    }
+
+    @Test
+    fun escapeFallbackDispatcher_onlyTriggersBackWhenUnhandledThroughKeyUp() {
+        val dispatcher = ActivityEscapeFallbackDispatcher()
+        var backCount = 0
+
+        // Unhandled DOWN + UP -> back fires once on UP, not DOWN.
+        val down = createKeyEvent(KeyEvent.KEYCODE_ESCAPE, action = KeyEvent.ACTION_DOWN)
+        val up = createKeyEvent(KeyEvent.KEYCODE_ESCAPE, action = KeyEvent.ACTION_UP)
+        assertEquals(
+            false,
+            dispatcher.dispatch(down, isSuppressed = false, superDispatch = { false }, onBack = { backCount++ }),
+        )
+        assertEquals(0, backCount)
+        assertEquals(
+            true,
+            dispatcher.dispatch(up, isSuppressed = false, superDispatch = { false }, onBack = { backCount++ }),
+        )
+        assertEquals(1, backCount)
+
+        // Child consumes UP (e.g. popup onPreviewKeyEvent KeyUp) -> back must not fire.
+        dispatcher.dispatch(down, isSuppressed = false, superDispatch = { false }, onBack = { backCount++ })
+        assertEquals(
+            true,
+            dispatcher.dispatch(up, isSuppressed = false, superDispatch = { true }, onBack = { backCount++ }),
+        )
+        assertEquals(1, backCount)
+
+        // Child consumes DOWN (e.g. fullscreen lock or WebView) -> back must not fire on UP either.
+        assertEquals(
+            true,
+            dispatcher.dispatch(down, isSuppressed = false, superDispatch = { true }, onBack = { backCount++ }),
+        )
+        assertEquals(
+            false,
+            dispatcher.dispatch(up, isSuppressed = false, superDispatch = { false }, onBack = { backCount++ }),
+        )
+        assertEquals(1, backCount)
+
+        // Canceled UP or suppressed (shortcut capture) -> back must not fire.
+        val canceledUp = KeyEvent(0L, 0L, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ESCAPE, 0, 0, -1, 0, KeyEvent.FLAG_CANCELED)
+        dispatcher.dispatch(down, isSuppressed = false, superDispatch = { false }, onBack = { backCount++ })
+        dispatcher.dispatch(canceledUp, isSuppressed = false, superDispatch = { false }, onBack = { backCount++ })
+        assertEquals(1, backCount)
+
+        dispatcher.dispatch(down, isSuppressed = true, superDispatch = { false }, onBack = { backCount++ })
+        dispatcher.dispatch(up, isSuppressed = true, superDispatch = { false }, onBack = { backCount++ })
+        assertEquals(1, backCount)
     }
 }

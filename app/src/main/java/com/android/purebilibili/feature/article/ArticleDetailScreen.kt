@@ -253,6 +253,16 @@ fun ArticleDetailScreen(
         onBack(sharedReturnReady)
     }
 
+    val loadedArticle = (uiState as? ArticleDetailUiState.Success)?.article
+    com.android.purebilibili.feature.video.assist.BindAssistPageContext(
+        context = com.android.purebilibili.feature.video.assist.AssistPageContext.Article(
+            articleId = articleId,
+            title = loadedArticle?.title ?: initialTitle.takeIf { it.isNotBlank() },
+            authorName = loadedArticle?.authorName,
+            coverUrl = loadedArticle?.bannerUrl,
+        ),
+    )
+
     androidx.compose.runtime.CompositionLocalProvider(
         com.android.purebilibili.feature.share.LocalReplyShareContext provides
             com.android.purebilibili.feature.share.articleReplyShareContext(

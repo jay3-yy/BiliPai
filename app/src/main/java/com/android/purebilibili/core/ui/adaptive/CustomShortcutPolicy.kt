@@ -83,6 +83,27 @@ private val TEXT_EDITING_CTRL_KEYS = setOf(
     KeyEvent.KEYCODE_Z,
 )
 
+private val RESERVED_APP_NAV_CTRL_KEYS = setOf(
+    KeyEvent.KEYCODE_1,
+    KeyEvent.KEYCODE_2,
+    KeyEvent.KEYCODE_3,
+    KeyEvent.KEYCODE_4,
+    KeyEvent.KEYCODE_5,
+    KeyEvent.KEYCODE_6,
+    KeyEvent.KEYCODE_7,
+    KeyEvent.KEYCODE_8,
+    KeyEvent.KEYCODE_9,
+    KeyEvent.KEYCODE_NUMPAD_1,
+    KeyEvent.KEYCODE_NUMPAD_2,
+    KeyEvent.KEYCODE_NUMPAD_3,
+    KeyEvent.KEYCODE_NUMPAD_4,
+    KeyEvent.KEYCODE_NUMPAD_5,
+    KeyEvent.KEYCODE_NUMPAD_6,
+    KeyEvent.KEYCODE_NUMPAD_7,
+    KeyEvent.KEYCODE_NUMPAD_8,
+    KeyEvent.KEYCODE_NUMPAD_9,
+)
+
 fun normalizeShortcutModifiers(metaState: Int): Int = metaState and SUPPORTED_MODIFIER_MASK
 
 fun validateCustomKeyBinding(
@@ -102,6 +123,8 @@ fun validateCustomKeyBinding(
                 CustomKeyValidationResult.Invalid(localizedString(R.string.w17_kbd_need_ctrl, "应用级快捷键需使用 Ctrl 组合键"))
             } else if (binding.keyCode in TEXT_EDITING_CTRL_KEYS) {
                 CustomKeyValidationResult.Invalid(localizedString(R.string.w17_kbd_reserved_edit, "该组合键为文本编辑默认快捷键，无法占用"))
+            } else if (binding.keyCode in RESERVED_APP_NAV_CTRL_KEYS) {
+                CustomKeyValidationResult.Invalid(localizedString(R.string.w17_kbd_sys_reserved, "该按键为系统保留键，无法绑定"))
             } else {
                 CustomKeyValidationResult.Valid
             }

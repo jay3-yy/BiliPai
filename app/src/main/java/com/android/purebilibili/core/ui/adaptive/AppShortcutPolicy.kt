@@ -64,6 +64,7 @@ val APP_SHORTCUT_DEFINITIONS: List<AppShortcutDefinition> = listOf(
 fun resolveAppShortcutAction(
     event: KeyEvent,
     overrides: CustomShortcutOverrides = CustomShortcutOverrides(),
+    allowFindAlias: Boolean = true,
 ): AppShortcutAction? {
     if (event.action != KeyEvent.ACTION_DOWN) return null
     if (event.repeatCount != 0) return null
@@ -78,8 +79,12 @@ fun resolveAppShortcutAction(
     if (pressed == overrides.bindingFor(CustomShortcutSlot.AppOpenSettings)) {
         return AppShortcutAction.OpenSettings
     }
-    // 未自定义打开搜索时保留 Ctrl+F 兼容别名
-    if (!overrides.isCustomized(CustomShortcutSlot.AppOpenSearch) && event.keyCode == KeyEvent.KEYCODE_F) {
+    // 未自定义打开搜索时保留 Ctrl+F 兼容别名；WebView 获焦时让位给页内查找
+    if (
+        allowFindAlias &&
+        !overrides.isCustomized(CustomShortcutSlot.AppOpenSearch) &&
+        event.keyCode == KeyEvent.KEYCODE_F
+    ) {
         return AppShortcutAction.OpenSearch
     }
     return when (event.keyCode) {
@@ -135,10 +140,63 @@ val PLAYER_SHORTCUT_HELPER_DEFINITIONS: List<PlayerShortcutHelperDefinition> = l
     ),
 )
 
-/** 构建上报给系统快捷键助手的应用级与播放器级分组，供 MainActivity 与 VideoActivity 共用。 */
+/**
+ * 仅在底层 Compose / View（如 TextField、WebView、全屏锁屏与弹窗）均未消费 Escape 时，
+ * 在 ACTION_UP 回退触发 Activity 返回，避免 Activity.dispatchKeyEvent 抢先吞掉 Escape。
+ */
+internal class ActivityEscapeFallbackDispatcher {
+    private var pendingBackOnUp = false
+
+    fun dispatch(
+        event: KeyEvent,
+        isSuppressed: Boolean,
+        superDispatch: (KeyEvent) -> Boolean,
+        onBack: () -> Unit,
+    ): Boolean {
+        val modifiers = normalizeShortcutModifiers(event.metaState)
+        val hasCommandModifier =
+            (modifiers and (KeyEvent.META_CTRL_ON or KeyEvent.META_ALT_ON or KeyEvent.META_META_ON)) != 0
+        if (event.keyCode != KeyEvent.KEYCODE_ESCAPE || hasCommandModifier) {
+            return superDispatch(event)
+        }
+        val handled = superDispatch(event)
+        return when (event.action) {
+            KeyEvent.ACTION_DOWN -> {
+                if (event.repeatCount == 0) {
+                    pendingBackOnUp = !handled && !isSuppressed
+                } else if (handled || isSuppressed) {
+                    pendingBackOnUp = false
+                }
+                handled
+            }
+            KeyEvent.ACTION_UP -> {
+                val isCanceled = (event.flags and KeyEvent.FLAG_CANCELED) != 0
+                val shouldFallback = !handled && pendingBackOnUp && !isCanceled && !isSuppressed
+                pendingBackOnUp = false
+                if (shouldFallback) {
+                    onBack()
+                    true
+                } else {
+                    handled
+                }
+            }
+            else -> handled
+        }
+    }
+
+    fun reset() {
+        pendingBackOnUp = false
+    }
+}
+
+/**
+ * 构建上报给系统快捷键助手的应用级与播放器级分组，供 MainActivity 与 VideoActivity 共用。
+ * 独立播放窗口不支持底栏切换与主窗路由，传入 [includeAppShortcuts] = false 避免误报。
+ */
 fun buildAppKeyboardShortcutGroups(
     context: Context,
     overrides: CustomShortcutOverrides = CustomShortcutOverrides(),
+    includeAppShortcuts: Boolean = true,
 ): List<KeyboardShortcutGroup> {
     val searchBinding = overrides.bindingFor(CustomShortcutSlot.AppOpenSearch)
     val settingsBinding = overrides.bindingFor(CustomShortcutSlot.AppOpenSettings)
@@ -178,8 +236,10 @@ fun buildAppKeyboardShortcutGroups(
             effectiveBinding?.modifiers ?: definition.modifiers,
         )
     }
-    return listOf(
-        KeyboardShortcutGroup(context.getString(R.string.keyboard_shortcut_group_app), appShortcuts),
-        KeyboardShortcutGroup(context.getString(R.string.keyboard_shortcuts_section_player), playerShortcuts),
-    )
+    return buildList {
+        if (includeAppShortcuts) {
+            add(KeyboardShortcutGroup(context.getString(R.string.keyboard_shortcut_group_app), appShortcuts))
+        }
+        add(KeyboardShortcutGroup(context.getString(R.string.keyboard_shortcuts_section_player), playerShortcuts))
+    }
 }

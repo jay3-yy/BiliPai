@@ -139,4 +139,30 @@ class PrimaryMouseTouchScrollAdapterTest {
             ),
         )
     }
+
+    @Test
+    fun `mouse text selection hover tracker tracks overlapping containers idempotently`() {
+        val tracker = MouseTextSelectionHoverTracker()
+        val outer = Any()
+        val inner = Any()
+
+        assertFalse(tracker.isMouseOverSelectionContainer)
+
+        tracker.setHovered(outer, true)
+        tracker.setHovered(outer, true) // idempotent repeat enter
+        assertTrue(tracker.isMouseOverSelectionContainer)
+
+        tracker.setHovered(inner, true)
+        tracker.setHovered(outer, false)
+        // Still hovering inner SelectionContainer.
+        assertTrue(tracker.isMouseOverSelectionContainer)
+
+        tracker.setHovered(inner, false)
+        assertFalse(tracker.isMouseOverSelectionContainer)
+
+        // Window focus loss clears all tokens cleanly.
+        tracker.setHovered(outer, true)
+        tracker.clear()
+        assertFalse(tracker.isMouseOverSelectionContainer)
+    }
 }

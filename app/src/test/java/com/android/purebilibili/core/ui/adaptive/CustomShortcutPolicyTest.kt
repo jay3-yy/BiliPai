@@ -1,14 +1,20 @@
 package com.android.purebilibili.core.ui.adaptive
 
+import android.app.Application
 import android.view.KeyEvent
 import com.android.purebilibili.feature.video.ui.overlay.FullscreenShortcutKey
 import com.android.purebilibili.feature.video.ui.overlay.resolveFullscreenShortcutKey
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], manifest = Config.NONE, application = Application::class)
 class CustomShortcutPolicyTest {
 
     @Test
@@ -31,6 +37,18 @@ class CustomShortcutPolicyTest {
             validateCustomKeyBinding(
                 CustomShortcutSlot.AppOpenSearch,
                 CustomKeyBinding(KeyEvent.KEYCODE_C, KeyEvent.META_CTRL_ON),
+            ),
+        )
+        assertIs<CustomKeyValidationResult.Invalid>(
+            validateCustomKeyBinding(
+                CustomShortcutSlot.AppOpenSettings,
+                CustomKeyBinding(KeyEvent.KEYCODE_1, KeyEvent.META_CTRL_ON),
+            ),
+        )
+        assertIs<CustomKeyValidationResult.Invalid>(
+            validateCustomKeyBinding(
+                CustomShortcutSlot.AppOpenSearch,
+                CustomKeyBinding(KeyEvent.KEYCODE_NUMPAD_5, KeyEvent.META_CTRL_ON),
             ),
         )
 

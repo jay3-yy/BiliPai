@@ -2,6 +2,17 @@ package com.android.purebilibili.core.ui.adaptive
 
 import android.view.InputDevice
 import android.view.MotionEvent
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEvent
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.PointerInputModifierNode
+import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.unit.IntSize
 
 /**
  * Jetpack Compose 的 `Scrollable` 默认限制 `canDrag = { it.type != PointerType.Mouse }`，
@@ -107,11 +118,13 @@ internal class PrimaryMouseTouchScrollAdapter {
         return when (action) {
             PrimaryMouseRewriteAction.PASS_THROUGH -> superDispatch(event)
             PrimaryMouseRewriteAction.CANCEL_SYNTHETIC_AND_PASS_THROUGH -> {
-                val cancelEvent = cloneAsPrimaryTouchEvent(event, overrideAction = MotionEvent.ACTION_CANCEL)
-                try {
-                    superDispatch(cancelEvent)
-                } finally {
-                    cancelEvent.recycle()
+                if (event.pointerCount > 0) {
+                    val cancelEvent = cloneAsPrimaryTouchEvent(event, overrideAction = MotionEvent.ACTION_CANCEL)
+                    try {
+                        superDispatch(cancelEvent)
+                    } finally {
+                        cancelEvent.recycle()
+                    }
                 }
                 superDispatch(event)
             }
@@ -182,4 +195,97 @@ internal fun cloneAsPrimaryTouchEvent(
         InputDevice.SOURCE_TOUCHSCREEN,
         sourceEvent.flags,
     )
+}
+
+/**
+ * 跟踪当前 Activity 窗口内鼠标指针是否正悬停在静态文字划选容器（SelectionContainer）上方。
+ * 悬停时暂停 PrimaryMouseTouchScrollAdapter 的鼠标→触摸改写，保留非编辑态鼠标左键拖选文字能力。
+ */
+internal class MouseTextSelectionHoverTracker {
+    private val hoveredTokens = LinkedHashSet<Any>()
+
+    val isMouseOverSelectionContainer: Boolean
+        get() = hoveredTokens.isNotEmpty()
+
+    fun setHovered(token: Any, hovered: Boolean) {
+        if (hovered) hoveredTokens.add(token) else hoveredTokens.remove(token)
+    }
+
+    fun clear() {
+        hoveredTokens.clear()
+    }
+}
+
+internal val LocalMouseTextSelectionHoverTracker =
+    staticCompositionLocalOf<MouseTextSelectionHoverTracker?> { null }
+
+@Composable
+internal fun Modifier.trackMouseTextSelectionHover(): Modifier {
+    val tracker = LocalMouseTextSelectionHoverTracker.current ?: return this
+    return this then MouseTextSelectionHoverElement(tracker)
+}
+
+private data class MouseTextSelectionHoverElement(
+    val tracker: MouseTextSelectionHoverTracker,
+) : ModifierNodeElement<MouseTextSelectionHoverNode>() {
+    override fun create(): MouseTextSelectionHoverNode = MouseTextSelectionHoverNode(tracker)
+
+    override fun update(node: MouseTextSelectionHoverNode) {
+        node.updateTracker(tracker)
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "trackMouseTextSelectionHover"
+    }
+}
+
+private class MouseTextSelectionHoverNode(
+    private var tracker: MouseTextSelectionHoverTracker,
+) : Modifier.Node(), PointerInputModifierNode {
+    private var hovered = false
+
+    fun updateTracker(nextTracker: MouseTextSelectionHoverTracker) {
+        if (tracker === nextTracker) return
+        if (hovered) {
+            tracker.setHovered(this, false)
+            nextTracker.setHovered(this, true)
+        }
+        tracker = nextTracker
+    }
+
+    override fun sharePointerInputWithSiblings(): Boolean = true
+
+    override fun onPointerEvent(
+        pointerEvent: PointerEvent,
+        pass: PointerEventPass,
+        bounds: IntSize,
+    ) {
+        if (pass != PointerEventPass.Initial) return
+        when (pointerEvent.type) {
+            PointerEventType.Enter -> {
+                if (pointerEvent.changes.any { it.type == PointerType.Mouse }) {
+                    setHovered(true)
+                }
+            }
+            PointerEventType.Exit -> setHovered(false)
+        }
+    }
+
+    override fun onCancelPointerInput() {
+        setHovered(false)
+    }
+
+    override fun onReset() {
+        setHovered(false)
+    }
+
+    override fun onDetach() {
+        setHovered(false)
+    }
+
+    private fun setHovered(next: Boolean) {
+        if (hovered == next) return
+        hovered = next
+        tracker.setHovered(this, next)
+    }
 }

@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.isSecondaryPressed
+import com.android.purebilibili.core.ui.adaptive.isSecondaryOrStylusActionPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import com.android.purebilibili.core.ui.AppAlertDialog
 import com.android.purebilibili.core.ui.components.AppCompactInputField
@@ -36,7 +36,11 @@ internal fun Modifier.messageSecondaryClick(onClick: () -> Unit): Modifier = poi
     awaitPointerEventScope {
         while (true) {
             val event = awaitPointerEvent()
-            if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
+            val primaryChange = event.changes.firstOrNull()
+            if (
+                event.type == PointerEventType.Press &&
+                isSecondaryOrStylusActionPressed(event.buttons, primaryChange?.type)
+            ) {
                 onClick()
                 event.changes.forEach { it.consume() }
             }

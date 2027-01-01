@@ -24,6 +24,7 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.foundation.text.selection.SelectionContainer
+import com.android.purebilibili.core.ui.adaptive.trackMouseTextSelectionHover
 import androidx.compose.foundation.text.selection.SelectionState
 import androidx.compose.foundation.text.selection.rememberSelectionState
 import androidx.compose.material3.MaterialTheme
@@ -327,7 +328,10 @@ val LocalTextSelectionController = staticCompositionLocalOf<TextSelectionControl
 @Composable
 fun AppNativeSelectionContainer(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     com.android.purebilibili.core.ui.ProvideAppHapticScene(com.android.purebilibili.core.ui.AppHapticScene.TEXT) {
-        SelectionContainer(modifier = modifier, content = content)
+        SelectionContainer(
+            modifier = modifier.trackMouseTextSelectionHover(),
+            content = content,
+        )
     }
 }
 
@@ -371,7 +375,11 @@ fun AppSelectionContainer(
     }
     val textHaptic = com.android.purebilibili.core.ui.rememberAppHapticFeedback(com.android.purebilibili.core.ui.AppHapticScene.TEXT)
     CompositionLocalProvider(LocalTextToolbar provides customToolbar, LocalHapticFeedback provides textHaptic) {
-        SelectionContainer(state = selection, modifier = modifier, content = content)
+        SelectionContainer(
+            state = selection,
+            modifier = modifier.trackMouseTextSelectionHover(),
+            content = content,
+        )
     }
     // 与官方复制行为相同，跨 Text 节点时用换行连接；始终读取当前容器的选区。
     val selectedText = selection.selectedTexts.joinToString("\n") { it.text }

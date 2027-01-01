@@ -52,7 +52,6 @@ import top.yukonga.miuix.kmp.blur.Backdrop as MiuixBackdrop
 import com.android.purebilibili.core.ui.rememberAppTopChromePolicy
 import com.android.purebilibili.core.ui.rememberAppBackIcon
 import com.android.purebilibili.core.ui.rememberAppClearIcon
-import com.android.purebilibili.core.ui.rememberAppSearchIcon
 import androidx.compose.ui.text.style.TextOverflow
 import com.android.purebilibili.core.util.responsiveContentWidth
 import androidx.compose.foundation.text.handwriting.handwritingHandler
@@ -85,6 +84,7 @@ fun SearchTopBar(
     modifier: Modifier = Modifier,
     verticalPaddingDp: Int = SEARCH_TOP_BAR_VERTICAL_PADDING_DP,
     onInputBoundsChanged: ((Rect) -> Unit)? = null,
+    isSearching: Boolean = false,
 ) {
     val componentSpacing = resolveSearchComponentSpacingSpec(LocalAppUiStyle.current)
     val topChromePolicy = rememberAppTopChromePolicy()
@@ -259,6 +259,7 @@ fun SearchTopBar(
                     focusRequester = focusRequester,
                     interactionSource = searchInteractionSource,
                     inputHeightDp = inputHeightDp,
+                    showInlineSearchProgress = trailingActions != null && isSearching,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
@@ -288,10 +289,14 @@ fun SearchTopBar(
                             .size(chromeSpec.submitActionSizeDp.dp)
                             .searchTopChromeGlass(actionShape, chromeSpec.submitActionSizeDp, submitElasticState),
                     ) {
-                        AppIcon(
-                            imageVector = rememberAppSearchIcon(),
+                        com.android.purebilibili.core.ui.components.AppMorphingSearchStateIcon(
+                            state = if (isSearching) {
+                                com.android.purebilibili.core.ui.components.AppSearchIconState.PROGRESS
+                            } else {
+                                com.android.purebilibili.core.ui.components.AppSearchIconState.SEARCH
+                            },
                             contentDescription = stringResource(R.string.common_search),
-                            tint = AppContentColors.secondaryText().copy(alpha = if (canSubmit) 1f else 0.35f),
+                            tint = AppContentColors.secondaryText().copy(alpha = if (canSubmit || isSearching) 1f else 0.35f),
                             modifier = Modifier.size(chromeSpec.actionIconSizeDp.dp),
                         )
                     }
@@ -370,6 +375,7 @@ private fun SearchTopBarInputField(
     focusRequester: androidx.compose.ui.focus.FocusRequester,
     interactionSource: MutableInteractionSource,
     inputHeightDp: Int,
+    showInlineSearchProgress: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val isFocused by interactionSource.collectIsFocusedAsState()
@@ -491,6 +497,25 @@ private fun SearchTopBarInputField(
                                 modifier = Modifier.clearAndSetSemantics {},
                             )
                         }
+                    }
+                    var showDelayedSpinner by remember { mutableStateOf(false) }
+                    LaunchedEffect(showInlineSearchProgress) {
+                        if (showInlineSearchProgress) {
+                            kotlinx.coroutines.delay(com.android.purebilibili.core.ui.components.SEARCH_STATE_PROGRESS_DELAY_MS)
+                            showDelayedSpinner = true
+                        } else {
+                            showDelayedSpinner = false
+                        }
+                    }
+                    if (showDelayedSpinner) {
+                        com.android.purebilibili.core.ui.components.AppMorphingSearchStateIcon(
+                            state = com.android.purebilibili.core.ui.components.AppSearchIconState.PROGRESS,
+                            contentDescription = null,
+                            tint = placeholderColor,
+                            modifier = Modifier
+                                .padding(end = if (hasText) 2.dp else 0.dp)
+                                .size(18.dp),
+                        )
                     }
                     if (hasText) {
                         // The field owns the only surface; never decorate its clear icon as a top-bar dock.

@@ -182,12 +182,14 @@ internal fun Modifier.adaptiveExternalDragSource(
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
             if (down.type != PointerType.Mouse && down.type != PointerType.Stylus) return@awaitEachGesture
+            if (isStylusSideButtonPressed(down.type, currentEvent.buttons)) return@awaitEachGesture
             val downPosition = down.position
             while (true) {
                 val event = awaitPointerEvent()
                 val change = event.changes.firstOrNull { it.id == down.id } ?: break
                 if (!change.pressed) break
                 if (down.type == PointerType.Mouse && !event.buttons.isPrimaryPressed) break
+                if (isStylusSideButtonPressed(down.type, event.buttons)) break
                 val dx = change.position.x - downPosition.x
                 val dy = change.position.y - downPosition.y
                 if (shouldStartExternalDrag(dx = dx, dy = dy, touchSlop = touchSlop)) {

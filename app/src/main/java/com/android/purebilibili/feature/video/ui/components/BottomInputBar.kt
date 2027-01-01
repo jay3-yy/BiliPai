@@ -25,6 +25,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.text.handwriting.handwritingDetector
 import com.android.purebilibili.core.ui.components.appCombinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -265,7 +266,9 @@ internal fun BottomInputBar(
                             shape = AppShapes.container(ContainerLevel.Pill),
                             color = AppSurfaceTokens.cardContainer(),
                             shadowElevation = 3.dp,
-                            modifier = Modifier.height(CompactCommentButtonHeight),
+                            modifier = Modifier
+                                .height(CompactCommentButtonHeight)
+                                .handwritingDetector { onCommentClick() },
                         ) {
                             CommentEntryBarContent(
                                 textColor = AppContentColors.primaryText(),
@@ -450,6 +453,13 @@ private fun FloatingLiquidBottomInputBar(
                         iconSpacing = 6.dp,
                         textStyle = MaterialTheme.typography.bodyMedium,
                         modifier = (if (compactCommentButton) Modifier.fillMaxHeight() else Modifier.fillMaxSize())
+                            .then(
+                                if (interactionsEnabled) {
+                                    Modifier.handwritingDetector { onCommentClick() }
+                                } else {
+                                    Modifier
+                                },
+                            )
                             .appActionClickable(enabled = interactionsEnabled, role = Role.Button) { onCommentClick() }
                             .padding(horizontal = if (showActionButtons) 12.dp else 16.dp),
                     )

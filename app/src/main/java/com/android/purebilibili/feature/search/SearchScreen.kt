@@ -1457,6 +1457,7 @@ fun SearchScreen(
                 verticalPaddingDp = placement.verticalPaddingDp,
                 trailingActions = trailingActions,
                 onInputBoundsChanged = callbacks.onInputBoundsChanged,
+                isSearching = placement.isSearching,
                 modifier = placement.modifier,
             )
         }
@@ -1651,6 +1652,7 @@ fun SearchScreen(
                                                     miuixBackdrop = topControlBackdrop,
                                                     includeStatusBarPadding = false,
                                                     verticalPaddingDp = topBarVerticalPaddingDp,
+                                                    isSearching = state.isSearching,
                                                     // 返回、输入框和筛选共用前景层，拖拽越过行高时绘制在分类 dock 上方。
                                                     // 只调整兄弟节点绘制顺序，玻璃、MD3 与 Miuix 均保留原有布局和触摸区域。
                                                     modifier = Modifier.zIndex(1f),
@@ -2078,6 +2080,7 @@ fun SearchScreen(
                     liquidGlassEnabled = effectiveLiquidGlassEnabled,
                     miuixBackdrop = landingTopControlBackdrop,
                     includeStatusBarPadding = true,
+                    isSearching = state.isSearching,
                     verticalPaddingDp = topBarVerticalPaddingDp,
                     modifier = Modifier
                         .then(
@@ -2206,6 +2209,7 @@ private class SearchTopBarPlacement(
     val includeStatusBarPadding: Boolean,
     val verticalPaddingDp: Int,
     val modifier: Modifier,
+    val isSearching: Boolean = false,
 )
 
 private class SearchTopBarCallbacks(
