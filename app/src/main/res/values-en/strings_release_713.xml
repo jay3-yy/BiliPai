@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release713_hl_switch_motion_t">4-Way Direction-Aware Media Switch Motion</string>
+    <string name="release713_hl_switch_motion_d">Unified GPU-accelerated episode and video switch transitions for both videos and bangumi: vertical in portrait, horizontal in landscape, auto-reversing for previous/next items, with cover handoff and up/down sensing in the fullscreen drawer.</string>
+    <string name="release713_hl_switch_motion_badge">Player Motion</string>
+    <string name="release713_hl_live_previews_t">Live Settings Previews &amp; Split Background Policies</string>
+    <string name="release713_hl_live_previews_d">Added live motion and layout previews across Playback, Animation, and Appearance settings, plus independent controls for in-app exit vs. background/lock-screen playback.</string>
+    <string name="release713_hl_live_previews_badge">Settings</string>
+    <string name="release713_hl_audio_dynamic_t">Lyrics-Only Listen Mode &amp; Dynamic/Favorites Upgrades</string>
+    <string name="release713_hl_audio_dynamic_d">Added a dedicated Lyrics-Only layout and refined sleep-timer fade for Listen Video, an embedded collection pane in Dynamic feed, and a target folder picker for Favorites.</string>
+    <string name="release713_hl_audio_dynamic_badge">New Features</string>
+    <string name="release713_hl_danmaku_polish_t">Danmaku Engine Backfill &amp; Playback Polish</string>
+    <string name="release713_hl_danmaku_polish_d">Improved danmaku backfill rendering, playback progress management, large-screen in-window fullscreen continuity, and bangumi/offline resume reliability.</string>
+    <string name="release713_hl_danmaku_polish_badge">Playback</string>
+</resources>

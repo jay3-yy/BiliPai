@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release713_hl_switch_motion_t">橫豎屏四方向自動感知切集動畫</string>
+    <string name="release713_hl_switch_motion_d">普通影片與番劇統一接入純 GPU 方向感知切集過渡：豎屏上下切換、橫屏左右切換並按上一集/下一集自動反向，全螢幕右側「TA的投稿 / 推薦影片」同步補齊封面承接與上下方向感知。</string>
+    <string name="release713_hl_switch_motion_badge">播放動效</string>
+    <string name="release713_hl_live_previews_t">設定即時動態示意與背景播放拆分</string>
+    <string name="release713_hl_live_previews_d">播放、動畫與外觀設定新增橫屏版面、畫面比例、操控按鍵、頁面返回與主題轉場等即時動態示意圖，並將「離開播放頁」與「切背景/鎖屏」拆分為獨立可控策略。</string>
+    <string name="release713_hl_live_previews_badge">設定體驗</string>
+    <string name="release713_hl_audio_dynamic_t">聽影片純歌詞頁與動態/收藏升級</string>
+    <string name="release713_hl_audio_dynamic_d">聽影片新增專注歌詞的「純歌詞頁」模式與睡眠定時漸弱優化；動態頁新增內嵌合集面板，收藏夾新增目標目錄選擇彈窗並優化個人列表視覺。</string>
+    <string name="release713_hl_audio_dynamic_badge">新功能</string>
+    <string name="release713_hl_danmaku_polish_t">彈幕引擎回填與播放穩定性打磨</string>
+    <string name="release713_hl_danmaku_polish_d">優化彈幕引擎回填渲染、播放進度管理與大螢幕視窗全螢幕銜接，提升普通影片、番劇續播與離線播放的連續性與穩定性。</string>
+    <string name="release713_hl_danmaku_polish_badge">播放優化</string>
+</resources>

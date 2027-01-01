@@ -1506,7 +1506,8 @@ internal val updateHighlightCatalog: List<UpdateHighlight>
         release0152Highlights(694) + release0153Highlights(696) + release0154Highlights(697) +
         release0155Highlights(700) + release0156Highlights(701) + release0157Highlights(702) +
         release0158Highlights(704) + release0159Highlights(705) + release0160Highlights(707) +
-        release0161Highlights(708) + release0162Highlights(709) + release0163Highlights(712)
+        release0161Highlights(708) + release0162Highlights(709) + release0163Highlights(712) +
+        release0164Highlights(713)
 
 private fun supportAuthorHighlight(versionCode: Int): UpdateHighlight = UpdateHighlight(
     id = "support_author_polish_$versionCode",
@@ -1875,6 +1876,44 @@ private fun release0153Highlights(versionCode: Int): List<UpdateHighlight> = lis
         badge = localizedString(R.string.w16a_hl_home_settings_btn, "首页设置"),
         actionLabel = localizedString(R.string.w16a_hl_home_settings_btn, "首页设置"),
         icon = UpdateHighlightIcon.HOME,
+    ),
+)
+
+private fun release0164Highlights(versionCode: Int): List<UpdateHighlight> = listOf(
+    supportAuthorHighlight(versionCode),
+    UpdateHighlight(
+        id = "player_directional_switch_0164_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release713_hl_switch_motion_t, "横竖屏四方向自动感知切集动画"),
+        description = localizedString(R.string.release713_hl_switch_motion_d, "普通视频与番剧统一接入纯 GPU 方向感知切集过渡：竖屏上下切换、横屏左右切换并按上一集/下一集自动反向，全屏右侧「TA的投稿 / 推荐视频」同步补齐封面承接与上下方向感知。"),
+        badge = localizedString(R.string.release713_hl_switch_motion_badge, "播放动效"),
+        action = UpdateHighlightAction.OPEN_PLAYBACK_SETTINGS,
+        actionLabel = localizedString(R.string.release653_hl_player_action, "播放设置"),
+        icon = UpdateHighlightIcon.TRANSITION_CURVE,
+    ),
+    UpdateHighlight(
+        id = "settings_live_previews_0164_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release713_hl_live_previews_t, "设置实时动态示意与后台播放拆分"),
+        description = localizedString(R.string.release713_hl_live_previews_d, "播放、动画与外观设置新增横屏布局、画面比例、操控按键、页面返回与主题转场等实时动态示意图，并将「离开播放页」与「切后台/锁屏」拆分为独立可控策略。"),
+        badge = localizedString(R.string.release713_hl_live_previews_badge, "设置体验"),
+        icon = UpdateHighlightIcon.TUNE,
+    ),
+    UpdateHighlight(
+        id = "audio_dynamic_favorites_0164_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release713_hl_audio_dynamic_t, "听视频纯歌词页与动态/收藏升级"),
+        description = localizedString(R.string.release713_hl_audio_dynamic_d, "听视频新增专注歌词的「纯歌词页」模式与睡眠定时渐弱优化；动态页新增内嵌合集面板，收藏夹新增目标目录选择弹窗并优化个人列表视觉。"),
+        badge = localizedString(R.string.release713_hl_audio_dynamic_badge, "新功能"),
+        icon = UpdateHighlightIcon.AUTO_FIX_HIGH,
+    ),
+    UpdateHighlight(
+        id = "danmaku_playback_polish_0164_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release713_hl_danmaku_polish_t, "弹幕引擎回填与播放稳定性打磨"),
+        description = localizedString(R.string.release713_hl_danmaku_polish_d, "优化弹幕引擎回填渲染、播放进度管理与大屏窗口全屏衔接，提升普通视频、番剧续播与离线播放的连续性和稳定性。"),
+        badge = localizedString(R.string.release713_hl_danmaku_polish_badge, "播放优化"),
+        icon = UpdateHighlightIcon.PLAY_CIRCLE,
     ),
 )
 
