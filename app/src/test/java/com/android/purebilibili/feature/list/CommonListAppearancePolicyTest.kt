@@ -245,6 +245,71 @@ class CommonListAppearancePolicyTest {
         assertTrue(layout.headerBackgroundAlphaMultiplier < 1f)
     }
 
+    @Test
+    fun alwaysVisibleMode_neverHidesListTabsAtTopOrDuringScroll() {
+        assertTrue(
+            resolveCommonListTabsVisibleOnScroll(
+                firstVisibleItem = 0,
+                scrollOffset = 0,
+                lastFirstVisibleItem = 0,
+                lastScrollOffset = 0,
+                mode = com.android.purebilibili.core.store.CommonListHeaderCollapseMode.ALWAYS_VISIBLE,
+                currentVisible = true,
+            )
+        )
+        assertTrue(
+            resolveCommonListTabsVisibleOnScroll(
+                firstVisibleItem = 5,
+                scrollOffset = 300,
+                lastFirstVisibleItem = 2,
+                lastScrollOffset = 0,
+                mode = com.android.purebilibili.core.store.CommonListHeaderCollapseMode.ALWAYS_VISIBLE,
+                currentVisible = false,
+            )
+        )
+        assertFalse(
+            resolveCommonListTabsVisibleOnScroll(
+                firstVisibleItem = 5,
+                scrollOffset = 300,
+                lastFirstVisibleItem = 2,
+                lastScrollOffset = 0,
+                mode = com.android.purebilibili.core.store.CommonListHeaderCollapseMode.SHOW_ON_REVERSE_SCROLL,
+                currentVisible = true,
+            )
+        )
+        assertTrue(
+            resolveCommonListTabsVisibleOnScroll(
+                firstVisibleItem = 2,
+                scrollOffset = 0,
+                lastFirstVisibleItem = 5,
+                lastScrollOffset = 300,
+                mode = com.android.purebilibili.core.store.CommonListHeaderCollapseMode.SHOW_ON_REVERSE_SCROLL,
+                currentVisible = false,
+            )
+        )
+        assertFalse(
+            resolveCommonListTabsVisibleOnScroll(
+                firstVisibleItem = 1,
+                scrollOffset = 0,
+                lastFirstVisibleItem = 3,
+                lastScrollOffset = 200,
+                mode = com.android.purebilibili.core.store.CommonListHeaderCollapseMode.SHOW_AT_TOP_ONLY,
+                currentVisible = true,
+            )
+        )
+    }
+
+    @Test
+    fun wideHeaderLayout_boundsSearchWidthAndHidesCompactManualRefresh() {
+        assertEquals(null, resolveCommonListWideHeaderSearchMaxWidth(360))
+        assertEquals(null, resolveCommonListWideHeaderSearchMaxWidth(839))
+        assertEquals(360.dp, resolveCommonListWideHeaderSearchMaxWidth(840))
+        assertFalse(shouldUseWideInlineListHeader(700))
+        assertTrue(shouldUseWideInlineListHeader(840))
+        assertFalse(shouldShowCompactManualRefreshAction(360))
+        assertTrue(shouldShowCompactManualRefreshAction(600))
+    }
+
     private fun testTopChromePolicy(
         presentation: AppTopTabPresentation,
         primaryHeightDp: Int,

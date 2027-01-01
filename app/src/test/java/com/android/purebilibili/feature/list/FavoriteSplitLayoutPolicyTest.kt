@@ -33,7 +33,17 @@ class FavoriteSplitLayoutPolicyTest {
     }
 
     @Test
-    fun `master detail split falls back to single pane on narrow compact tabletop empty selection or search`() {
+    fun `master detail split stays stable during folder selection on wide screens`() {
+        assertTrue(
+            resolveUseFavoriteSplitMasterDetail(
+                widthDp = 1024,
+                isSelectionMode = true,
+            )
+        )
+    }
+
+    @Test
+    fun `master detail split falls back to single pane on narrow compact tabletop empty or search`() {
         assertFalse(resolveUseFavoriteSplitMasterDetail(widthDp = 839))
         assertFalse(
             resolveUseFavoriteSplitMasterDetail(
@@ -56,21 +66,16 @@ class FavoriteSplitLayoutPolicyTest {
         assertFalse(
             resolveUseFavoriteSplitMasterDetail(
                 widthDp = 1024,
-                isSelectionMode = true,
-            )
-        )
-        assertFalse(
-            resolveUseFavoriteSplitMasterDetail(
-                widthDp = 1024,
                 hasSearchQuery = true,
             )
         )
     }
 
     @Test
-    fun `detail pane columns scale by right pane width`() {
+    fun `detail pane columns scale by right pane width up to ultra wide`() {
         assertEquals(1, resolveFavoriteSplitDetailColumns(detailPaneWidthDp = 360))
         assertEquals(2, resolveFavoriteSplitDetailColumns(detailPaneWidthDp = 540))
         assertEquals(3, resolveFavoriteSplitDetailColumns(detailPaneWidthDp = 820))
+        assertEquals(4, resolveFavoriteSplitDetailColumns(detailPaneWidthDp = 1120))
     }
 }

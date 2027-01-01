@@ -644,6 +644,10 @@ internal fun StoryVideoCard(
         Column(
             modifier = Modifier.fillMaxWidth()
         ) {
+            val metadataColors = resolveHomeVideoCardMetadataColors(
+                onSurfaceColor = AppContentColors.primaryText(),
+                onSurfaceVariantColor = AppContentColors.secondaryText(),
+            )
             val showPlaybackStats = scrollLitePolicy.showSecondaryStatsRow && video.stat.view > 0
             val showPublishTimeWithStats = scrollLitePolicy.showSecondaryStatsRow && publishTimeRowText.isNotBlank()
             if (showPlaybackStats || showPublishTimeWithStats) {
@@ -657,12 +661,13 @@ internal fun StoryVideoCard(
                         HorizontalVideoStatRow(
                             playText = viewText,
                             danmakuText = danmakuText.takeIf { video.stat.danmaku > 0 }.orEmpty(),
+                            contentColor = metadataColors.statColor,
                         )
                     }
                     if (showPublishTimeWithStats) {
                         AppText(
                             text = publishTimeRowText,
-                            color = AppContentColors.secondaryText(),
+                            color = metadataColors.publishTimeColor,
                             style = contentTypography.statistic,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -717,11 +722,11 @@ internal fun StoryVideoCard(
                         )
                     }
                 } else null,
-                nameStyle = contentTypography.author.copy(fontWeight = FontWeight.Medium),
-                nameColor = AppContentColors.secondaryText(),
+                nameStyle = contentTypography.author,
+                nameColor = metadataColors.upNameColor,
                 metaColor = AppContentColors.accent(),
-                badgeTextColor = AppContentColors.secondaryText().copy(alpha = 0.85f),
-                badgeBackgroundColor = AppContentColors.secondaryText().copy(alpha = 0.12f),
+                badgeTextColor = metadataColors.upBadgeTextColor,
+                badgeBackgroundColor = metadataColors.upBadgeBackgroundColor,
                 showUpBadge = showUpBadge,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -735,7 +740,7 @@ internal fun StoryVideoCard(
                     durationText = "",
                     publishTimeText = publishTimeRowText,
                     emphasizePublishTime = emphasizePublishTime,
-                    publishTimeColor = AppContentColors.secondaryText().copy(alpha = 0.72f),
+                    publishTimeColor = metadataColors.publishTimeColor,
                     topSpacing = if (compactMetadata) AppSpacingTokens.ExtraSmall else AppSpacingTokens.Small
                 )
             }

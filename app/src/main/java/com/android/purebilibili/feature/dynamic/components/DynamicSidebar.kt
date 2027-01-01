@@ -11,7 +11,14 @@ import com.android.purebilibili.core.ui.AppChromeSizeTokens
 import com.android.purebilibili.core.ui.AppSpacingTokens
 
 import com.android.purebilibili.core.ui.AppSurfaceTokens
-import com.android.purebilibili.core.ui.motion.AppMotionTokens
+import com.android.purebilibili.core.theme.LocalAppUiStyle
+import com.android.purebilibili.core.theme.resolveAndroidNativeChromeTokens
+import com.android.purebilibili.core.ui.motion.iosMorphTween
+import androidx.compose.animation.core.Animatable
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.platform.LocalDensity
+import kotlin.math.abs
+import kotlin.math.sqrt
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -66,7 +73,11 @@ import dev.chrisbanes.haze.HazeState
 import com.android.purebilibili.core.ui.blur.hazeSourceCompat
 import com.android.purebilibili.core.ui.rememberAppBackIcon
 import com.android.purebilibili.core.ui.rememberAppChevronDownIcon
-import com.android.purebilibili.core.ui.rememberAppChevronUpIcon
+import com.android.purebilibili.core.ui.LocalComponentMotionEnabled
+import com.android.purebilibili.core.ui.LocalSystemReduceMotion
+import androidx.compose.runtime.State
+import androidx.compose.ui.layout.layout
+import kotlin.math.roundToInt
 import com.android.purebilibili.core.ui.rememberAppVisibilityOffIcon
 import com.android.purebilibili.core.ui.rememberAppDynamicIcon
 import com.android.purebilibili.feature.dynamic.isDynamicUpPanelAllShortcut
@@ -80,6 +91,7 @@ import com.android.purebilibili.core.ui.blur.BlurStyles
 import com.android.purebilibili.core.ui.blur.currentUnifiedBlurIntensity
 import com.android.purebilibili.feature.dynamic.isDynamicUpPanelItemSelected
 import com.android.purebilibili.feature.dynamic.isDynamicUpPanelShortcut
+import com.android.purebilibili.feature.dynamic.resolveDynamicSidebarVisibleUsers
 import com.android.purebilibili.feature.dynamic.resolveDynamicUpPanelMenu
 import com.android.purebilibili.feature.dynamic.rememberDynamicWallpaperColor
 import com.android.purebilibili.feature.dynamic.resolveDynamicSidebarWidth
@@ -103,6 +115,56 @@ import com.android.purebilibili.feature.dynamic.resolveDynamicSidebarFlingDampin
 import com.android.purebilibili.feature.dynamic.resolveDynamicSidebarUserAvatarUrl
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.R
+
+internal fun sidebarLiveFoldDurationMillis(
+    heightDp: Float,
+    remainingFraction: Float,
+    standardMillis: Int,
+): Int {
+    // 短行沿用主题节奏，每多移动 100dp 增加 40ms，反向只计剩余行程。
+    val fullDuration = (standardMillis + (heightDp - 80f).coerceAtLeast(0f) * 0.4f)
+        .coerceAtMost(480f)
+    return (fullDuration * sqrt(remainingFraction.coerceIn(0f, 1f))).roundToInt()
+}
+
+@Composable
+private fun rememberSidebarLiveFoldProgress(
+    expanded: Boolean,
+    liveRows: List<SidebarUser>,
+    measuredHeights: Map<Long, Int>,
+    minimumHeightPx: Int,
+): State<Float> {
+    val target = if (expanded) 1f else 0f
+    val progress = remember { Animatable(target) }
+    val density = LocalDensity.current.density
+    val standardMillis = resolveAndroidNativeChromeTokens(LocalAppUiStyle.current).motionStandardMillis
+    LaunchedEffect(expanded) {
+        if (progress.value == target) return@LaunchedEffect
+        // 首次展开需等新增行完成布局，读取裁切前的高度。动画期间固定此次时长。
+        if (expanded && liveRows.any { it.uid !in measuredHeights }) withFrameNanos { }
+        val heightPx = liveRows.sumOf { measuredHeights[it.uid] ?: minimumHeightPx }
+        val duration = sidebarLiveFoldDurationMillis(heightPx / density, abs(target - progress.value), standardMillis)
+        progress.animateTo(target, animationSpec = iosMorphTween(duration))
+    }
+    return progress.asState()
+}
+
+// 按实际行高逐帧占位，让 LazyColumn 在视口边缘自然裁切进出的普通行。
+internal fun Modifier.sidebarLiveFold(
+    progress: State<Float>,
+    onMeasured: (Int) -> Unit = {},
+): Modifier =
+    graphicsLayer {
+        clip = progress.value < 1f
+        alpha = progress.value
+    }.layout { measurable, constraints ->
+        val row = measurable.measure(constraints)
+        onMeasured(row.height)
+        val height = (row.height * progress.value).roundToInt()
+        layout(row.width, height) {
+            row.placeRelative(0, (height - row.height) / 2)
+        }
+    }
 
 internal fun performDynamicSidebarUserAvatarClick(
     haptic: (HapticType) -> Unit,
@@ -182,6 +244,8 @@ fun DynamicSidebar(
     showHiddenUsers: Boolean,
     hiddenCount: Int,
     uplistUpdateMids: Set<Long> = emptySet(),
+    upListSortMode: com.android.purebilibili.core.store.home.DynamicUpListSortMode =
+        com.android.purebilibili.core.store.home.DynamicUpListSortMode.UPDATES_FIRST,
     onToggleShowHidden: () -> Unit,
     onTogglePin: (Long) -> Unit,
     onToggleHidden: (Long) -> Unit,
@@ -233,18 +297,41 @@ fun DynamicSidebar(
     val liveUsers = remember(users, selfUid) {
         users.filter { it.isLive && !isDynamicUpPanelShortcut(it.uid, selfUid) }
     }
-    val shortcutUsers = remember(users, selfUid) {
-        users.filter { isDynamicUpPanelShortcut(it.uid, selfUid) && !isDynamicUpPanelAllShortcut(it.uid) }
+    val animateLiveFold = liveUsers.isNotEmpty() && showLiveUsers != null &&
+        LocalComponentMotionEnabled.current && !LocalSystemReduceMotion.current
+    val expanded = showLiveUsers == true
+    val density = LocalDensity.current
+    val minimumHeightPx = with(density) {
+        (AppSpacingTokens.DoubleExtraLarge + AppSpacingTokens.Medium + AppSpacingTokens.ExtraSmall * 4).roundToPx()
     }
-    val restUsers = remember(users, selfUid) {
-        users.filter { !it.isLive && !isDynamicUpPanelShortcut(it.uid, selfUid) }
+    val viewportHeight by remember(userListState) {
+        derivedStateOf { userListState.layoutInfo.viewportSize.height }
     }
-    val visibleUsers = remember(liveUsers, shortcutUsers, restUsers, showLiveUsers) {
-        buildList {
-            if (showLiveUsers == true) addAll(liveUsers)
-            addAll(shortcutUsers)
-            addAll(restUsers)
-        }
+    // 只让足以覆盖视口的直播行参与折叠，展开到位后恢复完整列表。
+    val foldRows = remember(liveUsers, viewportHeight, minimumHeightPx) {
+        liveUsers.take(viewportHeight / minimumHeightPx + 1)
+    }
+    val measuredHeights = remember(liveUsers, density, isExpanded) { mutableMapOf<Long, Int>() }
+    val foldProgress = if (animateLiveFold) {
+        rememberSidebarLiveFoldProgress(expanded, foldRows, measuredHeights, minimumHeightPx)
+    } else null
+    val includeLiveRows by remember(expanded, foldProgress) {
+        derivedStateOf { expanded || (foldProgress?.value ?: 0f) > 0f }
+    }
+    val limitLiveRows by remember(expanded, foldProgress) {
+        derivedStateOf { foldProgress != null && (!expanded || foldProgress.value < 1f) }
+    }
+    val visibleUsers = remember(users, selfUid, includeLiveRows, limitLiveRows, foldRows, upListSortMode) {
+        val rows = resolveDynamicSidebarVisibleUsers(
+            users = users,
+            selfUid = selfUid,
+            showLiveUsers = includeLiveRows,
+            sortMode = upListSortMode,
+        )
+        if (includeLiveRows && limitLiveRows && foldRows.size < liveUsers.size) {
+            val animatedIds = foldRows.mapTo(mutableSetOf()) { it.uid }
+            rows.filter { !it.isLive || isDynamicUpPanelShortcut(it.uid, selfUid) || it.uid in animatedIds }
+        } else rows
     }
 
     val flingBehavior = rememberDynamicSidebarFlingBehavior()
@@ -362,7 +449,7 @@ fun DynamicSidebar(
                 }
 
                 if (liveUsers.isNotEmpty() && showLiveUsers != null) {
-                    item(key = "live_fold") {
+                    item(key = "live_fold", contentType = "live_fold") {
                         AppTextButton(
                             onClick = onToggleLiveUsers,
                             modifier = Modifier.fillMaxWidth(),
@@ -390,27 +477,40 @@ fun DynamicSidebar(
                                     softWrap = false,
                                 )
                                 AppIcon(
-                                    imageVector = if (showLiveUsers) rememberAppChevronUpIcon() else rememberAppChevronDownIcon(),
+                                    imageVector = rememberAppChevronDownIcon(),
                                     contentDescription = stringResource(if (showLiveUsers) R.string.w11_collapse_live else R.string.w11_expand_live),
-                                    modifier = Modifier.size(AppSpacingTokens.Medium)
+                                    modifier = Modifier
+                                        .size(AppSpacingTokens.Medium)
+                                        .graphicsLayer {
+                                            rotationZ = 180f * (foldProgress?.value ?: if (expanded) 1f else 0f)
+                                        }
                                 )
                             }
                         }
                     }
                 }
                 itemsIndexed(visibleUsers, key = { _, u -> "sidebar_${u.uid}" }, contentType = { _, _ -> "sidebar_user" }) { _, user ->
-                    SidebarUserItem(
-                        user = user,
-                        selfUid = selfUid,
-                        selectedUserId = selectedUserId,
-                        isSelected = isDynamicUpPanelItemSelected(selectedUserId, user.uid),
-                        showLabel = isExpanded,
-                        showUnreadBadge = user.uid in uplistUpdateMids,
-                        onClick = appActionWithFeedback { onUserClick(user.uid) },
-                        onLiveClick = onLiveClick,
-                        onTogglePin = { onTogglePin(user.uid) },
-                        onToggleHidden = { onToggleHidden(user.uid) }
-                    )
+                    val rowModifier = if (foldProgress != null && user.isLive &&
+                        !isDynamicUpPanelShortcut(user.uid, selfUid)
+                    ) {
+                        Modifier.sidebarLiveFold(foldProgress) { height ->
+                            measuredHeights[user.uid] = height
+                        }
+                    } else Modifier
+                    Box(rowModifier) {
+                        SidebarUserItem(
+                            user = user,
+                            selfUid = selfUid,
+                            selectedUserId = selectedUserId,
+                            isSelected = isDynamicUpPanelItemSelected(selectedUserId, user.uid),
+                            showLabel = isExpanded,
+                            showUnreadBadge = user.uid in uplistUpdateMids,
+                            onClick = appActionWithFeedback { onUserClick(user.uid) },
+                            onLiveClick = onLiveClick,
+                            onTogglePin = { onTogglePin(user.uid) },
+                            onToggleHidden = { onToggleHidden(user.uid) }
+                        )
+                    }
                 }
             }
 
@@ -614,7 +714,7 @@ fun SidebarUserItem(
                     },
                     onLongClick = if (glassMenuAvailable || !menu.canHide) null else ({ showMenu = true })
                 )
-                .padding(vertical = AppSpacingTokens.Small) // 内部间距
+                .padding(vertical = AppSpacingTokens.ExtraSmall) // 内部间距
                 .graphicsLayer { alpha = animatedAlpha }
         ) {
             DynamicUserAvatarWithLiveBadge(
@@ -625,7 +725,7 @@ fun SidebarUserItem(
                     {
                         AppText(
                             text = displayName,
-                            fontSize = MaterialTheme.typography.labelSmall.fontSize,
+                            style = MaterialTheme.typography.labelSmall,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                             color = when {
                                 isSelected -> accentColor

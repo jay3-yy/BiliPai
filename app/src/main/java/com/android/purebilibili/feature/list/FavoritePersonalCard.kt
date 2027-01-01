@@ -273,7 +273,7 @@ internal fun FavoritePersonalCard(
             {
                 AppIconButton(
                     onClick = onRemove,
-                    modifier = if (stacked) Modifier.size(32.dp) else Modifier,
+                    modifier = if (stacked) Modifier.size(44.dp) else Modifier,
                 ) {
                     if (stacked) {
                         Box(
@@ -284,7 +284,9 @@ internal fun FavoritePersonalCard(
                                 imageVector = Icons.Rounded.Close,
                                 contentDescription = stringResource(R.string.w13_remove_from_fav_folder),
                                 tint = AppContentColors.secondaryText(),
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier
+                                    .padding(end = 4.dp, bottom = 4.dp)
+                                    .size(18.dp),
                             )
                         }
                     } else {

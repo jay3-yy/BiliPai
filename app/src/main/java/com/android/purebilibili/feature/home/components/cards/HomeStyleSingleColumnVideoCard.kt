@@ -407,11 +407,15 @@ internal fun HomeStyleSingleColumnVideoCard(
             }
         },
         supportingContent = {
+            val metadataColors = resolveHomeVideoCardMetadataColors(
+                onSurfaceColor = AppContentColors.primaryText(),
+                onSurfaceVariantColor = AppContentColors.secondaryText(),
+            )
             if (replaceOwnerWithPublishTime) {
                 AppText(
                     text = publishTimeText.ifBlank { " " },
                     style = contentTypography.author,
-                    color = AppContentColors.secondaryText(),
+                    color = metadataColors.publishTimeColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.fillMaxWidth(),
@@ -422,7 +426,7 @@ internal fun HomeStyleSingleColumnVideoCard(
                         AppText(
                             text = publishTimeText + "  ",
                             style = contentTypography.author,
-                            color = AppContentColors.secondaryText(),
+                            color = metadataColors.publishTimeColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.widthIn(max = 96.dp),
@@ -458,7 +462,9 @@ internal fun HomeStyleSingleColumnVideoCard(
                             }
                         } else null,
                         nameStyle = contentTypography.author,
-                        nameColor = AppContentColors.secondaryText(),
+                        nameColor = metadataColors.upNameColor,
+                        badgeTextColor = metadataColors.upBadgeTextColor,
+                        badgeBorderColor = metadataColors.upBadgeTextColor.copy(alpha = 0.4f),
                         showUpBadge = showUpBadge,
                         spacing = 2.dp,
                         maxLines = 1,
@@ -471,7 +477,7 @@ internal fun HomeStyleSingleColumnVideoCard(
                     AppText(
                         text = "$publishTimeText  ",
                         style = contentTypography.author,
-                        color = AppContentColors.secondaryText(),
+                        color = metadataColors.publishTimeColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.widthIn(max = 96.dp),
@@ -517,9 +523,9 @@ internal fun HomeStyleSingleColumnVideoCard(
                         null
                     },
                     nameStyle = contentTypography.author,
-                    nameColor = AppContentColors.secondaryText(),
-                    badgeTextColor = AppContentColors.secondaryText().copy(alpha = 0.85f),
-                    badgeBorderColor = AppContentColors.secondaryText().copy(alpha = 0.35f),
+                    nameColor = metadataColors.upNameColor,
+                    badgeTextColor = metadataColors.upBadgeTextColor,
+                    badgeBorderColor = metadataColors.upBadgeTextColor.copy(alpha = 0.4f),
                     showUpBadge = showUpBadge,
                         spacing = 2.dp,
                     // The info column is a single horizontal-card row; keep the owner on one
@@ -533,6 +539,7 @@ internal fun HomeStyleSingleColumnVideoCard(
             HorizontalVideoStatRow(
                 playText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, video.stat.view.toLong()),
                 danmakuText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, video.stat.danmaku.toLong()),
+                contentColor = metadataColors.statColor,
             )
         },
         trailingContent = when {

@@ -1,10 +1,22 @@
 package com.android.purebilibili.feature.dynamic
 
+internal enum class DynamicTabKind {
+    FEED,
+    WATCH_LATER,
+    HISTORY,
+}
+
+internal const val DYNAMIC_TAB_ID_WATCH_LATER = "watch_later"
+internal const val DYNAMIC_TAB_ID_HISTORY = "history"
+internal const val DYNAMIC_TAB_INDEX_WATCH_LATER = 4
+internal const val DYNAMIC_TAB_INDEX_HISTORY = 5
+
 internal data class DynamicTabSpec(
     val id: String,
     val title: String,
     val logicalIndex: Int,
     @androidx.annotation.StringRes val titleRes: Int,
+    val kind: DynamicTabKind = DynamicTabKind.FEED,
 ) {
     @androidx.compose.runtime.Composable
     fun localizedTitle(): String = androidx.compose.ui.res.stringResource(titleRes)
@@ -19,10 +31,35 @@ internal val allDynamicTabSpecs: List<DynamicTabSpec> = listOf(
     DynamicTabSpec(id = "all", title = "全部", logicalIndex = 0, titleRes = com.android.purebilibili.R.string.w11_tab_all),
     DynamicTabSpec(id = "video", title = "投稿", logicalIndex = 1, titleRes = com.android.purebilibili.R.string.w11_tab_video),
     DynamicTabSpec(id = "pgc", title = "番剧", logicalIndex = 2, titleRes = com.android.purebilibili.R.string.w11_bangumi),
-    DynamicTabSpec(id = "article", title = "专栏", logicalIndex = 3, titleRes = com.android.purebilibili.R.string.w11_tab_article)
+    DynamicTabSpec(id = "article", title = "专栏", logicalIndex = 3, titleRes = com.android.purebilibili.R.string.w11_tab_article),
+    DynamicTabSpec(
+        id = DYNAMIC_TAB_ID_WATCH_LATER,
+        title = "稍后看",
+        logicalIndex = DYNAMIC_TAB_INDEX_WATCH_LATER,
+        titleRes = com.android.purebilibili.R.string.bottom_nav_watch_later,
+        kind = DynamicTabKind.WATCH_LATER,
+    ),
+    DynamicTabSpec(
+        id = DYNAMIC_TAB_ID_HISTORY,
+        title = "历史",
+        logicalIndex = DYNAMIC_TAB_INDEX_HISTORY,
+        titleRes = com.android.purebilibili.R.string.bottom_nav_history,
+        kind = DynamicTabKind.HISTORY,
+    ),
 )
 
-internal val defaultDynamicTabVisibleIds: Set<String> = allDynamicTabSpecs.map { it.id }.toSet()
+internal val defaultDynamicTabVisibleIds: Set<String> = allDynamicTabSpecs
+    .filter { it.kind == DynamicTabKind.FEED }
+    .map { it.id }
+    .toSet()
+
+internal fun resolveDynamicTabKind(logicalIndex: Int): DynamicTabKind =
+    allDynamicTabSpecs.firstOrNull { it.logicalIndex == logicalIndex }?.kind ?: DynamicTabKind.FEED
+
+internal fun shouldShowDynamicUpListForTab(logicalIndex: Int): Boolean =
+    resolveDynamicTabKind(logicalIndex) == DynamicTabKind.FEED
+
+internal fun shouldUseScrollableDynamicTabRow(tabCount: Int): Boolean = tabCount > 4
 
 internal fun resolveDynamicVisibleTabs(
     visibleTabIds: Set<String>,

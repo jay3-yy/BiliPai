@@ -891,7 +891,9 @@ internal fun DynamicUiState.latestDynamicPosts(mids: Set<Long>): Map<Long, Dynam
         }
     }
     collect(userItems)
-    collect(items)
+    if (timelinePages[timelineRequestType]?.isCachePlaceholder != true) {
+        collect(items)
+    }
     for ((type, page) in timelinePages) {
         if (type != timelineRequestType && !page.isCachePlaceholder) collect(page.items)
     }
@@ -946,17 +948,45 @@ internal fun reconcileDynamicUplistUpdateMids(
     visible.removeAll(retained)
     for ((mid, seen) in seenPosts) {
         val latest = latestPosts[mid]
-        if (latest != null && latest.isNewerThan(seen)) {
-            visible.add(mid)
-            retained.remove(mid)
-        } else {
-            // 本地已读就是权威已读：冷启动时间线未恢复或作者动态已滑出当前页时，
-            // 不能因 latest == null 重新点亮已读红点；只有本地观测到严格更新的帖子才重新亮。
-            visible.remove(mid)
+        if (latest != null) {
+            if (latest.isNewerThan(seen)) {
+                visible.add(mid)
+                retained.remove(mid)
+            } else {
+                visible.remove(mid)
+            }
         }
+        // 当 latest == null（作者新动态不在当前第一页，或冷启动尚未拿到非缓存时间线）：
+        // 若仍在 retained（未收到服务端清零确认的本地已消红点），上方 visible.removeAll(retained) 已压制；
+        // 否则信任服务端明确的 has_update == true，避免把常看 UP 的跨页新更新永久抹掉。
     }
     if (selectedUserId != null) visible.remove(selectedUserId)
     return visible to retained
+}
+
+internal fun resolveDynamicSidebarVisibleUsers(
+    users: List<SidebarUser>,
+    selfUid: Long,
+    showLiveUsers: Boolean?,
+    sortMode: com.android.purebilibili.core.store.home.DynamicUpListSortMode =
+        com.android.purebilibili.core.store.home.DynamicUpListSortMode.UPDATES_FIRST,
+): List<SidebarUser> {
+    val nonAllUsers = users.filterNot { isDynamicUpPanelAllShortcut(it.uid) }
+    val shortcutUsers = nonAllUsers.filter { isDynamicUpPanelShortcut(it.uid, selfUid) }
+    if (sortMode == com.android.purebilibili.core.store.home.DynamicUpListSortMode.UPDATES_ONLY_PRIORITY) {
+        val orderedUsers = nonAllUsers.filter { user ->
+            !isDynamicUpPanelShortcut(user.uid, selfUid) &&
+                (showLiveUsers == true || !user.isLive)
+        }
+        return shortcutUsers + orderedUsers
+    }
+    val liveUsers = nonAllUsers.filter { it.isLive && !isDynamicUpPanelShortcut(it.uid, selfUid) }
+    val restUsers = nonAllUsers.filter { !it.isLive && !isDynamicUpPanelShortcut(it.uid, selfUid) }
+    return buildList {
+        if (showLiveUsers == true) addAll(liveUsers)
+        addAll(shortcutUsers)
+        addAll(restUsers)
+    }
 }
 
 internal fun resolveDisplayedDynamicUplistUpdateMids(

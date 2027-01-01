@@ -80,9 +80,24 @@ import com.android.purebilibili.data.repository.BangumiRepository
 import com.android.purebilibili.data.repository.FavoriteCategoryItem
 import com.android.purebilibili.data.repository.FavoriteCategoryPage
 import com.android.purebilibili.data.repository.PersonalFavoriteRepository
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import com.android.purebilibili.core.ui.AppAlertDialog
+import com.android.purebilibili.core.ui.AppDialogAction
+import com.android.purebilibili.core.ui.MediaContrastPalette
+import com.android.purebilibili.core.ui.skeleton.ContentSkeletonBlock
+import com.android.purebilibili.core.ui.skeleton.rememberContentSkeletonBlockColor
+import com.android.purebilibili.core.ui.skeleton.rememberSkeletonSweepState
 import com.android.purebilibili.feature.personal.PERSONAL_LIST_POSTER_ASPECT_RATIO
 import com.android.purebilibili.feature.personal.PersonalCardCoverTopScrim
 import com.android.purebilibili.feature.personal.PersonalMediaCardFrame
+import com.android.purebilibili.feature.personal.PersonalMediaCardSkeleton
 import com.android.purebilibili.core.coroutines.AccountScopedRequests
 import com.android.purebilibili.core.store.TokenManager
 import kotlinx.coroutines.CancellationException
@@ -252,7 +267,8 @@ class FavoriteCategoryViewModel(application: Application) : AndroidViewModel(app
             if (result.isSuccess) {
                 _uiState.update { it.copy(items = it.items.filterNot { candidate -> candidate.id == item.id }.toImmutableList()) }
             } else {
-                _uiState.update { it.copy(error = result.exceptionOrNull()?.message ?: localizedString(R.string.w13_remove_failed, "移除失败")) }
+                val message = result.exceptionOrNull()?.message ?: localizedString(R.string.w13_remove_failed, "移除失败")
+                _messages.tryEmit(message)
             }
         }
     }
@@ -264,26 +280,44 @@ class FavoriteCategoryViewModel(application: Application) : AndroidViewModel(app
         val identity = accountRequests.identity
         accountRequests.launch {
             val selected = state.items.filter { it.id in state.selectedIds }
-            val failures = selected.map { item ->
+            val succeededIds = mutableSetOf<Long>()
+            for (item in selected) {
                 ensureActive()
                 if (!accountRequests.isCurrent(identity)) return@launch
-                when (item.section) {
+                val res = when (item.section) {
                     FavoriteSection.BANGUMI, FavoriteSection.CINEMA ->
                         BangumiRepository.unfollowBangumi(item.id).map { Unit }
                     else -> PersonalFavoriteRepository.remove(item, state.publishedNotes)
                 }
-            }.count { it.isFailure }
+                if (res.isSuccess) succeededIds.add(item.id)
+            }
             ensureActive()
             if (!accountRequests.isCurrent(identity) || generation != loadGeneration) return@launch
+            val failures = selected.size - succeededIds.size
             if (failures == 0) {
                 _uiState.update {
                     it.copy(
-                        items = it.items.filterNot { item -> item.id in state.selectedIds }.toImmutableList(),
+                        items = it.items.filterNot { item -> item.id in succeededIds }.toImmutableList(),
                         selectedIds = persistentSetOf(),
                     )
                 }
             } else {
-                _uiState.update { it.copy(error = localizedString(R.string.w13_partial_remove_failed_fmt, "部分内容移除失败：${selected.size - failures}/${selected.size}", selected.size - failures, selected.size)) }
+                if (succeededIds.isNotEmpty()) {
+                    _uiState.update {
+                        it.copy(
+                            items = it.items.filterNot { item -> item.id in succeededIds }.toImmutableList(),
+                            selectedIds = (it.selectedIds - succeededIds).toImmutableSet(),
+                        )
+                    }
+                }
+                _messages.tryEmit(
+                    localizedString(
+                        R.string.w13_partial_remove_failed_fmt,
+                        "部分内容移除失败：${succeededIds.size}/${selected.size}",
+                        succeededIds.size,
+                        selected.size,
+                    )
+                )
             }
         }
     }
@@ -607,22 +641,49 @@ private fun FavoriteCategoryContent(
             }.toImmutableList()
         }
     }
+    var pendingRemoveItem by remember(state.section) { mutableStateOf<FavoriteCategoryItem?>(null) }
+    var showBatchRemoveConfirm by remember(state.section) { mutableStateOf(false) }
+
+    LaunchedEffect(
+        pageActive,
+        query,
+        state.items.size,
+        visibleItems.size,
+        state.hasMore,
+        state.isLoading,
+        state.isLoadingMore,
+        state.isRefreshing,
+        state.error,
+    ) {
+        if (
+            pageActive &&
+            query.isNotBlank() &&
+            visibleItems.isEmpty() &&
+            state.hasMore &&
+            !state.isLoading &&
+            !state.isLoadingMore &&
+            !state.isRefreshing &&
+            state.error == null
+        ) {
+            onLoadMore()
+        }
+    }
+
     val headerInset = contentPadding.calculateTopPadding()
     Box(modifier = Modifier.fillMaxSize()) {
         AdaptivePullToRefreshBox(
             isRefreshing = state.isRefreshing,
             onRefresh = onRefreshPgc,
-            enabled = pageActive && state.isPgc && !state.isUpdatingPgc,
+            enabled = pageActive && !state.isUpdatingPgc,
             indicatorTopInset = headerInset,
             modifier = Modifier.fillMaxSize(),
         ) {
             when {
-                (state.isLoading || state.isLoadingMore) && state.items.isEmpty() -> Box(
-                    Modifier.fillMaxSize().padding(top = headerInset),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    AppText(stringResource(R.string.w13_loading), color = AppContentColors.secondaryText())
-                }
+                (state.isLoading || state.isLoadingMore) && state.items.isEmpty() -> FavoriteCategoryLoadingSkeleton(
+                    section = state.section,
+                    topPadding = headerInset,
+                    bottomPadding = contentPadding.calculateBottomPadding(),
+                )
                 state.error != null && state.items.isEmpty() -> Column(
                     Modifier.fillMaxSize().padding(top = headerInset),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -650,7 +711,7 @@ private fun FavoriteCategoryContent(
                     pageActive = pageActive,
                     onLoadMore = onLoadMore,
                     onToggleSelection = onToggleSelection,
-                    onRemove = onRemove,
+                    onRemove = { item -> pendingRemoveItem = item },
                     onUpdatePgcStatus = onUpdatePgcStatus,
                     onBangumiClick = onBangumiClick,
                     onArticleClick = onArticleClick,
@@ -686,8 +747,11 @@ private fun FavoriteCategoryContent(
                         }
                     }
                 } else {
-                    AppTextButton(onClick = onRemoveSelected) {
-                        AppText(stringResource(R.string.w13_delete_count_fmt, state.selectedIds.size))
+                    AppTextButton(onClick = { showBatchRemoveConfirm = true }) {
+                        AppText(
+                            stringResource(R.string.w13_delete_count_fmt, state.selectedIds.size),
+                            color = AppContentColors.error(),
+                        )
                     }
                 }
                 AppTextButton(onClick = onClearSelection, enabled = !state.isUpdatingPgc) { AppText(stringResource(R.string.w13_cancel_selection)) }
@@ -700,6 +764,138 @@ private fun FavoriteCategoryContent(
                     bottom = contentPadding.calculateBottomPadding() + if (state.isSelecting) 80.dp else 0.dp,
                 ),
             )
+        }
+    }
+
+    pendingRemoveItem?.let { target ->
+        val confirmMessage = when (target.section) {
+            FavoriteSection.BANGUMI -> stringResource(R.string.w13_fav_cat_unfollow_anime_fmt, target.title)
+            FavoriteSection.CINEMA -> stringResource(R.string.w13_fav_cat_unfollow_show_fmt, target.title)
+            else -> stringResource(R.string.w13_fav_cat_remove_single_fmt, target.title)
+        }
+        AppAlertDialog(
+            onDismissRequest = { pendingRemoveItem = null },
+            title = { AppText(stringResource(R.string.w13_fav_cat_remove_title)) },
+            text = { AppText(confirmMessage) },
+            confirmButton = {
+                AppDialogAction(
+                    onClick = {
+                        pendingRemoveItem = null
+                        onRemove(target)
+                    },
+                ) {
+                    AppText(stringResource(R.string.w13_remove))
+                }
+            },
+            dismissButton = {
+                AppDialogAction(onClick = { pendingRemoveItem = null }) {
+                    AppText(stringResource(R.string.w13_cancel))
+                }
+            },
+        )
+    }
+
+    if (showBatchRemoveConfirm && state.selectedIds.isNotEmpty()) {
+        AppAlertDialog(
+            onDismissRequest = { showBatchRemoveConfirm = false },
+            title = { AppText(stringResource(R.string.w13_fav_cat_remove_title)) },
+            text = { AppText(stringResource(R.string.w13_fav_cat_remove_batch_fmt, state.selectedIds.size)) },
+            confirmButton = {
+                AppDialogAction(
+                    onClick = {
+                        showBatchRemoveConfirm = false
+                        onRemoveSelected()
+                    },
+                ) {
+                    AppText(stringResource(R.string.w13_remove))
+                }
+            },
+            dismissButton = {
+                AppDialogAction(onClick = { showBatchRemoveConfirm = false }) {
+                    AppText(stringResource(R.string.w13_cancel))
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun FavoriteCategoryLoadingSkeleton(
+    section: FavoriteSection,
+    topPadding: Dp,
+    bottomPadding: Dp,
+) {
+    val animationGate = com.android.purebilibili.core.ui.rememberDecorativeAnimationGate(
+        respectComponentMotion = false,
+    )
+    val blockColor = rememberContentSkeletonBlockColor(
+        rememberSkeletonSweepState(animated = animationGate.active),
+    )
+    val isPgc = section == FavoriteSection.BANGUMI || section == FavoriteSection.CINEMA
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .then(animationGate.modifier),
+    ) {
+        val columns = resolveFavoriteCategoryColumnCount(section, maxWidth.value)
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(columns),
+            contentPadding = PaddingValues(
+                start = AppSpacingTokens.Medium,
+                end = AppSpacingTokens.Medium,
+                top = topPadding + AppSpacingTokens.Small,
+                bottom = bottomPadding + AppSpacingTokens.Medium,
+            ),
+            horizontalArrangement = Arrangement.spacedBy(AppSpacingTokens.Medium),
+            verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.Medium),
+            userScrollEnabled = false,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            items(
+                count = columns * 4,
+                key = { index -> "favorite_category_skeleton_${section.name}_$index" },
+                contentType = { "favorite_category_skeleton" },
+            ) {
+                if (isPgc) {
+                    AppSurface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = AppShapes.container(ContainerLevel.Card),
+                        color = AppSurfaceTokens.cardContainer(),
+                    ) {
+                        Column {
+                            ContentSkeletonBlock(
+                                color = blockColor,
+                                shape = AppShapes.mediaCover(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .aspectRatio(PERSONAL_LIST_POSTER_ASPECT_RATIO),
+                            )
+                            Column(
+                                modifier = Modifier.padding(
+                                    horizontal = AppSpacingTokens.Small + AppSpacingTokens.Micro,
+                                    vertical = AppSpacingTokens.Small,
+                                ),
+                                verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.ExtraSmall),
+                            ) {
+                                ContentSkeletonBlock(
+                                    color = blockColor,
+                                    modifier = Modifier.fillMaxWidth(0.86f).height(14.dp),
+                                )
+                                ContentSkeletonBlock(
+                                    color = blockColor,
+                                    modifier = Modifier.fillMaxWidth(0.55f).height(12.dp),
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    PersonalMediaCardSkeleton(
+                        blockColor = blockColor,
+                        stacked = false,
+                        horizontalCoverMaxWidthDp = com.android.purebilibili.feature.home.components.cards.WIDE_LIST_COVER_MAX_WIDTH_DP,
+                    )
+                }
+            }
         }
     }
 }
@@ -960,15 +1156,31 @@ private fun FavoritePgcCard(
                 if (!batchMode) {
                     var expanded by remember { mutableStateOf(false) }
                     AppGlassMenuAnchor(
-                        modifier = Modifier.align(Alignment.TopEnd),
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(AppSpacingTokens.ExtraSmall),
                         onOpen = { expanded = true },
                         enabled = !updating,
                     ) {
-                        AppIconButton(onClick = { expanded = true }, enabled = !updating) {
-                            AppIcon(
-                                rememberAppMoreIcon(),
-                                contentDescription = stringResource(if (item.section == FavoriteSection.CINEMA) R.string.w13_follow_show_status else R.string.w13_follow_anime_status),
-                            )
+                        AppIconButton(
+                            onClick = { expanded = true },
+                            enabled = !updating,
+                            modifier = Modifier.size(44.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .clip(CircleShape)
+                                    .background(MediaContrastPalette.Scrim.copy(alpha = 0.46f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                AppIcon(
+                                    rememberAppMoreIcon(),
+                                    contentDescription = stringResource(if (item.section == FavoriteSection.CINEMA) R.string.w13_follow_show_status else R.string.w13_follow_anime_status),
+                                    tint = MediaContrastPalette.Foreground,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
                         }
                         AppDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                             FavoritePgcStatus.entries.asReversed().forEach { status ->

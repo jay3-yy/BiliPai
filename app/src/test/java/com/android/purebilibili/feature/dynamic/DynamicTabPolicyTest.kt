@@ -103,4 +103,26 @@ class DynamicTabPolicyTest {
         )
         assertEquals(null, visibleTabs.getOrNull(3))
     }
+
+    @Test
+    fun `watch later and history tabs are opt-in and can replace or extend feed tabs`() {
+        assertFalse(DYNAMIC_TAB_ID_WATCH_LATER in defaultDynamicTabVisibleIds)
+        assertFalse(DYNAMIC_TAB_ID_HISTORY in defaultDynamicTabVisibleIds)
+
+        val swapped = resolveDynamicVisibleTabs(
+            visibleTabIds = setOf("all", "pgc", DYNAMIC_TAB_ID_WATCH_LATER, DYNAMIC_TAB_ID_HISTORY),
+            tabOrder = listOf("all", DYNAMIC_TAB_ID_WATCH_LATER, DYNAMIC_TAB_ID_HISTORY, "pgc"),
+        )
+        assertEquals(
+            listOf("all", DYNAMIC_TAB_ID_WATCH_LATER, DYNAMIC_TAB_ID_HISTORY, "pgc"),
+            swapped.map { it.id },
+        )
+        assertEquals(DynamicTabKind.WATCH_LATER, resolveDynamicTabKind(DYNAMIC_TAB_INDEX_WATCH_LATER))
+        assertEquals(DynamicTabKind.HISTORY, resolveDynamicTabKind(DYNAMIC_TAB_INDEX_HISTORY))
+        assertTrue(shouldShowDynamicUpListForTab(0))
+        assertFalse(shouldShowDynamicUpListForTab(DYNAMIC_TAB_INDEX_WATCH_LATER))
+        assertFalse(shouldShowDynamicUpListForTab(DYNAMIC_TAB_INDEX_HISTORY))
+        assertFalse(shouldUseScrollableDynamicTabRow(4))
+        assertTrue(shouldUseScrollableDynamicTabRow(5))
+    }
 }

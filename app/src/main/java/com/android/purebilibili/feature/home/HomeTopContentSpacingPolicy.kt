@@ -42,6 +42,23 @@ internal fun resolveHomeTopSearchScrollDistance(
 }
 
 /**
+ * 首页顶栏可滚动收起的总距离。
+ * 当顶部搜索栏已迁移到底栏（searchCollapseDistancePx == 0）但仍允许收起顶部标签时，
+ * 使用标签行高度作为收起行程，确保「全部收起 / 仅收起标签 / 仅回顶显示」仍能驱动标签收起。
+ */
+internal fun resolveHomeHeaderAutoCollapseDistancePx(
+    isAnyHeaderCollapseEnabled: Boolean,
+    collapseTabsOnScroll: Boolean,
+    searchCollapseDistancePx: Float,
+    tabRowHeightPx: Float,
+): Float = when {
+    !isAnyHeaderCollapseEnabled -> 0f
+    searchCollapseDistancePx > 0f -> searchCollapseDistancePx
+    collapseTabsOnScroll && tabRowHeightPx > 0f -> tabRowHeightPx
+    else -> 0f
+}
+
+/**
  * 顶 Tab 与首个内容的紧凑收紧量。
  *
  * 顶部 Dock 的槽位沿用底栏 Dock 的 64dp 壳高,而 MD3 非玻璃下的可见下划线行明显矮于

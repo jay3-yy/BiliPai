@@ -272,6 +272,7 @@ private data class VideoCardScreenMetrics(
 
 internal data class HomeVideoCardMetadataColors(
     val upNameColor: Color,
+    val statColor: Color,
     val upMetaColor: Color,
     val upBadgeTextColor: Color,
     val upBadgeBackgroundColor: Color,
@@ -283,12 +284,13 @@ internal fun resolveHomeVideoCardMetadataColors(
     onSurfaceVariantColor: Color,
 ): HomeVideoCardMetadataColors {
     return HomeVideoCardMetadataColors(
-        // 作者信息降为次级语义色，让标题保持卡片内的第一视觉层级。
-        upNameColor = onSurfaceVariantColor,
-        upMetaColor = onSurfaceColor.copy(alpha = 0.82f),
-        upBadgeTextColor = onSurfaceColor.copy(alpha = 0.68f),
-        upBadgeBackgroundColor = onSurfaceColor.copy(alpha = 0.10f),
-        publishTimeColor = onSurfaceColor.copy(alpha = 0.72f)
+        // 作者、播放量与发布时间统一降为柔和次级对比度，确保标题稳居卡片第一视觉层级。
+        upNameColor = onSurfaceVariantColor.copy(alpha = 0.78f),
+        statColor = onSurfaceVariantColor.copy(alpha = 0.74f),
+        upMetaColor = onSurfaceVariantColor.copy(alpha = 0.74f),
+        upBadgeTextColor = onSurfaceVariantColor.copy(alpha = 0.72f),
+        upBadgeBackgroundColor = onSurfaceColor.copy(alpha = 0.08f),
+        publishTimeColor = onSurfaceVariantColor.copy(alpha = 0.68f)
     )
 }
 
@@ -471,8 +473,8 @@ internal fun VideoCardDurationPublishRow(
         if (durationText.isNotBlank()) {
             AppText(
                 text = durationText,
-                color = AppContentColors.secondaryText(),
-                style = contentTypography.statistic.copy(fontWeight = FontWeight.Medium),
+                color = publishTimeColor,
+                style = contentTypography.statistic,
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Visible
@@ -491,14 +493,14 @@ private fun VideoCardPublishTime(
     val contentTypography = feedContentTypography()
     if (emphasized) {
         AppSurface(
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
             shape = AppShapes.container(ContainerLevel.Pill),
             modifier = modifier
         ) {
             AppText(
                 text = text,
-                style = contentTypography.statistic.copy(fontWeight = FontWeight.Medium),
-                color = color.copy(alpha = 0.92f),
+                style = contentTypography.statistic,
+                color = color,
                 softWrap = true,
                 overflow = TextOverflow.Visible,
                 modifier = Modifier.padding(horizontal = AppSpacingTokens.Small, vertical = AppSpacingTokens.ExtraSmall - AppSpacingTokens.Micro / 2)
@@ -1612,7 +1614,7 @@ private fun rememberVideoCardSurfaceTints(
         lerp(primaryText, frostedForeground, 0.24f).copy(alpha = 1f)
     } else primaryText
     val defaultOnSurfaceVariant = if (wallpaperColorBounds != null) {
-        lerp(secondaryText, frostedForeground, 0.55f).copy(alpha = 1f)
+        lerp(secondaryText, frostedForeground, 0.34f).copy(alpha = 1f)
     } else secondaryText
     val infoBaseContainerColor = AppSurfaceTokens.videoCardContainer(glassEnabled = useCardEffectSurface)
     if (coverPlate != null) {
@@ -3170,6 +3172,7 @@ private fun VideoCardMetadata(
                 HorizontalVideoStatRow(
                     playText = primaryStatText,
                     danmakuText = secondaryStatText.orEmpty(),
+                    contentColor = metadataColors.statColor,
                     modifier = Modifier
                         .fillMaxWidth()
                         .semantics(mergeDescendants = true) {},
@@ -3188,12 +3191,12 @@ private fun VideoCardMetadata(
                             imageVector = videoOnlineCountIcon(),
                             contentDescription = null,
                             modifier = Modifier.size(AppSpacingTokens.Medium),
-                            tint = adaptiveContentColors.subtitleColor
+                            tint = metadataColors.statColor
                         )
                         AppText(
                             text = onlineCount.ifEmpty { "—" },
-                            color = adaptiveContentColors.subtitleColor,
-                            style = contentTypography.statistic.copy(fontWeight = FontWeight.Medium),
+                            color = metadataColors.statColor,
+                            style = contentTypography.statistic,
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Clip

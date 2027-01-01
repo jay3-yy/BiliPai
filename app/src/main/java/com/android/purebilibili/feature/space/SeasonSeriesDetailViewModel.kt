@@ -451,16 +451,24 @@ class SeasonSeriesDetailViewModel(application: Application) : BaseListViewModel(
     private val _transferFolders = MutableStateFlow<List<FavFolder>>(emptyList())
     val transferFolders = _transferFolders.asStateFlow()
 
+    private val _isLoadingTransferFolders = MutableStateFlow(false)
+    val isLoadingTransferFolders = _isLoadingTransferFolders.asStateFlow()
+
     private val _isManagingState = MutableStateFlow(false)
     val isManagingState = _isManagingState.asStateFlow()
 
     /** 加载复制/移动的目标收藏夹列表（排除当前收藏夹）。 */
     fun loadTransferFolders() {
-        if (!canCopyFavoriteResources) return
+        if (!canCopyFavoriteResources || _isLoadingTransferFolders.value) return
+        _isLoadingTransferFolders.value = true
         accountRequests.launch {
-            val accountMid = TokenManager.midCache?.takeIf { it > 0L } ?: return@launch
-            val folders = FavoriteRepository.getFavFolders(accountMid).getOrNull().orEmpty()
-            _transferFolders.value = folders.filter { it.id != id }
+            try {
+                val accountMid = TokenManager.midCache?.takeIf { it > 0L } ?: return@launch
+                val folders = FavoriteRepository.getFavFolders(accountMid).getOrNull().orEmpty()
+                _transferFolders.value = folders.filter { it.id != id }
+            } finally {
+                _isLoadingTransferFolders.value = false
+            }
         }
     }
 

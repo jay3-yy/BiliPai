@@ -288,6 +288,7 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
     private var sortAnchorUpdateMids: Set<Long> = emptySet()
     private var lastServerUplistUpdates: Map<Long, Boolean> = emptyMap()
     private var dismissedUplistUpdateMids: Set<Long> = emptySet()
+    private var pendingAckDismissedMids: Set<Long> = emptySet()
     private val seenUplistPosts = mutableMapOf<Long, DynamicPostMark>()
     private var uplistUpdatesJob: Job? = null
     private var upListSortMode: com.android.purebilibili.core.store.home.DynamicUpListSortMode =
@@ -418,6 +419,7 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
                 sortAnchorUpdateMids = emptySet()
                 lastServerUplistUpdates = emptyMap()
                 dismissedUplistUpdateMids = emptySet()
+                pendingAckDismissedMids = emptySet()
                 seenUplistPosts.clear()
                 uplistUpdatesJob = null
                 returnUpdateCheckJob?.cancel()
@@ -633,6 +635,11 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
         // 已读标记按账号持久化，重启后据此压掉服务端仍未同步清除的红点。
         seenUplistPosts.clear()
         seenUplistPosts.putAll(decodeDynamicUplistSeenPosts(userPrefs.getStringSet(KEY_UPLIST_SEEN_POSTS, null)))
+        pendingAckDismissedMids = userPrefs.getStringSet(KEY_UPLIST_PENDING_DISMISSED, emptySet()).orEmpty()
+            .mapNotNull { it.toLongOrNull() }
+            .filter { it > 0L }
+            .toSet()
+        dismissedUplistUpdateMids = pendingAckDismissedMids
 
         // 加载显示模式
         val modeName = userPrefs.getString(KEY_DISPLAY_MODE, DynamicDisplayMode.SIDEBAR.name)
@@ -1284,14 +1291,18 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
             savedTab = tab,
             tabCount = DYNAMIC_TOP_TAB_COUNT
         )
-        requestCompleteFollowingsLoad()
+        val isFeedTab = resolveDynamicTabKind(resolvedTab) == DynamicTabKind.FEED
+        if (isFeedTab) {
+            requestCompleteFollowingsLoad()
+        }
         if (_selectedTab.value == resolvedTab) return
         _selectedTab.value = resolvedTab
-        val requestType = resolveDynamicFeedRequestType(resolvedTab)
-        _uiState.update { it.selectTimelinePage(requestType) }
         userPrefs.edit()
             .putInt(KEY_SELECTED_TAB, resolvedTab)
             .apply()
+        if (!isFeedTab) return
+        val requestType = resolveDynamicFeedRequestType(resolvedTab)
+        _uiState.update { it.selectTimelinePage(requestType) }
         // 作者选择在全部、投稿和专栏之间保留，番剧只读取公共分类时间线。
         if (!shouldUseSelectedUserDynamicFeed(resolvedTab, _selectedUserId.value)) {
             loadDynamicFeed(refresh = true, requestType = requestType)
@@ -1438,6 +1449,7 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
                         timelinePagingPages[requestType] = pages
                     }
                     if (hasNewPages && requestType == "all") {
+                        reconcileUplistUpdatesFromCurrentTimeline()
                         saveDynamicCache(_uiState.value.timelinePage(requestType).items)
                         rebuildFollowedUsers()
                     }
@@ -1456,6 +1468,7 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun refresh(selectedTab: Int = _selectedTab.value) {
+        if (resolveDynamicTabKind(selectedTab) != DynamicTabKind.FEED) return
         val requestType = resolveDynamicFeedRequestType(selectedTab)
         val refreshUserId = resolveDynamicRefreshUserId(
             selectedTab = selectedTab,
@@ -1498,6 +1511,11 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
                     ?: upUpdateRedDotVisibleState.first { it != null }
                     ?: true
                 dismissedUplistUpdateMids = retainedDismissed
+                val nextPendingAck = pendingAckDismissedMids.intersect(retainedDismissed)
+                if (nextPendingAck != pendingAckDismissedMids) {
+                    pendingAckDismissedMids = nextPendingAck
+                    persistPendingAckDismissedMids()
+                }
                 visibleUplistUpdateMids = visibleMids
                 sortAnchorUpdateMids = visibleMids
                 _uiState.update {
@@ -1514,6 +1532,38 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
             } catch (_: Exception) {
                 // 红点为尽力而为，失败静默
             }
+        }
+    }
+
+    private fun reconcileUplistUpdatesFromCurrentTimeline() {
+        if (lastServerUplistUpdates.isEmpty() && seenUplistPosts.isEmpty()) return
+        val (visibleMids, retainedDismissed) = reconcileDynamicUplistUpdateMids(
+            serverUpdates = lastServerUplistUpdates,
+            dismissedMids = dismissedUplistUpdateMids,
+            seenPosts = seenUplistPosts,
+            latestPosts = _uiState.value.latestDynamicPosts(seenUplistPosts.keys),
+            selectedUserId = _selectedUserId.value,
+        )
+        dismissedUplistUpdateMids = retainedDismissed
+        val nextPendingAck = pendingAckDismissedMids.intersect(retainedDismissed)
+        if (nextPendingAck != pendingAckDismissedMids) {
+            pendingAckDismissedMids = nextPendingAck
+            persistPendingAckDismissedMids()
+        }
+        visibleUplistUpdateMids = visibleMids
+        sortAnchorUpdateMids = if (upListRedDotSink) {
+            visibleMids
+        } else {
+            sortAnchorUpdateMids + visibleMids
+        }
+        val redDotVisible = upUpdateRedDotVisibleState.value ?: true
+        val displayedMids = resolveDisplayedDynamicUplistUpdateMids(
+            updateMids = visibleMids,
+            redDotVisible = redDotVisible,
+        ).toImmutableSet()
+        _uiState.update { state ->
+            if (state.uplistUpdateMids == displayedMids) state
+            else state.copy(uplistUpdateMids = displayedMids)
         }
     }
 
@@ -1556,6 +1606,10 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
         if (mid <= 0L) return
         val shouldAckServer = mid in visibleUplistUpdateMids || lastServerUplistUpdates[mid] == true
         dismissedUplistUpdateMids = dismissedUplistUpdateMids + mid
+        if (shouldAckServer && mid !in pendingAckDismissedMids) {
+            pendingAckDismissedMids = pendingAckDismissedMids + mid
+            persistPendingAckDismissedMids()
+        }
         val latest = _uiState.value.latestDynamicPosts(setOf(mid))[mid]
         val seen = seenUplistPosts[mid]
         if (latest != null && (seen == null || latest.isNewerThan(seen))) {
@@ -1565,13 +1619,20 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
         visibleUplistUpdateMids = visibleUplistUpdateMids - mid
         if (shouldAckServer && !TokenManager.csrfCache.isNullOrEmpty()) {
             lastServerUplistUpdates = lastServerUplistUpdates + (mid to false)
+            val requestAccount = activeAccountIdentity
             launchAccount {
                 try {
-                    NetworkModule.dynamicApi.ackDynamicAuthorUpdate(hostMid = mid)
+                    val ackResponse = NetworkModule.dynamicApi.ackDynamicAuthorUpdate(hostMid = mid)
+                    if (ackResponse.code == 0 && requestAccount == activeAccountIdentity) {
+                        if (mid in pendingAckDismissedMids) {
+                            pendingAckDismissedMids = pendingAckDismissedMids - mid
+                            persistPendingAckDismissedMids()
+                        }
+                    }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
-                    // 服务端已读回执为尽力而为，本地 seenUplistPosts 兜底防复活
+                    // 服务端已读回执为尽力而为，本地 pendingAckDismissedMids / seenUplistPosts 兜底防复活
                 }
             }
         }
@@ -1593,6 +1654,15 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
     private fun persistUplistSeenPosts() {
         userPrefs.edit()
             .putStringSet(KEY_UPLIST_SEEN_POSTS, encodeDynamicUplistSeenPosts(seenUplistPosts))
+            .apply()
+    }
+
+    private fun persistPendingAckDismissedMids() {
+        userPrefs.edit()
+            .putStringSet(
+                KEY_UPLIST_PENDING_DISMISSED,
+                pendingAckDismissedMids.map { it.toString() }.toSet(),
+            )
             .apply()
     }
 
@@ -4111,9 +4181,10 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
         private const val KEY_PINNED_USERS = "dynamic_pinned_users"
         private const val KEY_HIDDEN_USERS = "dynamic_hidden_users"
         private const val KEY_UPLIST_SEEN_POSTS = "dynamic_uplist_seen_posts"
+        private const val KEY_UPLIST_PENDING_DISMISSED = "dynamic_uplist_pending_dismissed"
         private const val KEY_DISPLAY_MODE = "dynamic_display_mode"
         private const val KEY_SELECTED_TAB = "dynamic_selected_tab"
-        private const val DYNAMIC_TOP_TAB_COUNT = 4
+        private const val DYNAMIC_TOP_TAB_COUNT = 6
         private const val MAX_CACHE_ITEMS = 100
         private const val MAX_NOT_INTERESTED_DYNAMIC_IDS = 500
     }

@@ -152,16 +152,13 @@ internal fun rememberHomeHeaderScrollConnection(
                 }
                 currentOnTabsCollapsedChanged.value(
                     configuration.collapseTabs && !revealLocked &&
-                        headerOffsetProvider() < -0.5f
+                        scrollUpdate.headerOffsetPx < -0.5f
                 )
                 scrollUpdate.globalScrollOffset?.let { globalScrollOffset.floatValue = it }
                 when (scrollUpdate.bottomBarVisibilityIntent) {
                     BottomBarVisibilityIntent.SHOW -> currentOnBottomBarVisibleChanged.value(true)
                     BottomBarVisibilityIntent.HIDE -> currentOnBottomBarVisibleChanged.value(false)
                     null -> Unit
-                }
-                if (headerOffsetProvider() >= -0.5f) {
-                    currentOnTabsCollapsedChanged.value(false)
                 }
                 // 浏览时只观察列表；贴顶下拉先展开顶栏，剩余位移由刷新容器处理。
                 return Offset(0f, revealConsumedY)

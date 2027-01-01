@@ -219,7 +219,7 @@ class VideoCardScrollLiteVisualPolicyTest {
     }
 
     @Test
-    fun `home video metadata keeps creator secondary to title`() {
+    fun `home video metadata keeps creator and stats softer than title`() {
         val onSurface = Color(0xFF1D1B20)
         val onSurfaceVariant = Color(0xFF49454F)
         val colors = resolveHomeVideoCardMetadataColors(
@@ -227,11 +227,36 @@ class VideoCardScrollLiteVisualPolicyTest {
             onSurfaceVariantColor = onSurfaceVariant,
         )
 
-        assertEquals(onSurfaceVariant, colors.upNameColor)
-        assertEquals(onSurface.copy(alpha = 0.82f), colors.upMetaColor)
-        assertEquals(onSurface.copy(alpha = 0.68f), colors.upBadgeTextColor)
-        assertEquals(onSurface.copy(alpha = 0.10f), colors.upBadgeBackgroundColor)
-        assertEquals(onSurface.copy(alpha = 0.72f), colors.publishTimeColor)
+        assertEquals(onSurfaceVariant.copy(alpha = 0.78f), colors.upNameColor)
+        assertEquals(onSurfaceVariant.copy(alpha = 0.74f), colors.statColor)
+        assertEquals(onSurfaceVariant.copy(alpha = 0.74f), colors.upMetaColor)
+        assertEquals(onSurfaceVariant.copy(alpha = 0.72f), colors.upBadgeTextColor)
+        assertEquals(onSurface.copy(alpha = 0.08f), colors.upBadgeBackgroundColor)
+        assertEquals(onSurfaceVariant.copy(alpha = 0.68f), colors.publishTimeColor)
+    }
+
+    @Test
+    fun `feed content roles weight title heavier than author and stats`() {
+        val titleBase = androidx.compose.ui.text.TextStyle(
+            fontSize = androidx.compose.ui.unit.TextUnit(14f, androidx.compose.ui.unit.TextUnitType.Sp),
+            fontWeight = androidx.compose.ui.text.font.FontWeight.Normal,
+        )
+        val labelBase = androidx.compose.ui.text.TextStyle(
+            fontSize = androidx.compose.ui.unit.TextUnit(12f, androidx.compose.ui.unit.TextUnitType.Sp),
+            fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+        )
+        val compactTitle = com.android.purebilibili.core.ui.FeedContentTextRoles.titleCompact(titleBase)
+        val standardTitle = com.android.purebilibili.core.ui.FeedContentTextRoles.titleStandard(titleBase)
+        val prominentTitle = com.android.purebilibili.core.ui.FeedContentTextRoles.titleProminent(titleBase)
+        val author = com.android.purebilibili.core.ui.FeedContentTextRoles.author(labelBase)
+        val statistic = com.android.purebilibili.core.ui.FeedContentTextRoles.statistic(labelBase)
+
+        assertTrue(requireNotNull(compactTitle.fontWeight) > requireNotNull(author.fontWeight))
+        assertTrue(requireNotNull(compactTitle.fontWeight) > requireNotNull(statistic.fontWeight))
+        assertTrue(requireNotNull(standardTitle.fontWeight) > requireNotNull(author.fontWeight))
+        assertTrue(requireNotNull(prominentTitle.fontWeight) > requireNotNull(compactTitle.fontWeight))
+        assertEquals(androidx.compose.ui.text.font.FontWeight.Normal, author.fontWeight)
+        assertEquals(androidx.compose.ui.text.font.FontWeight.Normal, statistic.fontWeight)
     }
 
     @Test

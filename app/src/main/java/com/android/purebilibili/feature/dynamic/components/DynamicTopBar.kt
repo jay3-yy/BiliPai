@@ -126,6 +126,9 @@ fun DynamicTopBarWithTabs(
     onFilterClick: (() -> Unit)? = null,
     isFilterActive: Boolean = false,
     onUpdateWindowClick: (() -> Unit)? = null,
+    showDynamicMoreActions: Boolean = true,
+    onOpenFullCollectionClick: (() -> Unit)? = null,
+    openFullCollectionLabel: String? = null,
 ) {
     val density = LocalDensity.current
     val statusBarHeight = WindowInsets.statusBars
@@ -187,6 +190,7 @@ fun DynamicTopBarWithTabs(
             val tabOptions = remember(tabs) {
                 tabs.mapIndexed { index, label -> AppSegmentOption(index, label) }
             }
+            val scrollableTabs = com.android.purebilibili.feature.dynamic.shouldUseScrollableDynamicTabRow(tabs.size)
             AppThemeAdaptiveTabRow(
                 // Glass indicator fills the measured slot; native geometry keeps its defaults.
                 liquidGlassAdaptIndicatorToLabel = !com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled,
@@ -195,11 +199,12 @@ fun DynamicTopBarWithTabs(
                 selectedValue = selectedTab,
                 onSelectionChange = onTabSelected,
                 modifier = Modifier.weight(1f).height(tabHeight),
-                // Fixed slots: only the page or indicator changes selection; the rail
-                // itself never scrolls. Keep the same interaction across all materials.
-                scrollable = false,
-                forceEqualWidth = true,
-                liquidGlassLabelHorizontalPadding = if (liquidGlassEnabled) 20.dp else null,
+                // 4 栏及以内保持固定等宽；超过 4 栏（开启稍后看/历史）启用可滚动避免窄屏裁切。
+                scrollable = scrollableTabs,
+                forceEqualWidth = !scrollableTabs,
+                liquidGlassLabelHorizontalPadding = if (liquidGlassEnabled) {
+                    if (scrollableTabs) 14.dp else 20.dp
+                } else null,
                 compactMiuixWhenTwoOptions = false,
                 height = tabHeight,
                 indicatorHeight = tabHeight - 8.dp,
@@ -336,6 +341,18 @@ fun DynamicTopBarWithTabs(
                                 }
                             }
                         }
+                        if (onOpenFullCollectionClick != null && !openFullCollectionLabel.isNullOrBlank()) {
+                            com.android.purebilibili.core.ui.components.AppTextButton(
+                                onClick = onOpenFullCollectionClick,
+                            ) {
+                                com.android.purebilibili.core.ui.components.AppText(
+                                    text = openFullCollectionLabel,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = AppContentColors.accent(),
+                                )
+                            }
+                        }
+                        if (showDynamicMoreActions) {
                         // 玻璃菜单直接显示位置选项，单层面板沿用更多按钮的锚点；
                         // 关闭玻璃时保留原生菜单原有的分级结构。
                         val positionActions = DynamicDisplayMode.entries.map { mode ->
@@ -356,6 +373,7 @@ fun DynamicTopBarWithTabs(
                                 imageVector = Icons.Outlined.MoreHoriz,
                                 contentDescription = stringResource(R.string.w11_more_dyn_actions),
                             )
+                        }
                         }
                     }
             }

@@ -65,11 +65,14 @@ import com.android.purebilibili.core.ui.ContainerLevel
 import com.android.purebilibili.core.ui.components.AppAdaptiveSplitLayout
 import com.android.purebilibili.core.ui.components.AppEmptyState
 import com.android.purebilibili.core.ui.components.AppIcon
+import com.android.purebilibili.core.ui.components.AppIconButton
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
 import com.android.purebilibili.core.ui.rememberAppBookmarkIcon
 import com.android.purebilibili.core.ui.rememberAppChevronForwardIcon
 import com.android.purebilibili.core.ui.rememberAppFolderIcon
+import com.android.purebilibili.core.ui.rememberAppHeadphonesIcon
+import com.android.purebilibili.core.ui.AppSurfaceTokens
 import com.android.purebilibili.core.util.FormatUtils
 import com.android.purebilibili.core.util.WindowHeightSizeClass
 import com.android.purebilibili.core.util.responsiveContentWidth
@@ -89,12 +92,12 @@ internal fun resolveUseFavoriteSplitMasterDetail(
     heightSizeClass != WindowHeightSizeClass.Compact &&
     !isTabletop &&
     hasFolders &&
-    !isSelectionMode &&
     !hasSearchQuery
 
 internal fun resolveFavoriteSplitDetailColumns(
     detailPaneWidthDp: Int,
 ): Int = when {
+    detailPaneWidthDp >= 1120 -> 4
     detailPaneWidthDp >= 780 -> 3
     detailPaneWidthDp >= 460 -> 2
     else -> 1
@@ -106,6 +109,7 @@ internal fun FavoriteFolderMasterDetailLayout(
     activeFolder: FavFolder?,
     padding: PaddingValues,
     onOpenFullFolderDetail: (FavFolder) -> Unit,
+    onListenAll: (() -> Unit)? = null,
     listContent: @Composable () -> Unit,
     detailContent: @Composable (detailColumns: Int, detailPaneWidthDp: Int, detailPadding: PaddingValues) -> Unit,
     modifier: Modifier = Modifier,
@@ -144,6 +148,14 @@ internal fun FavoriteFolderMasterDetailLayout(
                                 color = AppContentColors.secondaryText(),
                                 maxLines = 1,
                             )
+                        }
+                        if (onListenAll != null) {
+                            AppIconButton(onClick = onListenAll) {
+                                AppIcon(
+                                    imageVector = rememberAppHeadphonesIcon(),
+                                    contentDescription = stringResource(R.string.pm_lst_listen_all),
+                                )
+                            }
                         }
                         AppTextButton(onClick = { onOpenFullFolderDetail(activeFolder) }) {
                             AppText(text = stringResource(R.string.w13_view_all))
@@ -304,7 +316,7 @@ private fun FavoriteFolderCard(
 
     val shape = AppShapes.container(ContainerLevel.Card)
     val activeContainerColor = if (activeInSplitPane) {
-        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f)
+        AppContentColors.accent().copy(alpha = 0.12f)
     } else {
         androidx.compose.ui.graphics.Color.Transparent
     }
@@ -331,6 +343,20 @@ private fun FavoriteFolderCard(
             ),
         horizontalArrangement = Arrangement.Start,
     ) {
+        if (compactPane && !selectionMode) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterVertically)
+                    .padding(end = AppSpacingTokens.Small)
+                    .width(3.dp)
+                    .height(28.dp)
+                    .clip(AppShapes.container(ContainerLevel.Pill))
+                    .background(
+                        if (activeInSplitPane) AppContentColors.accent()
+                        else androidx.compose.ui.graphics.Color.Transparent
+                    ),
+            )
+        }
         AnimatedVisibility(
             visible = selectionMode,
             modifier = Modifier.align(Alignment.CenterVertically),
@@ -366,7 +392,7 @@ private fun FavoriteFolderCard(
                 .width(if (compactPane) 96.dp else 150.dp)
                 .aspectRatio(coverAspectRatio)
                 .clip(AppShapes.mediaCover())
-                .background(MaterialTheme.colorScheme.surfaceVariant),
+                .background(AppSurfaceTokens.cardContainer()),
             contentAlignment = Alignment.Center,
         ) {
             if (coverUrl != null) {

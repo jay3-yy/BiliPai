@@ -655,6 +655,28 @@ internal fun resolveSearchTypeTabLayoutSpec(widthDp: Int): SearchTypeTabLayoutSp
     }
 }
 
+internal enum class SearchReselectAction {
+    IGNORE,
+    RETURN_TO_LANDING_AND_FOCUS,
+    FOCUS_LANDING_INPUT,
+}
+
+internal fun resolveSearchReselectAction(
+    backEnabled: Boolean,
+    searchWindowInteractive: Boolean,
+    showResults: Boolean,
+    searchFieldFocused: Boolean,
+    searchImeVisible: Boolean,
+): SearchReselectAction {
+    if (!backEnabled || !searchWindowInteractive) return SearchReselectAction.IGNORE
+    if (showResults) return SearchReselectAction.RETURN_TO_LANDING_AND_FOCUS
+    return if (!searchFieldFocused || !searchImeVisible) {
+        SearchReselectAction.FOCUS_LANDING_INPUT
+    } else {
+        SearchReselectAction.IGNORE
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class, ExperimentalSharedTransitionApi::class)
 @Composable
 fun SearchScreen(
@@ -686,6 +708,7 @@ fun SearchScreen(
     onBangumiResultClick: ((Long, String) -> Unit)? = null,
     backEnabled: Boolean = true,
     publishBottomBarScroll: Boolean = false,
+    reselectChannel: kotlinx.coroutines.channels.ReceiveChannel<Unit>? = null,
 ) {
     val topChromePolicy = rememberAppTopChromePolicy()
     val semanticVisualPolicy = rememberAppSemanticVisualPolicy()
@@ -1280,6 +1303,36 @@ fun SearchScreen(
             keyboardController?.show()
         }
         pendingLandingFocusRestore = false
+    }
+
+    val latestHandleBottomBarReselect by rememberUpdatedState {
+        when (
+            resolveSearchReselectAction(
+                backEnabled = backEnabled,
+                searchWindowInteractive = searchWindowInteractive,
+                showResults = state.showResults,
+                searchFieldFocused = searchFieldFocused,
+                searchImeVisible = searchImeVisible,
+            )
+        ) {
+            SearchReselectAction.IGNORE -> Unit
+            SearchReselectAction.RETURN_TO_LANDING_AND_FOCUS -> {
+                pendingLandingFocusRestore = true
+                viewModel.exitResultsToLanding()
+                viewModel.onQueryChange(searchInputState.text.toString())
+            }
+            SearchReselectAction.FOCUS_LANDING_INPUT -> {
+                if (searchFieldFocused || runCatching { searchFocusRequester.requestFocus() }.isSuccess) {
+                    keyboardController?.show()
+                }
+            }
+        }
+    }
+    LaunchedEffect(reselectChannel) {
+        val channel = reselectChannel ?: return@LaunchedEffect
+        for (unused in channel) {
+            latestHandleBottomBarReselect()
+        }
     }
 
     androidx.compose.runtime.SideEffect {

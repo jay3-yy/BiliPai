@@ -18,6 +18,19 @@ import com.android.purebilibili.core.ui.components.VideoStatusBadges
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.rememberPlatformIcon
 
+import com.android.purebilibili.core.ui.AdaptivePullToRefreshBox
+import com.android.purebilibili.core.ui.components.AppLiquidGlassBackToTopButton
+import com.android.purebilibili.feature.common.ListLoadError
+import com.android.purebilibili.core.ui.rememberBackToTopButtonEnabled
+import com.android.purebilibili.core.ui.components.AppButton
+import com.android.purebilibili.core.store.WatchLaterDestination
+import com.android.purebilibili.feature.list.TargetFavoriteFolderPickerDialog
+import com.android.purebilibili.feature.list.WatchLaterDestinationDialog
+import com.android.purebilibili.feature.list.resolveCommonListWideHeaderSearchMaxWidth
+import com.android.purebilibili.feature.list.resolveFavoriteFolderMediaId
+import com.android.purebilibili.feature.list.shouldShowCommonListBackToTop
+import com.android.purebilibili.feature.list.shouldUseWideInlineListHeader
+import com.android.purebilibili.feature.personal.rememberPersonalCardVideoTransition
 import com.android.purebilibili.core.ui.components.AppFloatingToolbar
 import android.os.Build
 import com.android.purebilibili.core.ui.components.videoListItemModifier
@@ -267,8 +280,9 @@ internal fun resolveWatchLaterTitle(itemCount: Int): String {
 @androidx.compose.runtime.Immutable
 data class WatchLaterUiState(
     val items: List<VideoItem> = emptyList(),
-    val totalCount: Int = 0,
+    val totalCount: Int? = null,
     val isLoading: Boolean = false,
+    val isRefreshing: Boolean = false,
     val isManaging: Boolean = false,
     val isLoadingMore: Boolean = false,
     val page: Int = 1,
@@ -279,6 +293,7 @@ data class WatchLaterUiState(
     val favoriteFolders: List<FavFolder> = emptyList(),
     val isTransferLoading: Boolean = false,
     val error: String? = null,
+    val loadMoreError: String? = null,
     val dissolvingIds: Set<String> = emptySet() // [新增] 用于已播放 Thanos Snap 动画的卡片
 )
 
@@ -356,17 +371,39 @@ class WatchLaterViewModel(application: Application) : AndroidViewModel(applicati
     fun loadData(showLoading: Boolean = true) {
         needsAccountReload = false
         if (!showLoading && _uiState.value.items.isNotEmpty()) {
-            refreshLoadedPages()
+            refreshLoadedPages(userInitiated = false)
         } else {
             loadPage(reset = true, showLoading = showLoading)
         }
     }
 
-    private fun refreshLoadedPages() {
+    fun refresh() {
+        needsAccountReload = false
+        if (_uiState.value.items.isNotEmpty()) {
+            refreshLoadedPages(userInitiated = true)
+        } else {
+            loadPage(reset = true, showLoading = true)
+        }
+    }
+
+    fun retryLoadMore() {
+        val state = _uiState.value
+        if (!state.hasMore || state.isLoading || state.isLoadingMore) return
+        loadPage(reset = false, showLoading = false)
+    }
+
+    private fun refreshLoadedPages(userInitiated: Boolean = false) {
         val request = _uiState.value
         val generation = ++loadGeneration
         val identity = accountRequests.identity
-        _uiState.update { it.copy(isLoadingMore = true, error = null) }
+        _uiState.update {
+            it.copy(
+                isRefreshing = userInitiated,
+                isLoadingMore = !userInitiated,
+                error = null,
+                loadMoreError = null,
+            )
+        }
         accountRequests.launch {
             val items = mutableListOf<VideoItem>()
             var lastPage: com.android.purebilibili.data.repository.WatchLaterPage? = null
@@ -383,11 +420,24 @@ class WatchLaterViewModel(application: Application) : AndroidViewModel(applicati
                 ) return@launch
                 val page = result.getOrElse { error ->
                     if (error is CancellationException) throw error
-                    _uiState.update {
-                        it.copy(
-                            isLoadingMore = false,
-                            error = error.message ?: localizedString(R.string.w13_load_failed, "加载失败"),
-                        )
+                    val message = error.message ?: localizedString(R.string.w13_load_failed, "加载失败")
+                    _uiState.update { current ->
+                        if (current.items.isEmpty()) {
+                            current.copy(
+                                isRefreshing = false,
+                                isLoadingMore = false,
+                                error = message,
+                            )
+                        } else {
+                            current.copy(
+                                isRefreshing = false,
+                                isLoadingMore = false,
+                                loadMoreError = message,
+                            )
+                        }
+                    }
+                    if (userInitiated && _uiState.value.items.isNotEmpty()) {
+                        AppStatusPillBus.showOrToast(getApplication(), message)
                     }
                     return@launch
                 }
@@ -396,22 +446,27 @@ class WatchLaterViewModel(application: Application) : AndroidViewModel(applicati
                 loadedPage = pageNumber
                 if (!page.hasMore) break
             }
-            val page = lastPage ?: return@launch
+            val page = lastPage ?: run {
+                _uiState.update { it.copy(isRefreshing = false, isLoadingMore = false) }
+                return@launch
+            }
             val distinctItems = items.distinctBy { it.aid }
             var cachedNext: WatchLaterUiState? = null
             _uiState.update { current ->
                 // 管理操作可能在刷新期间修改列表，不能用较早的请求结果覆盖它。
                 if (current.items != request.items) {
-                    current.copy(isLoadingMore = false)
+                    current.copy(isRefreshing = false, isLoadingMore = false)
                 } else {
                     current.copy(
                         items = distinctItems,
                         totalCount = page.totalCount,
                         isLoading = false,
+                        isRefreshing = false,
                         isLoadingMore = false,
                         page = loadedPage,
                         hasMore = page.hasMore,
                         error = null,
+                        loadMoreError = null,
                     ).also { cachedNext = it }
                 }
             }
@@ -424,7 +479,7 @@ class WatchLaterViewModel(application: Application) : AndroidViewModel(applicati
 
     fun loadMore() {
         val state = _uiState.value
-        if (!state.hasMore || state.isLoading || state.isLoadingMore) return
+        if (!state.hasMore || state.isLoading || state.isLoadingMore || state.loadMoreError != null) return
         loadPage(reset = false, showLoading = false)
     }
 
@@ -513,13 +568,15 @@ class WatchLaterViewModel(application: Application) : AndroidViewModel(applicati
             if (reset) {
                 current.copy(
                     isLoading = showLoading || current.items.isEmpty(),
+                    isRefreshing = false,
                     isLoadingMore = false,
                     error = null,
+                    loadMoreError = null,
                     page = 1,
                     hasMore = false,
                 )
             } else {
-                current.copy(isLoadingMore = true, error = null)
+                current.copy(isLoadingMore = true, loadMoreError = null)
             }
         }
         val identity = accountRequests.identity
@@ -542,22 +599,35 @@ class WatchLaterViewModel(application: Application) : AndroidViewModel(applicati
                             items = if (reset) page.items else (current.items + page.items).distinctBy { it.aid },
                             totalCount = page.totalCount,
                             isLoading = false,
+                            isRefreshing = false,
                             isLoadingMore = false,
                             page = requestPage,
                             hasMore = page.hasMore,
                             error = null,
+                            loadMoreError = null,
                         ).also { cachedNext = it }
                     }
                     cachedNext?.let { next -> tabCache[next.filter] = next }
                 },
                 onFailure = { error ->
                     if (error is CancellationException) throw error
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            isLoadingMore = false,
-                            error = error.message ?: localizedString(R.string.w13_load_failed, "加载失败"),
-                        )
+                    val message = error.message ?: localizedString(R.string.w13_load_failed, "加载失败")
+                    _uiState.update { current ->
+                        if (!reset && current.items.isNotEmpty()) {
+                            current.copy(
+                                isLoading = false,
+                                isRefreshing = false,
+                                isLoadingMore = false,
+                                loadMoreError = message,
+                            )
+                        } else {
+                            current.copy(
+                                isLoading = false,
+                                isRefreshing = false,
+                                isLoadingMore = false,
+                                error = message,
+                            )
+                        }
                     }
                 },
             )
@@ -598,7 +668,7 @@ class WatchLaterViewModel(application: Application) : AndroidViewModel(applicati
                 val remainingItems = current.items.filterNot { it.id == aid }
                 current.copy(
                     items = remainingItems,
-                    totalCount = (current.totalCount - 1).coerceAtLeast(remainingItems.size),
+                    totalCount = current.totalCount?.let { (it - 1).coerceAtLeast(remainingItems.size) },
                     dissolvingIds = current.dissolvingIds - item.bvid,
                 )
             }
@@ -626,7 +696,7 @@ class WatchLaterViewModel(application: Application) : AndroidViewModel(applicati
                 }.coerceIn(0, current.items.size)
                 current.copy(
                     items = current.items.toMutableList().apply { add(insertionIndex, capturedItem) },
-                    totalCount = current.totalCount + 1,
+                    totalCount = current.totalCount?.let { it + 1 },
                 )
             }
         }
@@ -675,7 +745,7 @@ class WatchLaterViewModel(application: Application) : AndroidViewModel(applicati
             if (current.items.none { it.id == item.id }) {
                 current.copy(
                     items = listOf(item) + current.items,
-                    totalCount = current.totalCount + 1,
+                    totalCount = current.totalCount?.let { it + 1 },
                 )
             } else {
                 current
@@ -695,7 +765,7 @@ class WatchLaterViewModel(application: Application) : AndroidViewModel(applicati
                 _uiState.update { latest ->
                     latest.copy(
                         items = latest.items.filterNot { it.id == item.id },
-                        totalCount = (latest.totalCount - 1).coerceAtLeast(0),
+                        totalCount = latest.totalCount?.let { (it - 1).coerceAtLeast(0) },
                     )
                 }
                 val detail = result.exceptionOrNull()?.toUserFriendlyMessage(
@@ -710,7 +780,7 @@ class WatchLaterViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun deleteItems(aids: List<Long>) {
-        if (aids.isEmpty()) return
+        if (aids.isEmpty() || _uiState.value.isManaging) return
         val aidSet = aids.toSet()
         val identity = accountRequests.identity
         val csrf = TokenManager.csrfCache.orEmpty()
@@ -724,7 +794,8 @@ class WatchLaterViewModel(application: Application) : AndroidViewModel(applicati
             val optimisticItems = latest.items.filterNot { it.id in aidSet }
             latest.copy(
                 items = optimisticItems,
-                totalCount = (latest.totalCount - removedItems.size).coerceAtLeast(optimisticItems.size),
+                totalCount = latest.totalCount?.let { (it - removedItems.size).coerceAtLeast(optimisticItems.size) },
+                isManaging = true,
                 dissolvingIds = latest.dissolvingIds - removedBvids,
             )
         }
@@ -737,7 +808,7 @@ class WatchLaterViewModel(application: Application) : AndroidViewModel(applicati
                     withContext(Dispatchers.Main.immediate) {
                         if (!isCurrentSession(identity, csrf, session)) return@withContext
                         _uiState.update { latest ->
-                            if (latest.filter != requestFilter) latest else snapshotState
+                            if (latest.filter != requestFilter) latest.copy(isManaging = false) else snapshotState.copy(isManaging = false)
                         }
                         AppStatusPillBus.showOrToast(app, localizedString(R.string.w13_please_login, "请先登录"))
                     }
@@ -753,14 +824,15 @@ class WatchLaterViewModel(application: Application) : AndroidViewModel(applicati
                     if (successCount > 0) tabCache.clear()
                     _uiState.update { latest ->
                         if (latest.filter != requestFilter) {
-                            latest
+                            latest.copy(isManaging = false)
                         } else {
                             val existingIds = latest.items.map { it.id }.toSet()
                             val restoredItems = failedItems.filterNot { it.id in existingIds } +
                                 latest.items.filterNot { it.id in successIds }
                             latest.copy(
                                 items = restoredItems,
-                                totalCount = (latest.totalCount + failedItems.size).coerceAtLeast(restoredItems.size),
+                                totalCount = latest.totalCount?.let { (it + failedItems.size).coerceAtLeast(restoredItems.size) },
+                                isManaging = false,
                                 dissolvingIds = latest.dissolvingIds -
                                     removedItems.filter { it.id in successIds }.map { it.bvid }.toSet()
                             )
@@ -781,10 +853,16 @@ class WatchLaterViewModel(application: Application) : AndroidViewModel(applicati
                 withContext(Dispatchers.Main.immediate) {
                     if (!isCurrentSession(identity, csrf, session)) return@withContext
                     _uiState.update { latest ->
-                        if (latest.filter != requestFilter) latest else snapshotState
+                        if (latest.filter != requestFilter) latest.copy(isManaging = false) else snapshotState.copy(isManaging = false)
                     }
                     val detail = e.toUserFriendlyMessage(localizedString(R.string.w13_retry_later, "请稍后重试"))
                     AppStatusPillBus.showOrToast(getApplication(), localizedString(R.string.w13_wl_batch_delete_failed_fmt, "批量删除失败: $detail", detail))
+                }
+            } finally {
+                withContext(Dispatchers.Main.immediate) {
+                    if (_uiState.value.isManaging) {
+                        _uiState.update { it.copy(isManaging = false) }
+                    }
                 }
             }
         }
@@ -853,7 +931,7 @@ class WatchLaterViewModel(application: Application) : AndroidViewModel(applicati
                     totalCount = when (action) {
                         WatchLaterManagementAction.CLEAR_INVALID -> snapshotState.totalCount
                         WatchLaterManagementAction.CLEAR_VIEWED ->
-                            (snapshotState.totalCount - affectedCount).coerceAtLeast(optimisticItems.size)
+                            snapshotState.totalCount?.let { (it - affectedCount).coerceAtLeast(optimisticItems.size) }
                         WatchLaterManagementAction.CLEAR_ALL -> 0
                     },
                     isManaging = true,
@@ -951,7 +1029,7 @@ class WatchLaterViewModel(application: Application) : AndroidViewModel(applicati
                     val remaining = current.items.filterNot { it.aid in aids }
                     current.copy(
                         items = remaining,
-                        totalCount = (current.totalCount - (current.items.size - remaining.size)).coerceAtLeast(remaining.size),
+                        totalCount = current.totalCount?.let { (it - (current.items.size - remaining.size)).coerceAtLeast(remaining.size) },
                         isTransferLoading = true,
                     )
                 } else {
@@ -986,7 +1064,7 @@ class WatchLaterViewModel(application: Application) : AndroidViewModel(applicati
                                 val missing = removedItems.filterNot { it.aid in existingAids }
                                 latest.copy(
                                     items = missing + latest.items,
-                                    totalCount = latest.totalCount + missing.size,
+                                    totalCount = latest.totalCount?.let { it + missing.size },
                                     isTransferLoading = false,
                                 )
                             }
@@ -1054,6 +1132,7 @@ fun WatchLaterScreen(
     onBack: () -> Unit,
     onVideoClick: (String, Long, Long) -> Unit,
     onPlayAllAudioClick: ((String, Long, Long) -> Unit)? = null,
+    onGoToLogin: (() -> Unit)? = null,
     initialSearchQuery: String = "",
     onOpenSearchDestination: ((String) -> Unit)? = null,
     isSearchDestination: Boolean = false,
@@ -1150,6 +1229,15 @@ fun WatchLaterScreen(
     var selectedBvids by rememberSaveable(accountIdentity) { mutableStateOf(setOf<String>()) }
     var showBatchDeleteConfirm by rememberSaveable(accountIdentity) { mutableStateOf(false) }
     var showMealtimeGacha by rememberSaveable(accountIdentity) { mutableStateOf(false) }
+    var showDestinationDialog by rememberSaveable(accountIdentity) { mutableStateOf(false) }
+    var watchLaterRedirectFolderId by remember(accountIdentity) { mutableStateOf<Long?>(null) }
+    LaunchedEffect(accountIdentity, isCurrentPage) {
+        if (!isCurrentPage || accountIdentity.mid == null) return@LaunchedEffect
+        watchLaterRedirectFolderId = runCatching { WatchLaterDestination.read(accountIdentity) }.getOrNull()
+        if (watchLaterRedirectFolderId != null && state.favoriteFolders.isEmpty()) {
+            viewModel.loadFavoriteFolders()
+        }
+    }
     var pendingTransferCopy by rememberSaveable(accountIdentity) { mutableStateOf<Boolean?>(null) }
     var selectedTransferFolderId by rememberSaveable(accountIdentity) { mutableStateOf<Long?>(null) }
     var pendingManagementAction by rememberSaveable(accountIdentity) { mutableStateOf<WatchLaterManagementAction?>(null) }
@@ -1365,10 +1453,15 @@ fun WatchLaterScreen(
         }
     }
 
-    // PiliPlus：多选模式下返回键先退出多选
-    com.android.purebilibili.core.ui.LocalNavigationBackHandler(enabled = isBatchMode) {
-        isBatchMode = false
-        selectedBvids = emptySet()
+    // 仅当前活跃页拦截返回：先退出多选，再清空页内搜索词。
+    val canInterceptWatchLaterBack = isBatchMode || (!isSearchDestination && searchQuery.isNotBlank())
+    com.android.purebilibili.core.ui.LocalNavigationBackHandler(enabled = isCurrentPage && canInterceptWatchLaterBack) {
+        if (isBatchMode) {
+            isBatchMode = false
+            selectedBvids = emptySet()
+        } else if (!isSearchDestination && searchQuery.isNotBlank()) {
+            searchQuery = ""
+        }
     }
 
     val batchActions: @Composable () -> Unit = {
@@ -1500,6 +1593,8 @@ fun WatchLaterScreen(
                                 if (isBatchMode) {
                                     isBatchMode = false
                                     selectedBvids = emptySet()
+                                } else if (!isSearchDestination && searchQuery.isNotBlank()) {
+                                    searchQuery = ""
                                 } else {
                                     onBack()
                                 }
@@ -1542,87 +1637,113 @@ fun WatchLaterScreen(
                                 )
                             }
                         }
-                        if (state.items.isNotEmpty()) {
-                            if (!isBatchMode) {
+                        if (!isBatchMode && (state.items.isNotEmpty() || accountIdentity.mid != null)) {
                                 AppWindowActionMenu(
                                     enabled = !state.isManaging,
                                     groups = listOf(
-                                        listOf(
-                                            AppWindowAction(
-                                                label = stringResource(R.string.w13_wl_manage),
-                                                onClick = {
-                                                    selectedBvids = emptySet()
-                                                    isBatchMode = true
-                                                },
-                                            ),
-                                            AppWindowAction(
-                                                label = stringResource(R.string.w13_wl_listen_all),
-                                                enabled = !state.isManaging,
-                                                onClick = {
-                                                    val externalPlaylist = buildExternalPlaylistFromWatchLater(
-                                                        items = displayedItems,
-                                                        clickedBvid = displayedItems.firstOrNull()?.bvid
-                                                    )
-                                                    if (externalPlaylist != null) {
-                                                        com.android.purebilibili.feature.video.player.PlaylistManager.setExternalPlaylist(
-                                                            externalPlaylist.playlistItems,
-                                                            externalPlaylist.startIndex,
-                                                            source = com.android.purebilibili.feature.video.player.ExternalPlaylistSource.WATCH_LATER
-                                                        )
-                                                        com.android.purebilibili.feature.video.player.PlaylistManager
-                                                            .setPlayMode(com.android.purebilibili.feature.video.player.PlayMode.SEQUENTIAL)
-
-                                                        resolveWatchLaterPlayAllStartTarget(displayedItems)?.let { target ->
-                                                            val playbackTarget = resolveWatchLaterPlaybackTargetOrDefault(
+                                        buildList {
+                                            if (accountIdentity.mid != null) {
+                                                add(
+                                                    AppWindowAction(
+                                                        label = stringResource(R.string.w13_wl_dest_title),
+                                                        onClick = {
+                                                            if (state.favoriteFolders.isEmpty()) {
+                                                                viewModel.loadFavoriteFolders()
+                                                            }
+                                                            showDestinationDialog = true
+                                                        },
+                                                    ),
+                                                )
+                                            }
+                                            if (state.items.isNotEmpty()) {
+                                                add(
+                                                    AppWindowAction(
+                                                        label = stringResource(R.string.w13_wl_manage),
+                                                        onClick = {
+                                                            selectedBvids = emptySet()
+                                                            isBatchMode = true
+                                                        },
+                                                    ),
+                                                )
+                                                add(
+                                                    AppWindowAction(
+                                                        label = stringResource(R.string.w13_wl_listen_all),
+                                                        enabled = !state.isManaging,
+                                                        onClick = {
+                                                            val externalPlaylist = buildExternalPlaylistFromWatchLater(
                                                                 items = displayedItems,
-                                                                bvid = target.first,
-                                                                fallbackCid = target.second
+                                                                clickedBvid = displayedItems.firstOrNull()?.bvid
                                                             )
-                                                            onPlayAllAudioClick?.invoke(
-                                                                playbackTarget.bvid,
-                                                                playbackTarget.cid,
-                                                                playbackTarget.resumePositionMs
-                                                            ) ?: onVideoClick(
-                                                                playbackTarget.bvid,
-                                                                playbackTarget.cid,
-                                                                playbackTarget.resumePositionMs
-                                                            )
-                                                        }
-                                                    }
-                                                },
-                                            ),
-                                            AppWindowAction(
-                                                label = stringResource(R.string.w13_dl_batch_cache),
-                                                enabled = !state.isManaging && displayedItems.any { it.supportsBatchVideoDownload() },
-                                                onClick = {
-                                                    watchLaterBatchDownloadRequest = displayedItems
-                                                        .filter { it.supportsBatchVideoDownload() }
-                                                        .distinctBy { it.bvid }
-                                                        .map { FeedDownloadVideo(bvid = it.bvid, title = it.title) }
-                                                },
-                                            ),
-                                            AppWindowAction(
-                                                label = stringResource(R.string.w13_wl_clear_invalid),
-                                                enabled = !state.isManaging,
-                                                onClick = {
-                                                    pendingManagementAction = WatchLaterManagementAction.CLEAR_INVALID
-                                                },
-                                            ),
-                                            AppWindowAction(
-                                                label = stringResource(R.string.w13_wl_clear_viewed),
-                                                enabled = !state.isManaging,
-                                                onClick = {
-                                                    pendingManagementAction = WatchLaterManagementAction.CLEAR_VIEWED
-                                                },
-                                            ),
-                                            AppWindowAction(
-                                                label = stringResource(R.string.w13_wl_clear_all),
-                                                enabled = !state.isManaging,
-                                                onClick = {
-                                                    pendingManagementAction = WatchLaterManagementAction.CLEAR_ALL
-                                                },
-                                            ),
-                                        ),
+                                                            if (externalPlaylist != null) {
+                                                                com.android.purebilibili.feature.video.player.PlaylistManager.setExternalPlaylist(
+                                                                    externalPlaylist.playlistItems,
+                                                                    externalPlaylist.startIndex,
+                                                                    source = com.android.purebilibili.feature.video.player.ExternalPlaylistSource.WATCH_LATER
+                                                                )
+                                                                com.android.purebilibili.feature.video.player.PlaylistManager
+                                                                    .setPlayMode(com.android.purebilibili.feature.video.player.PlayMode.SEQUENTIAL)
+
+                                                                resolveWatchLaterPlayAllStartTarget(displayedItems)?.let { target ->
+                                                                    val playbackTarget = resolveWatchLaterPlaybackTargetOrDefault(
+                                                                        items = displayedItems,
+                                                                        bvid = target.first,
+                                                                        fallbackCid = target.second
+                                                                    )
+                                                                    onPlayAllAudioClick?.invoke(
+                                                                        playbackTarget.bvid,
+                                                                        playbackTarget.cid,
+                                                                        playbackTarget.resumePositionMs
+                                                                    ) ?: onVideoClick(
+                                                                        playbackTarget.bvid,
+                                                                        playbackTarget.cid,
+                                                                        playbackTarget.resumePositionMs
+                                                                    )
+                                                                }
+                                                            }
+                                                        },
+                                                    ),
+                                                )
+                                                add(
+                                                    AppWindowAction(
+                                                        label = stringResource(R.string.w13_dl_batch_cache),
+                                                        enabled = !state.isManaging && displayedItems.any { it.supportsBatchVideoDownload() },
+                                                        onClick = {
+                                                            watchLaterBatchDownloadRequest = displayedItems
+                                                                .filter { it.supportsBatchVideoDownload() }
+                                                                .distinctBy { it.bvid }
+                                                                .map { FeedDownloadVideo(bvid = it.bvid, title = it.title) }
+                                                        },
+                                                    ),
+                                                )
+                                                add(
+                                                    AppWindowAction(
+                                                        label = stringResource(R.string.w13_wl_clear_invalid),
+                                                        enabled = !state.isManaging,
+                                                        onClick = {
+                                                            pendingManagementAction = WatchLaterManagementAction.CLEAR_INVALID
+                                                        },
+                                                    ),
+                                                )
+                                                add(
+                                                    AppWindowAction(
+                                                        label = stringResource(R.string.w13_wl_clear_viewed),
+                                                        enabled = !state.isManaging,
+                                                        onClick = {
+                                                            pendingManagementAction = WatchLaterManagementAction.CLEAR_VIEWED
+                                                        },
+                                                    ),
+                                                )
+                                                add(
+                                                    AppWindowAction(
+                                                        label = stringResource(R.string.w13_wl_clear_all),
+                                                        enabled = !state.isManaging,
+                                                        onClick = {
+                                                            pendingManagementAction = WatchLaterManagementAction.CLEAR_ALL
+                                                        },
+                                                    ),
+                                                )
+                                            }
+                                        },
                                     ),
                                 ) {
                                     AppIcon(
@@ -1630,7 +1751,6 @@ fun WatchLaterScreen(
                                         contentDescription = stringResource(R.string.w13_wl_more_manage),
                                     )
                                 }
-                            }
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
@@ -1642,66 +1762,157 @@ fun WatchLaterScreen(
                 )
                 val watchLaterFilterOptions = WatchLaterFilter.entries.map { filter ->
                     val filterLabel = stringResource(filter.labelRes)
+                    val loadedCount = state.totalCount
                     AppSegmentOption(
                         value = filter,
-                        label = if (filter == state.filter) {
-                            "$filterLabel(${state.totalCount})"
+                        label = if (filter == state.filter && loadedCount != null) {
+                            "$filterLabel($loadedCount)"
                         } else {
                             filterLabel
                         },
                     )
                 }
+                val useWideInlineHeader = shouldUseWideInlineListHeader(windowSizeClass.widthDp.value.toInt())
+                val wideSearchMaxWidth = resolveCommonListWideHeaderSearchMaxWidth(windowSizeClass.widthDp.value.toInt())
                 AnimatedVisibility(
                     visible = watchLaterTabsVisible,
                     enter = expandVertically() + fadeIn(),
                     exit = shrinkVertically() + fadeOut(),
                 ) {
-                    Column {
-                        AppLiquidAwareSearchField(
-                            query = searchQuery,
-                            onQueryChange = { searchQuery = it },
-                            placeholder = stringResource(R.string.w13_wl_search_hint),
+                    if (useWideInlineHeader) {
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(
-                                    start = AppSpacingTokens.Medium,
-                                    end = AppSpacingTokens.Medium,
-                                    top = AppSpacingTokens.ExtraSmall,
+                                    horizontal = AppSpacingTokens.Medium,
+                                    vertical = AppSpacingTokens.ExtraSmall,
                                 ),
-                            backdrop = watchLaterChromeBackdrop,
-                        )
-                        Spacer(modifier = Modifier.height(AppSpacingTokens.Small))
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(AppSpacingTokens.Medium),
+                        ) {
+                            AppThemeAdaptiveTabRow(
+                                liquidGlassAdaptIndicatorToLabel = !com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled,
+                                forceEqualWidth = true,
+                                role = com.android.purebilibili.core.ui.components.AppTabRowRole.FILTER,
+                                options = watchLaterFilterOptions,
+                                selectedValue = filters[filterPagerState.tabSelectedPage],
+                                onSelectionChange = viewModel::selectFilter,
+                                indicatorPositionProvider = { filterPagerState.tabIndicatorPosition },
+                                isScrollInProgressProvider = { filterPagerState.isScrollInProgress },
+                                pagerTargetPositionProvider = { filterPagerState.targetPage.toFloat() },
+                                enabled = !isBatchMode,
+                                height = watchLaterFilterChrome.heightDp.dp,
+                                indicatorHeight = watchLaterFilterChrome.indicatorHeightDp.dp,
+                                labelFontSize = com.android.purebilibili.core.ui.appTabLabelFontSize(),
+                                dragSelectionEnabled = !isBatchMode,
+                                tapPressRefractionEnabled = true,
+                                modifier = Modifier.widthIn(min = 240.dp, max = 360.dp),
+                                miuixBackdrop = watchLaterChromeBackdrop,
+                            )
+                            Spacer(modifier = Modifier.weight(1f))
+                            AppLiquidAwareSearchField(
+                                query = searchQuery,
+                                onQueryChange = { searchQuery = it },
+                                placeholder = stringResource(R.string.w13_wl_search_hint),
+                                modifier = Modifier
+                                    .widthIn(max = wideSearchMaxWidth ?: 360.dp)
+                                    .fillMaxWidth(),
+                                backdrop = watchLaterChromeBackdrop,
+                                isScrollInProgressProvider = { isListScrollInProgress },
+                            )
+                        }
+                    } else {
+                        Column {
+                            AppLiquidAwareSearchField(
+                                query = searchQuery,
+                                onQueryChange = { searchQuery = it },
+                                placeholder = stringResource(R.string.w13_wl_search_hint),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(
+                                        start = AppSpacingTokens.Medium,
+                                        end = AppSpacingTokens.Medium,
+                                        top = AppSpacingTokens.ExtraSmall,
+                                    ),
+                                backdrop = watchLaterChromeBackdrop,
+                                isScrollInProgressProvider = { isListScrollInProgress },
+                            )
+                            Spacer(modifier = Modifier.height(AppSpacingTokens.Small))
+                            AppThemeAdaptiveTabRow(
+                                // Glass indicator fills the measured slot; native geometry keeps its defaults.
+                                liquidGlassAdaptIndicatorToLabel = !com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled,
+                                forceEqualWidth = true,
+                                role = com.android.purebilibili.core.ui.components.AppTabRowRole.FILTER,
+                                options = watchLaterFilterOptions,
+                                selectedValue = filters[filterPagerState.tabSelectedPage],
+                                onSelectionChange = viewModel::selectFilter,
+                                // 同一连续页位置驱动玻璃与原生指示器，拖动、回弹和点击切页保持同步。
+                                indicatorPositionProvider = {
+                                    filterPagerState.tabIndicatorPosition
+                                },
+                                isScrollInProgressProvider = { filterPagerState.isScrollInProgress },
+                                pagerTargetPositionProvider = { filterPagerState.targetPage.toFloat() },
+                                enabled = !isBatchMode,
+                                height = watchLaterFilterChrome.heightDp.dp,
+                                indicatorHeight = watchLaterFilterChrome.indicatorHeightDp.dp,
+                                labelFontSize = com.android.purebilibili.core.ui.appTabLabelFontSize(),
+                                dragSelectionEnabled = !isBatchMode,
+                                tapPressRefractionEnabled = true,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = watchLaterFilterChrome.horizontalPaddingDp.dp),
+                                miuixBackdrop = watchLaterChromeBackdrop,
+                            )
+                        }
                     }
                 }
-                AnimatedVisibility(
-                    visible = watchLaterTabsVisible,
-                    enter = expandVertically() + fadeIn(),
-                    exit = shrinkVertically() + fadeOut(),
-                ) {
-                    AppThemeAdaptiveTabRow(
-                        // Glass indicator fills the measured slot; native geometry keeps its defaults.
-                        liquidGlassAdaptIndicatorToLabel = !com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled,
-                        role = com.android.purebilibili.core.ui.components.AppTabRowRole.FILTER,
-                        options = watchLaterFilterOptions,
-                        selectedValue = filters[filterPagerState.tabSelectedPage],
-                        onSelectionChange = viewModel::selectFilter,
-                        // 同一连续页位置驱动玻璃与原生指示器，拖动、回弹和点击切页保持同步。
-                        indicatorPositionProvider = {
-                            filterPagerState.tabIndicatorPosition
+                watchLaterRedirectFolderId?.let { redirectId ->
+                    val folderName = state.favoriteFolders
+                        .firstOrNull { resolveFavoriteFolderMediaId(it) == redirectId }
+                        ?.title
+                    AppSurface(
+                        onClick = {
+                            if (state.favoriteFolders.isEmpty()) viewModel.loadFavoriteFolders()
+                            showDestinationDialog = true
                         },
-                        isScrollInProgressProvider = { filterPagerState.isScrollInProgress },
-                        pagerTargetPositionProvider = { filterPagerState.targetPage.toFloat() },
-                        enabled = !isBatchMode,
-                        height = watchLaterFilterChrome.heightDp.dp,
-                        indicatorHeight = watchLaterFilterChrome.indicatorHeightDp.dp,
-                        labelFontSize = com.android.purebilibili.core.ui.appTabLabelFontSize(),
-                        dragSelectionEnabled = !isBatchMode,
-                        tapPressRefractionEnabled = true,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = watchLaterFilterChrome.horizontalPaddingDp.dp),
-                        miuixBackdrop = watchLaterChromeBackdrop,
-                    )
+                            .padding(
+                                horizontal = AppSpacingTokens.Medium,
+                                vertical = AppSpacingTokens.ExtraSmall,
+                            ),
+                        shape = AppShapes.container(ContainerLevel.Card),
+                        color = AppSurfaceTokens.cardContainer(),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    horizontal = AppSpacingTokens.Medium,
+                                    vertical = AppSpacingTokens.Small,
+                                ),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(AppSpacingTokens.Small),
+                        ) {
+                            AppText(
+                                text = if (!folderName.isNullOrBlank()) {
+                                    stringResource(R.string.w13_wl_dest_redirect_banner_fmt, folderName)
+                                } else {
+                                    stringResource(R.string.w13_wl_dest_redirect_banner_generic)
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = AppContentColors.secondaryText(),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            AppText(
+                                text = stringResource(R.string.w13_wl_dest_change),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = AppContentColors.accent(),
+                            )
+                        }
+                    }
                 }
                 Spacer(modifier = Modifier.height(AppSpacingTokens.ExtraSmall))
                 }
@@ -1796,18 +2007,31 @@ fun WatchLaterScreen(
                                     }
                                 }
                             }
-                            state.error != null -> {
+                            state.error != null && state.items.isEmpty() -> {
                                 Column(
-                                    modifier = Modifier.align(Alignment.Center),
-                                    horizontalAlignment = Alignment.CenterHorizontally
+                                    modifier = Modifier
+                                        .align(Alignment.Center)
+                                        .padding(horizontal = AppSpacingTokens.Large),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.Small),
                                 ) {
                                     AppText(
                                         text = state.error ?: stringResource(R.string.w13_unknown_error),
                                         color = AppContentColors.error()
                                     )
-                                    Spacer(modifier = Modifier.height(AppSpacingTokens.Small))
-                                    AppOutlinedButton(enabled = pageActive, onClick = { viewModel.loadData() }) {
-                                        AppText(stringResource(R.string.w13_retry))
+                                    if (accountIdentity.mid == null && onGoToLogin != null) {
+                                        AppText(
+                                            text = stringResource(R.string.w13_login_required_hint),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = AppContentColors.secondaryText(),
+                                        )
+                                        AppButton(enabled = pageActive, onClick = onGoToLogin) {
+                                            AppText(stringResource(R.string.w13_go_to_login))
+                                        }
+                                    } else {
+                                        AppOutlinedButton(enabled = pageActive, onClick = { viewModel.loadData() }) {
+                                            AppText(stringResource(R.string.w13_retry))
+                                        }
                                     }
                                 }
                             }
@@ -1854,6 +2078,13 @@ fun WatchLaterScreen(
                                             direction = watchLaterSortDirection,
                                             loading = state.isLoading,
                                         )
+                                    AdaptivePullToRefreshBox(
+                                        isRefreshing = state.isRefreshing,
+                                        onRefresh = viewModel::refresh,
+                                        enabled = pageActive && !isBatchMode && !state.isManaging,
+                                        indicatorTopInset = padding.calculateTopPadding(),
+                                        modifier = Modifier.fillMaxSize(),
+                                    ) {
                                     AppLazyVerticalStaggeredGrid(
                                         state = gridState,
                                         columns = StaggeredGridCells.Fixed(columns),
@@ -1880,7 +2111,7 @@ fun WatchLaterScreen(
                                         val renderCard: @Composable (Int, Modifier) -> Unit = { index, cardModifier ->
                                             val item = displayedItems[index]
                                             Box(modifier = cardModifier) {
-                                                if (pageActive && index == displayedItems.lastIndex && state.hasMore && !state.isLoadingMore) {
+                                                if (pageActive && index == displayedItems.lastIndex && state.hasMore && !state.isLoadingMore && state.loadMoreError == null) {
                                                     LaunchedEffect(state.page, displayedItems.size) { viewModel.loadMore() }
                                                 }
                                                 val isDissolving = item.bvid in state.dissolvingIds
@@ -1968,6 +2199,21 @@ fun WatchLaterScreen(
                                                 content = renderCard,
                                             )
                                         }
+                                        if (state.loadMoreError != null) {
+                                            item(
+                                                key = "watch_later_load_more_error",
+                                                span = androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan.FullLine,
+                                            ) {
+                                                ListLoadError(
+                                                    message = stringResource(R.string.pm_lst_load_more_err, state.loadMoreError),
+                                                    onRetry = viewModel::retryLoadMore,
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(AppSpacingTokens.Medium),
+                                                )
+                                            }
+                                        }
+                                    }
                                     }
                                 }
                             }
@@ -1975,6 +2221,26 @@ fun WatchLaterScreen(
                     } // 每个筛选的内容
                 } // 后台页暂停视觉任务
             }
+            val shouldShowWatchLaterBackToTop by remember(gridState) {
+                derivedStateOf {
+                    shouldShowCommonListBackToTop(
+                        firstVisibleItemIndex = gridState.firstVisibleItemIndex,
+                        firstVisibleItemScrollOffset = gridState.firstVisibleItemScrollOffset,
+                    )
+                }
+            }
+            AppLiquidGlassBackToTopButton(
+                visible = !isBatchMode && rememberBackToTopButtonEnabled() && shouldShowWatchLaterBackToTop,
+                statusBarCanScroll = { isCurrentPage && !isBatchMode && gridState.canScrollBackward },
+                onClick = { interactionScope.launch { scrollWatchLaterToTop() } },
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(
+                        end = AppSpacingTokens.Large + AppSpacingTokens.ExtraSmall,
+                        bottom = bottomContentPadding + AppSpacingTokens.Medium,
+                    ),
+                backdrop = watchLaterChromeBackdrop,
+            )
             GridPinchColumnHudPill(
                 visible = pinchPillVisible,
                 columns = pinchListColumns,
@@ -2036,48 +2302,35 @@ fun WatchLaterScreen(
         )
     }
 
+    if (showDestinationDialog) {
+        WatchLaterDestinationDialog(
+            identity = accountIdentity,
+            folders = state.favoriteFolders,
+            onDismiss = { showDestinationDialog = false },
+            onDestinationSaved = { savedId -> watchLaterRedirectFolderId = savedId },
+        )
+    }
+
     pendingTransferCopy?.let { copy ->
-        AppAlertDialog(
-            onDismissRequest = { pendingTransferCopy = null },
-            title = { AppText(stringResource(if (copy) R.string.w13_wl_copy_to_folder else R.string.w13_wl_move_to_folder)) },
-            text = {
-                if (state.isTransferLoading && state.favoriteFolders.isEmpty()) {
-                    AppText(stringResource(R.string.w13_wl_loading_folders))
-                } else {
-                    LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
-                        items(state.favoriteFolders, key = { it.id }) { folder ->
-                            AppSingleChoiceRow(
-                                selected = selectedTransferFolderId == folder.id,
-                                onClick = { selectedTransferFolderId = folder.id },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                AppText(folder.title, modifier = Modifier.weight(1f))
-                            }
-                        }
-                    }
-                }
+        TargetFavoriteFolderPickerDialog(
+            title = stringResource(if (copy) R.string.w13_wl_copy_to_folder else R.string.w13_wl_move_to_folder),
+            folders = state.favoriteFolders,
+            isLoading = state.isTransferLoading,
+            selectedFolderId = selectedTransferFolderId,
+            onSelectFolderId = { selectedTransferFolderId = it },
+            onConfirm = { folderId ->
+                val aids = state.items
+                    .filter { it.bvid in selectedBvids }
+                    .map { it.aid }
+                    .filter { it > 0L }
+                    .toSet()
+                viewModel.copyOrMoveToFavorite(aids, folderId, copy)
+                pendingTransferCopy = null
+                selectedBvids = emptySet()
+                isBatchMode = false
             },
-            confirmButton = {
-                AppDialogAction(
-                    enabled = selectedTransferFolderId != null && !state.isTransferLoading,
-                    onClick = {
-                        val aids = state.items
-                            .filter { it.bvid in selectedBvids }
-                            .map { it.aid }
-                            .filter { it > 0L }
-                            .toSet()
-                        selectedTransferFolderId?.let { folderId ->
-                            viewModel.copyOrMoveToFavorite(aids, folderId, copy)
-                        }
-                        pendingTransferCopy = null
-                        selectedBvids = emptySet()
-                        isBatchMode = false
-                    },
-                ) { AppText(stringResource(R.string.w13_confirm)) }
-            },
-            dismissButton = {
-                AppDialogAction(onClick = { pendingTransferCopy = null }) { AppText(stringResource(R.string.w13_cancel)) }
-            },
+            onDismiss = { pendingTransferCopy = null },
+            confirmEnabled = !state.isTransferLoading,
         )
     }
 
@@ -2180,40 +2433,13 @@ private fun WatchLaterVideoCard(
         formatDuration(item.duration)
     }
     val sponsorStatusLabel = rememberSponsorFeedBadgeLabel(item.bvid)
-    val configuration = LocalConfiguration.current
-    val density = LocalDensity.current
-    val screenWidthPx = remember(configuration.screenWidthDp, density) {
-        with(density) { configuration.screenWidthDp.dp.toPx() }
-    }
-    val screenHeightPx = remember(configuration.screenHeightDp, density) {
-        with(density) { configuration.screenHeightDp.dp.toPx() }
-    }
-    val sourceBounds = remember(item.bvid) { PersonalCardBoundsHolder() }
-    val nativeCardSnapshot = rememberNativeVideoCardSnapshotController(item.bvid)
-    val sourceRoute = LocalVideoCardSharedElementSourceRoute.current
-    val sharedTransitionSpeedSettings = LocalVideoSharedTransitionSpeedSettings.current
-    val sharedTransitionScope = LocalSharedTransitionScope.current
-    val animatedVisibilityScope = LocalAnimatedVisibilityScope.current
-    val sharedElementReady = transitionEnabled &&
-        item.bvid.isNotBlank() &&
-        sourceRoute != null &&
-        sharedTransitionScope != null &&
-        animatedVisibilityScope != null
-    val transitionAdaptiveInfo = com.android.purebilibili.core.ui.transition
-        .LocalVideoTransitionAdaptiveInfo.current
-    val sharedTransitionMotionSpec = remember(
-        sourceRoute,
-        transitionEnabled,
-        sharedTransitionSpeedSettings,
-        transitionAdaptiveInfo,
-    ) {
-        resolveVideoCardSharedTransitionMotionSpec(
-            sourceRoute = sourceRoute,
-            transitionEnabled = transitionEnabled,
-            speedSettings = sharedTransitionSpeedSettings,
-            adaptiveInfo = transitionAdaptiveInfo,
-        )
-    }
+    val cardShellShape = AppShapes.container(ContainerLevel.Card)
+    val transition = rememberPersonalCardVideoTransition(
+        bvid = item.bvid,
+        transitionEnabled = transitionEnabled,
+        clipShape = cardShellShape,
+        stacked = stacked,
+    )
     val stationaryCoverUrl = remember(item.pic) { fixCoverUrl(item.pic) }
     val stationaryCoverRequest = remember(stationaryCoverUrl) {
         ImageRequest.Builder(context)
@@ -2229,25 +2455,11 @@ private fun WatchLaterVideoCard(
             onClick()
             return@watchLaterCardClick
         }
-        if (CardPositionManager.isVideoNavigationDebounceActive()) {
-            // 防抖窗口内的点击注定被导航层拒绝；不得覆写在飞转场的全局记录与冻结像素。
-            return@watchLaterCardClick
-        }
-        val bounds = sourceBounds.cardBounds ?: run {
-            onClick()
-            return@watchLaterCardClick
-        }
-        val sourceCoverBounds = sourceBounds.coverBounds
-        CardPositionManager.recordVideoCardPosition(
+        transition.recordPosition(
             bvid = item.bvid,
-            sourceRoute = sourceRoute,
-            bounds = bounds,
-            screenWidth = screenWidthPx,
-            screenHeight = screenHeightPx,
+            stacked = stacked,
             sourceCornerDp = cardCornerRadiusDp,
-            coverBounds = sourceCoverBounds,
-            sourceLayout = if (stacked) VideoCardSourceLayout.STACKED else VideoCardSourceLayout.SIDE_BY_SIDE,
-            sourceChromeSnapshot = VideoCardSourceChromeSnapshot(
+            chrome = VideoCardSourceChromeSnapshot(
                 title = item.title,
                 ownerName = item.owner.name.ifBlank { context.getString(R.string.w13_unknown_up) },
                 ownerFaceUrl = item.owner.face,
@@ -2270,15 +2482,10 @@ private fun WatchLaterVideoCard(
                 ),
                 coverUrl = stationaryCoverUrl,
                 coverCacheKey = stationaryCoverUrl,
-            ).withMeasuredCoverDecodeSize(sourceCoverBounds),
+            ),
+            onClick = onClick,
         )
-        nativeCardSnapshot.captureThen(onClick)
     }
-    val useCardShellSharedBounds = shouldUseVideoCardShellSharedBounds(
-        sourceRoute = sourceRoute,
-        transitionEnabled = sharedElementReady
-    )
-    val cardShellShape = AppShapes.container(ContainerLevel.Card)
 
     PersonalMediaCardFrame(
         stacked = stacked,
@@ -2286,18 +2493,13 @@ private fun WatchLaterVideoCard(
             !com.android.purebilibili.core.ui.LocalFullVideoCardContentVisible.current,
         horizontalCoverMaxWidthDp = com.android.purebilibili.feature.home.components.cards.WIDE_LIST_COVER_MAX_WIDTH_DP,
         enabled = enabled,
-        coverModifier = sourceBounds.coverModifier,
+        coverModifier = transition.bounds.coverModifier,
         selected = isSelected,
         modifier = modifier
-            .videoCardSourceAnchor(
-                item.bvid,
-                cardShellShape,
-                landingStyle = com.android.purebilibili.core.ui.transition.NavigationReturnLandingStyle.VIDEO_CARD,
-                sourceLayout = if (stacked) VideoCardSourceLayout.STACKED else VideoCardSourceLayout.SIDE_BY_SIDE,
-            )
-            .then(sourceBounds.cardModifier),
-        nativeSnapshotModifier = nativeCardSnapshot.modifier,
-        coverOverlayModifier = nativeCardSnapshot.coverOverlayModifier,
+            .then(transition.shellModifier)
+            .then(transition.bounds.cardModifier),
+        nativeSnapshotModifier = transition.nativeCardSnapshot.modifier,
+        coverOverlayModifier = transition.nativeCardSnapshot.coverOverlayModifier,
         headlineContent = {
             AppText(
                 text = item.title,
@@ -2319,11 +2521,6 @@ private fun WatchLaterVideoCard(
         },
         supportingContent = {
             Column(
-                modifier = Modifier.videoCardShellReturnChromeAlpha(
-                    enabled = useCardShellSharedBounds,
-                    bvid = item.bvid,
-                    sourceRoute = sourceRoute,
-                ),
                 verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.ExtraSmall),
             ) {
                 UpBadgeName(
@@ -2356,7 +2553,7 @@ private fun WatchLaterVideoCard(
                             AppIconButton(
                                 onClick = onRemove,
                                 enabled = enabled,
-                                modifier = Modifier.size(32.dp),
+                                modifier = Modifier.size(44.dp),
                             ) {
                                 AppIcon(
                                     imageVector = Icons.Rounded.Close,
@@ -2375,7 +2572,7 @@ private fun WatchLaterVideoCard(
                 AppIconButton(
                     onClick = onRemove,
                     enabled = enabled,
-                    modifier = Modifier.size(32.dp),
+                    modifier = Modifier.size(44.dp),
                 ) {
                     AppIcon(
                         imageVector = Icons.Rounded.Close,

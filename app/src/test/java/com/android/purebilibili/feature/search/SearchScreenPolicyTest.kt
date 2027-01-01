@@ -457,4 +457,68 @@ class SearchScreenPolicyTest {
         assertTrue(shouldApplySearchHeaderPreScroll(NestedScrollSource.SideEffect, isAtTop = true))
     }
 
+    @Test
+    fun bottomBarSearchReselect_returnsToLandingAndFocusesFromResults() {
+        assertEquals(
+            SearchReselectAction.RETURN_TO_LANDING_AND_FOCUS,
+            resolveSearchReselectAction(
+                backEnabled = true,
+                searchWindowInteractive = true,
+                showResults = true,
+                searchFieldFocused = false,
+                searchImeVisible = false,
+            )
+        )
+        assertEquals(
+            SearchReselectAction.FOCUS_LANDING_INPUT,
+            resolveSearchReselectAction(
+                backEnabled = true,
+                searchWindowInteractive = true,
+                showResults = false,
+                searchFieldFocused = false,
+                searchImeVisible = false,
+            )
+        )
+        assertEquals(
+            SearchReselectAction.FOCUS_LANDING_INPUT,
+            resolveSearchReselectAction(
+                backEnabled = true,
+                searchWindowInteractive = true,
+                showResults = false,
+                searchFieldFocused = true,
+                searchImeVisible = false,
+            )
+        )
+        assertEquals(
+            SearchReselectAction.IGNORE,
+            resolveSearchReselectAction(
+                backEnabled = true,
+                searchWindowInteractive = true,
+                showResults = false,
+                searchFieldFocused = true,
+                searchImeVisible = true,
+            )
+        )
+        assertEquals(
+            SearchReselectAction.IGNORE,
+            resolveSearchReselectAction(
+                backEnabled = false,
+                searchWindowInteractive = true,
+                showResults = true,
+                searchFieldFocused = false,
+                searchImeVisible = false,
+            )
+        )
+        assertEquals(
+            SearchReselectAction.IGNORE,
+            resolveSearchReselectAction(
+                backEnabled = true,
+                searchWindowInteractive = false,
+                showResults = true,
+                searchFieldFocused = false,
+                searchImeVisible = false,
+            )
+        )
+    }
+
 }

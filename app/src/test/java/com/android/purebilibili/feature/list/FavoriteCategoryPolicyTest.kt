@@ -9,11 +9,21 @@ import org.junit.Test
 
 class FavoriteCategoryPolicyTest {
     @Test
-    fun `pgc uses poster columns while horizontal categories use personal max extent`() {
+    fun `pgc uses poster columns capped for ultra wide while horizontal categories use personal max extent`() {
         assertEquals(2, resolveFavoriteCategoryColumnCount(FavoriteSection.BANGUMI, 360f))
         assertEquals(4, resolveFavoriteCategoryColumnCount(FavoriteSection.CINEMA, 840f))
+        assertEquals(6, resolveFavoriteCategoryColumnCount(FavoriteSection.BANGUMI, 1600f))
         assertEquals(1, resolveFavoriteCategoryColumnCount(FavoriteSection.ARTICLE, 479f))
         assertEquals(2, resolveFavoriteCategoryColumnCount(FavoriteSection.COURSE, 840f))
+    }
+
+    @Test
+    fun `subscribed folders expand to multi column grid on tablet and ultra wide screens`() {
+        assertEquals(1, resolveSubscribedFolderColumnCount(360f))
+        assertEquals(1, resolveSubscribedFolderColumnCount(700f))
+        assertEquals(2, resolveSubscribedFolderColumnCount(840f))
+        assertEquals(2, resolveSubscribedFolderColumnCount(1200f))
+        assertEquals(3, resolveSubscribedFolderColumnCount(1360f))
     }
 
     @Test

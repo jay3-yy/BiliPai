@@ -16,6 +16,8 @@ internal fun FavoriteFolderOverviewMenu(
     canSelect: Boolean,
     canRandomBrowse: Boolean = false,
     onRandomBrowse: (() -> Unit)? = null,
+    onOpenMealtimeGacha: (() -> Unit)? = null,
+    canOpenMealtimeGacha: Boolean = false,
     onChooseWatchLater: (() -> Unit)? = null,
     onOpenAiAnalysis: (() -> Unit)? = null,
     onCreate: () -> Unit,
@@ -28,11 +30,20 @@ internal fun FavoriteFolderOverviewMenu(
             if (onOpenAiAnalysis != null) {
                 add(AppWindowAction(label = "AI 解读公开收藏夹", onClick = onOpenAiAnalysis))
             }
+            if (onOpenMealtimeGacha != null) {
+                add(
+                    AppWindowAction(
+                        label = stringResource(R.string.pm_lst_blind_box),
+                        enabled = canOpenMealtimeGacha,
+                        onClick = onOpenMealtimeGacha,
+                    )
+                )
+            }
             if (onRandomBrowse != null) {
                 add(AppWindowAction(label = stringResource(R.string.w13_random_browse_all), enabled = canRandomBrowse, onClick = onRandomBrowse))
             }
             if (onChooseWatchLater != null) {
-                add(AppWindowAction(label = "稍后再看保存位置", onClick = onChooseWatchLater))
+                add(AppWindowAction(label = stringResource(R.string.w13_wl_dest_title), onClick = onChooseWatchLater))
             }
             add(AppWindowAction(label = stringResource(R.string.w13_new_folder), onClick = onCreate))
             add(AppWindowAction(label = stringResource(R.string.w13_multi_select_manage), enabled = canSelect, onClick = onSelect))

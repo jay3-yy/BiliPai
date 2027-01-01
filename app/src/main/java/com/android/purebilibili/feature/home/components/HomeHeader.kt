@@ -67,6 +67,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance  //  状态栏亮度计算
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
@@ -1668,7 +1669,8 @@ internal fun HomeHeader(
     isTransitionRunning: Boolean = false,
     forceLowBlurBudget: Boolean = false,
     interactionBudget: HomeInteractionMotionBudget = HomeInteractionMotionBudget.FULL,
-    uiSkinDecoration: HomeUiSkinDecoration? = null
+    uiSkinDecoration: HomeUiSkinDecoration? = null,
+    onContentHeightPxChanged: ((Float) -> Unit)? = null,
 ) {
     val topChromePolicy = rememberAppTopChromePolicy()
     val semanticVisualPolicy = rememberAppSemanticVisualPolicy()
@@ -2663,6 +2665,9 @@ internal fun HomeHeader(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .onGloballyPositioned { coordinates ->
+                    onContentHeightPxChanged?.invoke(coordinates.size.height.toFloat())
+                }
                 .padding(bottom = AppSpacingTokens.None) // Reset padding, controlled by spacer
         ) {
             Spacer(Modifier.height(statusBarHeight))
@@ -3308,6 +3313,13 @@ private fun HomeHeaderTopTabsSlot(
             modifier = Modifier
                 .fillMaxWidth()
                 .homeHeaderDeferredHeight { currentTabHeightState.value }
+                .graphicsLayer {
+                    val expandedPx = expandedTabHeight.toPx()
+                    val currentPx = currentTabHeightState.value.toPx()
+                    val progress = if (expandedPx > 0f) (currentPx / expandedPx).coerceIn(0f, 1f) else 0f
+                    alpha = progress
+                    clip = progress < 0.999f
+                }
                 .padding(horizontal = AppSpacingTokens.Small),
             verticalAlignment = Alignment.CenterVertically,
         ) {

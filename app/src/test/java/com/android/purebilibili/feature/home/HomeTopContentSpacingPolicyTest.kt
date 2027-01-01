@@ -87,4 +87,44 @@ class HomeTopContentSpacingPolicyTest {
         assertEquals(0.dp, resolveHomeTabsToContentTighteningDp(AppUiStyle.MIUIX, liquidGlassEnabled = false))
         assertEquals(0.dp, resolveHomeTabsToContentTighteningDp(AppUiStyle.MIUIX, liquidGlassEnabled = true))
     }
+
+    @Test
+    fun `header auto collapse uses tab height when top search moved to bottom bar`() {
+        assertEquals(
+            144f,
+            resolveHomeHeaderAutoCollapseDistancePx(
+                isAnyHeaderCollapseEnabled = true,
+                collapseTabsOnScroll = true,
+                searchCollapseDistancePx = 0f,
+                tabRowHeightPx = 144f,
+            ),
+        )
+        assertEquals(
+            0f,
+            resolveHomeHeaderAutoCollapseDistancePx(
+                isAnyHeaderCollapseEnabled = true,
+                collapseTabsOnScroll = false,
+                searchCollapseDistancePx = 0f,
+                tabRowHeightPx = 144f,
+            ),
+        )
+        assertEquals(
+            180f,
+            resolveHomeHeaderAutoCollapseDistancePx(
+                isAnyHeaderCollapseEnabled = true,
+                collapseTabsOnScroll = true,
+                searchCollapseDistancePx = 180f,
+                tabRowHeightPx = 144f,
+            ),
+        )
+        assertEquals(
+            0f,
+            resolveHomeHeaderAutoCollapseDistancePx(
+                isAnyHeaderCollapseEnabled = false,
+                collapseTabsOnScroll = true,
+                searchCollapseDistancePx = 0f,
+                tabRowHeightPx = 144f,
+            ),
+        )
+    }
 }

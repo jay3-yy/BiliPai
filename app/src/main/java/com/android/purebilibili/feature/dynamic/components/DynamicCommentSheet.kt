@@ -539,6 +539,8 @@ fun DynamicCommentSheet(
                             showSkeleton = isLoading && comments.isEmpty(),
                             contentAvailable = comments.isNotEmpty(),
                         )
+                        val commentSortBlurEnabled =
+                            com.android.purebilibili.core.ui.components.rememberCommentSortBlurTransitionEnabled()
                         val commentSortTransitionModifier =
                             com.android.purebilibili.core.ui.components.rememberListSortBlurTransitionModifier(
                                 sortKey = sortMode,
@@ -547,6 +549,7 @@ fun DynamicCommentSheet(
                                     descending = sortMode == CommentSortMode.NEWEST,
                                 ),
                                 loading = isLoading,
+                                enabled = commentSortBlurEnabled,
                             )
                         LazyColumn(
                             state = listState,

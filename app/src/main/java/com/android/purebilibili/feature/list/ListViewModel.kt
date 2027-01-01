@@ -145,13 +145,19 @@ class LikedVideosViewModel(
         }
     }
 
-    fun manageLikedVideos(aids: List<Long>, removeLike: Boolean, folderId: Long? = null, onFinished: (String) -> Unit) {
+    fun manageLikedVideos(
+        aids: List<Long>,
+        removeLike: Boolean,
+        folderId: Long? = null,
+        onFinished: (succeeded: Int, message: String) -> Unit,
+    ) {
         if (_isManagingLikes.value || aids.isEmpty()) return
         _isManagingLikes.value = true
         accountRequests.launch {
             try {
                 var succeeded = 0
-                for (aid in aids.distinct()) {
+                val uniqueAids = aids.distinct()
+                for (aid in uniqueAids) {
                     val result = if (removeLike) {
                         com.android.purebilibili.data.repository.ActionRepository.likeVideo(aid, false)
                     } else {
@@ -159,8 +165,11 @@ class LikedVideosViewModel(
                     }
                     if (result.isSuccess) succeeded++
                 }
-                onFinished(localizedString(R.string.w13_list_partial_success_fmt, "成功 $succeeded / ${aids.distinct().size}", succeeded, aids.distinct().size))
-                if (removeLike && succeeded > 0) loadData()
+                onFinished(
+                    succeeded,
+                    localizedString(R.string.w13_list_partial_success_fmt, "成功 $succeeded / ${uniqueAids.size}", succeeded, uniqueAids.size),
+                )
+                if (removeLike && succeeded > 0) loadData(showLoading = false)
             } finally {
                 _isManagingLikes.value = false
             }
@@ -688,6 +697,9 @@ class HistoryViewModel(application: Application) : BaseListViewModel(application
         }
     }
 
+    fun countLoadedViewedHistory(): Int =
+        _historyItemsByRenderKey.values.count { item -> item.progress == -1 }
+
     fun deleteViewedHistory() {
         val viewedKeys = _historyItemsByRenderKey
             .filterValues { item -> item.progress == -1 }
@@ -888,6 +900,9 @@ class FavoriteViewModel(application: Application) : BaseListViewModel(applicatio
         _hasMoreState.value = true
         _isFavoriteManagingState.value = false
         searchGeneration += 1
+        searchPagingJob?.cancel()
+        searchPagingJob = null
+        searchPagingSession = null
         _searchUiState.value = ListUiState(title = localizedString(R.string.w13_list_fav_search, "收藏搜索"))
         if (isPageActive) setPageActive(true)
     }
@@ -895,6 +910,8 @@ class FavoriteViewModel(application: Application) : BaseListViewModel(applicatio
     private val _searchUiState = MutableStateFlow(ListUiState(title = localizedString(R.string.w13_list_fav_search, "收藏搜索")))
     val searchUiState = _searchUiState.asStateFlow()
     private var searchGeneration = 0L
+    private var searchPagingSession: ForwardPagingSession<Int, VideoItem>? = null
+    private var searchPagingJob: Job? = null
     
     // 分页状态
     private var allFolderIds: List<Long> = emptyList()  //  自建收藏夹 media_id
@@ -978,6 +995,9 @@ class FavoriteViewModel(application: Application) : BaseListViewModel(applicatio
 
     private val _isFavoriteManagingState = MutableStateFlow(false)
     internal val isFavoriteManagingState = _isFavoriteManagingState.asStateFlow()
+
+    private val _isCatalogRefreshingState = MutableStateFlow(false)
+    internal val isCatalogRefreshingState = _isCatalogRefreshingState.asStateFlow()
     
     /**
      * 📁 [新增] 切换收藏夹
@@ -1042,58 +1062,89 @@ class FavoriteViewModel(application: Application) : BaseListViewModel(applicatio
         scope: com.android.purebilibili.data.model.response.FavoriteSearchScope,
     ) {
         val normalized = keyword.trim()
+        searchPagingJob?.cancel()
+        searchPagingJob = null
+        searchPagingSession = null
         if (normalized.isBlank()) {
             searchGeneration += 1
             _searchUiState.value = ListUiState(title = localizedString(R.string.w13_list_fav_search, "收藏搜索"))
             return
         }
         val generation = ++searchGeneration
-        _searchUiState.update { it.copy(isLoading = true, error = null) }
-        accountRequests.launch {
-            try {
-                fetchFolders()
-                val mediaId = allFolderIds.getOrNull(_selectedFolderIndex.value)
-                    ?: allFolderIds.firstOrNull()
-                    ?: error(localizedString(R.string.w13_list_no_searchable_folders, "没有可搜索的收藏夹"))
-                val result = com.android.purebilibili.data.repository.FavoriteRepository.getFavoriteList(
-                    mediaId = mediaId,
-                    pn = 1,
-                    ps = 20,
-                    keyword = normalized,
-                    order = _favoriteOrderState.value.apiValue,
-                    type = resolveFavoriteSearchApiType(scope),
-                )
-                if (generation != searchGeneration) return@launch
-                _searchUiState.value = result.fold(
-                    onSuccess = { data ->
-                        ListUiState(
-                            title = localizedString(R.string.w13_list_fav_search, "收藏搜索"),
-                            // 收藏搜索结果复用历史卡，历史卡读 VideoItem.view_at；
-                            // 但收藏夹接口只返回 fav_time（收藏时间，秒），这里把展示时间归一到 view_at。
-                            items = data.medias.orEmpty().map { it.toSearchResultVideoItem() },
-                        )
-                    },
-                    onFailure = { error ->
-                        ListUiState(title = localizedString(R.string.w13_list_fav_search, "收藏搜索"), error = error.message ?: localizedString(R.string.w13_search_failed, "搜索失败"))
-                    },
-                )
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (generation == searchGeneration) {
-                    _searchUiState.value = ListUiState(
-                        title = localizedString(R.string.w13_list_fav_search, "收藏搜索"),
-                        error = e.message ?: localizedString(R.string.w13_search_failed, "搜索失败"),
+        val identity = accountRequests.identity
+        val order = _favoriteOrderState.value.apiValue
+        val apiType = resolveFavoriteSearchApiType(scope)
+        val searchTitle = localizedString(R.string.w13_list_fav_search, "收藏搜索")
+        _searchUiState.update { it.copy(title = searchTitle, isLoading = true, error = null, loadMoreError = null) }
+        lateinit var session: ForwardPagingSession<Int, VideoItem>
+        session = ForwardPagingSession(
+            config = PagingConfig(pageSize = 20, initialLoadSize = 20, enablePlaceholders = false),
+            sourceFactory = {
+                val seenIds = mutableSetOf<Long>()
+                ForwardPagingSource<Int, VideoItem>(1) { pageNumber ->
+                    fetchFolders()
+                    val mediaId = allFolderIds.getOrNull(_selectedFolderIndex.value)
+                        ?: allFolderIds.firstOrNull()
+                        ?: error(localizedString(R.string.w13_list_no_searchable_folders, "没有可搜索的收藏夹"))
+                    val data = com.android.purebilibili.data.repository.FavoriteRepository.getFavoriteList(
+                        mediaId = mediaId,
+                        pn = pageNumber,
+                        ps = resolveFavoriteFolderContentPageSize(),
+                        keyword = normalized,
+                        order = order,
+                        type = apiType,
+                    ).getOrThrow()
+                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                    // 收藏搜索结果复用历史卡，历史卡读 VideoItem.view_at；
+                    // 但收藏夹接口只返回 fav_time（收藏时间，秒），这里把展示时间归一到 view_at。
+                    val pageItems = data.medias.orEmpty().map { it.toSearchResultVideoItem() }
+                    val fresh = pageItems.filter { item ->
+                        if (item.id > 0L) seenIds.add(item.id) else true
+                    }
+                    ForwardPage(
+                        items = fresh,
+                        nextKey = (pageNumber + 1).takeIf { data.has_more && fresh.isNotEmpty() },
                     )
                 }
-            }
-        }
+            },
+            onChanged = { items, states ->
+                if (searchPagingSession === session &&
+                    generation == searchGeneration &&
+                    accountRequests.isCurrent(identity) &&
+                    states != null
+                ) {
+                    val refreshError = (states.refresh as? LoadState.Error)?.error
+                    val appendError = (states.append as? LoadState.Error)?.error
+                    val refreshing = states.refresh is LoadState.Loading
+                    _searchUiState.update { current ->
+                        current.copy(
+                            title = searchTitle,
+                            items = if (refreshing || refreshError != null) current.items else items,
+                            isLoading = refreshing,
+                            error = refreshError?.let { err ->
+                                err.message ?: localizedString(R.string.w13_search_failed, "搜索失败")
+                            },
+                            loadMoreError = appendError?.let { err ->
+                                err.message ?: localizedString(R.string.w13_load_more_failed, "加载更多失败")
+                            },
+                        )
+                    }
+                }
+            },
+        )
+        searchPagingSession = session
+        searchPagingJob = accountRequests.launch { session.run() }
+    }
+
+    fun loadMoreSearchVideos(retry: Boolean = false) {
+        if (!accountRequests.isCurrent()) return
+        if (retry) searchPagingSession?.retry() else searchPagingSession?.append()
     }
     
     /**
      * 加载指定文件夹的数据
      */
-    fun loadFolder(index: Int) {
+    fun loadFolder(index: Int, showLoading: Boolean = true) {
         if (index < 0) return
         val order = _favoriteOrderState.value.apiValue
         if (folderLoadedOrders[index] == order &&
@@ -1103,7 +1154,7 @@ class FavoriteViewModel(application: Application) : BaseListViewModel(applicatio
         val generation = nextFolderRequestGeneration(index)
         val identity = accountRequests.identity
         val state = _folderStates.getOrPut(index) { MutableStateFlow(ListUiState(isLoading = true)) }
-        state.update { it.copy(isLoading = true, error = null, loadMoreError = null) }
+        state.update { it.copy(isLoading = showLoading || it.items.isEmpty(), error = null, loadMoreError = null) }
         folderLoadedOrders[index] = order
         folderPagingJobs[index] = accountRequests.launch {
             try {
@@ -1146,7 +1197,7 @@ class FavoriteViewModel(application: Application) : BaseListViewModel(applicatio
                             state.update { it.copy(
                                 title = folder?.title ?: it.title,
                                 items = refreshedItems ?: it.items,
-                                isLoading = states.refresh is LoadState.Loading,
+                                isLoading = states.refresh is LoadState.Loading && (showLoading || it.items.isEmpty()),
                                 error = refreshError?.let(::resolveFavoriteErrorMessage),
                                 loadMoreError = appendError?.let(::resolveFavoriteErrorMessage),
                                 canRemoveItems = folder?.source != com.android.purebilibili.data.model.response.FavFolderSource.SUBSCRIBED,
@@ -1172,12 +1223,12 @@ class FavoriteViewModel(application: Application) : BaseListViewModel(applicatio
         }
     }
 
-    private suspend fun fetchFolders() {
+    private suspend fun fetchFolders(forceRefresh: Boolean = false) {
         folderCatalogMutex.withLock {
             val mid = ensureCurrentUserMid()
             check(mid > 0L) { localizedString(R.string.w13_please_login, "请先登录") }
 
-            if (_folders.value.isEmpty()) {
+            if (forceRefresh || _folders.value.isEmpty()) {
                 val ownedFolders = requestFavoriteFolderWithRetry {
                     com.android.purebilibili.data.repository.FavoriteRepository.getFavFolders(mid)
                 }
@@ -1731,7 +1782,7 @@ class FavoriteViewModel(application: Application) : BaseListViewModel(applicatio
         }
     }
 
-    private fun reloadFavoriteFolder(index: Int) {
+    private fun reloadFavoriteFolder(index: Int, showLoading: Boolean = true) {
         if (index < 0) return
         folderPagingJobs.remove(index)?.cancel()
         folderPagingSessions.remove(index)
@@ -1743,11 +1794,31 @@ class FavoriteViewModel(application: Application) : BaseListViewModel(applicatio
         val stateFlow = _folderStates.getOrPut(index) { MutableStateFlow(ListUiState(isLoading = true)) }
         stateFlow.update {
             it.copy(
-                isLoading = true,
+                isLoading = showLoading || it.items.isEmpty(),
                 error = null
             )
         }
-        loadFolder(index)
+        loadFolder(index, showLoading = showLoading)
+    }
+
+    fun refreshFavoriteCatalogAndActiveFolder() {
+        if (_isCatalogRefreshingState.value) return
+        _isCatalogRefreshingState.value = true
+        accountRequests.launch {
+            try {
+                fetchFolders(forceRefresh = true)
+                val targetIndex = _selectedFolderIndex.value.coerceIn(0, (allFolderIds.size - 1).coerceAtLeast(0))
+                if (targetIndex in allFolderIds.indices) {
+                    reloadFavoriteFolder(targetIndex, showLoading = false)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _actionEvents.trySend(resolveFavoriteErrorMessage(e))
+            } finally {
+                _isCatalogRefreshingState.value = false
+            }
+        }
     }
 
     fun retryFolder(index: Int) {
@@ -1785,59 +1856,93 @@ class FavoriteViewModel(application: Application) : BaseListViewModel(applicatio
         )
     }
 
-    //  [新增] 移除收藏
-    fun removeVideo(video: VideoItem) {
+    //  [新增] 移除收藏（支持从搜索结果或分栏详情定位所属收藏夹，且成功后静默校准不闪屏）
+    fun removeVideo(
+        video: VideoItem,
+        fromSearch: Boolean = false,
+        searchScope: com.android.purebilibili.data.model.response.FavoriteSearchScope? = null,
+    ) {
         // aid 作为 resourceId
-        val resourceId = video.aid 
+        val resourceId = video.aid
         if (resourceId == 0L || allFolderIds.isEmpty()) return
 
-        val folderIndex = _selectedFolderIndex.value
-        if (folderIndex < 0 || folderIndex >= allFolderIds.size) return
-        currentFolderIndex = folderIndex
+        val selectedIndex = _selectedFolderIndex.value.takeIf { it in allFolderIds.indices } ?: return
+        val resolvedFolderIndex = when {
+            !fromSearch || searchScope != com.android.purebilibili.data.model.response.FavoriteSearchScope.ALL_VIDEO_FOLDERS ->
+                selectedIndex
+            _folderStates[selectedIndex]?.value?.items?.any { it.id == video.id } == true ->
+                selectedIndex
+            else -> _folderStates.entries
+                .firstOrNull { (idx, flow) -> idx in allFolderIds.indices && flow.value.items.any { it.id == video.id } }
+                ?.key
+        }
+        if (resolvedFolderIndex == null) {
+            _actionEvents.trySend(
+                localizedString(R.string.w13_fav_search_remove_need_folder, "请进入对应收藏夹移除此视频")
+            )
+            return
+        }
+        currentFolderIndex = resolvedFolderIndex
 
-        val currentMediaId = allFolderIds[folderIndex]
-        val stateFlow = _folderStates.getOrPut(folderIndex) {
+        val currentMediaId = allFolderIds[resolvedFolderIndex]
+        val stateFlow = _folderStates.getOrPut(resolvedFolderIndex) {
             MutableStateFlow(ListUiState(isLoading = false))
         }
-        
+
         accountRequests.launch {
             val originalState = stateFlow.value
             val removedIndex = originalState.items.indexOfFirst { it.id == video.id }
             val removedItem = originalState.items.getOrNull(removedIndex)
-            if (removedItem == null) return@launch
+            val originalSearchItems = _searchUiState.value.items
+            val removedSearchIndex = originalSearchItems.indexOfFirst { it.id == video.id }
+            if (removedItem == null && !fromSearch) return@launch
             fun restoreFailedRemoval(message: String) {
-                if (allFolderIds.getOrNull(folderIndex) != currentMediaId) return
-                fun restore(items: List<VideoItem>): List<VideoItem> {
-                    if (items.any { it.id == removedItem.id }) return items
+                if (allFolderIds.getOrNull(resolvedFolderIndex) != currentMediaId) return
+                fun restore(items: List<VideoItem>, item: VideoItem, idx: Int): List<VideoItem> {
+                    if (items.any { it.id == item.id }) return items
                     return items.toMutableList().apply {
-                        add(removedIndex.coerceIn(0, size), removedItem)
+                        add(idx.coerceIn(0, size), item)
                     }
                 }
                 removedFolderItems[currentMediaId]?.remove(video.id)
-                stateFlow.update { it.copy(items = restore(it.items)) }
-                if (_selectedFolderIndex.value == folderIndex) {
-                    _uiState.update { it.copy(items = restore(it.items)) }
+                if (removedItem != null) {
+                    stateFlow.update { it.copy(items = restore(it.items, removedItem, removedIndex)) }
+                    if (_selectedFolderIndex.value == resolvedFolderIndex) {
+                        _uiState.update { it.copy(items = restore(it.items, removedItem, removedIndex)) }
+                    }
+                }
+                if (fromSearch && removedSearchIndex >= 0) {
+                    _searchUiState.update { it.copy(items = restore(it.items, video, removedSearchIndex)) }
                 }
                 _actionEvents.trySend(message)
             }
             try {
                 removedFolderItems.getOrPut(currentMediaId) { mutableSetOf() }.add(video.id)
-                stateFlow.update { current ->
-                    current.copy(items = current.items.filter { it.id != video.id }, error = null)
+                if (removedItem != null) {
+                    stateFlow.update { current ->
+                        current.copy(items = current.items.filter { it.id != video.id }, error = null)
+                    }
+                    if (_selectedFolderIndex.value == resolvedFolderIndex && _uiState.value.items.isNotEmpty()) {
+                        _uiState.update { current ->
+                            current.copy(items = current.items.filter { it.id != video.id })
+                        }
+                    }
                 }
-                if (_selectedFolderIndex.value == folderIndex && _uiState.value.items.isNotEmpty()) {
-                    _uiState.update { current ->
+                if (fromSearch) {
+                    _searchUiState.update { current ->
                         current.copy(items = current.items.filter { it.id != video.id })
                     }
                 }
-                
+
                 val result = com.android.purebilibili.data.repository.FavoriteRepository.removeResource(currentMediaId, resourceId)
                 if (result.isFailure) {
                     val error = localizedString(R.string.w13_list_unfav_failed_fmt, "取消收藏失败: ${result.exceptionOrNull()?.message}", result.exceptionOrNull()?.message.orEmpty())
                     restoreFailedRemoval(error)
                 } else {
-                    // 删除改变服务端页码偏移，从第一页重新校准。
-                    if (allFolderIds.getOrNull(folderIndex) == currentMediaId) reloadFavoriteFolder(folderIndex)
+                    // 删除改变服务端页码偏移，静默从第一页重新校准，避免列表闪回骨架屏。
+                    if (allFolderIds.getOrNull(resolvedFolderIndex) == currentMediaId) {
+                        reloadFavoriteFolder(resolvedFolderIndex, showLoading = false)
+                    }
                 }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e

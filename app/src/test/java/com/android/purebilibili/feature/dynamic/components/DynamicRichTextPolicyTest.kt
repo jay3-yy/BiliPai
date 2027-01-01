@@ -895,5 +895,27 @@ private fun AnnotatedString.firstLinkTag(prefix: String): String? =
         assertEquals("原神", topicAnnotation.item)
         assertTrue(annotated.spanStyles.none { it.item.textDecoration == androidx.compose.ui.text.style.TextDecoration.Underline })
     }
+
+    @Test
+    fun buildOpusSelectableBodyText_joinsTextBlocksAcrossParagraphsAndSkipsNonText() {
+        val text = buildOpusSelectableBodyText(
+            listOf(
+                com.android.purebilibili.data.model.response.OpusContentBlock.Heading(text = "标题", level = 1),
+                com.android.purebilibili.data.model.response.OpusContentBlock.Text(text = "第一段正文"),
+                com.android.purebilibili.data.model.response.OpusContentBlock.Image(
+                    pic = com.android.purebilibili.data.model.response.OpusPic(url = "https://example.com/1.jpg")
+                ),
+                com.android.purebilibili.data.model.response.OpusContentBlock.Quote(text = "引用内容"),
+                com.android.purebilibili.data.model.response.OpusContentBlock.ListBlock(
+                    items = listOf("甲", "乙"),
+                    ordered = true,
+                ),
+                com.android.purebilibili.data.model.response.OpusContentBlock.Divider(),
+                com.android.purebilibili.data.model.response.OpusContentBlock.Code(text = "println(1)"),
+            )
+        )
+
+        assertEquals("标题\n第一段正文\n引用内容\n1. 甲\n2. 乙\nprintln(1)", text)
+    }
 }
 

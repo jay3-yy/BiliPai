@@ -5,6 +5,10 @@ import android.view.ViewConfiguration
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
@@ -48,6 +52,7 @@ import com.android.purebilibili.feature.dynamic.components.DynamicCardNavigation
 import com.android.purebilibili.feature.dynamic.components.DynamicCardPresentation
 import com.android.purebilibili.feature.dynamic.components.DynamicCardV2
 import com.android.purebilibili.feature.dynamic.components.SidebarUserItem
+import com.android.purebilibili.feature.dynamic.components.sidebarLiveFold
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
@@ -59,6 +64,34 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class DynamicAuthorSwitchUiRegressionTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun liveFoldMovesTheLastRowThroughTheViewportEdgeInBothDirections() {
+        val progress = mutableStateOf(1f)
+        lateinit var state: LazyListState
+        compose.setContent {
+            state = rememberLazyListState()
+            LazyColumn(state = state, modifier = Modifier.size(80.dp, 180.dp)) {
+                item(key = "live") { Box(Modifier.sidebarLiveFold(progress).size(60.dp)) }
+                items(3, key = { it }) { Box(Modifier.size(60.dp)) }
+            }
+        }
+        fun visibleHeightAt(fraction: Float): Int {
+            compose.runOnIdle { progress.value = fraction }
+            return compose.runOnIdle {
+                val info = state.layoutInfo
+                val last = info.visibleItemsInfo.firstOrNull { it.key == 2 }
+                if (last == null) 0 else (info.viewportEndOffset - last.offset).coerceIn(0, last.size)
+            }
+        }
+
+        val full = visibleHeightAt(0f)
+        val half = visibleHeightAt(0.5f)
+        assertTrue(half in 1 until full)
+        assertTrue(visibleHeightAt(0.75f) in 1 until half)
+        assertEquals(half, visibleHeightAt(0.5f))
+        assertTrue(visibleHeightAt(1f) <= 1)
+        assertEquals(full, visibleHeightAt(0f))
+    }
 
     @Test fun sidebarLiveBadgeOpensTheRoomWithoutOpeningTheAuthorMenu() {
         val openedRooms = mutableListOf<Long>()
@@ -119,8 +152,8 @@ class DynamicAuthorSwitchUiRegressionTest {
                     DynamicList(
                         state = current, activeLoading = presentation.isLoading, activeError = presentation.error,
                         onRetry = {}, hasMore = presentation.hasMore, isSelectedUserTabActive = presentation.isSelectedUserFeed,
-                        selectedUserId = 11L, selectedUserName = "作者", logicalTab = 3,
-                        onOpenSelectedUser = {}, filteredItems = presentation.items, listState = rememberDynamicUserGridState(11L),
+                        selectedUserId = 11L, logicalTab = 3,
+                        filteredItems = presentation.items, listState = rememberDynamicUserGridState(11L),
                         statusBarHeight = 0.dp, topPaddingExtra = 0.dp, bottomPadding = 0.dp,
                         oldContentDividerIndex = -1, oldContentDividerLabel = "",
                         onVideoClick = {}, onBangumiClick = { _, _ -> }, onArticleClick = null,
@@ -198,8 +231,8 @@ class DynamicAuthorSwitchUiRegressionTest {
                         DynamicList(
                             state = DynamicUiState(), activeLoading = loading.value, activeError = null,
                             onRetry = {}, hasMore = false, isSelectedUserTabActive = true,
-                            selectedUserId = uid, selectedUserName = "作者$uid", logicalTab = 0,
-                            onOpenSelectedUser = {}, filteredItems = cards, listState = gridState,
+                            selectedUserId = uid, logicalTab = 0,
+                            filteredItems = cards, listState = gridState,
                             statusBarHeight = 0.dp, topPaddingExtra = 0.dp, bottomPadding = 0.dp,
                             oldContentDividerIndex = -1, oldContentDividerLabel = "",
                             onVideoClick = {}, onBangumiClick = { _, _ -> }, onArticleClick = null,

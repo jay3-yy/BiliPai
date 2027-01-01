@@ -3,6 +3,7 @@ package com.android.purebilibili.feature.dynamic
 import com.android.purebilibili.data.model.response.DynamicAuthorModule
 import com.android.purebilibili.data.model.response.DynamicItem
 import com.android.purebilibili.data.model.response.DynamicModules
+import com.android.purebilibili.feature.dynamic.components.sidebarLiveFoldDurationMillis
 import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlin.test.Test
@@ -12,6 +13,20 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class DynamicScreenStatePolicyTest {
+
+    @Test
+    fun liveFoldDurationScalesWithHeightAndRemainingTravel() {
+        for (standard in listOf(180, 200)) {
+            val short = sidebarLiveFoldDurationMillis(72f, 1f, standard)
+            val medium = sidebarLiveFoldDurationMillis(320f, 1f, standard)
+            val tall = sidebarLiveFoldDurationMillis(640f, 1f, standard)
+            assertEquals(standard, short)
+            assertTrue(short < medium && medium < tall)
+            assertEquals(480, sidebarLiveFoldDurationMillis(2000f, 1f, standard))
+            assertTrue(sidebarLiveFoldDurationMillis(640f, 0.25f, standard) in 1 until tall)
+            assertEquals(0, sidebarLiveFoldDurationMillis(640f, 0f, standard))
+        }
+    }
 
     @Test
     fun notInterestedIdsAreNormalizedAndBounded() {
@@ -1262,16 +1277,71 @@ class DynamicScreenStatePolicyTest {
     }
 
     @Test
-    fun `missing latest post keeps persisted seen author suppressed`() {
-        // 冷启动时时间线/作者页尚未恢复，已读作者不应因 latestPosts 为空重新亮红点；未读作者不受影响。
+    fun `missing latest post keeps server update when dismissal was already synced`() {
+        // 作者不在当前第一页（或冷启动尚未加载非缓存时间线）且没有未同步的本地消红点时，
+        // 应保留服务端明确返回的 has_update=true，避免历史已读记录把跨页新红点永久抹掉。
         val (visible, retained) = reconcileDynamicUplistUpdateMids(
             serverUpdates = mapOf(11L to true, 22L to true),
             dismissedMids = emptySet(),
             seenPosts = mapOf(11L to DynamicPostMark("100", 100L)),
             latestPosts = emptyMap(),
         )
-        assertEquals(setOf(22L), visible)
+        assertEquals(setOf(11L, 22L), visible)
         assertTrue(retained.isEmpty())
+    }
+
+    @Test
+    fun `missing latest post keeps author suppressed while dismissal is still pending`() {
+        // 本地刚消红点且服务端尚未确认清零时，即便第一页不含该作者也不应复活红点。
+        val (visible, retained) = reconcileDynamicUplistUpdateMids(
+            serverUpdates = mapOf(11L to true, 22L to true),
+            dismissedMids = setOf(11L),
+            seenPosts = mapOf(11L to DynamicPostMark("100", 100L)),
+            latestPosts = emptyMap(),
+        )
+        assertEquals(setOf(22L), visible)
+        assertEquals(setOf(11L), retained)
+    }
+
+    @Test
+    fun `cache placeholder timeline does not suppress fresh server red dot`() {
+        val cachedState = updateDynamicTimelinePage(DynamicUiState(), "all") {
+            it.copy(
+                items = listOf(buildDynamicItem("100", 11L, 100L)).toImmutableList(),
+                isCachePlaceholder = true,
+            )
+        }
+        assertTrue(cachedState.latestDynamicPosts(setOf(11L)).isEmpty())
+        val (visible, _) = reconcileDynamicUplistUpdateMids(
+            serverUpdates = mapOf(11L to true),
+            dismissedMids = emptySet(),
+            seenPosts = mapOf(11L to DynamicPostMark("100", 100L)),
+            latestPosts = cachedState.latestDynamicPosts(setOf(11L)),
+        )
+        assertEquals(setOf(11L), visible)
+    }
+
+    @Test
+    fun `sidebar visible users keep updates ahead of live users in updates only priority mode`() {
+        val sortedUsers = sortDynamicFollowedUsers(
+            users = listOf(
+                buildSidebarUser(1L, name = "liveOnly", lastActiveTs = 300L, isLive = true),
+                buildSidebarUser(2L, name = "updatedUp", lastActiveTs = 100L, isLive = false),
+                buildSidebarUser(3L, name = "normalUp", lastActiveTs = 200L, isLive = false),
+            ),
+            pinnedUserIds = emptySet(),
+            hiddenUserIds = emptySet(),
+            showHidden = true,
+            sortUpdateMids = setOf(2L),
+            sortMode = com.android.purebilibili.core.store.home.DynamicUpListSortMode.UPDATES_ONLY_PRIORITY,
+        )
+        val visible = resolveDynamicSidebarVisibleUsers(
+            users = sortedUsers,
+            selfUid = 0L,
+            showLiveUsers = true,
+            sortMode = com.android.purebilibili.core.store.home.DynamicUpListSortMode.UPDATES_ONLY_PRIORITY,
+        )
+        assertEquals(listOf(2L, 1L, 3L), visible.map { it.uid })
     }
 
     @Test

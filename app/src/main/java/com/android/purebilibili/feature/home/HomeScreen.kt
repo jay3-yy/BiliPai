@@ -3085,6 +3085,30 @@ private fun BoxScope.HomeChromeOverlayHost(
     homeChromeBlurEnabled: Boolean,
 ) {
     val headerDepthDensity = LocalDensity.current
+    val navigationSharedSources = com.android.purebilibili.navigation3.LocalNavigationSharedContainerSources.current
+    val settingsContainerOwner = com.android.purebilibili.feature.settings.LocalSettingsContainerOwner.current
+    val homeHeaderContentHeightPx = remember { FloatArray(1) }
+    DisposableEffect(navigationSharedSources, settingsContainerOwner) {
+        if (navigationSharedSources == null || settingsContainerOwner == null) {
+            onDispose { }
+        } else {
+            val provider: () -> com.android.purebilibili.feature.settings.SharedContainerChromeOcclusionBounds = {
+                val headerVisible = homeHeaderVisibilityState.targetState || homeHeaderVisibilityState.currentState
+                val topPx = if (headerVisible) {
+                    homeHeaderContentHeightPx[0].coerceAtLeast(0f)
+                } else {
+                    0f
+                }
+                com.android.purebilibili.feature.settings.SharedContainerChromeOcclusionBounds(
+                    topOcclusionPx = topPx,
+                )
+            }
+            navigationSharedSources.registerOwnerOcclusionProvider(settingsContainerOwner, provider)
+            onDispose {
+                navigationSharedSources.unregisterOwnerOcclusionProvider(settingsContainerOwner, provider)
+            }
+        }
+    }
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -3172,6 +3196,7 @@ private fun BoxScope.HomeChromeOverlayHost(
                     forceLowBlurBudget = forceLowBlurBudget,
                     interactionBudget = homeInteractionMotionBudget,
                     uiSkinDecoration = homeUiSkinDecoration,
+                    onContentHeightPxChanged = { homeHeaderContentHeightPx[0] = it },
                 )
             }
         }
@@ -4087,11 +4112,13 @@ private fun rememberHomeTopChromeMetricsState(
             appliedHeaderCollapseMode = homeSettings.homeHeaderCollapseMode
         }
     }
-    val headerAutoCollapseDistancePx = if (isAnyHeaderCollapseEnabled) {
-        searchCollapseDistancePx
-    } else {
-        0f
-    }
+    val tabRowHeightPx = with(density) { tabRowHeightDp.toPx() }
+    val headerAutoCollapseDistancePx = resolveHomeHeaderAutoCollapseDistancePx(
+        isAnyHeaderCollapseEnabled = isAnyHeaderCollapseEnabled,
+        collapseTabsOnScroll = collapseTabsOnScroll,
+        searchCollapseDistancePx = searchCollapseDistancePx,
+        tabRowHeightPx = tabRowHeightPx,
+    )
     LaunchedEffect(pendingMemoryRecovery?.id, headerCollapseMode, headerAutoCollapseDistancePx) {
         val saved = pendingMemoryRecovery ?: return@LaunchedEffect
         headerScrollState.setOffsetImmediately(

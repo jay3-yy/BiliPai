@@ -9,8 +9,14 @@ internal fun resolveFavoriteCategoryColumnCount(
     availableWidthDp: Float,
 ): Int = when (section) {
     FavoriteSection.BANGUMI, FavoriteSection.CINEMA ->
-        (availableWidthDp / 180f).toInt().coerceAtLeast(2)
+        (availableWidthDp / 180f).toInt().coerceIn(2, 6)
     else -> resolvePersonalListColumnCount(availableWidthDp)
+}
+
+internal fun resolveSubscribedFolderColumnCount(availableWidthDp: Float): Int = when {
+    availableWidthDp >= 1360f -> 3
+    availableWidthDp >= 840f -> 2
+    else -> 1
 }
 
 internal fun supportsFavoriteCategoryBatchSelection(section: FavoriteSection): Boolean =
