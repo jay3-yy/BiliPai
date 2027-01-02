@@ -248,6 +248,17 @@ internal object AiProviderPresetCatalog {
             recommendedModels = AiModelProvider.SILICON_FLOW.recommendedModels,
         ),
         AiProviderPresetTemplate(
+            id = "aiapi_network",
+            displayName = "AI API (aiapi.network)",
+            subtitle = "api.aiapi.network/v1 · 多厂商模型聚合",
+            category = AiPresetCategory.AGGREGATOR_CLOUD,
+            provider = AiModelProvider.CUSTOM,
+            apiFormat = AiApiFormat.OPENAI_CHAT,
+            endpoint = "https://api.aiapi.network/v1/chat/completions",
+            defaultModel = "glm-5.3-flash",
+            recommendedModels = listOf("glm-5.3-flash", "glm-5.4", "gpt-6.1-terra"),
+        ),
+        AiProviderPresetTemplate(
             id = "volcengine_ark",
             displayName = "火山引擎方舟 (豆包 / Ark)",
             subtitle = "ark.cn-beijing.volces.com/api/v3",
