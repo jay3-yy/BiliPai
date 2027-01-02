@@ -746,6 +746,27 @@ class UpdateHighlightPolicyTest {
     }
 
     @Test
+    fun upgradeFrom715Shows0166HighlightsFor716() {
+        val highlights = latestReleaseHighlights(716)
+        assertEquals(5, highlights.size)
+        assertTrue(highlights.all { it.introducedVersionCode == 716 })
+        assertEquals(UpdateHighlightAction.OPEN_DONATE, highlights.first().action)
+        val icons = highlights.map { it.icon }
+        assertTrue(icons.all { it != null })
+        assertEquals(highlights.size, icons.toSet().size)
+
+        val upgraded = prepareUpdateHighlights(
+            history = UpdateHighlightHistory(lastVersionCode = 715),
+            currentVersionCode = 716,
+            isExistingInstall = true,
+        )
+        assertEquals(
+            highlights,
+            resolveAutomaticReleaseHighlights(716, upgraded.pendingIds, AppThemeSettings()),
+        )
+    }
+
+    @Test
     fun upgradeFrom713Shows0165HighlightsFor714() {
         val highlights = latestReleaseHighlights(714)
         assertEquals(5, highlights.size)

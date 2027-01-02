@@ -1507,7 +1507,7 @@ internal val updateHighlightCatalog: List<UpdateHighlight>
         release0155Highlights(700) + release0156Highlights(701) + release0157Highlights(702) +
         release0158Highlights(704) + release0159Highlights(705) + release0160Highlights(707) +
         release0161Highlights(708) + release0162Highlights(709) + release0163Highlights(712) +
-        release0164Highlights(713) + release0165Highlights(714)
+        release0164Highlights(713) + release0165Highlights(714) + release0166Highlights(716)
 
 private fun supportAuthorHighlight(versionCode: Int): UpdateHighlight = UpdateHighlight(
     id = "support_author_polish_$versionCode",
@@ -1876,6 +1876,50 @@ private fun release0153Highlights(versionCode: Int): List<UpdateHighlight> = lis
         badge = localizedString(R.string.w16a_hl_home_settings_btn, "首页设置"),
         actionLabel = localizedString(R.string.w16a_hl_home_settings_btn, "首页设置"),
         icon = UpdateHighlightIcon.HOME,
+    ),
+)
+
+private fun release0166Highlights(versionCode: Int): List<UpdateHighlight> = listOf(
+    supportAuthorHighlight(versionCode),
+    UpdateHighlight(
+        id = "download_resumable_batch_0166_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release716_hl_download_t, "多线程断点续传与批量缓存升级"),
+        description = localizedString(R.string.release716_hl_download_d, "分片下载改为直写目标文件与独立检查点，减少大文件合并等待与临时残留；批量缓存与下载列表补齐筛选计数、清空已选、队列状态栏及并发进度提示。"),
+        badge = localizedString(R.string.release716_hl_download_badge, "离线缓存"),
+        action = UpdateHighlightAction.OPEN_DOWNLOAD_LIST,
+        actionLabel = localizedString(R.string.sm_dl_title, "离线缓存"),
+        icon = UpdateHighlightIcon.DOWNLOAD,
+    ),
+    UpdateHighlight(
+        id = "volume_cap_profile_controls_0166_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release716_hl_volume_cap_t, "单次滑动音量上限与配置管理优化"),
+        description = localizedString(R.string.release716_hl_volume_cap_d, "新增单次滑动音量上限与深色模式独立上限（停留或 3 秒内再滑可临时解锁），覆盖主播放器、番剧、直播、离线与外链播放器；补齐亮度与退出提醒，支持配置覆盖保存与删除。"),
+        badge = localizedString(R.string.release716_hl_volume_cap_badge, "播放体验"),
+        action = UpdateHighlightAction.OPEN_PLAYBACK_SETTINGS,
+        actionLabel = localizedString(R.string.release653_hl_player_action, "播放设置"),
+        icon = UpdateHighlightIcon.PLAY_CIRCLE,
+    ),
+    UpdateHighlight(
+        id = "liquid_glass_motion_redesign_0166_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release716_hl_glass_motion_t, "液态玻璃实时调节页与指示器弹性动效"),
+        description = localizedString(R.string.release716_hl_glass_motion_d, "重构液态玻璃实时预览与调节面板为独立滚动分栏布局，新增指示器弹性拉伸、速度平滑形变、侧栏拖动微移与缝隙色散；同步打磨横竖屏切集入场曲线与对称转场。"),
+        badge = localizedString(R.string.release716_hl_glass_motion_badge, "视觉动效"),
+        action = UpdateHighlightAction.OPEN_APPEARANCE_SETTINGS,
+        actionLabel = localizedString(R.string.release655_hl_appearance_action, "外观设置"),
+        icon = UpdateHighlightIcon.PALETTE,
+    ),
+    UpdateHighlight(
+        id = "local_audio_bangumi_fixes_0166_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release716_hl_audio_bangumi_t, "本地音乐管理、防乱码与番剧分幕修复"),
+        description = localizedString(R.string.release716_hl_audio_bangumi_d, "本地音乐支持从库移除、删除原文件与恢复隐藏曲目，内置标签解析与中文乱码修复；优化听视频搜索聚焦与后台下一首预解析，修复番剧分幕路由串台与播流回退。"),
+        badge = localizedString(R.string.release716_hl_audio_bangumi_badge, "影音修复"),
+        action = UpdateHighlightAction.OPEN_LISTEN_VIDEO,
+        actionLabel = localizedString(R.string.w13_listen_video, "听视频"),
+        icon = UpdateHighlightIcon.HEADPHONES,
     ),
 )
 

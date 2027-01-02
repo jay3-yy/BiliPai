@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release716_hl_download_t">Direct-Write Resumable &amp; Batch Downloads</string>
+    <string name="release716_hl_download_d">Chunked downloads now write directly to the target file with lightweight checkpoints to cut merge overhead and leftovers. Download lists and batch sheets gain filter counts, clear-selection, queue status banners, and concurrent progress feedback.</string>
+    <string name="release716_hl_download_badge">Downloads</string>
+    <string name="release716_hl_volume_cap_t">Swipe Volume Cap &amp; Saved Profile Controls</string>
+    <string name="release716_hl_volume_cap_d">Set a single-swipe volume cap with an optional dark-theme limit (hold briefly or swipe up again within 3s to unlock) across main, bangumi, live, offline, and external players. Adds brightness/exit warnings plus overwrite and delete for saved profiles.</string>
+    <string name="release716_hl_volume_cap_badge">Playback</string>
+    <string name="release716_hl_glass_motion_t">Liquid Glass Tuning Page &amp; Elastic Motion</string>
+    <string name="release716_hl_glass_motion_d">Redesigned the live Liquid Glass preview and tuning panel with dedicated scrollable sections, elastic indicator stretch, smoothed velocity deformation, sidebar drag shift, and gap dispersion. Refined episode switch curves and symmetric fullscreen transitions.</string>
+    <string name="release716_hl_glass_motion_badge">Visuals</string>
+    <string name="release716_hl_audio_bangumi_t">Local Audio Management, Tag Repair &amp; Bangumi Fixes</string>
+    <string name="release716_hl_audio_bangumi_d">Remove local tracks from the library, delete original files, or restore hidden songs, backed by built-in tag parsing and garbled CJK repair. Improves Listen Video search focus, background next-track preloading, and Bangumi section routing/playback fallback.</string>
+    <string name="release716_hl_audio_bangumi_badge">Media Fixes</string>
+</resources>

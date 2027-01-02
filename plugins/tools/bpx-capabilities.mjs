@@ -3,7 +3,7 @@ export const eventNames = [
   'installed', 'updated', 'enabled', 'settingsChanged', 'restored', 'accountChanged', 'resumed',
   'player.started', 'player.position', 'player.paused', 'player.ended', 'player.rateChanged',
 ]
-export const referenceAppVersionCode = 715
+export const referenceAppVersionCode = 716
 export const currentBpxVersion = 2
 export const registryVersion = 1
 export const videoScopes = ['metadata', 'subtitles', 'comments', 'candidates', 'historySummary', 'playbackPosition']

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release716_hl_download_t">多執行緒斷點續傳與批次快取升級</string>
+    <string name="release716_hl_download_d">分片下載改為直寫目標檔案與獨立檢查點，減少大檔案合併等待與暫存殘留；批次快取與下載清單補齊篩選計數、清空已選、佇列狀態列及並發進度提示。</string>
+    <string name="release716_hl_download_badge">離線快取</string>
+    <string name="release716_hl_volume_cap_t">單次滑動音量上限與設定管理優化</string>
+    <string name="release716_hl_volume_cap_d">新增單次滑動音量上限與深色模式獨立上限（停留或 3 秒內再滑可臨時解鎖），覆蓋主播放器、番劇、直播、離線與外鏈播放器；補齊亮度與退出提醒，支援設定覆蓋儲存與刪除。</string>
+    <string name="release716_hl_volume_cap_badge">播放體驗</string>
+    <string name="release716_hl_glass_motion_t">液態玻璃即時調節頁與指示器彈性動效</string>
+    <string name="release716_hl_glass_motion_d">重構液態玻璃即時預覽與調節面板為獨立捲動分欄版面，新增指示器彈性拉伸、速度平滑形變、側欄拖曳微移與縫隙色散；同步打磨橫直式切集入場曲線與對稱轉場。</string>
+    <string name="release716_hl_glass_motion_badge">視覺動效</string>
+    <string name="release716_hl_audio_bangumi_t">本機音樂管理、防亂碼與番劇分幕修復</string>
+    <string name="release716_hl_audio_bangumi_d">本機音樂支援從庫移除、刪除原檔案與恢復隱藏曲目，內建標籤解析與中文亂碼修復；優化聽影片搜尋聚焦與背景下一首預解析，修復番劇分幕路由錯配與播流回退。</string>
+    <string name="release716_hl_audio_bangumi_badge">影音修復</string>
+</resources>
