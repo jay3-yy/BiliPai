@@ -1,17 +1,13 @@
 package com.android.purebilibili.feature.download
 
-import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,9 +15,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import com.android.purebilibili.core.ui.components.AppLazyColumn as LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
@@ -33,31 +28,35 @@ import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Subtitles
 import androidx.compose.material.icons.outlined.VerticalAlignTop
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import com.android.purebilibili.core.ui.components.AppLiquidAwareSearchField
-import com.android.purebilibili.core.util.FormatUtils
-import com.android.purebilibili.core.util.PinyinUtils
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.network.NetworkHeaders
 import coil3.network.httpHeaders
+import coil3.request.ImageRequest
 import coil3.request.crossfade
+import com.android.purebilibili.R
+import com.android.purebilibili.app.StatusBarScrollableContent
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.AppModalBottomSheet
 import com.android.purebilibili.core.ui.AppShapes
@@ -69,17 +68,85 @@ import com.android.purebilibili.core.ui.components.AppCircularProgressIndicator
 import com.android.purebilibili.core.ui.components.AppHorizontalDivider
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppIconButton
+import com.android.purebilibili.core.ui.components.AppLazyColumn as LazyColumn
+import com.android.purebilibili.core.ui.components.AppLiquidAwareSearchField
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
 import com.android.purebilibili.core.ui.components.AppWindowAction
 import com.android.purebilibili.core.ui.components.AppWindowActionMenu
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.core.ui.components.appActionClickable
 import com.android.purebilibili.core.ui.components.appActionWithFeedback
 import com.android.purebilibili.core.ui.rememberAppMoreIcon
-import com.android.purebilibili.feature.home.components.cards.HorizontalVideoCardFrame
-import com.android.purebilibili.R
-import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.core.util.FormatUtils
+import com.android.purebilibili.core.util.PinyinUtils
 import com.android.purebilibili.core.util.localizedString
+import com.android.purebilibili.feature.home.components.cards.HorizontalVideoCardFrame
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.concurrent.ConcurrentHashMap
+
+private val verifiedLocalCoverPathCache = ConcurrentHashMap<String, Boolean>()
+
+internal fun invalidateVerifiedLocalCoverPath(path: String?) {
+    if (!path.isNullOrBlank()) {
+        verifiedLocalCoverPathCache.remove(path)
+    }
+}
+
+/**
+ * 异步校验本地封面文件存在性并复用内存缓存，避免列表滚动时在主线程触发 File.exists() 磁盘 stat。
+ */
+@Composable
+internal fun rememberDownloadCoverImageRequest(
+    localCoverPath: String?,
+    remoteCoverUrl: String,
+): ImageRequest? {
+    val coverContext = LocalContext.current
+    val normalizedLocalPath = localCoverPath?.takeIf { it.isNotBlank() }
+    val cachedExists = normalizedLocalPath?.let { verifiedLocalCoverPathCache[it] }
+    val localExists by produceState<Boolean?>(
+        initialValue = if (normalizedLocalPath == null) false else cachedExists,
+        key1 = normalizedLocalPath,
+    ) {
+        if (normalizedLocalPath == null) {
+            value = false
+            return@produceState
+        }
+        if (cachedExists != null) {
+            value = cachedExists
+            return@produceState
+        }
+        val exists = withContext(Dispatchers.IO) { File(normalizedLocalPath).isFile }
+        if (verifiedLocalCoverPathCache.size > 512) {
+            verifiedLocalCoverPathCache.clear()
+        }
+        verifiedLocalCoverPathCache[normalizedLocalPath] = exists
+        value = exists
+    }
+    return remember(coverContext, normalizedLocalPath, remoteCoverUrl, localExists) {
+        when (localExists) {
+            null -> null
+            true -> ImageRequest.Builder(coverContext)
+                .data(File(checkNotNull(normalizedLocalPath)))
+                .size(480, 300)
+                .crossfade(false)
+                .build()
+            false -> {
+                val coverUrl = remoteCoverUrl.let { url ->
+                    if (url.startsWith("http://")) url.replace("http://", "https://") else url
+                }
+                ImageRequest.Builder(coverContext)
+                    .data(coverUrl)
+                    .size(480, 300)
+                    .httpHeaders(NetworkHeaders.Builder().set("Referer", "https://www.bilibili.com").build())
+                    .crossfade(false)
+                    .build()
+            }
+        }
+    }
+}
 
 /** 缓存卡片右下角「回到原视频页面」入口。 */
 @Composable
@@ -90,13 +157,13 @@ internal fun OriginalVideoPageButton(
 ) {
     Row(
         modifier = modifier
-            .heightIn(min = if (compact) 28.dp else 30.dp)
+            .heightIn(min = if (compact) 32.dp else 34.dp)
             .clip(AppShapes.container(ContainerLevel.Pill))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f))
             .appActionClickable(onClick = onClick)
             .padding(
                 horizontal = if (compact) 8.dp else 10.dp,
-                vertical = if (compact) 4.dp else 5.dp,
+                vertical = if (compact) 5.dp else 6.dp,
             ),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -144,18 +211,23 @@ private fun DownloadListEntry.MultiPartGroup.supportsSupplement(): Boolean =
         !groupKey.startsWith("collection:") &&
         (bvid.isNotBlank() || primaryTask.pgcSeasonId > 0L)
 
+/**
+ * 分P / 合集分组头部卡片。
+ * 展开后的子分集由外层 LazyVerticalGrid 扁平懒加载渲染，避免大合集一次性组合上百行。
+ */
 @Composable
 internal fun DownloadMultiPartGroupItem(
     group: DownloadListEntry.MultiPartGroup,
     expanded: Boolean,
     stacked: Boolean,
     selectionMode: Boolean,
-    selectedTaskIds: Set<String>,
-    completedTaskIds: Set<String>,
-    refreshingDanmakuTaskIds: Set<String>,
-    refreshingSubtitleTaskIds: Set<String> = emptySet(),
-    downloadSpeedsByTask: Map<String, Long>,
+    allGroupSelected: Boolean,
+    selectionEnabled: Boolean,
+    isRefreshingDanmakuAny: Boolean,
+    isRefreshingSubtitleAny: Boolean = false,
+    groupSpeedBytesPerSecond: Long = 0L,
     onToggleExpand: () -> Unit,
+    onOpenGroupSheet: (() -> Unit)? = null,
     onToggleGroupSelection: () -> Unit,
     onOpenOriginalVideo: () -> Unit,
     onRefreshGroupDanmaku: () -> Unit,
@@ -165,35 +237,20 @@ internal fun DownloadMultiPartGroupItem(
     onRetryFailedGroup: () -> Unit = {},
     onSupplementGroup: (() -> Unit)? = null,
     onDeleteGroup: () -> Unit,
-    onPartClick: (DownloadTask) -> Unit,
-    onPartOpenOriginalVideo: (DownloadTask) -> Unit = {},
-    onPartPauseResume: (DownloadTask) -> Unit,
-    onPartPrioritize: (DownloadTask) -> Unit = {},
-    onPartShowErrorDetail: (DownloadTask) -> Unit = {},
-    onPartShowTaskDetail: (DownloadTask) -> Unit = {},
-    onPartRefreshDanmaku: (DownloadTask) -> Unit,
-    onPartRefreshSubtitle: (DownloadTask) -> Unit = {},
-    onPartDelete: (DownloadTask) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val primary = group.primaryTask
-    val completedParts = group.tasks.filter { it.isComplete }
-    val groupCompletedIds = completedParts.map { it.id }.filter { it in completedTaskIds }
-    val allGroupSelected = groupCompletedIds.isNotEmpty() && groupCompletedIds.all { it in selectedTaskIds }
-    val selectionEnabled = groupCompletedIds.isNotEmpty()
-    val totalSizeBytes = group.tasks.sumOf { resolveDownloadTaskSortSizeBytes(it) }
-    val isRefreshingDanmakuAny = group.tasks.any { it.id in refreshingDanmakuTaskIds }
-    val isRefreshingSubtitleAny = group.tasks.any { it.id in refreshingSubtitleTaskIds }
-    val isRefreshingAny = isRefreshingDanmakuAny || isRefreshingSubtitleAny
-    val hasCompletedVideoParts = completedParts.any { !it.isAudioOnly }
-    val hasActiveDownload = group.tasks.any { it.isDownloading }
-    val hasPausableTasks = group.tasks.any(::shouldPauseAllInclude)
-    val hasResumableTasks = group.tasks.any(::shouldContinueAllInclude)
-    val hasFailedTasks = group.tasks.any { it.isFailed }
-    val supportsSupplement = group.supportsSupplement()
-    val groupSpeedBytesPerSecond = group.tasks.sumOf { task ->
-        if (task.status == DownloadStatus.DOWNLOADING) downloadSpeedsByTask[task.id] ?: 0L else 0L
+    val completedParts = remember(group.tasks) { group.tasks.filter { it.isComplete } }
+    val totalSizeBytes = remember(group.tasks) {
+        group.tasks.sumOf { resolveDownloadTaskSortSizeBytes(it) }
     }
+    val isRefreshingAny = isRefreshingDanmakuAny || isRefreshingSubtitleAny
+    val hasCompletedVideoParts = remember(completedParts) { completedParts.any { !it.isAudioOnly } }
+    val hasActiveDownload = remember(group.tasks) { group.tasks.any { it.isDownloading } }
+    val hasPausableTasks = remember(group.tasks) { group.tasks.any(::shouldPauseAllInclude) }
+    val hasResumableTasks = remember(group.tasks) { group.tasks.any(::shouldContinueAllInclude) }
+    val hasFailedTasks = remember(group.tasks) { group.tasks.any { it.isFailed } }
+    val supportsSupplement = remember(group) { group.supportsSupplement() }
     val unitSuffix = stringResource(if (group.isCollectionGroup) R.string.w13_dl_unit_ep else R.string.w13_dl_unit_part)
 
     val cardShape = AppShapes.container(ContainerLevel.Card)
@@ -210,219 +267,247 @@ internal fun DownloadMultiPartGroupItem(
             .fillMaxWidth()
             .clip(cardShape)
             .background(cardSurface)
+            .then(
+                if (selectionMode) Modifier.toggleable(
+                    value = allGroupSelected,
+                    enabled = selectionEnabled,
+                    role = Role.Checkbox,
+                    onValueChange = { feedbackToggle() },
+                ) else Modifier.appActionClickable(onClick = onToggleExpand)
+            )
             .padding(
                 horizontal = if (!stacked && !expanded && !allGroupSelected && !hasActiveDownload) 0.dp else AppSpacingTokens.Medium,
                 vertical = if (!stacked && !expanded && !allGroupSelected && !hasActiveDownload) AppSpacingTokens.ExtraSmall else AppSpacingTokens.Medium,
             ),
         verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.ExtraSmall),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(
-                    if (selectionMode) Modifier.toggleable(
-                        value = allGroupSelected,
-                        enabled = selectionEnabled,
-                        role = Role.Checkbox,
-                        onValueChange = { feedbackToggle() },
-                    ) else Modifier.appActionClickable(onClick = onToggleExpand)
-                ),
-            verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.ExtraSmall),
-        ) {
-            HorizontalVideoCardFrame(
-                stacked = stacked,
-                plainHorizontal = true,
-                horizontalCoverMaxWidthDp = com.android.purebilibili.feature.home.components.cards.WIDE_LIST_COVER_MAX_WIDTH_DP,
-                coverContent = {
-                    val coverContext = LocalContext.current
-                    val coverSource = remember(coverContext, primary.localCoverPath, primary.cover) {
-                        val localCoverFile = primary.localCoverPath?.let { java.io.File(it) }
-                        if (localCoverFile?.exists() == true) {
-                            coil3.request.ImageRequest.Builder(coverContext)
-                                .data(localCoverFile)
-                                .size(480, 300)
-                                .crossfade(false)
-                                .build()
-                        } else {
-                            val coverUrl = primary.cover.let { url ->
-                                if (url.startsWith("http://")) url.replace("http://", "https://") else url
-                            }
-                            coil3.request.ImageRequest.Builder(coverContext)
-                                .data(coverUrl)
-                                .size(480, 300)
-                                .httpHeaders(NetworkHeaders.Builder().set("Referer", "https://www.bilibili.com").build())
-                                .crossfade(false)
-                                .build()
-                        }
-                    }
-                    PageAwareAsyncImage(
-                        model = coverSource,
-                        contentDescription = group.groupTitle,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                },
-                coverOverlayContent = {
-                    if (hasActiveDownload) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(Color.Black.copy(alpha = 0.45f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            val avgProgress = group.tasks.map { resolveDownloadTaskProgress(it) }.average().toFloat()
-                            AppCircularProgressIndicator(
-                                progress = { avgProgress.coerceIn(0f, 1f) },
-                                modifier = Modifier.size(32.dp),
-                                color = Color.White,
-                                strokeWidth = 3.dp,
-                            )
-                        }
-                    }
+        HorizontalVideoCardFrame(
+            stacked = stacked,
+            plainHorizontal = true,
+            horizontalCoverMaxWidthDp = com.android.purebilibili.feature.home.components.cards.WIDE_LIST_COVER_MAX_WIDTH_DP,
+            coverContent = {
+                val coverSource = rememberDownloadCoverImageRequest(primary.localCoverPath, primary.cover)
+                PageAwareAsyncImage(
+                    model = coverSource,
+                    contentDescription = group.groupTitle,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            },
+            coverOverlayContent = {
+                if (hasActiveDownload) {
                     Box(
                         modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(AppSpacingTokens.ExtraSmall)
-                            .background(
-                                Color.Black.copy(alpha = 0.72f),
-                                AppShapes.container(ContainerLevel.Tag),
-                            )
-                            .padding(horizontal = AppSpacingTokens.ExtraSmall, vertical = AppSpacingTokens.Micro),
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.45f)),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        val badgeText = if (completedParts.size == group.tasks.size) {
-                            stringResource(R.string.w13_dl_group_total_fmt, group.groupTypeBadge, group.tasks.size, unitSuffix)
-                        } else {
-                            "${group.groupTypeBadge} · ${completedParts.size}/${group.tasks.size} $unitSuffix"
-                        }
-                        AppText(text = badgeText, color = Color.White, style = typography.statistic)
+                        val avgProgress = group.tasks.map { resolveDownloadTaskProgress(it) }.average().toFloat()
+                        AppCircularProgressIndicator(
+                            progress = { avgProgress.coerceIn(0f, 1f) },
+                            modifier = Modifier.size(32.dp),
+                            color = Color.White,
+                            strokeWidth = 3.dp,
+                        )
                     }
-                },
-                infoContent = {
-                    AppText(
-                        text = group.groupTitle,
-                        style = typography.title,
-                        maxLines = com.android.purebilibili.core.ui.videoCardTitleMaxLines(),
-                        overflow = com.android.purebilibili.core.ui.videoCardTitleOverflow(),
-                        color = AppContentColors.primaryText(),
-                    )
-                },
-                supportingContent = {
-                    val subtitleLine = buildString {
-                        append(if (group.isCollectionGroup) localizedString(R.string.w13_dl_group_collection_fmt, "${group.groupTypeBadge}合集", group.groupTypeBadge) else localizedString(R.string.w13_dl_group_parts_title, "分P合集"))
-                        append(" · ${group.tasks.size} ")
-                        append(if (group.isCollectionGroup) localizedString(R.string.w13_dl_count_items_unit, "个内容") else localizedString(R.string.w13_dl_count_parts_unit, "个分P"))
-                        if (groupSpeedBytesPerSecond > 0L) {
-                            append(" · ${formatDownloadStorageBytes(groupSpeedBytesPerSecond)}/s")
-                        }
+                }
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(AppSpacingTokens.ExtraSmall)
+                        .background(
+                            Color.Black.copy(alpha = 0.72f),
+                            AppShapes.container(ContainerLevel.Tag),
+                        )
+                        .padding(horizontal = AppSpacingTokens.ExtraSmall, vertical = AppSpacingTokens.Micro),
+                ) {
+                    val badgeText = if (completedParts.size == group.tasks.size) {
+                        stringResource(R.string.w13_dl_group_total_fmt, group.groupTypeBadge, group.tasks.size, unitSuffix)
+                    } else {
+                        "${group.groupTypeBadge} · ${completedParts.size}/${group.tasks.size} $unitSuffix"
                     }
-                    AppText(
-                        text = subtitleLine,
-                        style = typography.author,
-                        color = AppContentColors.accent(),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    AppText(
-                        text = primary.ownerName,
-                        style = typography.author,
-                        color = AppContentColors.secondaryText(),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-            )
+                    AppText(text = badgeText, color = Color.White, style = typography.statistic)
+                }
+            },
+            infoContent = {
+                AppText(
+                    text = group.groupTitle,
+                    style = typography.title,
+                    maxLines = com.android.purebilibili.core.ui.videoCardTitleMaxLines(),
+                    overflow = com.android.purebilibili.core.ui.videoCardTitleOverflow(),
+                    color = AppContentColors.primaryText(),
+                )
+            },
+            supportingContent = {
+                val subtitleLine = buildString {
+                    append(if (group.isCollectionGroup) localizedString(R.string.w13_dl_group_collection_fmt, "${group.groupTypeBadge}合集", group.groupTypeBadge) else localizedString(R.string.w13_dl_group_parts_title, "分P合集"))
+                    append(" · ${group.tasks.size} ")
+                    append(if (group.isCollectionGroup) localizedString(R.string.w13_dl_count_items_unit, "个内容") else localizedString(R.string.w13_dl_count_parts_unit, "个分P"))
+                    if (groupSpeedBytesPerSecond > 0L) {
+                        append(" · ${formatDownloadStorageBytes(groupSpeedBytesPerSecond)}/s")
+                    }
+                }
+                AppText(
+                    text = subtitleLine,
+                    style = typography.author,
+                    color = AppContentColors.accent(),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                AppText(
+                    text = primary.ownerName,
+                    style = typography.author,
+                    color = AppContentColors.secondaryText(),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+        )
 
-            val summary = buildString {
-                if (completedParts.size == group.tasks.size) {
-                    append(localizedString(R.string.w13_dl_cached_total_fmt, "已缓存 ${group.tasks.size} $unitSuffix", group.tasks.size, unitSuffix))
-                } else {
-                    append(localizedString(R.string.w13_dl_cached_progress_fmt, "已缓存 ${completedParts.size}/${group.tasks.size} $unitSuffix", completedParts.size, group.tasks.size, unitSuffix))
-                }
-                if (totalSizeBytes > 0L) {
-                    append(" · ")
-                    append(formatDownloadStorageBytes(totalSizeBytes))
-                }
+        val summary = buildString {
+            if (completedParts.size == group.tasks.size) {
+                append(localizedString(R.string.w13_dl_cached_total_fmt, "已缓存 ${group.tasks.size} $unitSuffix", group.tasks.size, unitSuffix))
+            } else {
+                append(localizedString(R.string.w13_dl_cached_progress_fmt, "已缓存 ${completedParts.size}/${group.tasks.size} $unitSuffix", completedParts.size, group.tasks.size, unitSuffix))
             }
-            val groupActionMenu: @Composable () -> Unit = {
-                AppWindowActionMenu(
-                    anchorModifier = Modifier.size(if (stacked) 34.dp else 36.dp),
-                    groups = listOf(
-                        buildList {
-                            if (hasPausableTasks) {
-                                add(
-                                    AppWindowAction(
-                                        label = stringResource(R.string.w13_dl_pause_all),
-                                        icon = Icons.Outlined.Pause,
-                                        onClick = onPauseGroup,
-                                    )
-                                )
-                            }
-                            if (hasResumableTasks) {
-                                add(
-                                    AppWindowAction(
-                                        label = stringResource(R.string.w13_dl_resume_all),
-                                        icon = Icons.Outlined.PlayArrow,
-                                        onClick = onResumeGroup,
-                                    )
-                                )
-                            }
-                            if (hasFailedTasks) {
-                                add(
-                                    AppWindowAction(
-                                        label = stringResource(R.string.w13_dl_retry_failed_items),
-                                        icon = Icons.Outlined.Refresh,
-                                        onClick = onRetryFailedGroup,
-                                    )
-                                )
-                            }
-                            if (supportsSupplement && onSupplementGroup != null) {
-                                add(
-                                    AppWindowAction(
-                                        label = stringResource(R.string.w13_dl_complete_missing),
-                                        icon = Icons.Outlined.Download,
-                                        onClick = onSupplementGroup,
-                                    )
-                                )
-                            }
-                            if (completedParts.isNotEmpty()) {
-                                add(
-                                    AppWindowAction(
-                                        label = stringResource(if (isRefreshingDanmakuAny) R.string.w13_dl_updating_danmaku else R.string.w13_dl_update_all_danmaku),
-                                        icon = Icons.Outlined.Refresh,
-                                        enabled = !isRefreshingDanmakuAny,
-                                        onClick = onRefreshGroupDanmaku,
-                                    )
-                                )
-                            }
-                            if (hasCompletedVideoParts) {
-                                add(
-                                    AppWindowAction(
-                                        label = stringResource(if (isRefreshingSubtitleAny) R.string.w13_dl_updating_subtitles else R.string.w13_dl_update_all_subtitles),
-                                        icon = Icons.Outlined.Subtitles,
-                                        enabled = !isRefreshingSubtitleAny,
-                                        onClick = onRefreshGroupSubtitle,
-                                    )
-                                )
-                            }
+            if (totalSizeBytes > 0L) {
+                append(" · ")
+                append(formatDownloadStorageBytes(totalSizeBytes))
+            }
+        }
+        val groupActionMenu: @Composable () -> Unit = {
+            AppWindowActionMenu(
+                anchorModifier = Modifier.size(if (stacked) 36.dp else 40.dp),
+                groups = listOf(
+                    buildList {
+                        if (onOpenGroupSheet != null && group.tasks.size > 6) {
                             add(
                                 AppWindowAction(
-                                    label = stringResource(R.string.w13_dl_delete_all_parts),
-                                    icon = Icons.Outlined.Delete,
-                                    iconTint = AppContentColors.error(),
-                                    onClick = onDeleteGroup,
+                                    label = stringResource(R.string.w13_dl_search_group_hint),
+                                    icon = Icons.Outlined.Search,
+                                    onClick = onOpenGroupSheet,
                                 )
                             )
                         }
-                    ),
+                        if (hasPausableTasks) {
+                            add(
+                                AppWindowAction(
+                                    label = stringResource(R.string.w13_dl_pause_all),
+                                    icon = Icons.Outlined.Pause,
+                                    onClick = onPauseGroup,
+                                )
+                            )
+                        }
+                        if (hasResumableTasks) {
+                            add(
+                                AppWindowAction(
+                                    label = stringResource(R.string.w13_dl_resume_all),
+                                    icon = Icons.Outlined.PlayArrow,
+                                    onClick = onResumeGroup,
+                                )
+                            )
+                        }
+                        if (hasFailedTasks) {
+                            add(
+                                AppWindowAction(
+                                    label = stringResource(R.string.w13_dl_retry_failed_items),
+                                    icon = Icons.Outlined.Refresh,
+                                    onClick = onRetryFailedGroup,
+                                )
+                            )
+                        }
+                        if (supportsSupplement && onSupplementGroup != null) {
+                            add(
+                                AppWindowAction(
+                                    label = stringResource(R.string.w13_dl_complete_missing),
+                                    icon = Icons.Outlined.Download,
+                                    onClick = onSupplementGroup,
+                                )
+                            )
+                        }
+                        if (completedParts.isNotEmpty()) {
+                            add(
+                                AppWindowAction(
+                                    label = stringResource(if (isRefreshingDanmakuAny) R.string.w13_dl_updating_danmaku else R.string.w13_dl_update_all_danmaku),
+                                    icon = Icons.Outlined.Refresh,
+                                    enabled = !isRefreshingDanmakuAny,
+                                    onClick = onRefreshGroupDanmaku,
+                                )
+                            )
+                        }
+                        if (hasCompletedVideoParts) {
+                            add(
+                                AppWindowAction(
+                                    label = stringResource(if (isRefreshingSubtitleAny) R.string.w13_dl_updating_subtitles else R.string.w13_dl_update_all_subtitles),
+                                    icon = Icons.Outlined.Subtitles,
+                                    enabled = !isRefreshingSubtitleAny,
+                                    onClick = onRefreshGroupSubtitle,
+                                )
+                            )
+                        }
+                        add(
+                            AppWindowAction(
+                                label = stringResource(R.string.w13_dl_delete_all_parts),
+                                icon = Icons.Outlined.Delete,
+                                iconTint = AppContentColors.error(),
+                                onClick = onDeleteGroup,
+                            )
+                        )
+                    }
+                ),
+            ) {
+                AppIcon(rememberAppMoreIcon(), contentDescription = stringResource(R.string.w13_dl_group_actions_cd))
+            }
+        }
+        if (stacked) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                AppText(
+                    text = summary,
+                    style = typography.statistic,
+                    color = AppContentColors.secondaryText(),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (isRefreshingAny) {
+                    AppText(
+                        text = stringResource(if (isRefreshingDanmakuAny) R.string.w13_dl_updating_danmaku else R.string.w13_dl_updating_subtitles),
+                        style = typography.statistic,
+                        color = AppContentColors.accent(),
+                        maxLines = 1,
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    AppIcon(rememberAppMoreIcon(), contentDescription = stringResource(R.string.w13_dl_group_actions_cd))
+                    if (selectionMode) {
+                        AppCheckbox(
+                            checked = allGroupSelected,
+                            onCheckedChange = null,
+                            enabled = selectionEnabled,
+                            modifier = Modifier.size(36.dp),
+                        )
+                    } else {
+                        if (group.bvid.isNotBlank()) {
+                            OriginalVideoPageButton(onClick = onOpenOriginalVideo, compact = true)
+                        }
+                        groupActionMenu()
+                    }
                 }
             }
-            if (stacked) {
-                // 多列窄卡将摘要与操作拆成两行，避免缓存大小被挤压成竖排换行。
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(AppSpacingTokens.Small),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     AppText(
                         text = summary,
@@ -439,118 +524,30 @@ internal fun DownloadMultiPartGroupItem(
                             maxLines = 1,
                         )
                     }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (selectionMode) {
-                            AppCheckbox(
-                                checked = allGroupSelected,
-                                onCheckedChange = null,
-                                enabled = selectionEnabled,
-                                modifier = Modifier.size(36.dp),
-                            )
-                        } else {
-                            if (group.bvid.isNotBlank()) {
-                                OriginalVideoPageButton(onClick = onOpenOriginalVideo, compact = true)
-                            }
-                            groupActionMenu()
-                        }
-                    }
                 }
-            } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(AppSpacingTokens.Small),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        AppText(
-                            text = summary,
-                            style = typography.statistic,
-                            color = AppContentColors.secondaryText(),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (isRefreshingAny) {
-                            AppText(
-                                text = stringResource(if (isRefreshingDanmakuAny) R.string.w13_dl_updating_danmaku else R.string.w13_dl_updating_subtitles),
-                                style = typography.statistic,
-                                color = AppContentColors.accent(),
-                                maxLines = 1,
-                            )
-                        }
+                if (selectionMode) {
+                    AppCheckbox(
+                        checked = allGroupSelected,
+                        onCheckedChange = null,
+                        enabled = selectionEnabled,
+                        modifier = Modifier.size(48.dp),
+                    )
+                } else {
+                    if (group.bvid.isNotBlank()) {
+                        OriginalVideoPageButton(onClick = onOpenOriginalVideo)
                     }
-                    if (selectionMode) {
-                        AppCheckbox(
-                            checked = allGroupSelected,
-                            onCheckedChange = null,
-                            enabled = selectionEnabled,
-                            modifier = Modifier.size(48.dp),
+                    AppIconButton(onClick = onToggleExpand, modifier = Modifier.size(40.dp)) {
+                        AppIcon(
+                            imageVector = if (expanded) {
+                                Icons.Outlined.KeyboardArrowUp
+                            } else {
+                                Icons.Outlined.KeyboardArrowDown
+                            },
+                            contentDescription = stringResource(if (expanded) R.string.w13_dl_collapse_parts_cd else R.string.w13_dl_expand_parts_cd),
+                            tint = AppContentColors.secondaryText(),
                         )
-                    } else {
-                        if (group.bvid.isNotBlank()) {
-                            OriginalVideoPageButton(onClick = onOpenOriginalVideo)
-                        }
-                        AppIconButton(onClick = onToggleExpand, modifier = Modifier.size(36.dp)) {
-                            AppIcon(
-                                imageVector = if (expanded) {
-                                    Icons.Outlined.KeyboardArrowUp
-                                } else {
-                                    Icons.Outlined.KeyboardArrowDown
-                                },
-                                contentDescription = stringResource(if (expanded) R.string.w13_dl_collapse_parts_cd else R.string.w13_dl_expand_parts_cd),
-                                tint = AppContentColors.secondaryText(),
-                            )
-                        }
-                        groupActionMenu()
                     }
-                }
-            }
-        }
-
-        if (!stacked && !selectionMode) {
-            AnimatedVisibility(
-                visible = expanded,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut(),
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = AppSpacingTokens.ExtraSmall),
-                ) {
-                    AppHorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    group.tasks.forEachIndexed { idx, part ->
-                        DownloadMultiPartChildRow(
-                            task = part,
-                            index = idx,
-                            isCollectionGroup = group.isCollectionGroup,
-                            isRefreshingDanmaku = part.id in refreshingDanmakuTaskIds,
-                            isRefreshingSubtitle = part.id in refreshingSubtitleTaskIds,
-                            speedBytesPerSecond = if (part.status == DownloadStatus.DOWNLOADING) {
-                                downloadSpeedsByTask[part.id] ?: 0L
-                            } else 0L,
-                            onClick = { onPartClick(part) },
-                            onOpenOriginalVideo = { onPartOpenOriginalVideo(part) },
-                            onPauseResume = { onPartPauseResume(part) },
-                            onPrioritize = { onPartPrioritize(part) },
-                            onShowErrorDetail = { onPartShowErrorDetail(part) },
-                            onShowTaskDetail = { onPartShowTaskDetail(part) },
-                            onRefreshDanmaku = { onPartRefreshDanmaku(part) },
-                            onRefreshSubtitle = { onPartRefreshSubtitle(part) },
-                            onDelete = { onPartDelete(part) },
-                        )
-                        if (idx < group.tasks.lastIndex) {
-                            AppHorizontalDivider(
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                            )
-                        }
-                    }
+                    groupActionMenu()
                 }
             }
         }
@@ -574,6 +571,7 @@ internal fun DownloadMultiPartChildRow(
     onRefreshDanmaku: () -> Unit,
     onRefreshSubtitle: () -> Unit = {},
     onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val rowTitle = resolveMultiPartRowTitle(task, index, isCollectionGroup = isCollectionGroup)
     val subtitle = when {
@@ -614,8 +612,9 @@ internal fun DownloadMultiPartChildRow(
         else -> localizedString(R.string.w13_dl_queued, "排队中...")
     }
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
+            .heightIn(min = 48.dp)
             .appActionClickable(onClick = onClick)
             .padding(vertical = 8.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -649,7 +648,7 @@ internal fun DownloadMultiPartChildRow(
         }
         if (task.isComplete) {
             AppWindowActionMenu(
-                anchorModifier = Modifier.size(36.dp),
+                anchorModifier = Modifier.size(40.dp),
                 groups = listOf(
                     buildList {
                         if (isCollectionGroup && task.bvid.isNotBlank()) {
@@ -702,7 +701,7 @@ internal fun DownloadMultiPartChildRow(
         } else {
             val canPause = task.isDownloading || task.isWaitingForRetry
             if (task.status == DownloadStatus.QUEUED || task.canResume) {
-                AppIconButton(onClick = onPrioritize, modifier = Modifier.size(36.dp)) {
+                AppIconButton(onClick = onPrioritize, modifier = Modifier.size(40.dp)) {
                     AppIcon(
                         imageVector = Icons.Outlined.VerticalAlignTop,
                         contentDescription = stringResource(R.string.w13_dl_priority_download_cd),
@@ -711,7 +710,7 @@ internal fun DownloadMultiPartChildRow(
                 }
             }
             if (canPause || task.canResume) {
-                AppIconButton(onClick = onPauseResume, modifier = Modifier.size(36.dp)) {
+                AppIconButton(onClick = onPauseResume, modifier = Modifier.size(40.dp)) {
                     AppIcon(
                         imageVector = if (canPause) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
                         contentDescription = stringResource(if (canPause) R.string.w13_pause else R.string.w13_resume),
@@ -719,7 +718,7 @@ internal fun DownloadMultiPartChildRow(
                     )
                 }
             }
-            AppIconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
+            AppIconButton(onClick = onDelete, modifier = Modifier.size(40.dp)) {
                 AppIcon(
                     imageVector = Icons.Outlined.Delete,
                     contentDescription = stringResource(R.string.w13_delete),
@@ -776,12 +775,26 @@ internal fun DownloadMultiPartGroupSheet(
             }
         }
     }
-    AppModalBottomSheet(onDismissRequest = onDismiss) {
-        LazyColumn(
-            modifier = Modifier.fillMaxWidth().heightIn(max = 560.dp),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
+    val listState = rememberLazyListState()
+    val configuration = LocalConfiguration.current
+
+    AppModalBottomSheet(
+        onDismissRequest = onDismiss,
+        useWindowPredictiveBack = true,
+    ) {
+        StatusBarScrollableContent(listState, overlay = true)
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = configuration.screenHeightDp.dp),
         ) {
-            item(key = "group_header", contentType = "header") {
+            val sheetMaxHeight = resolveBatchDownloadDialogMaxHeight(maxHeight.value.toInt().coerceAtLeast(1)).dp
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = sheetMaxHeight)
+                    .padding(horizontal = 16.dp),
+            ) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     AppText(
                         text = group.groupTitle,
@@ -799,7 +812,7 @@ internal fun DownloadMultiPartGroupSheet(
                     )
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         if (group.bvid.isNotBlank()) {
@@ -884,41 +897,71 @@ internal fun DownloadMultiPartGroupSheet(
                     }
                     AppHorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
-            }
-            itemsIndexed(
-                items = visibleTasks,
-                key = { _, part -> part.id },
-                contentType = { _, part -> if (part.isComplete) "part_complete" else "part_active" },
-            ) { idx, part ->
-                DownloadMultiPartChildRow(
-                    task = part,
-                    index = idx,
-                    isCollectionGroup = group.isCollectionGroup,
-                    isRefreshingDanmaku = part.id in refreshingDanmakuTaskIds,
-                    isRefreshingSubtitle = part.id in refreshingSubtitleTaskIds,
-                    speedBytesPerSecond = if (part.status == DownloadStatus.DOWNLOADING) {
-                        downloadSpeedsByTask[part.id] ?: 0L
-                    } else 0L,
-                    onClick = {
-                        onDismiss()
-                        onPartClick(part)
-                    },
-                    onOpenOriginalVideo = {
-                        onDismiss()
-                        onPartOpenOriginalVideo(part)
-                    },
-                    onPauseResume = { onPartPauseResume(part) },
-                    onPrioritize = { onPartPrioritize(part) },
-                    onShowErrorDetail = { onPartShowErrorDetail(part) },
-                    onShowTaskDetail = { onPartShowTaskDetail(part) },
-                    onRefreshDanmaku = { onPartRefreshDanmaku(part) },
-                    onRefreshSubtitle = { onPartRefreshSubtitle(part) },
-                    onDelete = { onPartDelete(part) },
-                )
-                if (idx < visibleTasks.lastIndex) {
-                    AppHorizontalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                    )
+
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false),
+                    contentPadding = PaddingValues(bottom = 16.dp),
+                ) {
+                    if (visibleTasks.isEmpty() && sheetQuery.isNotBlank()) {
+                        item(key = "sheet_search_empty", contentType = "search_empty") {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                AppText(
+                                    text = stringResource(R.string.w13_dl_search_parts_empty),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = AppContentColors.secondaryText(),
+                                )
+                                AppTextButton(onClick = { sheetQuery = "" }) {
+                                    AppText(stringResource(R.string.sm_dl_clear_search))
+                                }
+                            }
+                        }
+                    } else {
+                        itemsIndexed(
+                            items = visibleTasks,
+                            key = { _, part -> part.id },
+                            contentType = { _, part -> if (part.isComplete) "part_complete" else "part_active" },
+                        ) { idx, part ->
+                            DownloadMultiPartChildRow(
+                                task = part,
+                                index = idx,
+                                isCollectionGroup = group.isCollectionGroup,
+                                isRefreshingDanmaku = part.id in refreshingDanmakuTaskIds,
+                                isRefreshingSubtitle = part.id in refreshingSubtitleTaskIds,
+                                speedBytesPerSecond = if (part.status == DownloadStatus.DOWNLOADING) {
+                                    downloadSpeedsByTask[part.id] ?: 0L
+                                } else 0L,
+                                onClick = {
+                                    onDismiss()
+                                    onPartClick(part)
+                                },
+                                onOpenOriginalVideo = {
+                                    onDismiss()
+                                    onPartOpenOriginalVideo(part)
+                                },
+                                onPauseResume = { onPartPauseResume(part) },
+                                onPrioritize = { onPartPrioritize(part) },
+                                onShowErrorDetail = { onPartShowErrorDetail(part) },
+                                onShowTaskDetail = { onPartShowTaskDetail(part) },
+                                onRefreshDanmaku = { onPartRefreshDanmaku(part) },
+                                onRefreshSubtitle = { onPartRefreshSubtitle(part) },
+                                onDelete = { onPartDelete(part) },
+                            )
+                            if (idx < visibleTasks.lastIndex) {
+                                AppHorizontalDivider(
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

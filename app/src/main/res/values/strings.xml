@@ -2139,4 +2139,15 @@
     <string name="animation_pager_swipe_standard">标准</string>
     <string name="animation_pager_swipe_low">稳重（防误触）</string>
     <string name="animation_pager_swipe_disabled">关闭（仅点按标签切换）</string>
+    <string name="w13_dl_clear_selection">清空已选</string>
+    <string name="w13_dl_search_parts_empty">未找到匹配的分集</string>
+    <string name="w13_dl_enqueueing_progress_fmt">正在加入队列 (%1$d/%2$d)…</string>
+    <string name="w13_dl_enqueue_cancelled">已取消批量加入队列</string>
+    <string name="w13_dl_pref_danmaku_short">弹幕</string>
+    <string name="w13_dl_pref_subtitle_short">字幕</string>
+    <string name="w13_dl_pref_remember_short">记住选择</string>
+    <string name="sm_dl_queue_banner_active">进行中 %1$d 项</string>
+    <string name="sm_dl_queue_banner_failed">失败 %1$d 项</string>
+    <string name="sm_dl_queue_banner_paused">已暂停 %1$d 项</string>
+    <string name="sm_dl_batch_delete_all_msg">确定删除选中的 %1$d 个缓存任务及其本地文件吗？此操作不可撤销。</string>
 </resources>

@@ -102,6 +102,49 @@ class ResumableAssetDownloaderTest {
         assertEquals(3, result.segmentCount)
         assertArrayEquals(content, output.readBytes())
         assertTrue(ranges.containsAll(listOf("bytes=0-3", "bytes=4-6", "bytes=7-9")))
+        assertFalse(File(files.root, "video.part").exists())
+        assertTrue(files.root.listFiles().orEmpty().none { it.name.contains(".chunk") })
+    }
+
+    @Test fun resumesParallelChunksDirectlyInPartFileWithoutRedownloadingCompletedChunks() = runTest {
+        val output = File(files.root, "video")
+        val failingLastChunkClient = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val request = chain.request()
+                val range = request.header("Range")
+                if (range != null) ranges += range
+                val bounds = range?.removePrefix("bytes=")?.split('-', limit = 2)
+                val start = bounds?.first()?.toInt() ?: 0
+                val end = bounds?.get(1)?.toIntOrNull() ?: content.lastIndex
+                val partial = range != null && request.method != "HEAD"
+                val body = when {
+                    request.method == "HEAD" -> byteArrayOf()
+                    partial && start == 7 -> content.copyOfRange(start, start + 1) // 故意截断最后一片
+                    partial -> content.copyOfRange(start, end + 1)
+                    else -> content
+                }
+                Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
+                    .code(if (partial) 206 else 200).message("OK")
+                    .header("Content-Length", if (request.method == "HEAD") content.size.toString() else body.size.toString())
+                    .header("Accept-Ranges", "bytes")
+                    .apply { if (partial) header("Content-Range", "bytes $start-$end/${content.size}") }
+                    .body(body.toResponseBody(null)).build()
+            }.build()
+
+        try {
+            ResumableAssetDownloader(failingLastChunkClient).download(request(output, chunks = 3), {}, { _, _ -> })
+            fail("Truncated chunk must fail the first attempt")
+        } catch (_: IOException) { }
+        assertFalse(output.exists())
+        assertTrue(File(files.root, "video.part").exists())
+
+        ranges.clear()
+        val resumed = ResumableAssetDownloader(client()).download(request(output, chunks = 3), {}, { _, _ -> })
+        assertEquals(3, resumed.segmentCount)
+        assertArrayEquals(content, output.readBytes())
+        assertEquals(listOf("bytes=8-9"), ranges)
+        assertFalse(File(files.root, "video.part").exists())
+        assertTrue(files.root.listFiles().orEmpty().none { it.name.contains(".chunk") })
     }
 
     @Test fun shortResponseKeepsThePartFileAndDoesNotPublishACompletedFile() = runTest {

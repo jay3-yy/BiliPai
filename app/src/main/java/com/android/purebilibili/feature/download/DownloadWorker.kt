@@ -134,7 +134,8 @@ class DownloadWorker(
             setForeground(getForegroundInfo())
             foregroundStarted = true
             progressJob = launch {
-                var lastBytes = DownloadManager.tasks.value[taskId]?.downloadedSize ?: 0L
+                var lastBytes = DownloadManager.tasks.value[taskId]
+                    ?.let(::resolveDownloadTaskDownloadedBytes) ?: 0L
                 var lastSampleAtMs = android.os.SystemClock.elapsedRealtime()
                 while (isActive) {
                     delay(1_500L)
@@ -142,7 +143,7 @@ class DownloadWorker(
                     val taskSnapshot = DownloadManager.tasks.value[taskId]
                     val progress = taskSnapshot?.progress ?: 0f
                     val nowMs = android.os.SystemClock.elapsedRealtime()
-                    val currentBytes = taskSnapshot?.downloadedSize ?: lastBytes
+                    val currentBytes = taskSnapshot?.let(::resolveDownloadTaskDownloadedBytes) ?: lastBytes
                     val elapsedMs = (nowMs - lastSampleAtMs).coerceAtLeast(1L)
                     val speedBytesPerSec = if (currentBytes >= lastBytes) {
                         ((currentBytes - lastBytes) * 1_000L) / elapsedMs

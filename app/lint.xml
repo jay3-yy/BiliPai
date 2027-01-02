@@ -43,7 +43,6 @@
         <ignore path="src/main/java/com/android/purebilibili/feature/bangumi/BangumiScreen.kt" />
         <ignore path="src/main/java/com/android/purebilibili/feature/category/CategoryScreen.kt" />
         <ignore path="src/main/java/com/android/purebilibili/feature/download/BatchDownloadDialog.kt" />
-        <ignore path="src/main/java/com/android/purebilibili/feature/download/DirectorySelectionDialog.kt" />
         <ignore path="src/main/java/com/android/purebilibili/feature/download/DownloadListScreen.kt" />
         <ignore path="src/main/java/com/android/purebilibili/feature/download/DownloadQualityDialog.kt" />
         <ignore path="src/main/java/com/android/purebilibili/feature/message/ChatScreen.kt" />

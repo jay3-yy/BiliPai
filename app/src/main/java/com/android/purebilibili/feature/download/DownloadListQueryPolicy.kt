@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.download
 
+import androidx.compose.runtime.Immutable
 import com.android.purebilibili.core.util.PinyinUtils
 import java.text.Collator
 import java.util.Locale
@@ -134,15 +135,18 @@ private fun resolveDownloadTaskComparator(
     }
 }
 
+@Immutable
 internal sealed interface DownloadListEntry {
     val key: String
     val tasks: List<DownloadTask>
 
+    @Immutable
     data class Single(val task: DownloadTask) : DownloadListEntry {
         override val key: String get() = task.id
         override val tasks: List<DownloadTask> get() = listOf(task)
     }
 
+    @Immutable
     data class MultiPartGroup(
         val bvid: String,
         val groupTitle: String,
@@ -275,6 +279,15 @@ internal fun filterDownloadListEntries(
     }
     DownloadListFilterMode.AUDIO_ONLY -> entries.filter { entry ->
         entry.tasks.any { it.isAudioOnly }
+    }
+}
+
+internal fun resolveDownloadFilterCounts(
+    entries: List<DownloadListEntry>,
+    allTasks: Collection<DownloadTask> = entries.flatMap { it.tasks },
+): Map<DownloadListFilterMode, Int> {
+    return DownloadListFilterMode.entries.associateWith { mode ->
+        filterDownloadListEntries(entries, mode, allTasks).size
     }
 }
 

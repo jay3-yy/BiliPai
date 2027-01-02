@@ -2,10 +2,14 @@ package com.android.purebilibili.feature.download
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -14,12 +18,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.purebilibili.core.ui.AppAlertDialog
+import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.AppModalBottomSheet
+import com.android.purebilibili.core.ui.AppStatusPillBus
+import com.android.purebilibili.core.ui.components.AppButton
+import com.android.purebilibili.core.ui.components.AppCircularProgressIndicator
+import com.android.purebilibili.core.ui.components.AppOutlinedButton
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
 import com.android.purebilibili.core.network.NetworkModule
@@ -44,6 +53,7 @@ import com.android.purebilibili.feature.video.playback.audio.resolveAudioStreamS
 import com.android.purebilibili.feature.video.playback.audio.resolveRequestedAudioQuality
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -51,6 +61,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicInteger
 import com.android.purebilibili.R
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.core.util.localizedString
@@ -87,153 +98,291 @@ internal fun FeedBatchDownloadModalHost(
     groupKeyOverride: String? = null,
     groupTitleOverride: String? = null,
 ) {
-    var submitting by remember { mutableStateOf(false) }
+    var enqueueJob by remember { mutableStateOf<Job?>(null) }
+    var enqueueCompletedCount by remember { mutableIntStateOf(0) }
+    var enqueueTotalCount by remember { mutableIntStateOf(0) }
+    val submitting = enqueueJob != null
     if (!submitting && request == null) return
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
 
-    if (submitting) {
-        BatchDownloadQueueingDialog()
-    } else if (request != null) {
-        var input by remember(request, groupKeyOverride, groupTitleOverride) {
-            mutableStateOf<FeedBatchDownloadInput?>(null)
-        }
-        var retry by remember(request, groupKeyOverride, groupTitleOverride) { mutableIntStateOf(0) }
-        var expandedCollectionResult by remember(request, groupKeyOverride, groupTitleOverride) {
-            mutableStateOf<BatchDownloadCandidateLoadResult?>(null)
-        }
-        var isExpandingCollection by remember(request, groupKeyOverride, groupTitleOverride) {
-            mutableStateOf(false)
-        }
-        LaunchedEffect(request, groupKeyOverride, groupTitleOverride, retry) {
-            input = loadFeedBatchDownloadInput(
-                videos = request,
-                groupKeyOverride = groupKeyOverride,
-                groupTitleOverride = groupTitleOverride,
+    var input by remember(request, groupKeyOverride, groupTitleOverride) {
+        mutableStateOf<FeedBatchDownloadInput?>(null)
+    }
+    var retry by remember(request, groupKeyOverride, groupTitleOverride) { mutableIntStateOf(0) }
+    var expandedCollectionResult by remember(request, groupKeyOverride, groupTitleOverride) {
+        mutableStateOf<BatchDownloadCandidateLoadResult?>(null)
+    }
+    var isExpandingCollection by remember(request, groupKeyOverride, groupTitleOverride) {
+        mutableStateOf(false)
+    }
+    LaunchedEffect(request, groupKeyOverride, groupTitleOverride, retry) {
+        if (request == null) return@LaunchedEffect
+        input = loadFeedBatchDownloadInput(
+            videos = request,
+            groupKeyOverride = groupKeyOverride,
+            groupTitleOverride = groupTitleOverride,
+        )
+    }
+
+    fun cancelEnqueue() {
+        val activeJob = enqueueJob ?: return
+        enqueueJob = null
+        activeJob.cancel()
+        AppStatusPillBus.showOrToast(context, context.getString(R.string.w13_dl_enqueue_cancelled))
+        onDismissRequest()
+    }
+
+    // 同一底部弹层内完成「加载 → 选集 → 入队进度」切换，避免多次销毁重建弹层的闪跳。
+    AppModalBottomSheet(
+        onDismissRequest = {
+            if (submitting) cancelEnqueue() else onDismissRequest()
+        },
+        useWindowPredictiveBack = true,
+    ) {
+        if (submitting) {
+            BatchDownloadQueueingSheetContent(
+                completed = enqueueCompletedCount,
+                total = enqueueTotalCount,
+                onCancel = ::cancelEnqueue,
             )
-        }
-        val loaded = input
-        if (loaded == null || loaded.qualities.isEmpty()) {
-            AppModalBottomSheet(onDismissRequest = onDismissRequest) {
-                Column(
-                    modifier = Modifier.padding(24.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    AppText(stringResource(if (loaded == null) R.string.w13_dl_loading_parts_quality else R.string.w13_dl_no_download_quality))
-                    if (loaded != null) {
-                        if (loaded.failures.isNotEmpty()) {
-                            Column(Modifier.heightIn(max = 200.dp).verticalScroll(rememberScrollState())) {
-                                loaded.failures.forEach { AppText("${it.title}：${it.reason}") }
-                            }
-                        }
-                        AppTextButton(onClick = {
-                            input = null
-                            retry++
-                        }) { AppText(stringResource(R.string.w13_retry)) }
-                    }
+        } else if (request != null) {
+            val loaded = input
+            if (loaded == null || loaded.qualities.isEmpty()) {
+                BatchDownloadLoadingOrErrorSheetContent(
+                    isLoading = loaded == null,
+                    message = stringResource(
+                        if (loaded == null) R.string.w13_dl_loading_parts_quality else R.string.w13_dl_no_download_quality
+                    ),
+                    failures = loaded?.failures.orEmpty(),
+                    onRetry = {
+                        input = null
+                        retry++
+                    },
+                    onDismiss = onDismissRequest,
+                )
+            } else {
+                val tasks by DownloadManager.tasks.collectAsStateWithLifecycle()
+                val existingIds = remember(tasks) {
+                    tasks.values.filter { !it.isFailed && !it.isAudioOnly }.map { "${it.bvid}#${it.cid}" }.toSet()
                 }
-            }
-        } else {
-            val tasks by DownloadManager.tasks.collectAsStateWithLifecycle()
-            val existingIds = remember(tasks) {
-                tasks.values.filter { !it.isFailed && !it.isAudioOnly }.map { "${it.bvid}#${it.cid}" }.toSet()
-            }
-            val audioDownloadedIds = remember(tasks) {
-                tasks.values.filter { !it.isFailed && it.isAudioOnly }.map { "${it.bvid}#${it.cid}" }.toSet()
-            }
-            val collectionInfo = loaded.collectionInfo
-            val collectionSeason = collectionInfo?.ugc_season
-            val collectionEpisodeCount = collectionSeason?.sections.orEmpty().sumOf { it.episodes.size }
-            fun expandCollection() {
-                val targetInfo = collectionInfo ?: return
-                if (isExpandingCollection) return
-                scope.launch {
-                    isExpandingCollection = true
-                    try {
-                        val knownDetails = expandedCollectionResult?.detailsByBvid.orEmpty() +
-                            (targetInfo.bvid to targetInfo)
-                        expandedCollectionResult = loadBatchDownloadCandidates(
-                            info = targetInfo,
-                            knownDetails = knownDetails,
-                            loadDetail = VideoRepository::getVideoInfoOnly,
-                        )
-                    } finally {
-                        isExpandingCollection = false
-                    }
+                val audioDownloadedIds = remember(tasks) {
+                    tasks.values.filter { !it.isFailed && it.isAudioOnly }.map { "${it.bvid}#${it.cid}" }.toSet()
                 }
-            }
-            val resolvedTitle = expandedCollectionResult?.let {
-                collectionSeason?.title?.takeIf(String::isNotBlank)
-            } ?: dialogTitle?.takeIf(String::isNotBlank)
-                ?: request.singleOrNull()?.title
-                ?: stringResource(R.string.w13_dl_selected_videos_fmt, request.size)
-            val dialogCandidates = expandedCollectionResult?.candidates ?: loaded.candidates
-            BatchDownloadDialog(
-                title = resolvedTitle,
-                candidates = dialogCandidates,
-                qualityOptions = loaded.qualities,
-                currentQuality = loaded.preferredQuality,
-                downloadedIds = existingIds,
-                audioDownloadedIds = audioDownloadedIds,
-                isLoadingCandidates = isExpandingCollection,
-                failedExpansionCount = expandedCollectionResult?.failedBvids?.size ?: 0,
-                onRetryExpansion = ::expandCollection,
-                groupPartsByVideo = true,
-                collectionExpandLabel = if (
-                    collectionInfo != null &&
-                    expandedCollectionResult == null &&
-                    !isExpandingCollection
-                ) {
-                    val seasonName = collectionSeason?.title?.takeIf(String::isNotBlank)
-                    if (seasonName != null) {
-                        stringResource(R.string.w13_dl_expand_season_named_fmt, seasonName, collectionEpisodeCount)
-                    } else {
-                        stringResource(R.string.w13_dl_expand_season_fmt, collectionEpisodeCount)
-                    }
+                val audioQualityLabel = stringResource(R.string.w12_audio)
+                val selectableQualities = remember(loaded.qualities, audioQualityLabel) {
+                    appendBatchAudioDownloadOption(loaded.qualities, audioQualityLabel)
+                }
+                val preferences = rememberDownloadPreferenceState(selectableQualities, loaded.preferredQuality)
+                if (preferences == null) {
+                    BatchDownloadLoadingOrErrorSheetContent(
+                        isLoading = true,
+                        message = stringResource(R.string.w13_dl_loading_parts_quality),
+                        onRetry = {},
+                        onDismiss = onDismissRequest,
+                    )
                 } else {
-                    null
-                },
-                onExpandCollection = if (
-                    collectionInfo != null &&
-                    expandedCollectionResult == null &&
-                    !isExpandingCollection
-                ) {
-                    ::expandCollection
-                } else {
-                    null
-                },
-                candidateLoadNotice = loaded.failures.takeIf { it.isNotEmpty() }
-                    ?.let { stringResource(R.string.w13_dl_failed_parts_partial_fmt, it.size) },
-                onDismiss = onDismissRequest,
-                onConfirm = { qualityId, options, candidates ->
-                    if (!submitting) {
-                        submitting = true
-                        onDismissRequest()
-                        val quality = resolveConfirmedBatchDownloadQuality(loaded.qualities, qualityId)
+                    val collectionInfo = loaded.collectionInfo
+                    val collectionSeason = collectionInfo?.ugc_season
+                    val collectionEpisodeCount = collectionSeason?.sections.orEmpty().sumOf { it.episodes.size }
+                    fun expandCollection() {
+                        val targetInfo = collectionInfo ?: return
+                        if (isExpandingCollection) return
                         scope.launch {
-                            val queued = try {
-                                enqueueFeedBatchDownload(quality, options, candidates)
+                            isExpandingCollection = true
+                            try {
+                                val knownDetails = expandedCollectionResult?.detailsByBvid.orEmpty() +
+                                    (targetInfo.bvid to targetInfo)
+                                expandedCollectionResult = loadBatchDownloadCandidates(
+                                    info = targetInfo,
+                                    knownDetails = knownDetails,
+                                    loadDetail = VideoRepository::getVideoInfoOnly,
+                                )
                             } finally {
-                                submitting = false
+                                isExpandingCollection = false
                             }
-                            val failures = loaded.failures + queued.failures
-                            val result = queued.result.copy(failedCount = failures.size)
-                            onCompleted(FeedBatchDownloadReport(result, failures))
                         }
                     }
-                },
-            )
+                    val resolvedTitle = expandedCollectionResult?.let {
+                        collectionSeason?.title?.takeIf(String::isNotBlank)
+                    } ?: dialogTitle?.takeIf(String::isNotBlank)
+                        ?: request.singleOrNull()?.title
+                        ?: stringResource(R.string.w13_dl_selected_videos_fmt, request.size)
+                    val dialogCandidates = expandedCollectionResult?.candidates ?: loaded.candidates
+                    BatchDownloadSheetContent(
+                        title = resolvedTitle,
+                        candidates = dialogCandidates,
+                        selectableQualities = selectableQualities,
+                        preferences = preferences,
+                        downloadedIds = existingIds,
+                        audioDownloadedIds = audioDownloadedIds,
+                        isLoadingCandidates = isExpandingCollection,
+                        failedExpansionCount = expandedCollectionResult?.failedBvids?.size ?: 0,
+                        onRetryExpansion = ::expandCollection,
+                        groupPartsByVideo = true,
+                        collectionExpandLabel = if (
+                            collectionInfo != null &&
+                            expandedCollectionResult == null &&
+                            !isExpandingCollection
+                        ) {
+                            val seasonName = collectionSeason?.title?.takeIf(String::isNotBlank)
+                            if (seasonName != null) {
+                                stringResource(R.string.w13_dl_expand_season_named_fmt, seasonName, collectionEpisodeCount)
+                            } else {
+                                stringResource(R.string.w13_dl_expand_season_fmt, collectionEpisodeCount)
+                            }
+                        } else {
+                            null
+                        },
+                        onExpandCollection = if (
+                            collectionInfo != null &&
+                            expandedCollectionResult == null &&
+                            !isExpandingCollection
+                        ) {
+                            ::expandCollection
+                        } else {
+                            null
+                        },
+                        candidateLoadNotice = loaded.failures.takeIf { it.isNotEmpty() }
+                            ?.let { stringResource(R.string.w13_dl_failed_parts_partial_fmt, it.size) },
+                        onDismiss = onDismissRequest,
+                        onConfirm = { qualityId, options, candidates ->
+                            if (enqueueJob == null) {
+                                val selectedCount = candidates.count { it.selected }
+                                enqueueCompletedCount = 0
+                                enqueueTotalCount = selectedCount
+                                val quality = resolveConfirmedBatchDownloadQuality(loaded.qualities, qualityId)
+                                val job = scope.launch {
+                                    try {
+                                        val queued = enqueueFeedBatchDownload(
+                                            quality = quality,
+                                            options = options,
+                                            candidates = candidates,
+                                            onProgress = { completed, total ->
+                                                enqueueCompletedCount = completed
+                                                enqueueTotalCount = total
+                                            },
+                                        )
+                                        val failures = loaded.failures + queued.failures
+                                        val result = queued.result.copy(failedCount = failures.size)
+                                        onDismissRequest()
+                                        onCompleted(FeedBatchDownloadReport(result, failures))
+                                    } finally {
+                                        enqueueJob = null
+                                    }
+                                }
+                                enqueueJob = job
+                            }
+                        },
+                    )
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun BatchDownloadQueueingDialog() {
-    AppAlertDialog(
-        onDismissRequest = {},
-        properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
-        title = { AppText(stringResource(R.string.w13_dl_enqueueing)) },
-    )
+private fun BatchDownloadLoadingOrErrorSheetContent(
+    isLoading: Boolean,
+    message: String,
+    failures: List<FeedDownloadFailure> = emptyList(),
+    onRetry: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (isLoading) {
+                AppCircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp)
+            }
+            AppText(
+                text = message,
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (isLoading) AppContentColors.primaryText() else AppContentColors.error(),
+                modifier = Modifier.weight(1f),
+            )
+        }
+        if (!isLoading && failures.isNotEmpty()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 200.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                failures.forEach {
+                    AppText(
+                        text = "${it.title}：${it.reason}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = AppContentColors.secondaryText(),
+                    )
+                }
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            AppOutlinedButton(
+                onClick = onDismiss,
+                modifier = Modifier.weight(1f),
+            ) {
+                AppText(stringResource(R.string.w13_cancel))
+            }
+            if (!isLoading) {
+                AppButton(
+                    onClick = onRetry,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    AppText(stringResource(R.string.w13_retry))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BatchDownloadQueueingSheetContent(
+    completed: Int,
+    total: Int,
+    onCancel: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            AppCircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp)
+            AppText(
+                text = if (total > 0) {
+                    stringResource(R.string.w13_dl_enqueueing_progress_fmt, completed, total)
+                } else {
+                    stringResource(R.string.w13_dl_enqueueing)
+                },
+                style = MaterialTheme.typography.bodyLarge,
+                color = AppContentColors.primaryText(),
+                modifier = Modifier.weight(1f),
+            )
+        }
+        AppOutlinedButton(
+            onClick = onCancel,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            AppText(stringResource(R.string.w13_cancel))
+        }
+    }
 }
 
 @Composable
@@ -258,7 +407,7 @@ internal fun BatchDownloadReportDialog(
         },
         dismissButton = if (onConfirm != null) {
             {
-                AppTextButton(onClick = onDismiss) { AppText(stringResource(R.string.w13_close)) }
+                AppDialogAction(onClick = onDismiss) { AppText(stringResource(R.string.w13_close)) }
             }
         } else {
             null
@@ -449,50 +598,73 @@ private suspend fun enqueueBangumiBatchDownload(
     quality: Pair<Int, String>,
     options: DownloadOptions,
     candidates: List<BatchDownloadCandidate>,
-): FeedBatchDownloadReport {
+    onProgress: (completed: Int, total: Int) -> Unit = { _, _ -> },
+): FeedBatchDownloadReport = coroutineScope {
     val (qualityId, qualityLabel) = quality
     val selected = candidates.filter { it.selected }.distinctBy { it.id }
-    val tasksToEnqueue = mutableListOf<DownloadTask>()
-    var skippedExisting = 0
-    val failures = mutableListOf<FeedDownloadFailure>()
-    selected.forEach { candidate ->
-        val ep = pgcContext.episodes.firstOrNull { item ->
-            item.cid == candidate.cid &&
-                (item.bvid.ifBlank { "ep${item.id}" } == candidate.bvid)
-        }
-        if (ep == null) {
-            failures += FeedDownloadFailure(candidate.label, localizedString(R.string.w13_dl_unmatched_episode, localizedString(R.string.w13_dl_unmatched_episode, "未匹配到剧集信息")))
-            return@forEach
-        }
-        val audioOnly = isBatchAudioDownloadQuality(qualityId)
-        val existing = DownloadManager.findActiveDownload(candidate.bvid, candidate.cid, audioOnly)
-        if (existing != null) {
-            skippedExisting++
-            return@forEach
-        }
-        val task = resolveBangumiEpisodeDownloadTask(
-            detail = pgcContext.detail,
-            episode = ep,
-            episodeSortIndex = candidate.episodeSortIndex,
-            episodeCount = candidate.episodeCount,
-            requestedQuality = qualityId,
-            isCourse = pgcContext.isCourse,
-            options = options,
-            requireExactQuality = true,
-        )
-        if (task == null) {
-            failures += FeedDownloadFailure(candidate.label, localizedString(R.string.w13_dl_no_av_stream_fmt, localizedString(R.string.w13_dl_no_av_stream_fmt, "未取得 $qualityLabel 的完整音视频流", qualityLabel), qualityLabel))
-        } else {
-            tasksToEnqueue += if (task.isAudioOnly) {
-                task.copy(groupTitle = candidate.groupTitle.ifBlank { task.groupTitle.orEmpty() })
-            } else {
-                task.copy(groupKey = candidate.groupKey, groupTitle = candidate.groupTitle)
+    val audioOnly = isBatchAudioDownloadQuality(qualityId)
+    val limiter = Semaphore(3)
+    val completedCount = AtomicInteger(0)
+
+    val resolved = selected.map { candidate ->
+        async {
+            limiter.withPermit {
+                try {
+                    val ep = pgcContext.episodes.firstOrNull { item ->
+                        item.cid == candidate.cid &&
+                            (item.bvid.ifBlank { "ep${item.id}" } == candidate.bvid)
+                    }
+                    if (ep == null) {
+                        return@withPermit Triple<DownloadTask?, Boolean, FeedDownloadFailure?>(
+                            null,
+                            false,
+                            FeedDownloadFailure(candidate.label, localizedString(R.string.w13_dl_unmatched_episode, "未匹配到剧集信息")),
+                        )
+                    }
+                    val existing = DownloadManager.findActiveDownload(candidate.bvid, candidate.cid, audioOnly)
+                    if (existing != null) {
+                        return@withPermit Triple(null, true, null)
+                    }
+                    val task = resolveBangumiEpisodeDownloadTask(
+                        detail = pgcContext.detail,
+                        episode = ep,
+                        episodeSortIndex = candidate.episodeSortIndex,
+                        episodeCount = candidate.episodeCount,
+                        requestedQuality = qualityId,
+                        isCourse = pgcContext.isCourse,
+                        options = options,
+                        requireExactQuality = true,
+                    )
+                    if (task == null) {
+                        Triple(
+                            null,
+                            false,
+                            FeedDownloadFailure(
+                                candidate.label,
+                                localizedString(R.string.w13_dl_no_av_stream_fmt, "未取得 $qualityLabel 的完整音视频流", qualityLabel),
+                            ),
+                        )
+                    } else {
+                        val normalized = if (task.isAudioOnly) {
+                            task.copy(groupTitle = candidate.groupTitle.ifBlank { task.groupTitle.orEmpty() })
+                        } else {
+                            task.copy(groupKey = candidate.groupKey, groupTitle = candidate.groupTitle)
+                        }
+                        Triple(normalized, false, null)
+                    }
+                } finally {
+                    onProgress(completedCount.incrementAndGet(), selected.size)
+                }
             }
         }
-    }
+    }.awaitAll()
+
+    val tasksToEnqueue = resolved.mapNotNull { it.first }
+    var skippedExisting = resolved.count { it.second }
+    val failures = resolved.mapNotNull { it.third }
     val (added, duplicates) = DownloadManager.addTasks(tasksToEnqueue)
     skippedExisting += duplicates
-    return FeedBatchDownloadReport(
+    FeedBatchDownloadReport(
         result = BatchDownloadQueueResult(added, skippedExisting, failures.size),
         failures = failures,
     )
@@ -660,94 +832,143 @@ internal fun DownloadGroupSupplementModalHost(
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
-    var submitting by remember { mutableStateOf(false) }
+    var enqueueJob by remember { mutableStateOf<Job?>(null) }
+    var enqueueCompletedCount by remember { mutableIntStateOf(0) }
+    var enqueueTotalCount by remember { mutableIntStateOf(0) }
+    val submitting = enqueueJob != null
+    if (!submitting && targetGroup == null) return
 
-    if (submitting) {
-        BatchDownloadQueueingDialog()
-    } else if (targetGroup != null) {
-        val tasks by DownloadManager.tasks.collectAsStateWithLifecycle()
-        val existingIds = remember(tasks) {
-            tasks.values.filter { !it.isFailed && !it.isAudioOnly }.map { "${it.bvid}#${it.cid}" }.toSet()
+    val tasks by DownloadManager.tasks.collectAsStateWithLifecycle()
+    val existingIds = remember(tasks) {
+        tasks.values.filter { !it.isFailed && !it.isAudioOnly }.map { "${it.bvid}#${it.cid}" }.toSet()
+    }
+    val audioDownloadedIds = remember(tasks) {
+        tasks.values.filter { !it.isFailed && it.isAudioOnly }.map { "${it.bvid}#${it.cid}" }.toSet()
+    }
+    var loadResult by remember(targetGroup?.groupKey) {
+        mutableStateOf<Result<GroupSupplementInput>?>(null)
+    }
+    var retry by remember(targetGroup?.groupKey) { mutableIntStateOf(0) }
+    LaunchedEffect(targetGroup?.groupKey, retry) {
+        val group = targetGroup ?: return@LaunchedEffect
+        val result = loadGroupSupplementInput(group, existingIds)
+        val value = result.getOrNull()
+        if (value != null && value.allAlreadyCached) {
+            onAllCached(context.getString(R.string.w13_dl_all_cached_fmt, group.groupTitle))
+            onDismissRequest()
+        } else {
+            loadResult = result
         }
-        val audioDownloadedIds = remember(tasks) {
-            tasks.values.filter { !it.isFailed && it.isAudioOnly }.map { "${it.bvid}#${it.cid}" }.toSet()
-        }
-        var loadResult by remember(targetGroup.groupKey) {
-            mutableStateOf<Result<GroupSupplementInput>?>(null)
-        }
-        var retry by remember(targetGroup.groupKey) { mutableIntStateOf(0) }
-        LaunchedEffect(targetGroup.groupKey, retry) {
-            val result = loadGroupSupplementInput(targetGroup, existingIds)
-            val value = result.getOrNull()
-            if (value != null && value.allAlreadyCached) {
-                onAllCached(context.getString(R.string.w13_dl_all_cached_fmt, targetGroup.groupTitle))
-                onDismissRequest()
+    }
+
+    fun cancelEnqueue() {
+        val activeJob = enqueueJob ?: return
+        enqueueJob = null
+        activeJob.cancel()
+        AppStatusPillBus.showOrToast(context, context.getString(R.string.w13_dl_enqueue_cancelled))
+        onDismissRequest()
+    }
+
+    AppModalBottomSheet(
+        onDismissRequest = {
+            if (submitting) cancelEnqueue() else onDismissRequest()
+        },
+        useWindowPredictiveBack = true,
+    ) {
+        if (submitting) {
+            BatchDownloadQueueingSheetContent(
+                completed = enqueueCompletedCount,
+                total = enqueueTotalCount,
+                onCancel = ::cancelEnqueue,
+            )
+        } else if (targetGroup != null) {
+            val currentResult = loadResult
+            val loaded = currentResult?.getOrNull()
+            if (currentResult == null || loaded == null) {
+                val failureMessage = currentResult?.exceptionOrNull()?.message
+                BatchDownloadLoadingOrErrorSheetContent(
+                    isLoading = currentResult == null,
+                    message = if (currentResult == null) {
+                        stringResource(R.string.w13_dl_comparing_episodes)
+                    } else {
+                        failureMessage ?: stringResource(R.string.w13_dl_ep_list_failed)
+                    },
+                    onRetry = {
+                        loadResult = null
+                        retry++
+                    },
+                    onDismiss = onDismissRequest,
+                )
             } else {
-                loadResult = result
-            }
-        }
-        val currentResult = loadResult
-        val loaded = currentResult?.getOrNull()
-        if (currentResult == null || loaded == null) {
-            val failureMessage = currentResult?.exceptionOrNull()?.message
-            AppModalBottomSheet(onDismissRequest = onDismissRequest) {
-                Column(
-                    modifier = Modifier.padding(24.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    AppText(
-                        if (currentResult == null) {
-                            stringResource(R.string.w13_dl_comparing_episodes)
-                        } else {
-                            failureMessage ?: stringResource(R.string.w13_dl_ep_list_failed)
-                        }
+                val audioQualityLabel = stringResource(R.string.w12_audio)
+                val selectableQualities = remember(loaded.qualities, audioQualityLabel) {
+                    appendBatchAudioDownloadOption(loaded.qualities, audioQualityLabel)
+                }
+                val preferences = rememberDownloadPreferenceState(selectableQualities, loaded.preferredQuality)
+                if (preferences == null) {
+                    BatchDownloadLoadingOrErrorSheetContent(
+                        isLoading = true,
+                        message = stringResource(R.string.w13_dl_comparing_episodes),
+                        onRetry = {},
+                        onDismiss = onDismissRequest,
                     )
-                    if (currentResult != null) {
-                        AppTextButton(onClick = {
+                } else {
+                    BatchDownloadSheetContent(
+                        title = loaded.title,
+                        candidates = loaded.candidates,
+                        selectableQualities = selectableQualities,
+                        preferences = preferences,
+                        downloadedIds = existingIds,
+                        audioDownloadedIds = audioDownloadedIds,
+                        failedExpansionCount = loaded.failedExpansionCount,
+                        onRetryExpansion = {
                             loadResult = null
                             retry++
-                        }) {
-                            AppText(stringResource(R.string.w13_retry))
-                        }
-                    }
+                        },
+                        groupPartsByVideo = true,
+                        onDismiss = onDismissRequest,
+                        onConfirm = { qualityId, options, candidates ->
+                            if (enqueueJob == null) {
+                                enqueueCompletedCount = 0
+                                enqueueTotalCount = candidates.count { it.selected }
+                                val quality = resolveConfirmedBatchDownloadQuality(loaded.qualities, qualityId)
+                                val job = scope.launch {
+                                    try {
+                                        val pgcContext = loaded.pgcContext
+                                        val queued = if (pgcContext != null) {
+                                            enqueueBangumiBatchDownload(
+                                                pgcContext = pgcContext,
+                                                quality = quality,
+                                                options = options,
+                                                candidates = candidates,
+                                                onProgress = { completed, total ->
+                                                    enqueueCompletedCount = completed
+                                                    enqueueTotalCount = total
+                                                },
+                                            )
+                                        } else {
+                                            enqueueFeedBatchDownload(
+                                                quality = quality,
+                                                options = options,
+                                                candidates = candidates,
+                                                onProgress = { completed, total ->
+                                                    enqueueCompletedCount = completed
+                                                    enqueueTotalCount = total
+                                                },
+                                            )
+                                        }
+                                        onDismissRequest()
+                                        onCompleted(queued)
+                                    } finally {
+                                        enqueueJob = null
+                                    }
+                                }
+                                enqueueJob = job
+                            }
+                        },
+                    )
                 }
             }
-        } else {
-            BatchDownloadDialog(
-                title = loaded.title,
-                candidates = loaded.candidates,
-                qualityOptions = loaded.qualities,
-                currentQuality = loaded.preferredQuality,
-                downloadedIds = existingIds,
-                audioDownloadedIds = audioDownloadedIds,
-                failedExpansionCount = loaded.failedExpansionCount,
-                onRetryExpansion = {
-                    loadResult = null
-                    retry++
-                },
-                groupPartsByVideo = true,
-                onDismiss = onDismissRequest,
-                onConfirm = { qualityId, options, candidates ->
-                    if (!submitting) {
-                        submitting = true
-                        onDismissRequest()
-                        val quality = resolveConfirmedBatchDownloadQuality(loaded.qualities, qualityId)
-                        scope.launch {
-                            val queued = try {
-                                val pgcContext = loaded.pgcContext
-                                if (pgcContext != null) {
-                                    enqueueBangumiBatchDownload(pgcContext, quality, options, candidates)
-                                } else {
-                                    enqueueFeedBatchDownload(quality, options, candidates)
-                                }
-                            } finally {
-                                submitting = false
-                            }
-                            onCompleted(queued)
-                        }
-                    }
-                },
-            )
         }
     }
 }
@@ -868,95 +1089,112 @@ internal suspend fun enqueueFeedBatchDownload(
     quality: Pair<Int, String>,
     options: DownloadOptions,
     candidates: List<BatchDownloadCandidate>,
-): FeedBatchDownloadReport {
+    onProgress: (completed: Int, total: Int) -> Unit = { _, _ -> },
+): FeedBatchDownloadReport = coroutineScope {
     val (qualityId, qualityLabel) = quality
     val audioOnly = isBatchAudioDownloadQuality(qualityId)
     val telemetry = DownloadTelemetry()
-    var added = 0
-    var existing = 0
-    val failures = mutableListOf<FeedDownloadFailure>()
-    for (candidate in candidates.filter { it.selected }.distinctBy { it.id }) {
-        val title = if (
-            candidate.episodeCount > 1 &&
-            candidate.label.isNotBlank() &&
-            candidate.label != candidate.title
-        ) {
-            "${candidate.title} · ${candidate.label}"
-        } else {
-            candidate.title
-        }
-        if (DownloadManager.findActiveDownload(candidate.bvid, candidate.cid, audioOnly) != null) {
-            telemetry.record(DownloadStage.QUEUE, DownloadOutcome.DUPLICATE)
-            existing++
-            continue
-        }
-        try {
-            val task = observeDownloadStreamResolution {
-                // 按所选档位取流，其他稿件可用画质不同，不能将降级的流标为用户选中的画质。
-                val stream = VideoRepository.getPlayUrlDataForDownload(
-                    candidate.bvid,
-                    candidate.cid,
-                    if (audioOnly) 80 else qualityId,
-                ) ?: throw DownloadStreamUnavailableException(localizedString(R.string.w13_dl_url_fetch_check_net, localizedString(R.string.w13_dl_url_fetch_check_net, "无法获取下载地址，请检查网络或视频权限")))
-                val resolvedAudio = if (audioOnly) {
-                    val dolbySupported = NetworkModule.appContext?.let { MediaUtils.isDolbyAtmosAudioSupported() } ?: true
-                    stream.dash?.downloadAudioForBatch(dolbySupported)
-                        ?: throw DownloadStreamUnavailableException(localizedString(R.string.w13_dl_no_audio_stream, localizedString(R.string.w13_dl_no_audio_stream, "未取得音频流")))
+    val selected = candidates.filter { it.selected }.distinctBy { it.id }
+    val limiter = Semaphore(3)
+    val completedCount = AtomicInteger(0)
+
+    val resolved = selected.map { candidate ->
+        async {
+            limiter.withPermit {
+                val title = if (
+                    candidate.episodeCount > 1 &&
+                    candidate.label.isNotBlank() &&
+                    candidate.label != candidate.title
+                ) {
+                    "${candidate.title} · ${candidate.label}"
                 } else {
-                    null
+                    candidate.title
                 }
-                val video = if (audioOnly) {
-                    null
-                } else {
-                    stream.dash?.video.orEmpty().firstOrNull { track ->
-                        track.id == qualityId && track.getValidUrl().isNotBlank()
-                    } ?: throw DownloadStreamUnavailableException(localizedString(R.string.w13_dl_part_quality_unavail_fmt, localizedString(R.string.w13_dl_part_quality_unavail_fmt, "此分 P 无法下载 $qualityLabel", qualityLabel), qualityLabel))
-                }
-                val audio = if (audioOnly) {
-                    null
-                } else {
-                    stream.dash?.audio.orEmpty().firstOrNull { it.getValidUrl().isNotBlank() }
-                        ?: throw DownloadStreamUnavailableException(localizedString(R.string.w13_dl_no_audio_stream, localizedString(R.string.w13_dl_no_audio_stream, "未取得音频流")))
-                }
-                DownloadTask(
-                    aid = candidate.aid,
-                    bvid = candidate.bvid,
-                    cid = candidate.cid,
-                    title = title,
-                    episodeLabel = candidate.label.takeIf { candidate.episodeCount > 1 },
-                    groupKey = candidate.groupKey.takeIf(String::isNotBlank)?.let { key ->
-                        if (audioOnly && !key.endsWith(":audio") && !key.startsWith("bangumi-audio:")) {
-                            "$key:audio"
+                try {
+                    if (DownloadManager.findActiveDownload(candidate.bvid, candidate.cid, audioOnly) != null) {
+                        telemetry.record(DownloadStage.QUEUE, DownloadOutcome.DUPLICATE)
+                        return@withPermit Triple<DownloadTask?, Boolean, FeedDownloadFailure?>(null, true, null)
+                    }
+                    val task = observeDownloadStreamResolution {
+                        // 按所选档位取流，其他稿件可用画质不同，不能将降级的流标为用户选中的画质。
+                        val stream = VideoRepository.getPlayUrlDataForDownload(
+                            candidate.bvid,
+                            candidate.cid,
+                            if (audioOnly) 80 else qualityId,
+                        ) ?: throw DownloadStreamUnavailableException(localizedString(R.string.w13_dl_url_fetch_check_net, "无法获取下载地址，请检查网络或视频权限"))
+                        val resolvedAudio = if (audioOnly) {
+                            val dolbySupported = NetworkModule.appContext?.let { MediaUtils.isDolbyAtmosAudioSupported() } ?: true
+                            stream.dash?.downloadAudioForBatch(dolbySupported)
+                                ?: throw DownloadStreamUnavailableException(localizedString(R.string.w13_dl_no_audio_stream, "未取得音频流"))
                         } else {
-                            key
+                            null
                         }
-                    },
-                    groupTitle = candidate.groupTitle.takeIf(String::isNotBlank),
-                    episodeSortIndex = candidate.episodeSortIndex,
-                    episodeCount = candidate.episodeCount,
-                    cover = candidate.cover,
-                    ownerName = candidate.ownerName,
-                    ownerFace = candidate.ownerFace,
-                    duration = candidate.durationSeconds,
-                    quality = qualityId,
-                    qualityDesc = qualityLabel,
-                    videoUrl = if (audioOnly) "" else video!!.getValidUrl(),
-                    audioUrl = if (audioOnly) resolvedAudio!!.first else audio!!.getValidUrl(),
-                    videoBackupUrls = if (audioOnly) emptyList() else video!!.downloadBackupUrls(),
-                    audioBackupUrls = if (audioOnly) resolvedAudio!!.second else audio!!.downloadBackupUrls(),
-                    isAudioOnly = audioOnly,
-                    isVerticalVideo = candidate.isVerticalVideo,
-                    options = options,
-                )
+                        val video = if (audioOnly) {
+                            null
+                        } else {
+                            stream.dash?.video.orEmpty().firstOrNull { track ->
+                                track.id == qualityId && track.getValidUrl().isNotBlank()
+                            } ?: throw DownloadStreamUnavailableException(localizedString(R.string.w13_dl_part_quality_unavail_fmt, "此分 P 无法下载 $qualityLabel", qualityLabel))
+                        }
+                        val audio = if (audioOnly) {
+                            null
+                        } else {
+                            stream.dash?.audio.orEmpty().firstOrNull { it.getValidUrl().isNotBlank() }
+                                ?: throw DownloadStreamUnavailableException(localizedString(R.string.w13_dl_no_audio_stream, "未取得音频流"))
+                        }
+                        DownloadTask(
+                            aid = candidate.aid,
+                            bvid = candidate.bvid,
+                            cid = candidate.cid,
+                            title = title,
+                            episodeLabel = candidate.label.takeIf { candidate.episodeCount > 1 },
+                            groupKey = candidate.groupKey.takeIf(String::isNotBlank)?.let { key ->
+                                if (audioOnly && !key.endsWith(":audio") && !key.startsWith("bangumi-audio:")) {
+                                    "$key:audio"
+                                } else {
+                                    key
+                                }
+                            },
+                            groupTitle = candidate.groupTitle.takeIf(String::isNotBlank),
+                            episodeSortIndex = candidate.episodeSortIndex,
+                            episodeCount = candidate.episodeCount,
+                            cover = candidate.cover,
+                            ownerName = candidate.ownerName,
+                            ownerFace = candidate.ownerFace,
+                            duration = candidate.durationSeconds,
+                            quality = qualityId,
+                            qualityDesc = qualityLabel,
+                            videoUrl = if (audioOnly) "" else video!!.getValidUrl(),
+                            audioUrl = if (audioOnly) resolvedAudio!!.first else audio!!.getValidUrl(),
+                            videoBackupUrls = if (audioOnly) emptyList() else video!!.downloadBackupUrls(),
+                            audioBackupUrls = if (audioOnly) resolvedAudio!!.second else audio!!.downloadBackupUrls(),
+                            isAudioOnly = audioOnly,
+                            isVerticalVideo = candidate.isVerticalVideo,
+                            options = options,
+                        )
+                    }
+                    Triple(task, false, null)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    Triple(
+                        null,
+                        false,
+                        FeedDownloadFailure(title, error.message ?: localizedString(R.string.w13_dl_enqueue_failed, "无法加入下载队列")),
+                    )
+                } finally {
+                    onProgress(completedCount.incrementAndGet(), selected.size)
+                }
             }
-            if (DownloadManager.addTask(task)) added++ else existing++
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: Exception) {
-            failures += FeedDownloadFailure(title, error.message ?: localizedString(R.string.w13_dl_enqueue_failed, "无法加入下载队列"))
         }
-    }
-    return FeedBatchDownloadReport(BatchDownloadQueueResult(added, existing, failures.size), failures)
+    }.awaitAll()
+
+    val tasksToEnqueue = resolved.mapNotNull { it.first }
+    var existing = resolved.count { it.second }
+    val failures = resolved.mapNotNull { it.third }
+    val (added, duplicates) = DownloadManager.addTasks(tasksToEnqueue)
+    existing += duplicates
+    FeedBatchDownloadReport(BatchDownloadQueueResult(added, existing, failures.size), failures)
 }
 
 private fun resolveConfirmedBatchDownloadQuality(

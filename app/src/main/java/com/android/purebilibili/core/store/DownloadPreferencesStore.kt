@@ -19,6 +19,11 @@ internal object DownloadPreferencesStore {
     private val danmakuKey = booleanPreferencesKey("download_include_danmaku")
     private val subtitleKey = booleanPreferencesKey("download_include_subtitle")
 
+    @Volatile
+    private var cachedPreferences: DownloadPreferences? = null
+
+    fun peekCached(): DownloadPreferences? = cachedPreferences
+
     suspend fun read(context: Context): DownloadPreferences {
         val preferences = context.settingsDataStore.data.first()
         return DownloadPreferences(
@@ -26,7 +31,7 @@ internal object DownloadPreferencesStore {
             quality = preferences[qualityKey],
             includeDanmaku = preferences[danmakuKey] ?: true,
             includeSubtitle = preferences[subtitleKey] ?: true,
-        )
+        ).also { cachedPreferences = it }
     }
 
     suspend fun save(context: Context, selection: DownloadPreferences) {
@@ -41,6 +46,11 @@ internal object DownloadPreferencesStore {
                 preferences.remove(danmakuKey)
                 preferences.remove(subtitleKey)
             }
+        }
+        cachedPreferences = if (selection.rememberSelection) {
+            selection
+        } else {
+            DownloadPreferences(rememberSelection = false)
         }
     }
 }

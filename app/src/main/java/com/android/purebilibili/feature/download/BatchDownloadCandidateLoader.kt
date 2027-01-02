@@ -16,20 +16,32 @@ internal data class BatchDownloadCandidateLoadResult(
     val failedBvids: Set<String> = emptySet(),
 )
 
-/** 仅补取缺少分 P 的稿件详情，最多同时请求四个；调用者关闭弹窗时取消。 */
-internal suspend fun loadBatchDownloadCandidates(
+internal fun resolveMissingBatchDownloadBvids(
     info: ViewInfo,
     knownDetails: Map<String, ViewInfo> = emptyMap(),
-    loadDetail: suspend (String) -> Result<ViewInfo>,
-): BatchDownloadCandidateLoadResult = coroutineScope {
+): Set<String> {
     val episodes = info.ugc_season?.sections.orEmpty().flatMap { it.episodes }
-    val missingBvids = episodes.groupBy { it.bvid.trim() }
+    return episodes.groupBy { it.bvid.trim() }
         .filter { (bvid, entries) ->
             bvid.isNotBlank() &&
                 knownDetails[bvid]?.pages.orEmpty().none { it.cid > 0L } &&
                 entries.flatMap { it.pages }.none { it.cid > 0L } &&
                 !(bvid == info.bvid && info.pages.any { it.cid > 0L })
         }.keys
+}
+
+internal fun hasMissingBatchDownloadPages(
+    info: ViewInfo,
+    knownDetails: Map<String, ViewInfo> = emptyMap(),
+): Boolean = resolveMissingBatchDownloadBvids(info, knownDetails).isNotEmpty()
+
+/** 仅补取缺少分 P 的稿件详情，最多同时请求四个；调用者关闭弹窗时取消。 */
+internal suspend fun loadBatchDownloadCandidates(
+    info: ViewInfo,
+    knownDetails: Map<String, ViewInfo> = emptyMap(),
+    loadDetail: suspend (String) -> Result<ViewInfo>,
+): BatchDownloadCandidateLoadResult = coroutineScope {
+    val missingBvids = resolveMissingBatchDownloadBvids(info, knownDetails)
     val limiter = Semaphore(4)
     val loaded = missingBvids.map { bvid ->
         async {

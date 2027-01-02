@@ -20,6 +20,11 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
 import com.android.purebilibili.core.ui.components.AppCheckbox
 import com.android.purebilibili.core.ui.components.AppTextButton
+import com.android.purebilibili.core.ui.components.AppHorizontalDivider
+import com.android.purebilibili.core.ui.components.appVerticalScroll as verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import android.net.ConnectivityManager
+import android.net.Network
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -136,7 +141,7 @@ fun DownloadListScreen(
     StatusBarScrollableContent(gridState, enabled = deletingTaskId == null)
     val tasks by DownloadManager.tasks.collectAsStateWithLifecycle()
     val downloadsInitialized by DownloadManager.isInitialized.collectAsStateWithLifecycle()
-    var isNetworkAvailable by remember(context) { mutableStateOf(NetworkUtils.isNetworkAvailable(context)) }
+    val isNetworkAvailable by rememberNetworkAvailabilityState(context)
     val customDownloadPath by remember(context) {
         SettingsManager.getDownloadPath(context)
     }.collectAsStateWithLifecycle(initialValue = null)
@@ -179,12 +184,21 @@ fun DownloadListScreen(
             resolveMostRecentOfflineResumeTask(completedTasks, isPlayable = ::isDownloadTaskPlayableOffline)
         }
     }
-    val displayEntries = remember(taskList, allTaskList, groupMultiPart, filterMode) {
+    val unfilteredEntries = remember(taskList, groupMultiPart) {
+        buildDownloadListEntries(
+            tasks = taskList,
+            groupMultiPart = groupMultiPart,
+        )
+    }
+    val filterCounts = remember(unfilteredEntries, allTaskList) {
+        resolveDownloadFilterCounts(
+            entries = unfilteredEntries,
+            allTasks = allTaskList,
+        )
+    }
+    val displayEntries = remember(unfilteredEntries, allTaskList, filterMode) {
         filterDownloadListEntries(
-            entries = buildDownloadListEntries(
-                tasks = taskList,
-                groupMultiPart = groupMultiPart,
-            ),
+            entries = unfilteredEntries,
             filterMode = filterMode,
             allTasks = allTaskList,
         )
@@ -202,8 +216,8 @@ fun DownloadListScreen(
     var deletingBatch by remember { mutableStateOf(false) }
     var exportingBatch by remember { mutableStateOf(false) }
     var pendingClearFailedConfirm by remember { mutableStateOf(false) }
-    var inspectingFailureTask by remember { mutableStateOf<DownloadTask?>(null) }
-    var inspectingDetailTask by remember { mutableStateOf<DownloadTask?>(null) }
+    var inspectingFailureTaskId by remember { mutableStateOf<String?>(null) }
+    var inspectingDetailTaskId by remember { mutableStateOf<String?>(null) }
     var supplementTargetGroup by remember { mutableStateOf<DownloadListEntry.MultiPartGroup?>(null) }
     var supplementReport by remember { mutableStateOf<FeedBatchDownloadReport?>(null) }
     val exportDirectoryPicker = rememberLauncherForActivityResult(
@@ -312,18 +326,40 @@ fun DownloadListScreen(
             }
         }
     }
+    fun handlePartPlaybackClick(part: DownloadTask) {
+        actionScope.launch {
+            val target = withContext(Dispatchers.IO) {
+                resolveDownloadTaskClickTarget(part, isNetworkAvailable)
+            }
+            when (target) {
+                DownloadTaskClickTarget.OfflinePlayer -> onOfflineVideoClick(part.id)
+                DownloadTaskClickTarget.OnlinePlayer -> {
+                    AppStatusPillBus.showOrToast(context, context.getString(R.string.sm_dl_offline_missing_online))
+                    onVideoClick(part.bvid)
+                }
+                null -> Unit
+            }
+        }
+    }
+
+    val selectableTaskIds = remember(allTaskList, dissolvingTaskIds) {
+        allTaskList.filter { it.id !in dissolvingTaskIds }.map { it.id }.toSet()
+    }
     val completedTaskIds = remember(allTaskList, dissolvingTaskIds) {
         allTaskList.filter { it.isComplete && it.id !in dissolvingTaskIds }.map { it.id }.toSet()
     }
-    val visibleCompletedTaskIds = remember(displayEntries, dissolvingTaskIds) {
+    val visibleSelectableTaskIds = remember(displayEntries, dissolvingTaskIds) {
         displayEntries
             .flatMap { it.tasks }
-            .filter { it.isComplete && it.id !in dissolvingTaskIds }
+            .filter { it.id !in dissolvingTaskIds }
             .map { it.id }
             .toSet()
     }
-    val selectedCompletedIds = remember(selectedTaskIds, completedTaskIds) {
-        selectedTaskIds.intersect(completedTaskIds)
+    val activeSelectedIds = remember(selectedTaskIds, selectableTaskIds) {
+        selectedTaskIds.intersect(selectableTaskIds)
+    }
+    val selectedCompletedIds = remember(activeSelectedIds, completedTaskIds) {
+        activeSelectedIds.intersect(completedTaskIds)
     }
     val exitSelection = {
         selectionMode = false
@@ -337,9 +373,9 @@ fun DownloadListScreen(
             searchQuery = ""
         }
     }
-    LaunchedEffect(completedTaskIds) {
-        selectedTaskIds = selectedTaskIds.intersect(completedTaskIds)
-        if (completedTaskIds.isEmpty() && !deletingBatch) exitSelection()
+    LaunchedEffect(selectableTaskIds) {
+        selectedTaskIds = selectedTaskIds.intersect(selectableTaskIds)
+        if (selectableTaskIds.isEmpty() && !deletingBatch) exitSelection()
     }
     val currentDir = resolveDisplayedDownloadLocation(
         defaultManagedPath = remember(context) { SettingsManager.getDefaultDownloadPath(context) },
@@ -348,14 +384,8 @@ fun DownloadListScreen(
     )
 
     val pageWorkActive = com.android.purebilibili.core.ui.rememberVisualWorkActive()
-    val hasIncompleteTasks = allTaskList.any { !it.isComplete }
-    val hasDownloadingTasks = allTaskList.any { it.status == DownloadStatus.DOWNLOADING }
-    LaunchedEffect(context, pageWorkActive, hasIncompleteTasks) {
-        if (!pageWorkActive || !hasIncompleteTasks) return@LaunchedEffect
-        while (true) {
-            isNetworkAvailable = NetworkUtils.isNetworkAvailable(context)
-            delay(1_500L)
-        }
+    val hasDownloadingTasks = remember(allTaskList) {
+        allTaskList.any { it.status == DownloadStatus.DOWNLOADING }
     }
 
     // Keep one sampling loop alive across progress emissions and reset each task's baseline independently.
@@ -368,13 +398,13 @@ fun DownloadListScreen(
         }
         var previousSamples = latestTasks.values
             .filter { it.status == DownloadStatus.DOWNLOADING }
-            .associate { task -> task.id to task.assets.sumOf { it.downloadedBytes.coerceAtLeast(0L) } }
+            .associate { task -> task.id to resolveDownloadTaskDownloadedBytes(task) }
         while (true) {
             delay(1_000L)
             val samples = latestTasks.values
                 .filter { it.status == DownloadStatus.DOWNLOADING }
                 .associate { task ->
-                    task.id to task.assets.sumOf { it.downloadedBytes.coerceAtLeast(0L) }
+                    task.id to resolveDownloadTaskDownloadedBytes(task)
                 }
             downloadSpeedsByTask = samples.mapValues { (taskId, totalBytes) ->
                 previousSamples[taskId]?.let { previous ->
@@ -385,12 +415,67 @@ fun DownloadListScreen(
         }
     }
 
+    val allVisibleSelected = visibleSelectableTaskIds.isNotEmpty() &&
+        visibleSelectableTaskIds.all { it in activeSelectedIds }
+    val activeQueueCount = remember(allTaskList) { allTaskList.count(::shouldPauseAllInclude) }
+    val pausedQueueCount = remember(allTaskList) { allTaskList.count { it.status == DownloadStatus.PAUSED } }
+    val failedQueueCount = remember(allTaskList) { allTaskList.count { it.isFailed } }
+    val totalDownloadSpeedBytesPerSec = remember(downloadSpeedsByTask) {
+        downloadSpeedsByTask.values.sum()
+    }
+
     AppScaffold(
         topBarSurfaceColor = MaterialTheme.colorScheme.surface,
+        bottomBar = {
+            if (selectionMode) {
+                DownloadBatchSelectionBottomBar(
+                    allVisibleSelected = allVisibleSelected,
+                    hasVisibleSelectable = visibleSelectableTaskIds.isNotEmpty(),
+                    selectedCount = activeSelectedIds.size,
+                    selectedCompletedCount = selectedCompletedIds.size,
+                    hasExportDirectory = !downloadExportTreeUri.isNullOrBlank(),
+                    exportingBatch = exportingBatch,
+                    deletingBatch = deletingBatch,
+                    onToggleSelectAll = {
+                        selectedTaskIds = resolveDownloadSelectionAllToggle(
+                            visibleCompletedIds = visibleSelectableTaskIds,
+                            currentSelected = activeSelectedIds,
+                        )
+                    },
+                    onExportSelected = {
+                        if (!exportingBatch && selectedCompletedIds.isNotEmpty()) {
+                            val targetIds = selectedCompletedIds.toSet()
+                            exportingBatch = true
+                            actionScope.launch {
+                                try {
+                                    val (exported, failed) =
+                                        DownloadManager.exportCompletedTasksToUserDirectory(targetIds)
+                                    val msg = when {
+                                        exported > 0 && failed > 0 ->
+                                            context.getString(R.string.sm_dl_export_mixed, exported, failed)
+                                        exported > 0 -> context.getString(R.string.sm_dl_export_complete_dir, exported)
+                                        else -> context.getString(R.string.sm_dl_export_incomplete_check)
+                                    }
+                                    AppStatusPillBus.showOrToast(context, msg)
+                                    if (exported > 0) exitSelection()
+                                } finally {
+                                    exportingBatch = false
+                                }
+                            }
+                        }
+                    },
+                    onDeleteSelected = {
+                        if (!deletingBatch && activeSelectedIds.isNotEmpty()) {
+                            pendingBatchDeleteIds = activeSelectedIds.toSet()
+                        }
+                    },
+                )
+            }
+        },
         topBar = {
             Column(modifier = Modifier.fillMaxWidth()) {
                 AppTopBar(
-                    title = if (selectionMode) stringResource(R.string.sm_dl_selected_count, selectedCompletedIds.size) else stringResource(R.string.sm_dl_title),
+                    title = if (selectionMode) stringResource(R.string.sm_dl_selected_count, activeSelectedIds.size) else stringResource(R.string.sm_dl_title),
                     navigationIcon = {
                         com.android.purebilibili.core.ui.transition.AppTopBarBackCapsule(
                             onClick = {
@@ -443,9 +528,12 @@ fun DownloadListScreen(
                                     )
                                 }
                             }
-                            val canManage = visibleCompletedTaskIds.isNotEmpty()
+                            val canManage = visibleSelectableTaskIds.isNotEmpty()
+                            val hasCompletedVisible = displayEntries
+                                .flatMap { it.tasks }
+                                .any { it.isComplete && it.id !in dissolvingTaskIds }
                             val hasAnyTasks = allTaskList.isNotEmpty()
-                            val failedTaskCount = allTaskList.count { it.isFailed }
+                            val failedTaskCount = failedQueueCount
                             val hasFailedTasks = failedTaskCount > 0
                             val unexportedCompletedCount = if (downloadExportTreeUri.isNullOrBlank()) {
                                 0
@@ -456,237 +544,237 @@ fun DownloadListScreen(
                                         !it.filePath.isNullOrBlank()
                                 }
                             }
-                            AppWindowActionMenu(
-                                groups = listOf(
-                                    buildList {
-                                        add(
-                                            AppWindowAction(
-                                                label = stringResource(R.string.sm_dl_wifi_only),
-                                                selected = downloadWifiOnly,
-                                                onClick = {
-                                                    val nextWifiOnly = !downloadWifiOnly
-                                                    actionScope.launch {
-                                                        DownloadManager.setWifiOnly(nextWifiOnly)
-                                                        AppStatusPillBus.showOrToast(
-                                                            context,
-                                                            context.getString(if (nextWifiOnly) R.string.sm_dl_wifi_only_on_toast else R.string.sm_dl_wifi_only_off_toast)
+                            val queueGroup = buildList {
+                                if (canManage) {
+                                    add(AppWindowAction(label = stringResource(R.string.sm_dl_manage), onClick = { selectionMode = true }))
+                                }
+                                if (hasActive || hasResumable) {
+                                    add(
+                                        AppWindowAction(
+                                            label = stringResource(if (hasActive) R.string.sm_dl_pause_all else R.string.sm_dl_resume_all),
+                                            onClick = {
+                                                actionScope.launch {
+                                                    if (hasActive) {
+                                                        DownloadManager.pauseTasks(
+                                                            allTaskList.filter(::shouldPauseAllInclude).map { it.id }
+                                                        )
+                                                    } else {
+                                                        DownloadManager.startTasks(
+                                                            allTaskList.filter(::shouldContinueAllInclude).map { it.id }
                                                         )
                                                     }
-                                                },
-                                            )
+                                                }
+                                            },
                                         )
-                                        add(
-                                            AppWindowAction(
-                                                label = stringResource(R.string.sm_dl_max_concurrent, maxConcurrentDownloads),
-                                                children = (1..4).map { count ->
-                                                    AppWindowAction(
-                                                        label = stringResource(R.string.sm_dl_concurrent_count, count),
-                                                        selected = maxConcurrentDownloads == count,
-                                                        onClick = {
-                                                            if (maxConcurrentDownloads != count) {
-                                                                actionScope.launch {
-                                                                    SettingsManager.setDownloadMaxConcurrent(
-                                                                        context,
-                                                                        count,
-                                                                    )
-                                                                    DownloadManager.triggerQueueSchedule()
-                                                                }
-                                                            }
-                                                        },
-                                                    )
-                                                },
-                                            )
-                                        )
-                                        val speedLimitOptions = listOf(
-                                            0 to stringResource(R.string.sm_dl_unlimited),
-                                            2048 to "2 MB/s",
-                                            5120 to "5 MB/s",
-                                            10240 to "10 MB/s",
-                                        )
-                                        val speedLimitLabel = speedLimitOptions.firstOrNull { it.first == speedLimitKbps }?.second
-                                            ?: "${(speedLimitKbps / 1024).coerceAtLeast(1)} MB/s"
-                                        add(
-                                            AppWindowAction(
-                                                label = stringResource(R.string.sm_dl_speed_limit, speedLimitLabel),
-                                                children = speedLimitOptions.map { (limitValue, optionLabel) ->
-                                                    AppWindowAction(
-                                                        label = optionLabel,
-                                                        selected = speedLimitKbps == limitValue,
-                                                        onClick = {
-                                                            if (speedLimitKbps != limitValue) {
-                                                                actionScope.launch {
-                                                                    SettingsManager.setDownloadSpeedLimitKbps(
-                                                                        context,
-                                                                        limitValue,
-                                                                    )
-                                                                }
-                                                            }
-                                                        },
-                                                    )
-                                                },
-                                            )
-                                        )
-                                        add(
-                                            AppWindowAction(
-                                                label = if (downloadExportTreeUri.isNullOrBlank()) {
-                                                    stringResource(R.string.sm_dl_set_export_dir)
-                                                } else {
-                                                    stringResource(R.string.sm_dl_change_export_dir)
-                                                },
-                                                onClick = {
-                                                    runCatching { exportDirectoryPicker.launch(null) }
-                                                        .onFailure {
-                                                            AppStatusPillBus.showOrToast(context, context.getString(R.string.sm_dl_dir_picker_failed))
-                                                        }
-                                                },
-                                            )
-                                        )
-                                        if (!downloadExportTreeUri.isNullOrBlank()) {
-                                            add(
-                                                AppWindowAction(
-                                                    label = stringResource(R.string.sm_dl_clear_export_dir),
-                                                    onClick = {
-                                                        actionScope.launch {
-                                                            SettingsManager.setDownloadExportTreeUri(context, null)
-                                                            AppStatusPillBus.showOrToast(context, context.getString(R.string.sm_dl_dir_cleared_toast))
-                                                        }
-                                                    },
-                                                )
-                                            )
-                                        }
-                                        if (!downloadExportTreeUri.isNullOrBlank() && allTaskList.any { it.isComplete }) {
-                                            add(
-                                                AppWindowAction(
-                                                    label = when {
-                                                        exportingBatch -> stringResource(R.string.sm_dl_exporting_dir)
-                                                        unexportedCompletedCount > 0 ->
-                                                            stringResource(R.string.sm_dl_backfill_export_count, unexportedCompletedCount)
-                                                        else -> stringResource(R.string.sm_dl_verify_export_dir)
-                                                    },
-                                                    enabled = !exportingBatch,
-                                                    onClick = {
-                                                        if (!exportingBatch) {
-                                                            exportingBatch = true
-                                                            actionScope.launch {
-                                                                try {
-                                                                    val (exported, failed) =
-                                                                        DownloadManager.exportCompletedTasksToUserDirectory()
-                                                                    val msg = when {
-                                                                        exported > 0 && failed > 0 ->
-                                                                            context.getString(R.string.sm_dl_export_mixed, exported, failed)
-                                                                        exported > 0 -> context.getString(R.string.sm_dl_export_ok_dir, exported)
-                                                                        failed > 0 -> context.getString(R.string.sm_dl_export_failed_items, failed)
-                                                                        else -> context.getString(R.string.sm_dl_export_none_needed)
-                                                                    }
-                                                                    AppStatusPillBus.showOrToast(context, msg)
-                                                                } finally {
-                                                                    exportingBatch = false
-                                                                }
-                                                            }
-                                                        }
-                                                    },
-                                                )
-                                            )
-                                        }
-                                        if (hasAnyTasks) {
-                                            add(
-                                                AppWindowAction(
-                                                    label = stringResource(R.string.sm_dl_group_by_bvid),
-                                                    selected = groupMultiPart,
-                                                    onClick = {
-                                                        actionScope.launch {
-                                                            SettingsManager.setDownloadListGroupMultiPart(
-                                                                context,
-                                                                !groupMultiPart,
-                                                            )
-                                                        }
-                                                    },
-                                                )
-                                            )
-                                        }
-                                        if (canManage) {
-                                            add(AppWindowAction(label = stringResource(R.string.sm_dl_manage), onClick = { selectionMode = true }))
-                                            add(
-                                                AppWindowAction(
-                                                    label = if (refreshingDanmakuTaskIds.isNotEmpty()) {
-                                                        stringResource(R.string.sm_dl_updating_danmaku)
-                                                    } else {
-                                                        stringResource(R.string.sm_dl_update_all_danmaku)
-                                                    },
-                                                    enabled = refreshingDanmakuTaskIds.isEmpty(),
-                                                    onClick = {
-                                                        refreshDanmakuForTasks(
-                                                            taskList.filter { it.isComplete && it.id !in dissolvingTaskIds }
+                                    )
+                                }
+                                if (hasFailedTasks) {
+                                    add(
+                                        AppWindowAction(
+                                            label = stringResource(R.string.sm_dl_retry_all_failed),
+                                            onClick = {
+                                                actionScope.launch {
+                                                    val count = DownloadManager.retryFailedTasks()
+                                                    if (count > 0) {
+                                                        AppStatusPillBus.showOrToast(
+                                                            context,
+                                                            context.getString(R.string.sm_dl_requeued_count, count)
                                                         )
-                                                    },
-                                                )
-                                            )
-                                            if (taskList.any { it.isComplete && !it.isAudioOnly && it.id !in dissolvingTaskIds }) {
-                                                add(
-                                                    AppWindowAction(
-                                                        label = if (refreshingSubtitleTaskIds.isNotEmpty()) {
-                                                            stringResource(R.string.sm_dl_updating_subtitle)
-                                                        } else {
-                                                            stringResource(R.string.sm_dl_update_all_subtitle)
-                                                        },
-                                                        enabled = refreshingSubtitleTaskIds.isEmpty(),
-                                                        onClick = {
-                                                            refreshSubtitleForTasks(
-                                                                taskList.filter {
-                                                                    it.isComplete && !it.isAudioOnly && it.id !in dissolvingTaskIds
-                                                                }
-                                                            )
-                                                        },
+                                                    }
+                                                }
+                                            },
+                                        )
+                                    )
+                                    add(
+                                        AppWindowAction(
+                                            label = stringResource(R.string.sm_dl_clear_failed_count, failedTaskCount),
+                                            onClick = { pendingClearFailedConfirm = true },
+                                        )
+                                    )
+                                }
+                            }
+                            val dataAndSyncGroup = buildList {
+                                if (hasAnyTasks) {
+                                    add(
+                                        AppWindowAction(
+                                            label = stringResource(R.string.sm_dl_group_by_bvid),
+                                            selected = groupMultiPart,
+                                            onClick = {
+                                                actionScope.launch {
+                                                    SettingsManager.setDownloadListGroupMultiPart(
+                                                        context,
+                                                        !groupMultiPart,
                                                     )
+                                                }
+                                            },
+                                        )
+                                    )
+                                }
+                                if (hasCompletedVisible) {
+                                    add(
+                                        AppWindowAction(
+                                            label = if (refreshingDanmakuTaskIds.isNotEmpty()) {
+                                                stringResource(R.string.sm_dl_updating_danmaku)
+                                            } else {
+                                                stringResource(R.string.sm_dl_update_all_danmaku)
+                                            },
+                                            enabled = refreshingDanmakuTaskIds.isEmpty(),
+                                            onClick = {
+                                                refreshDanmakuForTasks(
+                                                    taskList.filter { it.isComplete && it.id !in dissolvingTaskIds }
                                                 )
-                                            }
-                                        }
-                                        if (hasFailedTasks) {
-                                            add(
-                                                AppWindowAction(
-                                                    label = stringResource(R.string.sm_dl_retry_all_failed),
-                                                    onClick = {
-                                                        actionScope.launch {
-                                                            val count = DownloadManager.retryFailedTasks()
-                                                            if (count > 0) {
-                                                                AppStatusPillBus.showOrToast(
-                                                                    context,
-                                                                    context.getString(R.string.sm_dl_requeued_count, count)
-                                                                )
-                                                            }
+                                            },
+                                        )
+                                    )
+                                    if (taskList.any { it.isComplete && !it.isAudioOnly && it.id !in dissolvingTaskIds }) {
+                                        add(
+                                            AppWindowAction(
+                                                label = if (refreshingSubtitleTaskIds.isNotEmpty()) {
+                                                    stringResource(R.string.sm_dl_updating_subtitle)
+                                                } else {
+                                                    stringResource(R.string.sm_dl_update_all_subtitle)
+                                                },
+                                                enabled = refreshingSubtitleTaskIds.isEmpty(),
+                                                onClick = {
+                                                    refreshSubtitleForTasks(
+                                                        taskList.filter {
+                                                            it.isComplete && !it.isAudioOnly && it.id !in dissolvingTaskIds
                                                         }
-                                                    },
-                                                )
+                                                    )
+                                                },
                                             )
-                                            add(
-                                                AppWindowAction(
-                                                    label = stringResource(R.string.sm_dl_clear_failed_count, failedTaskCount),
-                                                    onClick = { pendingClearFailedConfirm = true },
-                                                )
-                                            )
-                                        }
-                                        if (hasActive || hasResumable) {
-                                            add(
-                                                AppWindowAction(
-                                                    label = stringResource(if (hasActive) R.string.sm_dl_pause_all else R.string.sm_dl_resume_all),
-                                                    onClick = {
-                                                        actionScope.launch {
-                                                            if (hasActive) {
-                                                                allTaskList.filter(::shouldPauseAllInclude).forEach {
-                                                                    DownloadManager.pauseDownload(it.id)
-                                                                }
-                                                            } else {
-                                                                allTaskList.filter(::shouldContinueAllInclude).forEach {
-                                                                    DownloadManager.startDownload(it.id)
-                                                                }
-                                                            }
-                                                        }
-                                                    },
-                                                )
-                                            )
-                                        }
+                                        )
                                     }
+                                }
+                                add(
+                                    AppWindowAction(
+                                        label = if (downloadExportTreeUri.isNullOrBlank()) {
+                                            stringResource(R.string.sm_dl_set_export_dir)
+                                        } else {
+                                            stringResource(R.string.sm_dl_change_export_dir)
+                                        },
+                                        onClick = {
+                                            runCatching { exportDirectoryPicker.launch(null) }
+                                                .onFailure {
+                                                    AppStatusPillBus.showOrToast(context, context.getString(R.string.sm_dl_dir_picker_failed))
+                                                }
+                                        },
+                                    )
+                                )
+                                if (!downloadExportTreeUri.isNullOrBlank() && allTaskList.any { it.isComplete }) {
+                                    add(
+                                        AppWindowAction(
+                                            label = when {
+                                                exportingBatch -> stringResource(R.string.sm_dl_exporting_dir)
+                                                unexportedCompletedCount > 0 ->
+                                                    stringResource(R.string.sm_dl_backfill_export_count, unexportedCompletedCount)
+                                                else -> stringResource(R.string.sm_dl_verify_export_dir)
+                                            },
+                                            enabled = !exportingBatch,
+                                            onClick = {
+                                                if (!exportingBatch) {
+                                                    exportingBatch = true
+                                                    actionScope.launch {
+                                                        try {
+                                                            val (exported, failed) =
+                                                                DownloadManager.exportCompletedTasksToUserDirectory()
+                                                            val msg = when {
+                                                                exported > 0 && failed > 0 ->
+                                                                    context.getString(R.string.sm_dl_export_mixed, exported, failed)
+                                                                exported > 0 -> context.getString(R.string.sm_dl_export_ok_dir, exported)
+                                                                failed > 0 -> context.getString(R.string.sm_dl_export_failed_items, failed)
+                                                                else -> context.getString(R.string.sm_dl_export_none_needed)
+                                                            }
+                                                            AppStatusPillBus.showOrToast(context, msg)
+                                                        } finally {
+                                                            exportingBatch = false
+                                                        }
+                                                    }
+                                                }
+                                            },
+                                        )
+                                    )
+                                }
+                                if (!downloadExportTreeUri.isNullOrBlank()) {
+                                    add(
+                                        AppWindowAction(
+                                            label = stringResource(R.string.sm_dl_clear_export_dir),
+                                            onClick = {
+                                                actionScope.launch {
+                                                    SettingsManager.setDownloadExportTreeUri(context, null)
+                                                    AppStatusPillBus.showOrToast(context, context.getString(R.string.sm_dl_dir_cleared_toast))
+                                                }
+                                            },
+                                        )
+                                    )
+                                }
+                            }
+                            val speedLimitOptions = listOf(
+                                0 to stringResource(R.string.sm_dl_unlimited),
+                                2048 to "2 MB/s",
+                                5120 to "5 MB/s",
+                                10240 to "10 MB/s",
+                            )
+                            val speedLimitLabel = speedLimitOptions.firstOrNull { it.first == speedLimitKbps }?.second
+                                ?: "${(speedLimitKbps / 1024).coerceAtLeast(1)} MB/s"
+                            val settingsGroup = listOf(
+                                AppWindowAction(
+                                    label = stringResource(R.string.sm_dl_wifi_only),
+                                    selected = downloadWifiOnly,
+                                    onClick = {
+                                        val nextWifiOnly = !downloadWifiOnly
+                                        actionScope.launch {
+                                            DownloadManager.setWifiOnly(nextWifiOnly)
+                                            AppStatusPillBus.showOrToast(
+                                                context,
+                                                context.getString(if (nextWifiOnly) R.string.sm_dl_wifi_only_on_toast else R.string.sm_dl_wifi_only_off_toast)
+                                            )
+                                        }
+                                    },
                                 ),
+                                AppWindowAction(
+                                    label = stringResource(R.string.sm_dl_max_concurrent, maxConcurrentDownloads),
+                                    children = (1..4).map { count ->
+                                        AppWindowAction(
+                                            label = stringResource(R.string.sm_dl_concurrent_count, count),
+                                            selected = maxConcurrentDownloads == count,
+                                            onClick = {
+                                                if (maxConcurrentDownloads != count) {
+                                                    actionScope.launch {
+                                                        SettingsManager.setDownloadMaxConcurrent(
+                                                            context,
+                                                            count,
+                                                        )
+                                                        DownloadManager.triggerQueueSchedule()
+                                                    }
+                                                }
+                                            },
+                                        )
+                                    },
+                                ),
+                                AppWindowAction(
+                                    label = stringResource(R.string.sm_dl_speed_limit, speedLimitLabel),
+                                    children = speedLimitOptions.map { (limitValue, optionLabel) ->
+                                        AppWindowAction(
+                                            label = optionLabel,
+                                            selected = speedLimitKbps == limitValue,
+                                            onClick = {
+                                                if (speedLimitKbps != limitValue) {
+                                                    actionScope.launch {
+                                                        DownloadManager.updateSpeedLimitKbps(limitValue)
+                                                        SettingsManager.setDownloadSpeedLimitKbps(
+                                                            context,
+                                                            limitValue,
+                                                        )
+                                                    }
+                                                }
+                                            },
+                                        )
+                                    },
+                                ),
+                            )
+                            AppWindowActionMenu(
+                                groups = listOf(queueGroup, dataAndSyncGroup, settingsGroup).filter { it.isNotEmpty() },
                             ) {
                                 AppIcon(rememberAppMoreIcon(), contentDescription = stringResource(R.string.sm_dl_more_manage))
                             }
@@ -734,10 +822,16 @@ fun DownloadListScreen(
                                 contentType = { "download_filter" },
                             ) { index ->
                                 val mode = DownloadListFilterMode.entries[index]
+                                val count = filterCounts[mode] ?: 0
+                                val label = localizedDownloadFilterLabel(mode)
                                 com.android.purebilibili.core.ui.components.AppFilterChip(
                                     selected = filterMode == mode,
                                     onClick = { filterMode = mode },
-                                    label = { AppText(localizedDownloadFilterLabel(mode)) },
+                                    label = {
+                                        AppText(
+                                            if (count > 0) "$label ($count)" else label
+                                        )
+                                    },
                                 )
                             }
                         }
@@ -807,8 +901,6 @@ fun DownloadListScreen(
             val columns = resolveVideoListColumns(listLayout.singleColumn, maxWidth.value)
             val alignRows = columns > 1 && !com.android.purebilibili.core.ui.LocalFullVideoCardContentVisible.current
             val playbackMotionGroup = rememberNavigationControlMotionGroup()
-            val allVisibleSelected = visibleCompletedTaskIds.isNotEmpty() &&
-                visibleCompletedTaskIds.all { it in selectedCompletedIds }
             val resumeTask = recentResumeTask?.takeIf { it.id in completedTaskIds }
             val downloadSortTransitionModifier =
                 com.android.purebilibili.core.ui.components.rememberListSortBlurTransitionModifier(
@@ -818,6 +910,38 @@ fun DownloadListScreen(
                         descending = sortOrder == DownloadListSortOrder.OLDEST_FIRST,
                     ),
                 )
+            val gridItems = remember(displayEntries, expandedGroupKeys, columns, selectionMode, filterMode) {
+                buildList<DownloadGridItem>(displayEntries.size) {
+                    displayEntries.forEach { entry ->
+                        when (entry) {
+                            is DownloadListEntry.Single -> add(DownloadGridItem.Single(entry.task))
+                            is DownloadListEntry.MultiPartGroup -> {
+                                val expanded = columns == 1 && !selectionMode && entry.groupKey in expandedGroupKeys
+                                add(DownloadGridItem.GroupHeader(entry, expanded))
+                                if (expanded) {
+                                    val visibleParts = when (filterMode) {
+                                        DownloadListFilterMode.IN_PROGRESS ->
+                                            entry.tasks.filter { !it.isComplete }.ifEmpty { entry.tasks }
+                                        DownloadListFilterMode.COMPLETED ->
+                                            entry.tasks.filter { it.isComplete }.ifEmpty { entry.tasks }
+                                        else -> entry.tasks
+                                    }
+                                    visibleParts.forEachIndexed { partIdx, part ->
+                                        add(
+                                            DownloadGridItem.GroupPart(
+                                                group = entry,
+                                                task = part,
+                                                partIndex = partIdx,
+                                                isLast = partIdx == visibleParts.lastIndex,
+                                            )
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             LazyVerticalGrid(
                 columns = GridCells.Fixed(columns),
                 state = gridState,
@@ -831,7 +955,7 @@ fun DownloadListScreen(
                     end = AppSpacingTokens.Medium,
                     top = padding.calculateTopPadding() + AppSpacingTokens.Small,
                     bottom = padding.calculateBottomPadding() + AppSpacingTokens.Large +
-                        if (com.android.purebilibili.core.ui.rememberNowPlayingBarOverlayVisible()) {
+                        if (!selectionMode && com.android.purebilibili.core.ui.rememberNowPlayingBarOverlayVisible()) {
                             // 听视频小横条悬浮时统一上浮避让（与首页/稍后再看一致）
                             com.android.purebilibili.core.ui.NowPlayingBarOverlayAvoidancePadding
                         } else {
@@ -840,66 +964,46 @@ fun DownloadListScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.Medium)
             ) {
-                if (selectionMode) {
+                if (!selectionMode && (activeQueueCount > 0 || pausedQueueCount > 0 || failedQueueCount > 0)) {
                     item(
-                        key = "batch_management",
-                        contentType = "batch_management",
+                        key = "download_queue_banner",
+                        contentType = "download_queue_banner",
                         span = { GridItemSpan(maxLineSpan) },
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            AppTextButton(
-                                enabled = !deletingBatch && visibleCompletedTaskIds.isNotEmpty(),
-                                onClick = {
-                                    selectedTaskIds = resolveDownloadSelectionAllToggle(
-                                        visibleCompletedIds = visibleCompletedTaskIds,
-                                        currentSelected = selectedCompletedIds,
+                        DownloadQueueSummaryBanner(
+                            activeCount = activeQueueCount,
+                            pausedCount = pausedQueueCount,
+                            failedCount = failedQueueCount,
+                            totalSpeedBytesPerSec = totalDownloadSpeedBytesPerSec,
+                            onPauseAll = {
+                                actionScope.launch {
+                                    DownloadManager.pauseTasks(
+                                        allTaskList.filter(::shouldPauseAllInclude).map { it.id }
                                     )
-                                },
-                            ) {
-                                AppText(stringResource(if (allVisibleSelected) R.string.sm_dl_unselect_all else R.string.sm_dl_select_all))
-                            }
-                            Spacer(Modifier.weight(1f))
-                            if (!downloadExportTreeUri.isNullOrBlank()) {
-                                AppTextButton(
-                                    enabled = !exportingBatch && !deletingBatch && selectedCompletedIds.isNotEmpty(),
-                                    onClick = {
-                                        if (!exportingBatch && selectedCompletedIds.isNotEmpty()) {
-                                            val targetIds = selectedCompletedIds.toSet()
-                                            exportingBatch = true
-                                            actionScope.launch {
-                                                try {
-                                                    val (exported, failed) =
-                                                        DownloadManager.exportCompletedTasksToUserDirectory(targetIds)
-                                                    val msg = when {
-                                                        exported > 0 && failed > 0 ->
-                                                            context.getString(R.string.sm_dl_export_mixed, exported, failed)
-                                                        exported > 0 -> context.getString(R.string.sm_dl_export_complete_dir, exported)
-                                                        else -> context.getString(R.string.sm_dl_export_incomplete_check)
-                                                    }
-                                                    AppStatusPillBus.showOrToast(context, msg)
-                                                    if (exported > 0) exitSelection()
-                                                } finally {
-                                                    exportingBatch = false
-                                                }
-                                            }
-                                        }
-                                    },
-                                ) {
-                                    AppText(if (exportingBatch) stringResource(R.string.sm_dl_exporting_short) else stringResource(R.string.sm_dl_export_count, selectedCompletedIds.size))
                                 }
-                            }
-                            AppTextButton(
-                                enabled = !deletingBatch && !exportingBatch && selectedCompletedIds.isNotEmpty(),
-                                onClick = { pendingBatchDeleteIds = selectedCompletedIds.toSet() },
-                            ) {
-                                AppText(if (deletingBatch) stringResource(R.string.sm_dl_deleting_short) else stringResource(R.string.sm_dl_delete_count, selectedCompletedIds.size))
-                            }
-                        }
+                            },
+                            onResumeAll = {
+                                actionScope.launch {
+                                    DownloadManager.startTasks(
+                                        allTaskList.filter(::shouldContinueAllInclude).map { it.id }
+                                    )
+                                }
+                            },
+                            onRetryFailed = {
+                                actionScope.launch {
+                                    val count = DownloadManager.retryFailedTasks()
+                                    if (count > 0) {
+                                        AppStatusPillBus.showOrToast(
+                                            context,
+                                            context.getString(R.string.sm_dl_requeued_count, count),
+                                        )
+                                    }
+                                }
+                            },
+                        )
                     }
-                } else if (hasActiveSearch || sortOrder != DownloadListSortOrder.RECENT_FIRST) {
+                }
+                if (!selectionMode && (hasActiveSearch || sortOrder != DownloadListSortOrder.RECENT_FIRST)) {
                     item(
                         key = "download_query_summary",
                         contentType = "download_query_summary",
@@ -992,10 +1096,27 @@ fun DownloadListScreen(
                         }
                     }
                 }
-                val renderEntry: @Composable (Int, Modifier) -> Unit = { index, cardModifier ->
-                    when (val entry = displayEntries[index]) {
-                        is DownloadListEntry.Single -> {
-                            val task = entry.task
+                itemsIndexed(
+                    items = gridItems,
+                    key = { _, item -> item.key },
+                    span = { _, item ->
+                        when (item) {
+                            is DownloadGridItem.GroupPart -> GridItemSpan(maxLineSpan)
+                            else -> GridItemSpan(1)
+                        }
+                    },
+                    contentType = { _, item ->
+                        when (item) {
+                            is DownloadGridItem.Single -> if (item.task.isComplete) "download_complete" else "download_active"
+                            is DownloadGridItem.GroupHeader -> "download_multipart_group"
+                            is DownloadGridItem.GroupPart -> if (item.task.isComplete) "download_part_complete" else "download_part_active"
+                        }
+                    },
+                ) { _, item ->
+                    val cardModifier = videoListItemModifier()
+                    when (item) {
+                        is DownloadGridItem.Single -> {
+                            val task = item.task
                             val isDissolving = task.id in dissolvingTaskIds
                             AnimatedVideoListItem(modifier = cardModifier, enabled = true, useLookaheadBounds = false) {
                                 com.android.purebilibili.core.ui.animation.MaybeDissolvableVideoCard(
@@ -1061,7 +1182,7 @@ fun DownloadListScreen(
                                             stacked = columns > 1,
                                             onClick = {
                                                 if (selectionMode) {
-                                                    if (!deletingBatch && task.id in completedTaskIds) {
+                                                    if (!deletingBatch && task.id in selectableTaskIds) {
                                                         selectedTaskIds = if (task.id in selectedTaskIds) {
                                                             selectedTaskIds - task.id
                                                         } else selectedTaskIds + task.id
@@ -1104,11 +1225,11 @@ fun DownloadListScreen(
                                                 null
                                             },
                                             onShowErrorDetail = if (task.isFailed) {
-                                                { inspectingFailureTask = task }
+                                                { inspectingFailureTaskId = task.id }
                                             } else {
                                                 null
                                             },
-                                            onShowTaskDetail = { inspectingDetailTask = task },
+                                            onShowTaskDetail = { inspectingDetailTaskId = task.id },
                                             onPrioritize = {
                                                 actionScope.launch {
                                                     if (DownloadManager.prioritizeTask(task.id)) {
@@ -1120,8 +1241,8 @@ fun DownloadListScreen(
                                                 if (deletingTaskId == null) pendingDeleteTask = task
                                             },
                                             selectionMode = selectionMode,
-                                            selected = task.id in selectedCompletedIds,
-                                            selectionEnabled = !deletingBatch && task.id in completedTaskIds,
+                                            selected = task.id in activeSelectedIds,
+                                            selectionEnabled = !deletingBatch && task.id in selectableTaskIds,
                                             offlinePlayable = playableOffline != false,
                                             speedBytesPerSecond = if (task.status == DownloadStatus.DOWNLOADING) {
                                                 downloadSpeedsByTask[task.id] ?: 0L
@@ -1134,18 +1255,24 @@ fun DownloadListScreen(
                             }
                         }
 
-                        is DownloadListEntry.MultiPartGroup -> {
+                        is DownloadGridItem.GroupHeader -> {
+                            val entry = item.group
+                            val groupSelectableIds = entry.tasks.map { it.id }.filter { it in selectableTaskIds }
+                            val allGroupSelected = groupSelectableIds.isNotEmpty() && groupSelectableIds.all { it in activeSelectedIds }
+                            val groupSpeed = entry.tasks.sumOf { part ->
+                                if (part.status == DownloadStatus.DOWNLOADING) downloadSpeedsByTask[part.id] ?: 0L else 0L
+                            }
                             AnimatedVideoListItem(modifier = cardModifier, enabled = true, useLookaheadBounds = false) {
                                 DownloadMultiPartGroupItem(
                                     group = entry,
-                                    expanded = entry.groupKey in expandedGroupKeys,
+                                    expanded = item.expanded,
                                     stacked = columns > 1,
                                     selectionMode = selectionMode,
-                                    selectedTaskIds = selectedCompletedIds,
-                                    completedTaskIds = completedTaskIds,
-                                    refreshingDanmakuTaskIds = refreshingDanmakuTaskIds,
-                                    refreshingSubtitleTaskIds = refreshingSubtitleTaskIds,
-                                    downloadSpeedsByTask = downloadSpeedsByTask,
+                                    allGroupSelected = allGroupSelected,
+                                    selectionEnabled = !deletingBatch && groupSelectableIds.isNotEmpty(),
+                                    isRefreshingDanmakuAny = entry.tasks.any { it.id in refreshingDanmakuTaskIds },
+                                    isRefreshingSubtitleAny = entry.tasks.any { it.id in refreshingSubtitleTaskIds },
+                                    groupSpeedBytesPerSecond = groupSpeed,
                                     onToggleExpand = {
                                         if (columns > 1) {
                                             activeSheetGroupKey = entry.groupKey
@@ -1157,15 +1284,14 @@ fun DownloadListScreen(
                                             }
                                         }
                                     },
+                                    onOpenGroupSheet = { activeSheetGroupKey = entry.groupKey },
                                     onToggleGroupSelection = {
-                                        if (!deletingBatch) {
-                                            val groupCompleted = entry.tasks.map { it.id }.filter { it in completedTaskIds }.toSet()
-                                            if (groupCompleted.isNotEmpty()) {
-                                                selectedTaskIds = if (groupCompleted.all { it in selectedTaskIds }) {
-                                                    selectedTaskIds - groupCompleted
-                                                } else {
-                                                    selectedTaskIds + groupCompleted
-                                                }
+                                        if (!deletingBatch && groupSelectableIds.isNotEmpty()) {
+                                            val groupSet = groupSelectableIds.toSet()
+                                            selectedTaskIds = if (groupSet.all { it in selectedTaskIds }) {
+                                                selectedTaskIds - groupSet
+                                            } else {
+                                                selectedTaskIds + groupSet
                                             }
                                         }
                                     },
@@ -1174,16 +1300,16 @@ fun DownloadListScreen(
                                     onRefreshGroupSubtitle = { refreshSubtitleForTasks(entry.tasks) },
                                     onPauseGroup = {
                                         actionScope.launch {
-                                            entry.tasks.filter(::shouldPauseAllInclude).forEach {
-                                                DownloadManager.pauseDownload(it.id)
-                                            }
+                                            DownloadManager.pauseTasks(
+                                                entry.tasks.filter(::shouldPauseAllInclude).map { it.id }
+                                            )
                                         }
                                     },
                                     onResumeGroup = {
                                         actionScope.launch {
-                                            entry.tasks.filter(::shouldContinueAllInclude).forEach {
-                                                DownloadManager.startDownload(it.id)
-                                            }
+                                            DownloadManager.startTasks(
+                                                entry.tasks.filter(::shouldContinueAllInclude).map { it.id }
+                                            )
                                         }
                                     },
                                     onRetryFailedGroup = {
@@ -1195,51 +1321,58 @@ fun DownloadListScreen(
                                     },
                                     onSupplementGroup = { supplementTargetGroup = entry },
                                     onDeleteGroup = { pendingDeleteGroup = entry },
-                                    onPartClick = { part ->
-                                        when (resolveDownloadTaskClickTarget(part, isNetworkAvailable)) {
-                                            DownloadTaskClickTarget.OfflinePlayer -> onOfflineVideoClick(part.id)
-                                            DownloadTaskClickTarget.OnlinePlayer -> {
-                                                AppStatusPillBus.showOrToast(context, context.getString(R.string.sm_dl_offline_missing_online))
-                                                onVideoClick(part.bvid)
-                                            }
-                                            null -> Unit
-                                        }
-                                    },
-                                    onPartOpenOriginalVideo = { part ->
+                                    modifier = if (alignRows) Modifier.fillMaxHeight() else Modifier,
+                                )
+                            }
+                        }
+
+                        is DownloadGridItem.GroupPart -> {
+                            val part = item.task
+                            val group = item.group
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(AppShapes.container(ContainerLevel.Card))
+                                    .background(AppSurfaceTokens.cardContainer().copy(alpha = 0.65f))
+                                    .padding(horizontal = AppSpacingTokens.Medium),
+                            ) {
+                                DownloadMultiPartChildRow(
+                                    task = part,
+                                    index = item.partIndex,
+                                    isCollectionGroup = group.isCollectionGroup,
+                                    isRefreshingDanmaku = part.id in refreshingDanmakuTaskIds,
+                                    isRefreshingSubtitle = part.id in refreshingSubtitleTaskIds,
+                                    speedBytesPerSecond = if (part.status == DownloadStatus.DOWNLOADING) {
+                                        downloadSpeedsByTask[part.id] ?: 0L
+                                    } else 0L,
+                                    onClick = { handlePartPlaybackClick(part) },
+                                    onOpenOriginalVideo = {
                                         if (part.bvid.isNotBlank()) onVideoClick(part.bvid)
                                     },
-                                    onPartPauseResume = ::handlePauseResumeTask,
-                                    onPartPrioritize = { part ->
+                                    onPauseResume = { handlePauseResumeTask(part) },
+                                    onPrioritize = {
                                         actionScope.launch {
                                             if (DownloadManager.prioritizeTask(part.id)) {
                                                 AppStatusPillBus.showOrToast(context, context.getString(R.string.sm_dl_prioritized_toast))
                                             }
                                         }
                                     },
-                                    onPartShowErrorDetail = { part -> inspectingFailureTask = part },
-                                    onPartShowTaskDetail = { part -> inspectingDetailTask = part },
-                                    onPartRefreshDanmaku = { part -> refreshDanmakuForTasks(listOf(part)) },
-                                    onPartRefreshSubtitle = { part -> refreshSubtitleForTasks(listOf(part)) },
-                                    onPartDelete = { part ->
+                                    onShowErrorDetail = { inspectingFailureTaskId = part.id },
+                                    onShowTaskDetail = { inspectingDetailTaskId = part.id },
+                                    onRefreshDanmaku = { refreshDanmakuForTasks(listOf(part)) },
+                                    onRefreshSubtitle = { refreshSubtitleForTasks(listOf(part)) },
+                                    onDelete = {
                                         if (deletingTaskId == null) pendingDeleteTask = part
                                     },
-                                    modifier = if (alignRows) Modifier.fillMaxHeight() else Modifier,
                                 )
+                                if (!item.isLast) {
+                                    AppHorizontalDivider(
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                                    )
+                                }
                             }
                         }
                     }
-                }
-                itemsIndexed(
-                    items = displayEntries,
-                    key = { _, entry -> entry.key },
-                    contentType = { _, entry ->
-                        when (entry) {
-                            is DownloadListEntry.MultiPartGroup -> "download_multipart_group"
-                            is DownloadListEntry.Single -> if (entry.task.isComplete) "download_complete" else "download_active"
-                        }
-                    },
-                ) { index, _ ->
-                    renderEntry(index, videoListItemModifier())
                 }
 
                 // [新增] 显示当前存储路径
@@ -1324,7 +1457,7 @@ fun DownloadListScreen(
             onDismissRequest = { pendingBatchDeleteIds = emptySet() },
             title = { AppText(stringResource(R.string.sm_dl_batch_delete_title)) },
             text = {
-                AppText(stringResource(R.string.sm_dl_batch_delete_msg, pendingBatchDeleteIds.size))
+                AppText(stringResource(R.string.sm_dl_batch_delete_all_msg, pendingBatchDeleteIds.size))
             },
             confirmButton = {
                 AppDialogAction(enabled = !deletingBatch, onClick = {
@@ -1333,31 +1466,25 @@ fun DownloadListScreen(
                     pendingBatchDeleteIds = emptySet()
                     deletingBatch = true
                     actionScope.launch {
-                        // 批量删除直接处理全部选中项，不依赖可见卡片的消散回调。
+                        // 批量删除合并一次写盘与调度，不依赖可见卡片的消散回调。
                         withContext(NonCancellable) {
-                            var failedCount = 0
+                            var failed = false
                             try {
                                 delay(deleteDialogExitDelayMs)
-                                idsToDelete.forEach { id ->
-                                    if (DownloadManager.tasks.value[id]?.isComplete == true) {
-                                        try {
-                                            DownloadManager.removeTask(id)
-                                        } catch (cancelled: CancellationException) {
-                                            throw cancelled
-                                        } catch (error: Exception) {
-                                            android.util.Log.e("DownloadList", "Failed to delete cache task $id", error)
-                                            failedCount++
-                                        }
-                                    }
-                                }
-                                if (failedCount == 0) exitSelection()
-                                AppStatusPillBus.showOrToast(
-                                    context,
-                                    if (failedCount == 0) context.getString(R.string.sm_dl_batch_deleted_ok) else context.getString(R.string.sm_dl_batch_delete_partial_fail, failedCount)
-                                )
+                                DownloadManager.removeTasks(idsToDelete)
+                                exitSelection()
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (error: Exception) {
+                                android.util.Log.e("DownloadList", "Failed to batch delete cache tasks", error)
+                                failed = true
                             } finally {
                                 deletingBatch = false
                             }
+                            AppStatusPillBus.showOrToast(
+                                context,
+                                if (!failed) context.getString(R.string.sm_dl_batch_deleted_ok) else context.getString(R.string.sm_dl_delete_failed_retry)
+                            )
                         }
                     }
                 }, tone = AppDialogActionTone.DESTRUCTIVE) {
@@ -1387,16 +1514,16 @@ fun DownloadListScreen(
                 onRefreshGroupSubtitle = { refreshSubtitleForTasks(sheetGroup.tasks) },
                 onPauseGroup = {
                     actionScope.launch {
-                        sheetGroup.tasks.filter(::shouldPauseAllInclude).forEach {
-                            DownloadManager.pauseDownload(it.id)
-                        }
+                        DownloadManager.pauseTasks(
+                            sheetGroup.tasks.filter(::shouldPauseAllInclude).map { it.id }
+                        )
                     }
                 },
                 onResumeGroup = {
                     actionScope.launch {
-                        sheetGroup.tasks.filter(::shouldContinueAllInclude).forEach {
-                            DownloadManager.startDownload(it.id)
-                        }
+                        DownloadManager.startTasks(
+                            sheetGroup.tasks.filter(::shouldContinueAllInclude).map { it.id }
+                        )
                     }
                 },
                 onRetryFailedGroup = {
@@ -1407,16 +1534,7 @@ fun DownloadListScreen(
                     }
                 },
                 onSupplementGroup = { supplementTargetGroup = sheetGroup },
-                onPartClick = { part ->
-                    when (resolveDownloadTaskClickTarget(part, isNetworkAvailable)) {
-                        DownloadTaskClickTarget.OfflinePlayer -> onOfflineVideoClick(part.id)
-                        DownloadTaskClickTarget.OnlinePlayer -> {
-                            AppStatusPillBus.showOrToast(context, context.getString(R.string.sm_dl_offline_missing_online))
-                            onVideoClick(part.bvid)
-                        }
-                        null -> Unit
-                    }
-                },
+                onPartClick = ::handlePartPlaybackClick,
                 onPartOpenOriginalVideo = { part ->
                     if (part.bvid.isNotBlank()) onVideoClick(part.bvid)
                 },
@@ -1428,8 +1546,8 @@ fun DownloadListScreen(
                         }
                     }
                 },
-                onPartShowErrorDetail = { part -> inspectingFailureTask = part },
-                onPartShowTaskDetail = { part -> inspectingDetailTask = part },
+                onPartShowErrorDetail = { part -> inspectingFailureTaskId = part.id },
+                onPartShowTaskDetail = { part -> inspectingDetailTaskId = part.id },
                 onPartRefreshDanmaku = { part -> refreshDanmakuForTasks(listOf(part)) },
                 onPartRefreshSubtitle = { part -> refreshSubtitleForTasks(listOf(part)) },
                 onPartDelete = { part ->
@@ -1458,20 +1576,18 @@ fun DownloadListScreen(
                         actionScope.launch {
                             withContext(NonCancellable) {
                                 delay(deleteDialogExitDelayMs)
-                                var failed = 0
-                                ids.forEach { id ->
-                                    try {
-                                        DownloadManager.removeTask(id)
-                                    } catch (cancelled: CancellationException) {
-                                        throw cancelled
-                                    } catch (error: Exception) {
-                                        android.util.Log.e("DownloadList", "Failed to delete group part $id", error)
-                                        failed++
-                                    }
+                                var failed = false
+                                try {
+                                    DownloadManager.removeTasks(ids)
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (error: Exception) {
+                                    android.util.Log.e("DownloadList", "Failed to delete group parts", error)
+                                    failed = true
                                 }
                                 AppStatusPillBus.showOrToast(
                                     context,
-                                    if (failed == 0) context.getString(R.string.sm_dl_group_deleted_ok) else context.getString(R.string.sm_dl_group_delete_fail, failed)
+                                    if (!failed) context.getString(R.string.sm_dl_group_deleted_ok) else context.getString(R.string.sm_dl_delete_failed_retry)
                                 )
                             }
                         }
@@ -1543,139 +1659,55 @@ fun DownloadListScreen(
         )
     }
 
-    inspectingDetailTask?.let { detailTask ->
-        AppAlertDialog(
-            onDismissRequest = { inspectingDetailTask = null },
-            title = { AppText(stringResource(R.string.sm_dl_detail_title)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    AppText(
-                        text = detailTask.title,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    detailTask.groupTitle?.takeIf(String::isNotBlank)?.let { groupName ->
-                        AppText(
-                            text = stringResource(R.string.sm_dl_detail_collection, groupName),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = AppContentColors.secondaryText(),
-                        )
-                    }
-                    AppText(
-                        text = stringResource(R.string.sm_dl_detail_quality_size, detailTask.qualityDesc, formatDownloadStorageBytes(resolveDownloadTaskSortSizeBytes(detailTask))),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = AppContentColors.secondaryText(),
-                    )
-                    AppText(
-                        text = when {
-                            !detailTask.hasCompleteExport -> stringResource(R.string.sm_dl_detail_export_none)
-                            detailTask.exportedAsSplitArchive -> stringResource(R.string.sm_dl_detail_export_zip, detailTask.exportedSubtitleUris.size)
-                            else -> stringResource(R.string.sm_dl_detail_export_synced, detailTask.exportedSubtitleUris.size)
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = AppContentColors.secondaryText(),
-                    )
-                    DownloadAssetKind.entries.forEach { kind ->
-                        val asset = detailTask.assetState(kind)
-                        val kindLabel = when (kind) {
-                            DownloadAssetKind.VIDEO -> stringResource(R.string.sm_dl_kind_video)
-                            DownloadAssetKind.AUDIO -> stringResource(R.string.sm_dl_kind_audio)
-                            DownloadAssetKind.COVER -> stringResource(R.string.sm_dl_kind_cover)
-                            DownloadAssetKind.DANMAKU -> stringResource(R.string.sm_dl_asset_danmaku)
-                            DownloadAssetKind.SUBTITLE -> stringResource(R.string.sm_dl_asset_subtitle)
-                        }
-                        val statusLabel = when (asset?.status) {
-                            DownloadAssetStatus.COMPLETED -> stringResource(R.string.sm_dl_status_completed) + asset.totalBytes.takeIf { it > 0L }?.let { " (${formatDownloadStorageBytes(it)})" }.orEmpty()
-                            DownloadAssetStatus.FAILED -> stringResource(R.string.sm_dl_status_failed) + asset.errorMessage?.takeIf(String::isNotBlank)?.let { "：$it" }.orEmpty()
-                            DownloadAssetStatus.DOWNLOADING -> stringResource(R.string.sm_dl_status_downloading)
-                            DownloadAssetStatus.SKIPPED -> stringResource(R.string.sm_dl_status_skipped)
-                            else -> stringResource(R.string.sm_dl_status_not_started)
-                        }
-                        AppText(
-                            text = "$kindLabel：$statusLabel",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (asset?.status == DownloadAssetStatus.FAILED) {
-                                AppContentColors.error()
-                            } else {
-                                AppContentColors.secondaryText()
-                            },
-                        )
-                    }
-                }
-            },
-            dismissButton = if (!downloadExportTreeUri.isNullOrBlank() &&
-                detailTask.isComplete &&
-                !detailTask.hasCompleteExport
-            ) {
-                {
-                    AppTextButton(
-                        enabled = !exportingBatch,
-                        onClick = {
-                            if (!exportingBatch) {
-                                inspectingDetailTask = null
-                                exportingBatch = true
-                                actionScope.launch {
-                                    try {
-                                        val (exported, _) = DownloadManager.exportCompletedTasksToUserDirectory(listOf(detailTask.id))
-                                        AppStatusPillBus.showOrToast(
-                                            context,
-                                            context.getString(if (exported > 0) R.string.sm_dl_backfill_single_ok else R.string.sm_dl_backfill_single_fail)
-                                        )
-                                    } finally {
-                                        exportingBatch = false
-                                    }
-                                }
+    inspectingDetailTaskId?.let { detailTaskId ->
+        val detailTask = tasks[detailTaskId]
+        if (detailTask == null) {
+            inspectingDetailTaskId = null
+        } else {
+            DownloadTaskDetailDialog(
+                detailTask = detailTask,
+                canBackfillExport = !downloadExportTreeUri.isNullOrBlank() &&
+                    detailTask.isComplete &&
+                    !detailTask.hasCompleteExport,
+                exportingBatch = exportingBatch,
+                onBackfillExport = {
+                    if (!exportingBatch) {
+                        inspectingDetailTaskId = null
+                        exportingBatch = true
+                        actionScope.launch {
+                            try {
+                                val (exported, _) = DownloadManager.exportCompletedTasksToUserDirectory(listOf(detailTask.id))
+                                AppStatusPillBus.showOrToast(
+                                    context,
+                                    context.getString(if (exported > 0) R.string.sm_dl_backfill_single_ok else R.string.sm_dl_backfill_single_fail)
+                                )
+                            } finally {
+                                exportingBatch = false
                             }
-                        },
-                    ) {
-                        AppText(stringResource(R.string.sm_dl_backfill_btn))
+                        }
                     }
-                }
-            } else {
-                null
-            },
-            confirmButton = {
-                AppDialogAction(onClick = { inspectingDetailTask = null }) {
-                    AppText(stringResource(R.string.common_close))
-                }
-            },
-        )
+                },
+                onDismiss = { inspectingDetailTaskId = null },
+            )
+        }
     }
 
-    inspectingFailureTask?.let { failedTask ->
-        AppAlertDialog(
-            onDismissRequest = { inspectingFailureTask = null },
-            title = { AppText(stringResource(R.string.sm_dl_fail_detail_title)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AppText(
-                        text = failedTask.title,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    AppText(
-                        text = failedTask.errorMessage?.takeIf(String::isNotBlank) ?: stringResource(R.string.sm_dl_fail_unknown_msg),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = AppContentColors.error(),
-                    )
-                }
-            },
-            confirmButton = {
-                AppDialogAction(onClick = {
-                    inspectingFailureTask = null
+    inspectingFailureTaskId?.let { failedTaskId ->
+        val failedTask = tasks[failedTaskId]
+        if (failedTask == null) {
+            inspectingFailureTaskId = null
+        } else {
+            DownloadTaskFailureDialog(
+                failedTask = failedTask,
+                onRetry = {
+                    inspectingFailureTaskId = null
                     actionScope.launch {
                         DownloadManager.startDownload(failedTask.id)
                     }
-                }) {
-                    AppText(stringResource(R.string.sm_dl_retry_now))
-                }
-            },
-            dismissButton = {
-                AppDialogAction(onClick = { inspectingFailureTask = null }) {
-                    AppText(stringResource(R.string.common_close))
-                }
-            },
-        )
+                },
+                onDismiss = { inspectingFailureTaskId = null },
+            )
+        }
     }
 
     // 删除确认：避免误触直接清掉已下载的文件
@@ -1824,28 +1856,7 @@ internal fun DownloadTaskItem(
             plainHorizontal = true,
             horizontalCoverMaxWidthDp = com.android.purebilibili.feature.home.components.cards.WIDE_LIST_COVER_MAX_WIDTH_DP,
             coverContent = {
-                val coverContext = LocalContext.current
-                val coverSource = remember(coverContext, task.localCoverPath, task.cover) {
-                    val localCoverFile = task.localCoverPath?.let { java.io.File(it) }
-                    if (localCoverFile?.exists() == true) {
-                        coil3.request.ImageRequest.Builder(coverContext)
-                            .data(localCoverFile)
-                            .size(480, 300)
-                            .crossfade(false)
-                            .build()
-                    } else {
-                        val coverUrl = task.cover.let { url ->
-                            if (url.startsWith("http://")) url.replace("http://", "https://")
-                            else url
-                        }
-                        coil3.request.ImageRequest.Builder(coverContext)
-                            .data(coverUrl)
-                            .size(480, 300)
-                            .httpHeaders(NetworkHeaders.Builder().set("Referer", "https://www.bilibili.com").build())
-                            .crossfade(false)
-                            .build()
-                    }
-                }
+                val coverSource = rememberDownloadCoverImageRequest(task.localCoverPath, task.cover)
                 PageAwareAsyncImage(
                     model = coverSource,
                     contentDescription = task.title,
@@ -2155,7 +2166,20 @@ internal fun DownloadTaskItem(
                 )
             }
         }
-        if (!selectionMode) {
+        if (selectionMode) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AppCheckbox(
+                    checked = selected,
+                    onCheckedChange = null,
+                    enabled = selectionEnabled,
+                    modifier = Modifier.size(if (stacked) 36.dp else 48.dp),
+                )
+            }
+        } else {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(if (stacked) 4.dp else 8.dp, Alignment.End),
@@ -2193,6 +2217,333 @@ internal fun DownloadTaskItem(
             }
         }
     }
+}
+
+@Immutable
+private sealed interface DownloadGridItem {
+    val key: String
+
+    @Immutable
+    data class Single(val task: DownloadTask) : DownloadGridItem {
+        override val key: String get() = task.id
+    }
+
+    @Immutable
+    data class GroupHeader(
+        val group: DownloadListEntry.MultiPartGroup,
+        val expanded: Boolean,
+    ) : DownloadGridItem {
+        override val key: String get() = group.key
+    }
+
+    @Immutable
+    data class GroupPart(
+        val group: DownloadListEntry.MultiPartGroup,
+        val task: DownloadTask,
+        val partIndex: Int,
+        val isLast: Boolean,
+    ) : DownloadGridItem {
+        override val key: String get() = "part_${group.groupKey}_${task.id}"
+    }
+}
+
+@Composable
+private fun rememberNetworkAvailabilityState(context: android.content.Context): State<Boolean> {
+    val appContext = context.applicationContext
+    val available = remember(appContext) { mutableStateOf(NetworkUtils.isNetworkAvailable(appContext)) }
+    DisposableEffect(appContext) {
+        val cm = appContext.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        if (cm == null) {
+            onDispose {}
+        } else {
+            val callback = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    available.value = NetworkUtils.isNetworkAvailable(appContext)
+                }
+
+                override fun onLost(network: Network) {
+                    available.value = NetworkUtils.isNetworkAvailable(appContext)
+                }
+
+                override fun onCapabilitiesChanged(
+                    network: Network,
+                    networkCapabilities: android.net.NetworkCapabilities,
+                ) {
+                    available.value = NetworkUtils.isNetworkAvailable(appContext)
+                }
+            }
+            val registered = runCatching { cm.registerDefaultNetworkCallback(callback); true }.getOrDefault(false)
+            onDispose {
+                if (registered) {
+                    try {
+                        cm.unregisterNetworkCallback(callback)
+                    } catch (_: Exception) {
+                        // Callback may already be unregistered by the platform.
+                    }
+                }
+            }
+        }
+    }
+    return available
+}
+
+@Composable
+private fun DownloadQueueSummaryBanner(
+    activeCount: Int,
+    pausedCount: Int,
+    failedCount: Int,
+    totalSpeedBytesPerSec: Long,
+    onPauseAll: () -> Unit,
+    onResumeAll: () -> Unit,
+    onRetryFailed: () -> Unit,
+) {
+    val summaryParts = buildList {
+        if (activeCount > 0) {
+            add(stringResource(R.string.sm_dl_queue_banner_active, activeCount))
+        }
+        if (pausedCount > 0) {
+            add(stringResource(R.string.sm_dl_queue_banner_paused, pausedCount))
+        }
+        if (failedCount > 0) {
+            add(stringResource(R.string.sm_dl_queue_banner_failed, failedCount))
+        }
+        if (totalSpeedBytesPerSec > 0L) {
+            add("${formatDownloadStorageBytes(totalSpeedBytesPerSec)}/s")
+        }
+    }
+    AppSurface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = AppShapes.container(ContainerLevel.Card),
+        color = AppSurfaceTokens.cardContainer(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = AppSpacingTokens.Medium, vertical = AppSpacingTokens.ExtraSmall),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(AppSpacingTokens.Small),
+        ) {
+            AppText(
+                text = summaryParts.joinToString(" · "),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Medium,
+                color = if (failedCount > 0 && activeCount == 0) AppContentColors.error() else AppContentColors.primaryText(),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (failedCount > 0) {
+                AppTextButton(onClick = onRetryFailed) {
+                    AppText(stringResource(R.string.w13_dl_retry_failed_short))
+                }
+            }
+            if (activeCount > 0) {
+                AppTextButton(onClick = onPauseAll) {
+                    AppText(stringResource(R.string.sm_dl_pause_all))
+                }
+            } else if (pausedCount > 0) {
+                AppTextButton(onClick = onResumeAll) {
+                    AppText(stringResource(R.string.sm_dl_resume_all))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DownloadBatchSelectionBottomBar(
+    allVisibleSelected: Boolean,
+    hasVisibleSelectable: Boolean,
+    selectedCount: Int,
+    selectedCompletedCount: Int,
+    hasExportDirectory: Boolean,
+    exportingBatch: Boolean,
+    deletingBatch: Boolean,
+    onToggleSelectAll: () -> Unit,
+    onExportSelected: () -> Unit,
+    onDeleteSelected: () -> Unit,
+) {
+    AppSurface(
+        color = AppSurfaceTokens.surfaceContainer(),
+        shadowElevation = 6.dp,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding(),
+        ) {
+            AppHorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = AppSpacingTokens.Medium, vertical = AppSpacingTokens.ExtraSmall),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AppTextButton(
+                    enabled = !deletingBatch && hasVisibleSelectable,
+                    onClick = onToggleSelectAll,
+                ) {
+                    AppText(stringResource(if (allVisibleSelected) R.string.sm_dl_unselect_all else R.string.sm_dl_select_all))
+                }
+                Spacer(Modifier.weight(1f))
+                if (hasExportDirectory) {
+                    AppTextButton(
+                        enabled = !exportingBatch && !deletingBatch && selectedCompletedCount > 0,
+                        onClick = onExportSelected,
+                    ) {
+                        AppText(
+                            if (exportingBatch) stringResource(R.string.sm_dl_exporting_short)
+                            else stringResource(R.string.sm_dl_export_count, selectedCompletedCount)
+                        )
+                    }
+                }
+                AppTextButton(
+                    enabled = !deletingBatch && !exportingBatch && selectedCount > 0,
+                    onClick = onDeleteSelected,
+                ) {
+                    AppText(
+                        text = if (deletingBatch) stringResource(R.string.sm_dl_deleting_short)
+                        else stringResource(R.string.sm_dl_delete_count, selectedCount),
+                        color = if (selectedCount > 0 && !deletingBatch) AppContentColors.error() else Color.Unspecified,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DownloadTaskDetailDialog(
+    detailTask: DownloadTask,
+    canBackfillExport: Boolean,
+    exportingBatch: Boolean,
+    onBackfillExport: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AppAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { AppText(stringResource(R.string.sm_dl_detail_title)) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                AppText(
+                    text = detailTask.title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                detailTask.groupTitle?.takeIf(String::isNotBlank)?.let { groupName ->
+                    AppText(
+                        text = stringResource(R.string.sm_dl_detail_collection, groupName),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = AppContentColors.secondaryText(),
+                    )
+                }
+                AppText(
+                    text = stringResource(
+                        R.string.sm_dl_detail_quality_size,
+                        detailTask.qualityDesc,
+                        formatDownloadStorageBytes(resolveDownloadTaskSortSizeBytes(detailTask)),
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = AppContentColors.secondaryText(),
+                )
+                AppText(
+                    text = when {
+                        !detailTask.hasCompleteExport -> stringResource(R.string.sm_dl_detail_export_none)
+                        detailTask.exportedAsSplitArchive -> stringResource(R.string.sm_dl_detail_export_zip, detailTask.exportedSubtitleUris.size)
+                        else -> stringResource(R.string.sm_dl_detail_export_synced, detailTask.exportedSubtitleUris.size)
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = AppContentColors.secondaryText(),
+                )
+                DownloadAssetKind.entries.forEach { kind ->
+                    val asset = detailTask.assetState(kind)
+                    val kindLabel = when (kind) {
+                        DownloadAssetKind.VIDEO -> stringResource(R.string.sm_dl_kind_video)
+                        DownloadAssetKind.AUDIO -> stringResource(R.string.sm_dl_kind_audio)
+                        DownloadAssetKind.COVER -> stringResource(R.string.sm_dl_kind_cover)
+                        DownloadAssetKind.DANMAKU -> stringResource(R.string.sm_dl_asset_danmaku)
+                        DownloadAssetKind.SUBTITLE -> stringResource(R.string.sm_dl_asset_subtitle)
+                    }
+                    val statusLabel = when (asset?.status) {
+                        DownloadAssetStatus.COMPLETED -> stringResource(R.string.sm_dl_status_completed) + asset.totalBytes.takeIf { it > 0L }?.let { " (${formatDownloadStorageBytes(it)})" }.orEmpty()
+                        DownloadAssetStatus.FAILED -> stringResource(R.string.sm_dl_status_failed) + asset.errorMessage?.takeIf(String::isNotBlank)?.let { "：$it" }.orEmpty()
+                        DownloadAssetStatus.DOWNLOADING -> stringResource(R.string.sm_dl_status_downloading)
+                        DownloadAssetStatus.SKIPPED -> stringResource(R.string.sm_dl_status_skipped)
+                        else -> stringResource(R.string.sm_dl_status_not_started)
+                    }
+                    AppText(
+                        text = "$kindLabel：$statusLabel",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (asset?.status == DownloadAssetStatus.FAILED) {
+                            AppContentColors.error()
+                        } else {
+                            AppContentColors.secondaryText()
+                        },
+                    )
+                }
+            }
+        },
+        dismissButton = if (canBackfillExport) {
+            {
+                AppDialogAction(
+                    enabled = !exportingBatch,
+                    onClick = onBackfillExport,
+                ) {
+                    AppText(stringResource(R.string.sm_dl_backfill_btn))
+                }
+            }
+        } else {
+            null
+        },
+        confirmButton = {
+            AppDialogAction(onClick = onDismiss) {
+                AppText(stringResource(R.string.common_close))
+            }
+        },
+    )
+}
+
+@Composable
+private fun DownloadTaskFailureDialog(
+    failedTask: DownloadTask,
+    onRetry: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AppAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { AppText(stringResource(R.string.sm_dl_fail_detail_title)) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                AppText(
+                    text = failedTask.title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                AppText(
+                    text = failedTask.errorMessage?.takeIf(String::isNotBlank) ?: stringResource(R.string.sm_dl_fail_unknown_msg),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AppContentColors.error(),
+                )
+            }
+        },
+        confirmButton = {
+            AppDialogAction(onClick = onRetry) {
+                AppText(stringResource(R.string.sm_dl_retry_now))
+            }
+        },
+        dismissButton = {
+            AppDialogAction(onClick = onDismiss) {
+                AppText(stringResource(R.string.common_close))
+            }
+        },
+    )
 }
 
 

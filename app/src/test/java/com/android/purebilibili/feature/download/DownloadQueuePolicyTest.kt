@@ -135,6 +135,20 @@ class DownloadQueuePolicyTest {
         assertEquals(750L, secondWait)
     }
 
+    @Test
+    fun downloadedBytesResolution_sumsAssetProgressWhenTaskCounterIsZero() {
+        val task = baseTask.copy(
+            downloadedSize = 0L,
+            assets = listOf(
+                DownloadAssetState(DownloadAssetKind.VIDEO, DownloadAssetStatus.DOWNLOADING, totalBytes = 1_000L, downloadedBytes = 640L),
+                DownloadAssetState(DownloadAssetKind.AUDIO, DownloadAssetStatus.COMPLETED, totalBytes = 200L, downloadedBytes = 200L),
+            ),
+        )
+
+        assertEquals(840L, resolveDownloadTaskDownloadedBytes(task))
+        assertEquals(1_200L, resolveDownloadTaskDownloadedBytes(task.copy(downloadedSize = 1_200L)))
+    }
+
     private val baseTask = DownloadTask(
         bvid = "BV1queue",
         cid = 1L,

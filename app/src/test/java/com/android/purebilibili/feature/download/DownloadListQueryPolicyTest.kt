@@ -265,6 +265,13 @@ class DownloadListQueryPolicyTest {
         assertEquals(1, filterDownloadListEntries(entries, DownloadListFilterMode.GROUPS).size)
         assertEquals(1, filterDownloadListEntries(entries, DownloadListFilterMode.IN_PROGRESS).size)
         assertEquals(1, filterDownloadListEntries(entries, DownloadListFilterMode.AUDIO_ONLY).size)
+
+        val counts = resolveDownloadFilterCounts(entries, allTasks = listOf(ep2, audioSolo, ep1))
+        assertEquals(2, counts[DownloadListFilterMode.ALL])
+        assertEquals(1, counts[DownloadListFilterMode.IN_PROGRESS])
+        assertEquals(2, counts[DownloadListFilterMode.COMPLETED])
+        assertEquals(1, counts[DownloadListFilterMode.GROUPS])
+        assertEquals(1, counts[DownloadListFilterMode.AUDIO_ONLY])
     }
 
     @Test

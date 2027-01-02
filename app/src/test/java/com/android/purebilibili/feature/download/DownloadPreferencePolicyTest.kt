@@ -68,4 +68,17 @@ class DownloadPreferencePolicyTest {
         assertFalse(state.rememberSelection)
         assertTrue(state.includeDanmaku)
     }
+
+    @Test
+    fun alignQualitySelection_realignsWhenCurrentSelectionDisappears() {
+        val state = DownloadPreferenceState(
+            DownloadPreferences(rememberSelection = true, quality = 80),
+            initialQuality = 120,
+        )
+        state.alignQualitySelection(availableQualities = listOf(80, 64, 32), fallbackQuality = 64)
+        assertEquals(80, state.selectedQuality)
+
+        state.alignQualitySelection(availableQualities = listOf(80, 64), fallbackQuality = 64)
+        assertEquals(80, state.selectedQuality)
+    }
 }

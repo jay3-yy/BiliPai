@@ -90,7 +90,7 @@ private fun copyDownloadFile(source: File, target: File, checkActive: () -> Unit
     target.parentFile?.mkdirs()
     source.inputStream().use { input ->
         target.outputStream().use { output ->
-            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+            val buffer = ByteArray(64 * 1024)
             while (true) {
                 checkActive()
                 val read = input.read(buffer)

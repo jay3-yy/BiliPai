@@ -1,64 +1,64 @@
 package com.android.purebilibili.feature.download
 
-import com.android.purebilibili.app.rememberStatusBarLazyListState
-
-import com.android.purebilibili.core.util.rememberHapticFeedback
-import com.android.purebilibili.core.util.HapticType
-
-import com.android.purebilibili.core.ui.AppContentColors
-
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import com.android.purebilibili.core.ui.components.AppLazyColumn as LazyColumn
 import androidx.compose.foundation.lazy.items
-import com.android.purebilibili.core.ui.components.appVerticalScroll as verticalScroll
-import com.android.purebilibili.core.ui.components.AppButton
-import com.android.purebilibili.core.ui.components.AppCheckbox
-import com.android.purebilibili.core.ui.components.AppFilterChip
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.ExperimentalMaterial3Api
-import com.android.purebilibili.core.ui.components.AppOutlinedButton
-import com.android.purebilibili.core.ui.components.AppRadioButton
-import com.android.purebilibili.core.ui.components.AppTextButton
-import com.android.purebilibili.core.ui.components.AppText
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.launch
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.android.purebilibili.R
+import com.android.purebilibili.app.rememberStatusBarLazyListState
+import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.AppModalBottomSheet
-import androidx.compose.ui.platform.LocalConfiguration
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
+import com.android.purebilibili.core.ui.components.AppButton
+import com.android.purebilibili.core.ui.components.AppCheckbox
+import com.android.purebilibili.core.ui.components.AppCircularProgressIndicator
+import com.android.purebilibili.core.ui.components.AppFilterChip
+import com.android.purebilibili.core.ui.components.AppHorizontalDivider
+import com.android.purebilibili.core.ui.components.AppLazyColumn as LazyColumn
+import com.android.purebilibili.core.ui.components.AppLazyRow
 import com.android.purebilibili.core.ui.components.AppLiquidAwareSearchField
+import com.android.purebilibili.core.ui.components.AppOutlinedButton
+import com.android.purebilibili.core.ui.components.AppText
+import com.android.purebilibili.core.ui.components.AppTextButton
 import com.android.purebilibili.core.util.FormatUtils
+import com.android.purebilibili.core.util.HapticType
 import com.android.purebilibili.core.util.PinyinUtils
-import com.android.purebilibili.R
-import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.core.util.localizedString
+import com.android.purebilibili.core.util.rememberHapticFeedback
+import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun BatchDownloadDialog(
     title: String,
@@ -78,11 +78,65 @@ internal fun BatchDownloadDialog(
     onExpandCollection: (() -> Unit)? = null,
     vipQualityIds: Set<Int> = emptySet(),
 ) {
+    val audioQualityLabel = stringResource(R.string.w12_audio)
+    val selectableQualities = remember(qualityOptions, audioQualityLabel) {
+        appendBatchAudioDownloadOption(qualityOptions, audioQualityLabel)
+    }
+    val preferences = rememberDownloadPreferenceState(selectableQualities, currentQuality) ?: return
+
+    AppModalBottomSheet(
+        onDismissRequest = onDismiss,
+        useWindowPredictiveBack = true,
+    ) {
+        BatchDownloadSheetContent(
+            title = title,
+            candidates = candidates,
+            selectableQualities = selectableQualities,
+            preferences = preferences,
+            downloadedIds = downloadedIds,
+            audioDownloadedIds = audioDownloadedIds,
+            onConfirm = onConfirm,
+            onDismiss = onDismiss,
+            isLoadingCandidates = isLoadingCandidates,
+            failedExpansionCount = failedExpansionCount,
+            onRetryExpansion = onRetryExpansion,
+            groupPartsByVideo = groupPartsByVideo,
+            candidateLoadNotice = candidateLoadNotice,
+            collectionExpandLabel = collectionExpandLabel,
+            onExpandCollection = onExpandCollection,
+            vipQualityIds = vipQualityIds,
+        )
+    }
+}
+
+@Composable
+internal fun BatchDownloadSheetContent(
+    title: String,
+    candidates: List<BatchDownloadCandidate>,
+    selectableQualities: List<Pair<Int, String>>,
+    preferences: DownloadPreferenceState,
+    downloadedIds: Set<String>,
+    audioDownloadedIds: Set<String> = emptySet(),
+    onConfirm: (Int, DownloadOptions, List<BatchDownloadCandidate>) -> Unit,
+    onDismiss: () -> Unit,
+    isLoadingCandidates: Boolean = false,
+    failedExpansionCount: Int = 0,
+    onRetryExpansion: () -> Unit = {},
+    groupPartsByVideo: Boolean = false,
+    candidateLoadNotice: String? = null,
+    collectionExpandLabel: String? = null,
+    onExpandCollection: (() -> Unit)? = null,
+    vipQualityIds: Set<Int> = emptySet(),
+) {
     var selectionOverrides by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
     var collapsedVideos by remember { mutableStateOf<Set<String>>(emptySet()) }
     var searchQuery by remember { mutableStateOf("") }
-    val workingCandidates = candidates.map { candidate ->
-        candidate.copy(selected = selectionOverrides[candidate.id] ?: candidate.selected)
+
+    val workingCandidates = remember(candidates, selectionOverrides) {
+        candidates.map { candidate ->
+            val override = selectionOverrides[candidate.id]
+            if (override != null && override != candidate.selected) candidate.copy(selected = override) else candidate
+        }
     }
     val visibleCandidates = remember(workingCandidates, searchQuery) {
         val trimmed = searchQuery.trim()
@@ -97,9 +151,11 @@ internal fun BatchDownloadDialog(
             }
         }
     }
-    val selectedCandidates = workingCandidates.filter { it.selected }
+    val selectedCandidates = remember(workingCandidates) { workingCandidates.filter { it.selected } }
     val selectedCount = selectedCandidates.size
-    val selectedDurationSeconds = selectedCandidates.sumOf { it.durationSeconds.coerceAtLeast(0) }
+    val selectedDurationSeconds = remember(selectedCandidates) {
+        selectedCandidates.sumOf { it.durationSeconds.coerceAtLeast(0) }
+    }
     val hasMultipleSections = remember(workingCandidates) {
         workingCandidates.map { it.sectionId to it.sectionTitle.trim() }.distinct().size > 1
     }
@@ -114,11 +170,7 @@ internal fun BatchDownloadDialog(
         }.toSet()
         if (previousIds != updatedIds) selectionHaptic(HapticType.LIGHT)
     }
-    val audioQualityLabel = stringResource(R.string.w12_audio)
-    val selectableQualities = remember(qualityOptions, audioQualityLabel) {
-        appendBatchAudioDownloadOption(qualityOptions, audioQualityLabel)
-    }
-    val preferences = rememberDownloadPreferenceState(selectableQualities, currentQuality) ?: return
+
     val activeDownloadedIds = if (isBatchAudioDownloadQuality(preferences.selectedQuality)) {
         audioDownloadedIds
     } else {
@@ -128,152 +180,84 @@ internal fun BatchDownloadDialog(
     val scope = rememberCoroutineScope()
     val configuration = LocalConfiguration.current
 
-    AppModalBottomSheet(
-        onDismissRequest = onDismiss,
-        useWindowPredictiveBack = true,
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(max = configuration.screenHeightDp.dp),
     ) {
-        BoxWithConstraints(
+        val screenHeightDp = maxHeight.value.toInt().coerceAtLeast(1)
+        val dialogMaxHeight = resolveBatchDownloadDialogMaxHeight(screenHeightDp).dp
+
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = configuration.screenHeightDp.dp),
+                .heightIn(max = dialogMaxHeight)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
-            val screenHeightDp = maxHeight.value.toInt().coerceAtLeast(1)
-            val dialogMaxHeight = resolveBatchDownloadDialogMaxHeight(screenHeightDp).dp
-            val candidateListMaxHeight = resolveBatchDownloadCandidateListMaxHeight(
-                screenHeightDp = screenHeightDp,
-                qualityOptionCount = selectableQualities.size
-            ).dp
+            BatchDownloadSheetHeader(
+                title = title,
+                totalCount = workingCandidates.size,
+                selectedCount = selectedCount,
+                selectedDurationSeconds = selectedDurationSeconds,
+                searchQuery = searchQuery,
+                onSearchQueryChange = { searchQuery = it },
+                isLoadingCandidates = isLoadingCandidates,
+                failedExpansionCount = failedExpansionCount,
+                onRetryExpansion = onRetryExpansion,
+                candidateLoadNotice = candidateLoadNotice,
+                collectionExpandLabel = collectionExpandLabel,
+                onExpandCollection = onExpandCollection,
+                onSelectAll = { updateCandidates(selectAllBatchDownloadCandidates(visibleCandidates)) },
+                onInvertSelection = { updateCandidates(invertBatchDownloadCandidateSelection(visibleCandidates)) },
+                onSelectOnlyUndownloaded = {
+                    updateCandidates(
+                        selectOnlyUndownloadedBatchCandidates(
+                            candidates = visibleCandidates,
+                            downloadedIds = activeDownloadedIds,
+                        )
+                    )
+                },
+                onClearSelection = { updateCandidates(clearBatchDownloadCandidateSelection(visibleCandidates)) },
+            )
 
-            Column(
+            Spacer(modifier = Modifier.height(8.dp))
+
+            val defaultSectionLabel = stringResource(R.string.w13_dl_default_section)
+            val sectionBuckets = remember(visibleCandidates, hasMultipleSections) {
+                if (hasMultipleSections) {
+                    visibleCandidates.groupBy { it.sectionId to it.sectionTitle.trim() }
+                } else {
+                    mapOf((0L to "") to visibleCandidates)
+                }
+            }
+
+            // 单一垂直滚动容器，彻底避免外层 verticalScroll 与内层 LazyColumn 手势竞争。
+            LazyColumn(
+                state = rememberStatusBarLazyListState(overlay = true),
                 modifier = Modifier
-                    .heightIn(max = dialogMaxHeight)
-                    .fillMaxHeight()
-                    .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
+                    .fillMaxWidth()
+                    .weight(1f, fill = false),
             ) {
-                AppText(
-                    text = stringResource(R.string.w13_dl_batch_cache),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                AppText(
-                    text = title,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = AppContentColors.secondaryText(),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                Spacer(modifier = Modifier.height(16.dp))
-                if (isLoadingCandidates) {
-                    AppText(stringResource(R.string.w13_dl_loading_parts), style = MaterialTheme.typography.bodySmall)
-                    Spacer(modifier = Modifier.height(8.dp))
-                } else if (failedExpansionCount > 0) {
-                    AppText(
-                        stringResource(R.string.w13_dl_failed_expand_parts_fmt, failedExpansionCount),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    AppOutlinedButton(onClick = onRetryExpansion) { AppText(stringResource(R.string.w13_dl_retry_expand_parts)) }
-                    Spacer(modifier = Modifier.height(8.dp))
-                }
-
-                candidateLoadNotice?.let { message ->
-                    AppText(message, style = MaterialTheme.typography.bodySmall)
-                    Spacer(modifier = Modifier.height(8.dp))
-                }
-                if (!collectionExpandLabel.isNullOrBlank() && onExpandCollection != null) {
-                    AppOutlinedButton(
-                        enabled = !isLoadingCandidates,
-                        onClick = onExpandCollection,
-                    ) {
-                        AppText(collectionExpandLabel)
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                }
-
-                androidx.compose.foundation.layout.FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    AppFilterChip(
-                        enabled = !isLoadingCandidates,
-                        selected = false,
-                        onClick = {
-                            updateCandidates(selectAllBatchDownloadCandidates(visibleCandidates))
-                        },
-                        label = { AppText(stringResource(if (searchQuery.isBlank()) R.string.w13_select_all else R.string.w13_dl_select_matching)) }
-                    )
-                    AppFilterChip(
-                        enabled = !isLoadingCandidates,
-                        selected = false,
-                        onClick = {
-                            updateCandidates(invertBatchDownloadCandidateSelection(visibleCandidates))
-                        },
-                        label = { AppText(stringResource(R.string.w13_dl_invert_selection)) }
-                    )
-                    AppFilterChip(
-                        enabled = !isLoadingCandidates,
-                        selected = false,
-                        onClick = {
-                            updateCandidates(selectOnlyUndownloadedBatchCandidates(
-                                candidates = visibleCandidates,
-                                downloadedIds = activeDownloadedIds
-                            ))
-                        },
-                        label = { AppText(stringResource(R.string.w13_dl_only_undownloaded)) }
-                    )
-                }
-
-                if (workingCandidates.size > 6) {
-                    Spacer(modifier = Modifier.height(10.dp))
-                    AppLiquidAwareSearchField(
-                        query = searchQuery,
-                        onQueryChange = { searchQuery = it },
-                        placeholder = stringResource(R.string.w13_dl_search_parts_hint),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    AppText(
-                        text = stringResource(R.string.w13_dl_select_items),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    val summaryText = buildString {
-                        append(localizedString(R.string.w13_dl_selected_progress_fmt, "已选 $selectedCount / ${workingCandidates.size}", selectedCount, workingCandidates.size))
-                        if (selectedDurationSeconds > 0) {
-                            append(" · ")
-                            append(FormatUtils.formatDuration(selectedDurationSeconds))
+                if (visibleCandidates.isEmpty() && searchQuery.isNotBlank()) {
+                    item(key = "search_empty", contentType = "search_empty") {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 28.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            AppText(
+                                text = stringResource(R.string.w13_dl_search_parts_empty),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = AppContentColors.secondaryText(),
+                            )
+                            AppTextButton(onClick = { searchQuery = "" }) {
+                                AppText(stringResource(R.string.sm_dl_clear_search))
+                            }
                         }
                     }
-                    AppText(
-                        text = summaryText,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = AppContentColors.secondaryText(),
-                    )
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-
-                val defaultSectionLabel = stringResource(R.string.w13_dl_default_section)
-                LazyColumn(
-                    state = rememberStatusBarLazyListState(overlay = true),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = candidateListMaxHeight)
-                ) {
-                    val sectionBuckets = if (hasMultipleSections) {
-                        visibleCandidates.groupBy { it.sectionId to it.sectionTitle.trim() }
-                    } else {
-                        mapOf((0L to "") to visibleCandidates)
-                    }
+                } else {
                     sectionBuckets.forEach { (section, sectionCandidates) ->
                         val sectionLabel = section.second.ifBlank { defaultSectionLabel }
                         val sectionKey = "${section.first}:${section.second}"
@@ -330,7 +314,12 @@ internal fun BatchDownloadDialog(
                                             modifier = Modifier.weight(1f),
                                         ) {
                                             AppText(
-                                                stringResource(R.string.w13_dl_collapse_video_parts_fmt, stringResource(if (collapsed) R.string.w13_expand else R.string.w13_collapse), video.title, group.size),
+                                                stringResource(
+                                                    R.string.w13_dl_collapse_video_parts_fmt,
+                                                    stringResource(if (collapsed) R.string.w13_expand else R.string.w13_collapse),
+                                                    video.title,
+                                                    group.size,
+                                                ),
                                                 maxLines = 2,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
@@ -362,72 +351,290 @@ internal fun BatchDownloadDialog(
                         }
                     }
                 }
+            }
 
-                Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(8.dp))
+            AppHorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+            Spacer(modifier = Modifier.height(10.dp))
 
-                DownloadPreferenceControls(preferences, Modifier.fillMaxWidth())
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                AppText(
-                    text = stringResource(R.string.w13_dl_unified_quality),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-
-                selectableQualities.forEach { (qualityId, qualityLabel) ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { preferences.selectedQuality = qualityId }
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        AppRadioButton(
-                            selected = preferences.selectedQuality == qualityId,
-                            onClick = { preferences.selectedQuality = qualityId }
-                        )
-                        AppText(
-                            text = qualityLabel,
-                            style = MaterialTheme.typography.bodyLarge
-                        )
-                        if (requiresDownloadVipQuality(qualityId, vipQualityIds)) {
-                            Spacer(modifier = Modifier.width(8.dp))
-                            DownloadVipBadge()
+            BatchDownloadSheetFooter(
+                selectableQualities = selectableQualities,
+                vipQualityIds = vipQualityIds,
+                preferences = preferences,
+                selectedCount = selectedCount,
+                confirmEnabled = !preferences.saving &&
+                    !isLoadingCandidates &&
+                    selectableQualities.any { it.first == preferences.selectedQuality } &&
+                    canConfirmBatchDownload(workingCandidates),
+                onDismiss = onDismiss,
+                onConfirm = {
+                    val confirmedCandidates = workingCandidates
+                    scope.launch {
+                        preferences.confirm(context) { quality, options ->
+                            onConfirm(quality, options, confirmedCandidates)
                         }
                     }
+                },
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BatchDownloadSheetHeader(
+    title: String,
+    totalCount: Int,
+    selectedCount: Int,
+    selectedDurationSeconds: Int,
+    searchQuery: String,
+    onSearchQueryChange: (String) -> Unit,
+    isLoadingCandidates: Boolean,
+    failedExpansionCount: Int,
+    onRetryExpansion: () -> Unit,
+    candidateLoadNotice: String?,
+    collectionExpandLabel: String?,
+    onExpandCollection: (() -> Unit)?,
+    onSelectAll: () -> Unit,
+    onInvertSelection: () -> Unit,
+    onSelectOnlyUndownloaded: () -> Unit,
+    onClearSelection: () -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            AppText(
+                text = stringResource(R.string.w13_dl_batch_cache),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+            )
+            val summaryText = buildString {
+                append(
+                    localizedString(
+                        R.string.w13_dl_selected_progress_fmt,
+                        "已选 $selectedCount / $totalCount",
+                        selectedCount,
+                        totalCount,
+                    )
+                )
+                if (selectedDurationSeconds > 0) {
+                    append(" · ")
+                    append(FormatUtils.formatDuration(selectedDurationSeconds))
                 }
+            }
+            AppText(
+                text = summaryText,
+                style = MaterialTheme.typography.labelMedium,
+                color = AppContentColors.accent(),
+            )
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+        AppText(
+            text = title,
+            style = MaterialTheme.typography.bodyMedium,
+            color = AppContentColors.secondaryText(),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
 
-                Spacer(modifier = Modifier.height(20.dp))
+        if (isLoadingCandidates) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                AppCircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                AppText(stringResource(R.string.w13_dl_loading_parts), style = MaterialTheme.typography.bodySmall)
+            }
+        } else if (failedExpansionCount > 0) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                AppText(
+                    stringResource(R.string.w13_dl_failed_expand_parts_fmt, failedExpansionCount),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AppContentColors.error(),
+                    modifier = Modifier.weight(1f),
+                )
+                AppTextButton(onClick = onRetryExpansion) {
+                    AppText(stringResource(R.string.w13_dl_retry_expand_parts))
+                }
+            }
+        }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    AppOutlinedButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        AppText(stringResource(R.string.w13_cancel))
-                    }
-                    AppButton(
-                        onClick = {
-                            val confirmedCandidates = workingCandidates
-                            scope.launch {
-                                preferences.confirm(context) { quality, options ->
-                                    onConfirm(quality, options, confirmedCandidates)
-                                }
+        candidateLoadNotice?.let { message ->
+            Spacer(modifier = Modifier.height(6.dp))
+            AppText(
+                message,
+                style = MaterialTheme.typography.bodySmall,
+                color = AppContentColors.secondaryText(),
+            )
+        }
+        if (!collectionExpandLabel.isNullOrBlank() && onExpandCollection != null) {
+            Spacer(modifier = Modifier.height(8.dp))
+            AppOutlinedButton(
+                enabled = !isLoadingCandidates,
+                onClick = onExpandCollection,
+            ) {
+                AppText(collectionExpandLabel)
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            AppFilterChip(
+                enabled = !isLoadingCandidates,
+                selected = false,
+                onClick = onSelectAll,
+                label = {
+                    AppText(
+                        stringResource(
+                            if (searchQuery.isBlank()) R.string.w13_select_all else R.string.w13_dl_select_matching
+                        )
+                    )
+                },
+            )
+            AppFilterChip(
+                enabled = !isLoadingCandidates,
+                selected = false,
+                onClick = onInvertSelection,
+                label = { AppText(stringResource(R.string.w13_dl_invert_selection)) },
+            )
+            AppFilterChip(
+                enabled = !isLoadingCandidates,
+                selected = false,
+                onClick = onSelectOnlyUndownloaded,
+                label = { AppText(stringResource(R.string.w13_dl_only_undownloaded)) },
+            )
+            if (selectedCount > 0) {
+                AppFilterChip(
+                    enabled = !isLoadingCandidates,
+                    selected = false,
+                    onClick = onClearSelection,
+                    label = { AppText(stringResource(R.string.w13_dl_clear_selection)) },
+                )
+            }
+        }
+
+        if (totalCount > 6) {
+            Spacer(modifier = Modifier.height(8.dp))
+            AppLiquidAwareSearchField(
+                query = searchQuery,
+                onQueryChange = onSearchQueryChange,
+                placeholder = stringResource(R.string.w13_dl_search_parts_hint),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BatchDownloadSheetFooter(
+    selectableQualities: List<Pair<Int, String>>,
+    vipQualityIds: Set<Int>,
+    preferences: DownloadPreferenceState,
+    selectedCount: Int,
+    confirmEnabled: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val isAudioSelected = isBatchAudioDownloadQuality(preferences.selectedQuality)
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        AppText(
+            text = stringResource(R.string.w13_dl_unified_quality),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = AppContentColors.primaryText(),
+        )
+        AppLazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(
+                count = selectableQualities.size,
+                key = { selectableQualities[it].first },
+                contentType = { "quality_chip" },
+            ) { index ->
+                val (qualityId, qualityLabel) = selectableQualities[index]
+                val selected = preferences.selectedQuality == qualityId
+                AppFilterChip(
+                    selected = selected,
+                    onClick = { preferences.selectedQuality = qualityId },
+                    label = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            AppText(qualityLabel, maxLines = 1)
+                            if (requiresDownloadVipQuality(qualityId, vipQualityIds)) {
+                                DownloadVipBadge()
                             }
-                        },
-                        modifier = Modifier.weight(1f),
-                        enabled = !preferences.saving && !isLoadingCandidates &&
-                            selectableQualities.any { it.first == preferences.selectedQuality } &&
-                            canConfirmBatchDownload(workingCandidates)
-                    ) {
-                        AppText(if (selectedCount > 0) stringResource(R.string.w13_dl_add_to_queue_count_fmt, selectedCount) else stringResource(R.string.w13_dl_add_to_queue))
+                        }
+                    },
+                )
+            }
+        }
+
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            AppFilterChip(
+                selected = preferences.includeDanmaku,
+                onClick = { preferences.includeDanmaku = !preferences.includeDanmaku },
+                label = { AppText(stringResource(R.string.w13_dl_pref_danmaku_short)) },
+            )
+            if (!isAudioSelected) {
+                AppFilterChip(
+                    selected = preferences.includeSubtitle,
+                    onClick = { preferences.includeSubtitle = !preferences.includeSubtitle },
+                    label = { AppText(stringResource(R.string.w13_dl_pref_subtitle_short)) },
+                )
+            }
+            AppFilterChip(
+                selected = preferences.rememberSelection,
+                onClick = { preferences.rememberSelection = !preferences.rememberSelection },
+                label = { AppText(stringResource(R.string.w13_dl_pref_remember_short)) },
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            AppOutlinedButton(
+                onClick = onDismiss,
+                modifier = Modifier.weight(1f),
+            ) {
+                AppText(stringResource(R.string.w13_cancel))
+            }
+            AppButton(
+                onClick = onConfirm,
+                modifier = Modifier.weight(1f),
+                enabled = confirmEnabled,
+            ) {
+                AppText(
+                    if (selectedCount > 0) {
+                        stringResource(R.string.w13_dl_add_to_queue_count_fmt, selectedCount)
+                    } else {
+                        stringResource(R.string.w13_dl_add_to_queue)
                     }
-                }
+                )
             }
         }
     }
@@ -443,17 +650,29 @@ private fun CandidateRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(enabled = enabled) { onCheckedChange(!candidate.selected) }
+            .heightIn(min = 48.dp)
+            .toggleable(
+                value = candidate.selected,
+                enabled = enabled,
+                role = Role.Checkbox,
+                onValueChange = onCheckedChange,
+            )
             .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AppCheckbox(
             enabled = enabled,
             checked = candidate.selected,
-            onCheckedChange = onCheckedChange,
+            onCheckedChange = null,
         )
+        Spacer(modifier = Modifier.width(8.dp))
         Column(modifier = Modifier.weight(1f)) {
-            AppText(candidate.label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            AppText(
+                candidate.label,
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
             val subtitleParts = buildList {
                 if (candidate.label != candidate.title) add(candidate.title)
                 if (candidate.durationSeconds > 0) add(FormatUtils.formatDuration(candidate.durationSeconds))
@@ -469,14 +688,21 @@ private fun CandidateRow(
             }
         }
         if (exists) {
-            AppText(
-                stringResource(R.string.w13_dl_already_exists),
-                style = MaterialTheme.typography.labelSmall,
-                color = AppContentColors.secondaryText(),
+            Spacer(modifier = Modifier.width(8.dp))
+            Box(
                 modifier = Modifier
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest, AppShapes.container(ContainerLevel.Pill))
+                    .background(
+                        MaterialTheme.colorScheme.surfaceContainerHighest,
+                        AppShapes.container(ContainerLevel.Pill),
+                    )
                     .padding(horizontal = 8.dp, vertical = 4.dp),
-            )
+            ) {
+                AppText(
+                    stringResource(R.string.w13_dl_already_exists),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = AppContentColors.secondaryText(),
+                )
+            }
         }
     }
 }

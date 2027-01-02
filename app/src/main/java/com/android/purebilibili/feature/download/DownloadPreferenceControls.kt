@@ -4,11 +4,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -28,12 +30,22 @@ import androidx.compose.ui.res.stringResource
 
 @Stable
 internal class DownloadPreferenceState(preferences: DownloadPreferences, initialQuality: Int) {
+    val initialRememberedQuality: Int? = preferences.quality.takeIf { preferences.rememberSelection }
     var selectedQuality by mutableIntStateOf(initialQuality)
     var includeDanmaku by mutableStateOf(!preferences.rememberSelection || preferences.includeDanmaku)
     var includeSubtitle by mutableStateOf(!preferences.rememberSelection || preferences.includeSubtitle)
     var rememberSelection by mutableStateOf(preferences.rememberSelection)
     var saving by mutableStateOf(false)
         private set
+
+    fun alignQualitySelection(availableQualities: List<Int>, fallbackQuality: Int) {
+        if (availableQualities.isEmpty() || selectedQuality in availableQualities) return
+        selectedQuality = resolvePreferredDownloadQuality(
+            availableQualities = availableQualities,
+            preferredQuality = initialRememberedQuality,
+            currentQuality = fallbackQuality,
+        )
+    }
 
     suspend fun confirm(context: android.content.Context, onConfirm: (Int, DownloadOptions) -> Unit) {
         if (saving) return
@@ -58,23 +70,40 @@ internal class DownloadPreferenceState(preferences: DownloadPreferences, initial
     }
 }
 
-// 等偏好读取后再创建编辑状态，避免默认值覆盖已记住的选择或用户输入。
+// 优先命中内存缓存，避免弹窗打开时因异步读取 DataStore 出现首帧闪跳；未命中时再异步读取。
 @Composable
 internal fun rememberDownloadPreferenceState(
     qualityOptions: List<Pair<Int, String>>,
     currentQuality: Int,
 ): DownloadPreferenceState? {
     val context = LocalContext.current.applicationContext
-    val state by produceState<DownloadPreferenceState?>(null, context) {
+    val qualityIds = remember(qualityOptions) { qualityOptions.map { it.first } }
+    val initialCachedState = remember(context) {
+        DownloadPreferencesStore.peekCached()?.let { preferences ->
+            DownloadPreferenceState(
+                preferences,
+                resolvePreferredDownloadQuality(
+                    qualityIds,
+                    preferences.quality.takeIf { preferences.rememberSelection },
+                    currentQuality,
+                ),
+            )
+        }
+    }
+    val state by produceState(initialCachedState, context) {
+        if (value != null) return@produceState
         val preferences = DownloadPreferencesStore.read(context)
         value = DownloadPreferenceState(
             preferences,
             resolvePreferredDownloadQuality(
-                qualityOptions.map { it.first },
+                qualityIds,
                 preferences.quality.takeIf { preferences.rememberSelection },
                 currentQuality,
             ),
         )
+    }
+    LaunchedEffect(state, qualityIds, currentQuality) {
+        state?.alignQualitySelection(qualityIds, currentQuality)
     }
     return state
 }

@@ -8,6 +8,12 @@ internal fun resolveDownloadTaskProgressPercent(task: DownloadTask): Int {
     return (resolveDownloadTaskProgress(task) * 100f).toInt()
 }
 
+/** 统一汇总任务已下载字节数，供前台通知和列表速度采样共享同一口径。 */
+internal fun resolveDownloadTaskDownloadedBytes(task: DownloadTask): Long {
+    val assetBytes = task.assets.sumOf { it.downloadedBytes.coerceAtLeast(0L) }
+    return maxOf(task.downloadedSize.coerceAtLeast(0L), assetBytes)
+}
+
 internal fun sanitizeDownloadTask(task: DownloadTask): DownloadTask {
     val sanitizedVideoProgress = sanitizeDownloadProgressValue(task.videoProgress)
     val sanitizedAudioProgress = sanitizeDownloadProgressValue(task.audioProgress)

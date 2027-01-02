@@ -36,6 +36,11 @@ class BatchDownloadSelectionPolicyTest {
     }
 
     @Test
+    fun clearBatchDownloadCandidateSelection_unselectsEveryCandidate() {
+        assertTrue(clearBatchDownloadCandidateSelection(candidates).none { it.selected })
+    }
+
+    @Test
     fun invertBatchDownloadCandidateSelection_flipsEverySelectionBit() {
         val inverted = invertBatchDownloadCandidateSelection(candidates)
 

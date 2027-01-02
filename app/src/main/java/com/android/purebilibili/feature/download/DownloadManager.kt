@@ -84,7 +84,7 @@ internal fun resolveMuxerSampleBufferSize(
  */
 object DownloadManager {
     
-    private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
+    private val json = Json { ignoreUnknownKeys = true }
     private val client by lazy {
         OkHttpClient.Builder()
             .dns(buildAppDns())
@@ -136,8 +136,14 @@ object DownloadManager {
     // 下载目录
     @Volatile
     private var downloadDir: File? = null
+    @Volatile
+    private var cachedSpeedLimitBytesPerSec: Long = 0L
     private var tasksFile: File? = null
     private var appContext: Context? = null
+
+    internal fun updateSpeedLimitKbps(kbps: Int) {
+        cachedSpeedLimitBytesPerSec = kbps.coerceAtLeast(0).toLong() * 1024L
+    }
 
     private fun safeExternalFilesRoot(context: Context): File? {
         return runCatching { context.getExternalFilesDir(null) }
@@ -159,15 +165,20 @@ object DownloadManager {
             if (!initializationReady.isCompleted) {
                 withContext(Dispatchers.IO + NonCancellable) {
                     appContext = context.applicationContext
-                    DownloadBandwidthLimiter.bytesPerSecLimitProvider = {
-                        appContext
-                            ?.let { com.android.purebilibili.core.store.SettingsManager.getDownloadSpeedLimitKbpsSync(it) }
-                            ?.takeIf { it > 0 }
-                            ?.let { it.toLong() * 1024L }
-                            ?: 0L
-                    }
+                    updateSpeedLimitKbps(
+                        com.android.purebilibili.core.store.SettingsManager
+                            .getDownloadSpeedLimitKbpsSync(context)
+                    )
+                    DownloadBandwidthLimiter.bytesPerSecLimitProvider = { cachedSpeedLimitBytesPerSec }
                     val initialPath = com.android.purebilibili.core.store.SettingsManager
                         .getDownloadPathSync(context)
+                    try {
+                        com.android.purebilibili.core.store.DownloadPreferencesStore.read(context)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        com.android.purebilibili.core.util.Logger.w("DownloadManager", "Preload download preferences failed", error)
+                    }
                     downloadDir = resolveDownloadDir(context, initialPath)
                     tasksFile = File(context.filesDir, "download_tasks.json")
                     loadTasks()
@@ -191,10 +202,20 @@ object DownloadManager {
     suspend fun observeDownloadPath(context: Context) {
         initializationReady.await()
         withContext(Dispatchers.IO) {
-            com.android.purebilibili.core.store.SettingsManager.getDownloadPath(context)
-                .collect { customPath ->
-                    downloadDir = resolveDownloadDir(context, customPath)
+            coroutineScope {
+                launch {
+                    com.android.purebilibili.core.store.SettingsManager.getDownloadPath(context)
+                        .collect { customPath ->
+                            downloadDir = resolveDownloadDir(context, customPath)
+                        }
                 }
+                launch {
+                    com.android.purebilibili.core.store.SettingsManager.getDownloadSpeedLimitKbps(context)
+                        .collect { kbps ->
+                            updateSpeedLimitKbps(kbps)
+                        }
+                }
+            }
         }
     }
 
@@ -463,6 +484,39 @@ object DownloadManager {
                 it.copy(status = DownloadStatus.QUEUED, errorMessage = null, automaticRetries = 0)
             }
             scheduleNextQueuedDownload()
+        }
+    }
+
+    /**
+     * 批量开始/恢复指定任务，合并持久化与调度以减少多次全量写盘。
+     */
+    suspend fun startTasks(taskIds: Collection<String>): Int {
+        if (taskIds.isEmpty()) return 0
+        initializationReady.await()
+        val idFilter = taskIds.toSet()
+        return withTaskControl {
+            var startedCount = 0
+            while (true) {
+                val current = _tasks.value
+                var batchCount = 0
+                val next = current.mapValues { (id, task) ->
+                    if (id in idFilter && !task.isComplete && !isDownloadTaskActive(task) && task.status != DownloadStatus.QUEUED) {
+                        batchCount++
+                        task.copy(status = DownloadStatus.QUEUED, errorMessage = null, automaticRetries = 0)
+                    } else {
+                        task
+                    }
+                }
+                if (_tasks.compareAndSet(current, next)) {
+                    startedCount = batchCount
+                    break
+                }
+            }
+            if (startedCount > 0) {
+                saveTasks()
+                scheduleNextQueuedDownload()
+            }
+            startedCount
         }
     }
 
@@ -789,23 +843,69 @@ object DownloadManager {
     }
     
     /**
+     * 批量暂停指定任务，合并持久化与调度。
+     */
+    suspend fun pauseTasks(taskIds: Collection<String>): Int {
+        if (taskIds.isEmpty()) return 0
+        initializationReady.await()
+        val context = appContext ?: return 0
+        val idFilter = taskIds.toSet()
+        return withTaskControl {
+            var pausedIds = emptyList<String>()
+            while (true) {
+                val current = _tasks.value
+                val affected = mutableListOf<String>()
+                val next = current.mapValues { (id, task) ->
+                    if (id in idFilter && (task.status == DownloadStatus.QUEUED || isDownloadTaskActive(task))) {
+                        affected += id
+                        task.copy(status = DownloadStatus.PAUSED, retryNotBeforeMs = 0L)
+                    } else {
+                        task
+                    }
+                }
+                if (_tasks.compareAndSet(current, next)) {
+                    pausedIds = affected
+                    break
+                }
+            }
+            if (pausedIds.isNotEmpty()) {
+                saveTasks()
+                pausedIds.forEach { DownloadWorker.cancel(context, it) }
+                scheduleNextQueuedDownload()
+            }
+            pausedIds.size
+        }
+    }
+
+    /**
      * 删除任务
      */
     suspend fun removeTask(taskId: String) {
+        removeTasks(listOf(taskId))
+    }
+
+    /**
+     * 批量删除指定任务及其残留文件，合并持久化与队列调度。
+     */
+    suspend fun removeTasks(taskIds: Collection<String>): Int {
+        if (taskIds.isEmpty()) return 0
         initializationReady.await()
-        val context = appContext ?: return
-        withTaskControl {
-            var removedTask: DownloadTask? = null
+        val context = appContext ?: return 0
+        val targetIds = taskIds.toSet()
+        return withTaskControl {
+            var removedTasks = emptyList<DownloadTask>()
             _tasks.update { current ->
-                removedTask = current[taskId]
-                current - taskId
+                removedTasks = targetIds.mapNotNull { current[it] }
+                if (removedTasks.isEmpty()) current else current - targetIds
             }
+            if (removedTasks.isEmpty()) return@withTaskControl 0
             saveTasks()
-            DownloadWorker.cancel(context, taskId)
-            removedTask?.let { task ->
-                cleanupRemovedTaskFiles(context, taskId, task)
+            removedTasks.forEach { task ->
+                DownloadWorker.cancel(context, task.id)
+                cleanupRemovedTaskFiles(context, task.id, task)
             }
             scheduleNextQueuedDownload()
+            removedTasks.size
         }
     }
 
@@ -841,6 +941,7 @@ object DownloadManager {
                 task = task,
                 taskDirectoryPath = getTaskDir(taskId).absolutePath
             )
+            invalidateVerifiedLocalCoverPath(task.localCoverPath)
             cleanupTargets.filePaths.forEach { path ->
                 runCatching { File(path).delete() }
             }
@@ -946,102 +1047,108 @@ object DownloadManager {
         val audioFile = getAudioFile(task.id)
         val outputFile = getOutputFile(task.id)
         val coverFile = getCoverFile(task.id)
-        
-        // 🖼️ 0. 下载封面图片（用于离线显示）
-        try {
-            updateAssetState(task.id, DownloadAssetKind.COVER) {
-                it.copy(status = DownloadAssetStatus.DOWNLOADING, errorMessage = null)
-            }
-            if (!coverFile.exists() || coverFile.length() <= 0L) {
-                downloadCoverImage(task.cover, coverFile)
-                com.android.purebilibili.core.util.Logger.d("DownloadManager", "🖼️ Cover downloaded: ${coverFile.name}")
-            }
-            updateTask(task.id) {
-                it.copy(localCoverPath = coverFile.absolutePath)
-                    .withAssetState(
-                        DownloadAssetState(
-                            kind = DownloadAssetKind.COVER,
-                            status = DownloadAssetStatus.COMPLETED,
-                            totalBytes = coverFile.length(),
-                            downloadedBytes = coverFile.length(),
-                            filePath = coverFile.absolutePath
-                        )
-                    )
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            updateAssetState(task.id, DownloadAssetKind.COVER) {
-                it.copy(status = DownloadAssetStatus.FAILED, errorMessage = e.message)
-            }
-            com.android.purebilibili.core.util.Logger.w("DownloadManager", "⚠️ Cover download failed, will use network URL", e)
-        }
+        val taskDir = getTaskDir(task.id)
 
-        var localDanmakuSegmentPaths = task.localDanmakuSegmentPaths
-        var localDanmakuMetadataPath = task.localDanmakuMetadataPath
-        try {
-            val danmakuResult = DownloadDanmakuAssetService.download(
-                task = task,
-                taskDir = getTaskDir(task.id),
-                updateState = { state ->
-                    updateTaskInMemory(task.id) { it.withAssetState(state) }
-                }
-            )
-            localDanmakuSegmentPaths = danmakuResult.segmentPaths
-            localDanmakuMetadataPath = danmakuResult.metadataPath
-            updateTask(task.id) {
-                it.copy(
-                    localDanmakuSegmentPaths = localDanmakuSegmentPaths,
-                    localDanmakuMetadataPath = localDanmakuMetadataPath
-                )
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            updateAssetState(task.id, DownloadAssetKind.DANMAKU) {
-                it.copy(status = DownloadAssetStatus.FAILED, errorMessage = e.message ?: localizedString(R.string.w13_dl_dm_download_failed, "弹幕下载失败"))
-            }
-            com.android.purebilibili.core.util.Logger.w("DownloadManager", "⚠️ Danmaku download failed, video download continues", e)
-        }
-
-
-        if (task.viewPoints == null && !task.isAudioOnly && task.bvid.isNotBlank() && task.cid > 0L) {
-            SubtitleContentRepository.playerInfo(task.bvid, task.cid).getOrNull()?.let { info ->
-                updateWorkerTask(task.id, workToken) { it.copy(viewPoints = info.viewPoints) }
-            }
-        }
-
-        if (task.localSubtitleManifestPath?.let { File(it).isFile } != true) {
+        // 封面、弹幕、章节与字幕并发拉取，避免在开始传输音视频前额外串行等待多个网络往返。
+        val coverJob = async {
             try {
-                if (task.options.includeSubtitle && !task.isAudioOnly) {
-                    updateWorkerTask(taskId, workToken) {
-                        it.withAssetState(DownloadAssetState(DownloadAssetKind.SUBTITLE, DownloadAssetStatus.DOWNLOADING))
-                    }
+                updateAssetState(task.id, DownloadAssetKind.COVER) {
+                    it.copy(status = DownloadAssetStatus.DOWNLOADING, errorMessage = null)
                 }
-                val subtitles = DownloadSubtitleAssetService.download(task, getTaskDir(task.id))
-                if (subtitles.manifestPath != null) {
-                    val installed = installLocalSubtitles(task, subtitles) {
-                        it.workToken == workToken && isDownloadTaskActive(it)
-                    }
-                    if (!installed) throw CancellationException(localizedString(R.string.w13_dl_task_stopped_fmt, "下载任务已停止：$taskId", taskId))
-                } else {
-                    updateWorkerTask(taskId, workToken) { it.withAssetState(subtitles.state) }
+                if (!coverFile.exists() || coverFile.length() <= 0L) {
+                    downloadCoverImage(task.cover, coverFile)
+                    com.android.purebilibili.core.util.Logger.d("DownloadManager", "🖼️ Cover downloaded: ${coverFile.name}")
                 }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                updateWorkerTask(taskId, workToken) {
-                    it.withAssetState(
-                        DownloadAssetState(
-                            kind = DownloadAssetKind.SUBTITLE,
-                            status = DownloadAssetStatus.FAILED,
-                            errorMessage = error.message ?: localizedString(R.string.w13_dl_sub_download_failed, "字幕下载失败"),
+                updateTask(task.id) {
+                    it.copy(localCoverPath = coverFile.absolutePath)
+                        .withAssetState(
+                            DownloadAssetState(
+                                kind = DownloadAssetKind.COVER,
+                                status = DownloadAssetStatus.COMPLETED,
+                                totalBytes = coverFile.length(),
+                                downloadedBytes = coverFile.length(),
+                                filePath = coverFile.absolutePath
+                            )
                         )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                updateAssetState(task.id, DownloadAssetKind.COVER) {
+                    it.copy(status = DownloadAssetStatus.FAILED, errorMessage = e.message)
+                }
+                com.android.purebilibili.core.util.Logger.w("DownloadManager", "⚠️ Cover download failed, will use network URL", e)
+            }
+        }
+
+        val danmakuJob = async {
+            try {
+                val danmakuResult = DownloadDanmakuAssetService.download(
+                    task = task,
+                    taskDir = taskDir,
+                    updateState = { state ->
+                        updateTaskInMemory(task.id) { it.withAssetState(state) }
+                    }
+                )
+                updateTask(task.id) {
+                    it.copy(
+                        localDanmakuSegmentPaths = danmakuResult.segmentPaths,
+                        localDanmakuMetadataPath = danmakuResult.metadataPath
                     )
                 }
-                com.android.purebilibili.core.util.Logger.w(
-                    "DownloadManager", "Subtitle download failed, video download continues", error,
-                )
+                danmakuResult.segmentPaths to danmakuResult.metadataPath
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                updateAssetState(task.id, DownloadAssetKind.DANMAKU) {
+                    it.copy(status = DownloadAssetStatus.FAILED, errorMessage = e.message ?: localizedString(R.string.w13_dl_dm_download_failed, "弹幕下载失败"))
+                }
+                com.android.purebilibili.core.util.Logger.w("DownloadManager", "⚠️ Danmaku download failed, video download continues", e)
+                task.localDanmakuSegmentPaths to task.localDanmakuMetadataPath
+            }
+        }
+
+        val viewPointsJob = async {
+            if (task.viewPoints == null && !task.isAudioOnly && task.bvid.isNotBlank() && task.cid > 0L) {
+                SubtitleContentRepository.playerInfo(task.bvid, task.cid).getOrNull()?.let { info ->
+                    updateWorkerTask(task.id, workToken) { it.copy(viewPoints = info.viewPoints) }
+                }
+            }
+        }
+
+        val subtitleJob = async {
+            if (task.localSubtitleManifestPath?.let { File(it).isFile } != true) {
+                try {
+                    if (task.options.includeSubtitle && !task.isAudioOnly) {
+                        updateWorkerTask(taskId, workToken) {
+                            it.withAssetState(DownloadAssetState(DownloadAssetKind.SUBTITLE, DownloadAssetStatus.DOWNLOADING))
+                        }
+                    }
+                    val subtitles = DownloadSubtitleAssetService.download(task, taskDir)
+                    if (subtitles.manifestPath != null) {
+                        val installed = installLocalSubtitles(task, subtitles) {
+                            it.workToken == workToken && isDownloadTaskActive(it)
+                        }
+                        if (!installed) throw CancellationException(localizedString(R.string.w13_dl_task_stopped_fmt, "下载任务已停止：$taskId", taskId))
+                    } else {
+                        updateWorkerTask(taskId, workToken) { it.withAssetState(subtitles.state) }
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    updateWorkerTask(taskId, workToken) {
+                        it.withAssetState(
+                            DownloadAssetState(
+                                kind = DownloadAssetKind.SUBTITLE,
+                                status = DownloadAssetStatus.FAILED,
+                                errorMessage = error.message ?: localizedString(R.string.w13_dl_sub_download_failed, "字幕下载失败"),
+                            )
+                        )
+                    }
+                    com.android.purebilibili.core.util.Logger.w(
+                        "DownloadManager", "Subtitle download failed, video download continues", error,
+                    )
+                }
             }
         }
 
@@ -1075,13 +1182,21 @@ object DownloadManager {
         val localAudioTrackPath = if (usesSplitAudio) splitAudioFile.absolutePath else null
         val totalOutputSize = outputFile.length() + (if (usesSplitAudio) splitAudioFile.length() else 0L)
 
+        // 导出前等待字幕与元数据就绪，确保外挂字幕随媒体一同同步导出。
+        coverJob.await()
+        val (localDanmakuSegmentPaths, localDanmakuMetadataPath) = danmakuJob.await()
+        viewPointsJob.await()
+        subtitleJob.await()
+
         currentCoroutineContext().ensureActive()
         ensureTaskCanRun(task.id, workToken)
         onStage(DownloadStage.EXPORT)
+        val exportTaskSnapshot = (_tasks.value[taskId]?.takeIf { it.workToken == workToken } ?: audioTask)
+            .copy(localAudioTrackPath = localAudioTrackPath)
         val exportedAssets = appContext?.let { context ->
             SettingsManager.getDownloadExportTreeUriSync(context)?.let { treeUri ->
                 exportToUserSelectedDirectory(
-                    context, outputFile, audioTask.copy(localAudioTrackPath = localAudioTrackPath), Uri.parse(treeUri),
+                    context, outputFile, exportTaskSnapshot, Uri.parse(treeUri),
                 )
             }
         }
@@ -1953,7 +2068,7 @@ object DownloadManager {
             val stream = context.contentResolver.openOutputStream(target.uri, "w")
                 ?: throw IOException(localizedString(R.string.w13_dl_export_open_failed, "无法打开导出文件"))
             stream.use { output ->
-                val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                val buffer = ByteArray(64 * 1024)
                 while (true) {
                     exportContext.ensureActive()
                     val read = input.read(buffer)

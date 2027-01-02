@@ -2072,4 +2072,15 @@
     <string name="animation_pager_swipe_standard">Standard</string>
     <string name="animation_pager_swipe_low">Steady (anti-mistouch)</string>
     <string name="animation_pager_swipe_disabled">Off (tap tabs only)</string>
+    <string name="w13_dl_clear_selection">Clear</string>
+    <string name="w13_dl_search_parts_empty">No matching episodes found</string>
+    <string name="w13_dl_enqueueing_progress_fmt">Adding to queue (%1$d/%2$d)…</string>
+    <string name="w13_dl_enqueue_cancelled">Batch queueing cancelled</string>
+    <string name="w13_dl_pref_danmaku_short">Danmaku</string>
+    <string name="w13_dl_pref_subtitle_short">Subtitles</string>
+    <string name="w13_dl_pref_remember_short">Remember</string>
+    <string name="sm_dl_queue_banner_active">%1$d active</string>
+    <string name="sm_dl_queue_banner_failed">%1$d failed</string>
+    <string name="sm_dl_queue_banner_paused">%1$d paused</string>
+    <string name="sm_dl_batch_delete_all_msg">Delete %1$d selected download tasks and their local files? This cannot be undone.</string>
 </resources>

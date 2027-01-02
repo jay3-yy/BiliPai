@@ -17,7 +17,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.purebilibili.core.ui.AppModalBottomSheet
-import com.android.purebilibili.core.ui.AppSurfaceTokens
 import com.android.purebilibili.core.ui.rememberAppCollectionIcon
 import com.android.purebilibili.core.ui.rememberAppDownloadIcon
 import com.android.purebilibili.core.ui.rememberAppMusicIcon
@@ -37,7 +36,6 @@ internal fun VideoDetailDownloadOverlayAdapter(
     //  [新增] 下载选项菜单 & 画质选择
     val showDownloadDialog by viewModel.showDownloadDialog.collectAsStateWithLifecycle()
     val successForDownload = uiState as? VideoPlaybackUiState.Success
-    val downloadTasks by com.android.purebilibili.feature.download.DownloadManager.tasks.collectAsStateWithLifecycle()
 
     // 本地状态控制画质选择弹窗
     var showQualitySelection by remember { mutableStateOf(false) }
@@ -53,8 +51,6 @@ internal fun VideoDetailDownloadOverlayAdapter(
         }
         AppModalBottomSheet(
             onDismissRequest = { viewModel.closeDownloadDialog() },
-            containerColor = AppSurfaceTokens.surface(),
-            tonalElevation = 8.dp
         ) {
             val context = LocalContext.current // 获取 Context
             Column(
@@ -270,9 +266,11 @@ internal fun VideoDetailDownloadOverlayAdapter(
 
     // 缓存视频 - 画质选择弹窗 (当 showQualitySelection 为 true 时显示)
     if (showQualitySelection && successForDownload != null) {
-        val sortedQualityOptions = successForDownload.qualityIds
-            .zip(successForDownload.qualityLabels)
-            .sortedByDescending { it.first }
+        val sortedQualityOptions = remember(successForDownload.qualityIds, successForDownload.qualityLabels) {
+            successForDownload.qualityIds
+                .zip(successForDownload.qualityLabels)
+                .sortedByDescending { it.first }
+        }
         val highestQuality = sortedQualityOptions.firstOrNull()?.first ?: successForDownload.currentQuality
 
         com.android.purebilibili.feature.download.DownloadQualityDialog(
@@ -289,20 +287,28 @@ internal fun VideoDetailDownloadOverlayAdapter(
     }
 
     if (showBatchDownloadDialog && successForDownload != null) {
+        val downloadTasks by com.android.purebilibili.feature.download.DownloadManager.tasks.collectAsStateWithLifecycle()
         val batchInfo = remember(
             successForDownload.info.bvid,
             successForDownload.info.cid,
             successForDownload.info.ugc_season,
             successForDownload.info.pages,
         ) { successForDownload.info }
+        val needsRemoteExpansion = remember(batchInfo) {
+            com.android.purebilibili.feature.download.hasMissingBatchDownloadPages(batchInfo)
+        }
         var loadedCandidates by remember(batchInfo) {
             mutableStateOf(com.android.purebilibili.feature.download.BatchDownloadCandidateLoadResult(
                 candidates = com.android.purebilibili.feature.download.resolveBatchDownloadCandidates(batchInfo),
             ))
         }
-        var isLoadingCandidates by remember(batchInfo) { mutableStateOf(true) }
+        var isLoadingCandidates by remember(batchInfo) { mutableStateOf(needsRemoteExpansion) }
         var retryGeneration by remember(batchInfo) { mutableIntStateOf(0) }
         LaunchedEffect(batchInfo, retryGeneration) {
+            if (!needsRemoteExpansion && retryGeneration == 0) {
+                isLoadingCandidates = false
+                return@LaunchedEffect
+            }
             isLoadingCandidates = true
             loadedCandidates = com.android.purebilibili.feature.download.loadBatchDownloadCandidates(
                 info = batchInfo,
@@ -326,9 +332,11 @@ internal fun VideoDetailDownloadOverlayAdapter(
                 .map { "${it.bvid}#${it.cid}" }
                 .toSet()
         }
-        val sortedQualityOptions = successForDownload.qualityIds
-            .zip(successForDownload.qualityLabels)
-            .sortedByDescending { it.first }
+        val sortedQualityOptions = remember(successForDownload.qualityIds, successForDownload.qualityLabels) {
+            successForDownload.qualityIds
+                .zip(successForDownload.qualityLabels)
+                .sortedByDescending { it.first }
+        }
         val highestQuality = sortedQualityOptions.firstOrNull()?.first ?: successForDownload.currentQuality
 
         com.android.purebilibili.feature.download.BatchDownloadDialog(

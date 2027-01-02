@@ -19,6 +19,9 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.EOFException
 import java.io.IOException
+import java.io.RandomAccessFile
+import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
 import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicLong
 import com.android.purebilibili.R
@@ -81,7 +84,8 @@ internal class ResumableAssetDownloader(
             }
         }
 
-        val useChunks = parallel && !partFileFor(request.outputFile).exists()
+        val partFile = partFileFor(request.outputFile)
+        val useChunks = parallel && (!partFile.exists() || hasChunkCheckpoints(partFile))
         val result = try {
             if (useChunks) downloadChunked(request, probe, checkActive, onProgress)
             else downloadSingle(request, probe, checkActive, onProgress)
@@ -233,41 +237,82 @@ internal class ResumableAssetDownloader(
             totalBytes = probe.totalBytes,
             maxChunks = request.maxParallelChunks
         )
+        // 清理旧版本遗留的非 checkpoint 分片数据文件，避免磁盘残留。
+        partFile.parentFile?.listFiles { file ->
+            file.name.startsWith("${partFile.name}.chunk") && !file.name.endsWith(CHUNK_CHECKPOINT_SUFFIX)
+        }?.forEach(::deleteResumeFile)
+
+        val validExistingPart = partFile.isFile && partFile.length() == probe.totalBytes
+        if (!validExistingPart) {
+            discardChunkCheckpoints(partFile)
+        }
         val progressBytes = AtomicLong(
-            ranges.sumOf { range ->
-                completedChunkBytes(chunkFileFor(partFile, range.index), range.sizeBytes)
+            if (validExistingPart) {
+                ranges.sumOf { range ->
+                    readChunkCheckpointBytes(chunkCheckpointFileFor(partFile, range.index), range.sizeBytes)
+                }
+            } else {
+                0L
             }
         )
-        val semaphore = Semaphore(request.maxParallelChunks)
-        ranges.map { range ->
-            async(Dispatchers.IO) {
-                semaphore.withPermit {
-                    val chunkContext = coroutineContext
-                    downloadChunk(request, partFile, range, probe, progressBytes, {
-                        chunkContext.ensureActive()
-                        ensureActive()
-                    }, onProgress)
-                }
+        RandomAccessFile(partFile, "rw").use { raf ->
+            if (raf.length() != probe.totalBytes) {
+                raf.setLength(probe.totalBytes)
             }
-        }.awaitAll()
+            if (!hasChunkCheckpoints(partFile) && ranges.isNotEmpty()) {
+                writeChunkCheckpointBytes(chunkCheckpointFileFor(partFile, ranges.first().index), 0L)
+            }
+            val channel = raf.channel
+            val semaphore = Semaphore(request.maxParallelChunks)
+            ranges.map { range ->
+                async(Dispatchers.IO) {
+                    semaphore.withPermit {
+                        val chunkContext = coroutineContext
+                        downloadChunkDirect(
+                            request = request,
+                            partFile = partFile,
+                            channel = channel,
+                            range = range,
+                            probe = probe,
+                            progressBytes = progressBytes,
+                            ensureActive = {
+                                chunkContext.ensureActive()
+                                ensureActive()
+                            },
+                            onProgress = onProgress,
+                        )
+                    }
+                }
+            }.awaitAll()
+        }
 
         ensureActive()
         ranges.forEach { range ->
-            validateChunkFile(chunkFileFor(partFile, range.index), range.sizeBytes)
-        }
-        FileOutputStream(partFile, false).use { output ->
-            ranges.forEach { range ->
-                chunkFileFor(partFile, range.index).inputStream().use { input ->
-                    val buffer = ByteArray(DEFAULT_DOWNLOAD_BUFFER_BYTES)
-                    while (true) {
-                        ensureActive()
-                        val read = input.read(buffer)
-                        if (read < 0) break
-                        output.write(buffer, 0, read)
-                    }
-                }
+            val checkpoint = chunkCheckpointFileFor(partFile, range.index)
+            val actualBytes = readChunkCheckpointBytes(checkpoint, range.sizeBytes)
+            if (!isDownloadChunkComplete(actualBytes, range.sizeBytes)) {
+                throw EOFException(
+                    localizedString(
+                        R.string.w13_dl_chunk_incomplete_fmt,
+                        "分片下载未完成: ${checkpoint.name} $actualBytes/${range.sizeBytes}",
+                        checkpoint.name,
+                        actualBytes,
+                        range.sizeBytes,
+                    )
+                )
             }
         }
+        if (partFile.length() != probe.totalBytes) {
+            throw EOFException(
+                localizedString(
+                    R.string.w13_dl_incomplete_fmt,
+                    "下载未完成：${partFile.length()}/${probe.totalBytes}",
+                    partFile.length(),
+                    probe.totalBytes,
+                )
+            )
+        }
+        discardChunkCheckpoints(partFile)
         ensureActive()
         promotePartFile(partFile, request.outputFile)
         onProgress(probe.totalBytes, probe.totalBytes)
@@ -278,9 +323,10 @@ internal class ResumableAssetDownloader(
         )
     }
 
-    private fun downloadChunk(
+    private fun downloadChunkDirect(
         request: HttpDownloadAssetRequest,
         partFile: File,
+        channel: FileChannel,
         range: DownloadChunkRange,
         probe: DownloadRangeProbe,
         progressBytes: AtomicLong,
@@ -288,20 +334,16 @@ internal class ResumableAssetDownloader(
         onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit
     ) {
         val totalBytes = probe.totalBytes
-        val chunkFile = chunkFileFor(partFile, range.index)
-        val rawExistingBytes = chunkFile.takeIf(File::exists)?.length() ?: 0L
-        val existingBytes = if (rawExistingBytes > range.sizeBytes) {
-            chunkFile.delete()
-            0L
-        } else {
-            rawExistingBytes
-        }
+        val checkpointFile = chunkCheckpointFileFor(partFile, range.index)
+        val existingBytes = readChunkCheckpointBytes(checkpointFile, range.sizeBytes)
         if (existingBytes >= range.sizeBytes) {
             onProgress(progressBytes.get(), totalBytes)
             return
         }
 
         val start = range.startBytes + existingBytes
+        var writtenInChunk = existingBytes
+        var lastPersistedBytes = existingBytes
         val source = dataSource(request)
         try {
             source.open(DataSpec.Builder().setUri(request.url).setPosition(start)
@@ -315,21 +357,60 @@ internal class ResumableAssetDownloader(
                     requestedEnd = range.endBytesInclusive,
                     expectedTotal = totalBytes,
                 )
-            ) throw DownloadRangeMismatchException(localizedString(R.string.w13_dl_chunk_mismatch_fmt, localizedString(R.string.w13_dl_chunk_mismatch_fmt, "分片响应不匹配: HTTP ${source.responseCode}", source.responseCode), source.responseCode))
-            FileOutputStream(chunkFile, existingBytes > 0L).use { output ->
-                val buffer = ByteArray(DEFAULT_DOWNLOAD_BUFFER_BYTES)
-                while (true) {
-                    ensureActive()
-                    val read = source.read(buffer, 0, buffer.size)
-                    if (read == C.RESULT_END_OF_INPUT) break
-                    output.write(buffer, 0, read)
-                    DownloadBandwidthLimiter.throttle(read, ensureActive)
-                    onProgress(progressBytes.addAndGet(read.toLong()), totalBytes)
+            ) throw DownloadRangeMismatchException(localizedString(R.string.w13_dl_chunk_mismatch_fmt, "分片响应不匹配: HTTP ${source.responseCode}", source.responseCode))
+            val buffer = ByteArray(DEFAULT_DOWNLOAD_BUFFER_BYTES)
+            while (true) {
+                ensureActive()
+                val read = source.read(buffer, 0, buffer.size)
+                if (read == C.RESULT_END_OF_INPUT) break
+                writeFullyAtOffset(channel, buffer, read, range.startBytes + writtenInChunk)
+                writtenInChunk += read.toLong()
+                if (writtenInChunk - lastPersistedBytes >= CHUNK_CHECKPOINT_INTERVAL_BYTES) {
+                    writeChunkCheckpointBytes(checkpointFile, writtenInChunk)
+                    lastPersistedBytes = writtenInChunk
+                }
+                DownloadBandwidthLimiter.throttle(read, ensureActive)
+                onProgress(progressBytes.addAndGet(read.toLong()), totalBytes)
+            }
+            if (writtenInChunk != lastPersistedBytes) {
+                writeChunkCheckpointBytes(checkpointFile, writtenInChunk)
+                lastPersistedBytes = writtenInChunk
+            }
+            if (!isDownloadChunkComplete(writtenInChunk, range.sizeBytes)) {
+                throw EOFException(
+                    localizedString(
+                        R.string.w13_dl_chunk_incomplete_fmt,
+                        "分片下载未完成: ${checkpointFile.name} $writtenInChunk/${range.sizeBytes}",
+                        checkpointFile.name,
+                        writtenInChunk,
+                        range.sizeBytes,
+                    )
+                )
+            }
+        } finally {
+            if (writtenInChunk > lastPersistedBytes) {
+                try {
+                    writeChunkCheckpointBytes(checkpointFile, writtenInChunk)
+                } catch (_: IOException) {
+                    // Best-effort checkpoint flush on error/cancellation.
                 }
             }
-            validateChunkFile(chunkFile, range.sizeBytes)
-        } finally {
             source.close()
+        }
+    }
+
+    private fun writeFullyAtOffset(
+        channel: FileChannel,
+        bytes: ByteArray,
+        length: Int,
+        startOffset: Long,
+    ) {
+        val byteBuffer = ByteBuffer.wrap(bytes, 0, length)
+        var offset = startOffset
+        while (byteBuffer.hasRemaining()) {
+            val written = channel.write(byteBuffer, offset)
+            if (written <= 0) throw IOException("Failed to write download chunk at offset $offset")
+            offset += written
         }
     }
 
@@ -352,27 +433,43 @@ internal class ResumableAssetDownloader(
 
     private fun partFileFor(outputFile: File): File = File(outputFile.parentFile, "${outputFile.name}.part")
 
-    private fun chunkFileFor(partFile: File, index: Int): File = File(partFile.parentFile, "${partFile.name}.chunk$index")
+    private fun chunkCheckpointFileFor(partFile: File, index: Int): File =
+        File(partFile.parentFile, "${partFile.name}.chunk$index$CHUNK_CHECKPOINT_SUFFIX")
 
-    private fun completedChunkBytes(chunkFile: File, expectedBytes: Long): Long {
-        val length = chunkFile.takeIf(File::exists)?.length() ?: return 0L
-        return resolveCompletedChunkBytes(length, expectedBytes)
+    private fun hasChunkCheckpoints(partFile: File): Boolean =
+        partFile.parentFile?.listFiles { file ->
+            file.name.startsWith("${partFile.name}.chunk") && file.name.endsWith(CHUNK_CHECKPOINT_SUFFIX)
+        }?.isNotEmpty() == true
+
+    private fun discardChunkCheckpoints(partFile: File) {
+        partFile.parentFile?.listFiles { file ->
+            file.name.startsWith("${partFile.name}.chunk") && file.name.endsWith(CHUNK_CHECKPOINT_SUFFIX)
+        }?.forEach(::deleteResumeFile)
     }
 
-    private fun validateChunkFile(chunkFile: File, expectedBytes: Long) {
-        val actualBytes = chunkFile.takeIf(File::exists)?.length() ?: 0L
-        if (!isDownloadChunkComplete(actualBytes, expectedBytes)) {
-            throw EOFException(localizedString(R.string.w13_dl_chunk_incomplete_fmt, localizedString(R.string.w13_dl_chunk_incomplete_fmt, "分片下载未完成: ${chunkFile.name} $actualBytes/$expectedBytes", chunkFile.name, actualBytes, expectedBytes), chunkFile.name, actualBytes, expectedBytes))
+    private fun readChunkCheckpointBytes(checkpointFile: File, expectedBytes: Long): Long {
+        if (!checkpointFile.isFile) return 0L
+        val raw = try {
+            checkpointFile.readText(Charsets.UTF_8).trim().toLongOrNull() ?: 0L
+        } catch (_: IOException) {
+            0L
         }
+        return resolveCompletedChunkBytes(raw, expectedBytes)
+    }
+
+    private fun writeChunkCheckpointBytes(checkpointFile: File, writtenBytes: Long) {
+        checkpointFile.writeText(writtenBytes.coerceAtLeast(0L).toString(), Charsets.UTF_8)
     }
 
     private fun promotePartFile(partFile: File, outputFile: File) {
         deleteResumeFile(outputFile)
-        if (!partFile.renameTo(outputFile)) throw IOException(localizedString(R.string.w13_dl_commit_file_failed_fmt, localizedString(R.string.w13_dl_commit_file_failed_fmt, "无法提交下载文件：${outputFile.name}", outputFile.name), outputFile.name))
+        if (!partFile.renameTo(outputFile)) throw IOException(localizedString(R.string.w13_dl_commit_file_failed_fmt, "无法提交下载文件：${outputFile.name}", outputFile.name))
     }
 
     private companion object {
         private const val DEFAULT_DOWNLOAD_BUFFER_BYTES = 64 * 1024
+        private const val CHUNK_CHECKPOINT_INTERVAL_BYTES = 512L * 1024L
+        private const val CHUNK_CHECKPOINT_SUFFIX = ".pos"
     }
 }
 

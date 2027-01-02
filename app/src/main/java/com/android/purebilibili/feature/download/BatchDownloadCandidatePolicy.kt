@@ -1,11 +1,13 @@
 package com.android.purebilibili.feature.download
 
+import androidx.compose.runtime.Immutable
 import com.android.purebilibili.data.model.response.BangumiDetail
 import com.android.purebilibili.data.model.response.BangumiEpisode
 import com.android.purebilibili.data.model.response.ViewInfo
 import com.android.purebilibili.R
 import com.android.purebilibili.core.util.localizedString
 
+@Immutable
 internal data class BatchDownloadCandidate(
     val id: String,
     val bvid: String,

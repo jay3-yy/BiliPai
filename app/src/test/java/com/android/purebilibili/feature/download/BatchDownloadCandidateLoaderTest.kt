@@ -70,6 +70,17 @@ class BatchDownloadCandidateLoaderTest {
     }
 
     @Test
+    fun plainMultiPartVideo_doesNotRequireRemotePageExpansion() {
+        val info = ViewInfo(
+            bvid = "BVplain",
+            cid = 1,
+            pages = listOf(Page(cid = 1), Page(cid = 2)),
+        )
+        assertEquals(false, hasMissingBatchDownloadPages(info))
+        assertEquals(true, hasMissingBatchDownloadPages(collection(UgcEpisode(bvid = "missing", cid = 2))))
+    }
+
+    @Test
     fun cancellationIsNotConvertedToPartialSuccess() = runTest {
         assertFailsWith<CancellationException> {
             loadBatchDownloadCandidates(collection(UgcEpisode(bvid = "A", cid = 1))) {
