@@ -551,6 +551,10 @@ class AiOpenImportAndProtocolTest {
         assertTrue(ollamaMatches.any { it.id == "ollama_local" })
         assertTrue(ollamaMatches.any { it.id == "ollama_lan" })
 
+        val aiApiMatches = AiProviderPresetCatalog.filter("aiapi.network", AiPresetCategory.AGGREGATOR_CLOUD)
+        assertEquals(listOf("aiapi_network"), aiApiMatches.map { it.id })
+        assertEquals("https://api.aiapi.network/v1/chat/completions", aiApiMatches.single().endpoint)
+
         val responsesMatches = AiProviderPresetCatalog.filter("responses")
         assertTrue(responsesMatches.any { it.id == "openai_responses" })
 
