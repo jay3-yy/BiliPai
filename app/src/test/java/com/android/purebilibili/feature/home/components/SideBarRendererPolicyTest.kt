@@ -232,8 +232,8 @@ class SideBarRendererPolicyTest {
     }
 
     @Test
-    fun verticalIndicatorExpandsHorizontalChromaticBandWhenPressed() {
-        // 横向底栏在 gapOnlyDispersion = false 时保持原有 null（沿用 shader 四角权重）。
+    fun verticalIndicatorUsesUnifiedQuadrantDispersionWhenGapMaskDisabled() {
+        // 横纵底栏在 gapOnlyDispersion = false 时统一返回 null（沿用 shader 四角冷暖光谱）。
         assertEquals(
             null,
             resolveHomeIndicatorChromaticEdgeBandDp(
@@ -245,26 +245,27 @@ class SideBarRendererPolicyTest {
                 gapOnlyDispersion = false,
             ),
         )
-        // 纵向侧栏按压放大时显式启用左右边缘色散带，避免 y=0 中段色散归零。
-        val verticalPressedBand = resolveHomeIndicatorChromaticEdgeBandDp(
-            restHeightDp = 44f,
-            progress = 1f,
-            gapBandDp = 3f,
-            chromaticAberration = 0.5f,
-            chromaticBandHorizontal = true,
-            gapOnlyDispersion = false,
-        )
-        assertTrue(verticalPressedBand != null && verticalPressedBand >= 9f)
-        // 纵向侧栏静止时不激活色散带。
         assertEquals(
-            0f,
+            null,
             resolveHomeIndicatorChromaticEdgeBandDp(
                 restHeightDp = 44f,
-                progress = 0f,
-                gapBandDp = 0f,
+                progress = 1f,
+                gapBandDp = 3f,
                 chromaticAberration = 0.5f,
                 chromaticBandHorizontal = true,
                 gapOnlyDispersion = false,
+            ),
+        )
+        // 显式开启 gapOnlyDispersion 时保留缝隙带宽。
+        assertEquals(
+            3f,
+            resolveHomeIndicatorChromaticEdgeBandDp(
+                restHeightDp = 44f,
+                progress = 1f,
+                gapBandDp = 3f,
+                chromaticAberration = 0.5f,
+                chromaticBandHorizontal = true,
+                gapOnlyDispersion = true,
             ),
         )
     }

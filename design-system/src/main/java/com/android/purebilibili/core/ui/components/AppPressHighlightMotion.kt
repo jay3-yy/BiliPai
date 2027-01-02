@@ -7,7 +7,7 @@ import androidx.compose.ui.geometry.Offset
 
 /** Shared bottom-dock press and drag-return motion for every interactive highlight. */
 fun appPressHighlightPressSpec(): SpringSpec<Float> = spring(
-    dampingRatio = 0.5f,
+    dampingRatio = 1f,
     stiffness = 300f,
     visibilityThreshold = 0.001f,
 )

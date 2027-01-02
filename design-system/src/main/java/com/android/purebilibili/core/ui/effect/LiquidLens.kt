@@ -369,15 +369,24 @@ $LENS_DISTANCE
     // 普通透镜保留原光谱权重；dock 指示器只在选定轴超出轨道的区域色散。
     float dispersionWeight = (centeredCoord.x * centeredCoord.y) / (halfSize.x * halfSize.y);
     if (chromaticEdgeBand >= 0.0) {
-        float edgeDistance = chromaticBandHorizontal > 0.5
-            ? halfSize.x - abs(centeredCoord.x)
-            : halfSize.y - abs(centeredCoord.y);
-        // A fixed local-pixel feather makes subpixel bands fade in from zero.
-        // Shrinking feather with the band made the outermost pixel jump straight
-        // to full dispersion for any positive band (and degenerate at zero).
-        float feather = 1.0;
-        dispersionWeight = 1.0 - smoothstep(chromaticEdgeBand - feather, chromaticEdgeBand, edgeDistance);
-        if (dispersionWeight <= 0.0) return content.eval(refractedCoord);
+        if (chromaticBandHorizontal > 0.5) {
+            // 竖向胶囊沿左右凸出圆弧色散（与横向顶/底栏旋转 90° 对称）：
+            // 用法线横向分量过滤上下壳内边缘，保留完整折射带深度，避免 3.8dp 矩形裁切把壳边漏掉。
+            float sideMask = smoothstep(0.25, 0.75, abs(grad.x));
+            if (sideMask <= 0.0 || chromaticEdgeBand <= 0.0) return content.eval(refractedCoord);
+            float verticalSign = clamp(centeredCoord.y / max(halfSize.y * 0.3, 1.0), -1.0, 1.0);
+            dispersionWeight = sideMask * (grad.x >= 0.0 ? 1.0 : -1.0) * verticalSign;
+        } else {
+            float edgeDistance = halfSize.y - abs(centeredCoord.y);
+            // A fixed local-pixel feather makes subpixel bands fade in from zero.
+            // Shrinking feather with the band made the outermost pixel jump straight
+            // to full dispersion for any positive band (and degenerate at zero).
+            float feather = 1.0;
+            float bandMask = 1.0 - smoothstep(chromaticEdgeBand - feather, chromaticEdgeBand, edgeDistance);
+            if (bandMask <= 0.0) return content.eval(refractedCoord);
+            float horizontalSign = clamp(centeredCoord.x / max(halfSize.x * 0.35, 1.0), -1.0, 1.0);
+            dispersionWeight = bandMask * (centeredCoord.y >= 0.0 ? 1.0 : -1.0) * horizontalSign;
+        }
     }
     float dispersionIntensity = chromaticAberration * dispersionWeight;
     float2 dispersedCoord = d * grad * dispersionIntensity;
@@ -448,12 +457,19 @@ $LENS_DISTANCE
     float2 refractedCoord = coord + d * grad;
     float dispersionWeight = (centeredCoord.x * centeredCoord.y) / (halfSize.x * halfSize.y);
     if (chromaticEdgeBand >= 0.0) {
-        float edgeDistance = chromaticBandHorizontal > 0.5
-            ? halfSize.x - abs(centeredCoord.x)
-            : halfSize.y - abs(centeredCoord.y);
-        float feather = 1.0;
-        dispersionWeight = 1.0 - smoothstep(chromaticEdgeBand - feather, chromaticEdgeBand, edgeDistance);
-        if (dispersionWeight <= 0.0) return content.eval(refractedCoord);
+        if (chromaticBandHorizontal > 0.5) {
+            float sideMask = smoothstep(0.25, 0.75, abs(grad.x));
+            if (sideMask <= 0.0 || chromaticEdgeBand <= 0.0) return content.eval(refractedCoord);
+            float verticalSign = clamp(centeredCoord.y / max(halfSize.y * 0.3, 1.0), -1.0, 1.0);
+            dispersionWeight = sideMask * (grad.x >= 0.0 ? 1.0 : -1.0) * verticalSign;
+        } else {
+            float edgeDistance = halfSize.y - abs(centeredCoord.y);
+            float feather = 1.0;
+            float bandMask = 1.0 - smoothstep(chromaticEdgeBand - feather, chromaticEdgeBand, edgeDistance);
+            if (bandMask <= 0.0) return content.eval(refractedCoord);
+            float horizontalSign = clamp(centeredCoord.x / max(halfSize.x * 0.35, 1.0), -1.0, 1.0);
+            dispersionWeight = bandMask * (centeredCoord.y >= 0.0 ? 1.0 : -1.0) * horizontalSign;
+        }
     }
     float2 dispersedCoord = d * grad * (chromaticAberration * dispersionWeight);
     if (length(dispersedCoord) <= 0.15) return content.eval(refractedCoord);

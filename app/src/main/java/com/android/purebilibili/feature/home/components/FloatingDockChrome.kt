@@ -62,7 +62,7 @@ import com.android.purebilibili.core.ui.blur.unifiedBlur
 import com.android.purebilibili.core.ui.blur.BlurSurfaceType
 import com.android.purebilibili.core.ui.adaptive.MotionTier
 
-private val iosIndicatorSpecular = EdgeStroke(
+internal val iosIndicatorSpecular = EdgeStroke(
     width = 1.dp,
     bevel = 2.dp,
     color = Color.White.copy(alpha = 0.12f),
@@ -401,10 +401,10 @@ internal fun homeIndicatorOpticalScale(restHeightDp: Float): Float =
     (restHeightDp / com.android.purebilibili.core.ui.BottomBarReferenceIndicatorHeightDp).coerceIn(0f, 1f)
 
 /**
- * 解析指示器色散边缘带宽度（单位 dp；`null` 表示沿用 shader 默认四角权重）：
- * - 横向 dock 在 `gapOnlyDispersion = false` 时保持原有行为（`null`）；
- * - 纵向侧栏指示器放大时主要沿左右边缘跨越壳体边界，四角 `x * y` 权重会在中段（`y = 0`）归零导致肉眼无色散，
- *   因此显式切到水平边缘带（`chromaticBandHorizontal = true`）并给出随放大/按压进度展开的最小边缘带宽。
+ * 解析指示器色散边缘带宽度（单位 dp；`null` 表示沿用 shader 默认四角光谱权重）：
+ * - `gapOnlyDispersion = true` 时仅在壳体外溢缝隙内分色；
+ * - `gapOnlyDispersion = false` 时横纵 dock 统一返回 `null`，沿用 `(x * y) / (hx * hy)`
+ *   四角冷暖光谱，避免单侧恒正 `+1.0` 边缘带把左右边染成纯蓝紫块。
  */
 internal fun resolveHomeIndicatorChromaticEdgeBandDp(
     restHeightDp: Float,
@@ -414,14 +414,15 @@ internal fun resolveHomeIndicatorChromaticEdgeBandDp(
     chromaticBandHorizontal: Boolean,
     gapOnlyDispersion: Boolean,
 ): Float? {
+    @Suppress("UNUSED_PARAMETER")
+    val ignoredRestHeight = restHeightDp
+    @Suppress("UNUSED_PARAMETER")
+    val ignoredProgress = progress
+    @Suppress("UNUSED_PARAMETER")
+    val ignoredHorizontal = chromaticBandHorizontal
     if (chromaticAberration <= 0f) return null
     if (gapOnlyDispersion) return gapBandDp.coerceAtLeast(0f)
-    if (!chromaticBandHorizontal) return null
-    val pressed = progress.coerceIn(0f, 1f)
-    if (pressed <= 0.001f) return 0f
-    val minVerticalEdgeBandDp = (restHeightDp * 0.22f * pressed).coerceAtLeast(0f)
-    return maxOf(gapBandDp.coerceAtLeast(0f), minVerticalEdgeBandDp)
-        .coerceAtMost(restHeightDp / 2f)
+    return null
 }
 
 internal fun BackdropEffectScope.homeIndicatorLens(

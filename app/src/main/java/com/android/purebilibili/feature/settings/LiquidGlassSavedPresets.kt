@@ -79,11 +79,16 @@ internal fun LiquidGlassSavedPresets(modifier: Modifier = Modifier) {
     }
 
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        ) {
             AppText(
                 text = localizedString(R.string.w16b_lg_my_presets, "我的液态玻璃预设"),
-                style = MaterialTheme.typography.titleSmall,
-                modifier = Modifier.weight(1f).padding(top = 12.dp),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+                modifier = Modifier.weight(1f),
             )
             AppTextButton(enabled = !busy, onClick = {
                 name = ""
@@ -105,18 +110,28 @@ internal fun LiquidGlassSavedPresets(modifier: Modifier = Modifier) {
             )
         }
         profiles.forEach { profile ->
-            Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            ) {
                 AppTextButton(
                     enabled = !busy,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.weight(1f),
                     onClick = {
                         runOperation {
                             service.restoreLiquidGlassProfile(profile)
                             notify(localizedString(R.string.w16b_lg_pres_restored_fmt, "已恢复：${profile.name}", profile.name))
                         }
                     },
-                ) { AppText(profile.name) }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                ) {
+                    AppText(
+                        text = profile.name,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    )
+                }
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     AppTextButton(enabled = !busy, onClick = {
                         runOperation {
                             val uri = service.shareLiquidGlassProfile(profile)

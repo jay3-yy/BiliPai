@@ -907,7 +907,6 @@ fun FloatingBottomBar(
     var selectionTapFeedbackActive by remember { mutableStateOf(false) }
     var glassTapTarget by remember(isLiquidGlassMode, tabsCount) { mutableStateOf<Int?>(null) }
     var pendingDragSelectionOrigin by remember(isLiquidGlassMode, safeTabsCount) { mutableStateOf<Int?>(null) }
-    var indicatorHighlightFromDrag by remember { mutableStateOf(false) }
     val selectionTapFeedbackJob = remember {
         object {
             var job: Job? = null
@@ -1003,7 +1002,6 @@ fun FloatingBottomBar(
                 }
                 if (isLiquidGlassMode) {
                     gestureHaptics.start(targetValue, safeTabsCount, touchSlopPx / tabWidthPx.coerceAtLeast(1f))
-                    indicatorHighlightFromDrag = true
                 }
                 selectionTapFeedbackJob.generation++
                 selectionTapFeedbackJob.job?.cancel()
@@ -1016,7 +1014,12 @@ fun FloatingBottomBar(
                 } else {
                     totalWidthPx - padding - tabWidthPx - targetValue * tabWidthPx
                 }
-                interactiveHighlight?.start(Offset(slotStart + point.x, point.y))
+                val verticalOffset = if (segmentedGeometry) {
+                    0f
+                } else {
+                    with(density) { (shellHeight - fittedIndicatorHeight).toPx() / 2f }
+                }
+                interactiveHighlight?.start(Offset(slotStart + point.x, verticalOffset + point.y))
                 onIndicatorDragStateChangedLatest.value?.invoke(true)
                 pagerFollowGate.ownedTargetIndex = null
                 pagerFollowGate.previousExternalPosition = null
@@ -1054,7 +1057,6 @@ fun FloatingBottomBar(
             onDragCancelled = {
                 interactiveHighlight?.release()
                 gestureHaptics.finish()
-                indicatorHighlightFromDrag = false
                 pendingDragSelectionOrigin = null
                 pagerFollowGate.ownedTargetIndex = null
                 pagerFollowGate.previousExternalPosition = null
@@ -1093,7 +1095,6 @@ fun FloatingBottomBar(
     }
     val selectionTapFeedback: (Int) -> Unit = { targetIndex ->
         if (isLiquidGlassMode) {
-            indicatorHighlightFromDrag = false
             glassTapTarget = targetIndex.coerceIn(0, maxTabIndex)
             pendingDragSelectionOrigin = null
             pagerFollowGate.ownedTargetIndex = null
@@ -1170,7 +1171,6 @@ fun FloatingBottomBar(
             isPagerDraggingLatest?.invoke() ?: (isScrollInProgressLatest() && !selectionTapFeedbackActive && glassTapTarget == null)
         }.collect { dragging ->
             if (dragging) {
-                indicatorHighlightFromDrag = true
                 if (glassTapTarget != null) {
                     selectionTapFeedbackJob.generation++
                     selectionTapFeedbackJob.job?.cancel()
@@ -1197,7 +1197,6 @@ fun FloatingBottomBar(
             dampedDragAnimation.cancelDrag()
             if (wasDragging) {
                 gestureHaptics.finish()
-                indicatorHighlightFromDrag = false
                 interactiveHighlight?.cancel()
                 pagerFollowGate.ownedTargetIndex = null
                 pagerFollowGate.previousExternalPosition = null
@@ -1320,6 +1319,8 @@ fun FloatingBottomBar(
             returning = followsExternalPager() || dampedDragAnimation.isReadyForRecoil,
         )
     }
+    val elasticDockMotion = rememberGlassDockMotionStyle(isLiquidGlassMode) ==
+        com.android.purebilibili.core.store.home.GlassMotionStyle.ELASTIC
     val indicatorWobble = rememberLiquidIndicatorWobble(
         enabled = isLiquidGlassMode && (!singleDragRecoil || gravityGate.active),
         // Position is in slots: search/label width changes must not recreate the shape spring.
@@ -1332,6 +1333,7 @@ fun FloatingBottomBar(
         selectionMotionActive = {
             (glassTapTarget != null && (singleDragRecoil || isScrollInProgressLatest())) || selectionTapFeedbackActive
         },
+        elastic = elasticDockMotion,
         position = rawIndicatorPositionProvider,
     )
     val recoilStretch: () -> Float = {
@@ -1348,8 +1350,22 @@ fun FloatingBottomBar(
     }
     SideEffect {
         interactiveHighlight?.drawPositionProvider = { drawSize ->
+            val leadingInset = shellContentInsetProvider(true)
+            val trailingInset = shellContentInsetProvider(false)
+            val shellWidth = totalWidthPx - leadingInset - trailingInset
+            val isNarrowedShell = (leadingInset > 0f || trailingInset > 0f) &&
+                abs(drawSize.width - shellWidth) < 1f
             if (dampedDragAnimation.isDragging || tabWidthPx <= 0f) {
-                null // The pointer owns the light during a real drag.
+                // The pointer owns the light during a real drag; still adjust for narrowed shells.
+                val visualLeftInset = if (isNarrowedShell) {
+                    if (isLtr) leadingInset else trailingInset
+                } else 0f
+                if (visualLeftInset > 0f) {
+                    val current = interactiveHighlight.currentPosition
+                    Offset(current.x - visualLeftInset, current.y)
+                } else {
+                    null
+                }
             } else {
                 // Use the exact clamped capsule geometry, including compact controls
                 // whose indicator is narrower than one slot. No coroutine mirror or
@@ -1362,11 +1378,7 @@ fun FloatingBottomBar(
                 )
                 val centerX = with(density) { horizontalPaddingLatest.value.toPx() } +
                     offset + indicatorWidthPxProvider() / 2f
-                val leadingInset = shellContentInsetProvider(true)
-                val shellWidth = totalWidthPx - leadingInset - shellContentInsetProvider(false)
-                val shellInset = if (leadingInset > 0f && abs(drawSize.width - shellWidth) < 1f) {
-                    leadingInset
-                } else 0f
+                val shellInset = if (isNarrowedShell) leadingInset else 0f
                 val localCenterX = centerX - shellInset
                 Offset(
                     x = if (isLtr) localCenterX else drawSize.width - localCenterX,
@@ -1383,13 +1395,21 @@ fun FloatingBottomBar(
     }
     val indicatorScaleXProvider: () -> Float = {
         liquidWobbleScaleX(
-            resolveFloatingDockIndicatorLayerScaleX(dampedDragAnimation.scaleX, indicatorVelocityProvider()),
+            resolveFloatingDockIndicatorLayerScaleX(
+                dampedDragAnimation.scaleX,
+                indicatorVelocityProvider(),
+                elastic = elasticDockMotion,
+            ),
             recoilStretch(),
         )
     }
     val indicatorScaleYProvider: () -> Float = {
         liquidWobbleScaleY(
-            resolveFloatingDockIndicatorLayerScaleY(dampedDragAnimation.scaleY, indicatorVelocityProvider()),
+            resolveFloatingDockIndicatorLayerScaleY(
+                dampedDragAnimation.scaleY,
+                indicatorVelocityProvider(),
+                elastic = elasticDockMotion,
+            ),
             recoilStretch(),
         )
     }
@@ -1775,7 +1795,6 @@ fun FloatingBottomBar(
                 enabled = enabled,
                 dragSelectionEnabled = dragSelectionEnabled,
                 longPressDragSelectionEnabled = longPressDragSelectionEnabled,
-                indicatorHighlightFromDrag = indicatorHighlightFromDrag,
                 indicatorWobbleEnabled = indicatorWobble.enabled,
                 pressBloomPx = pressBloomPx,
                 panelOffsetProvider = panelOffsetProvider,
@@ -2220,7 +2239,6 @@ private fun BoxScope.FloatingBottomBarIndicatorAndHitLayer(
     enabled: Boolean,
     dragSelectionEnabled: Boolean,
     longPressDragSelectionEnabled: Boolean,
-    indicatorHighlightFromDrag: Boolean,
     indicatorWobbleEnabled: Boolean,
     pressBloomPx: Float,
     panelOffsetProvider: () -> Float,
@@ -2367,7 +2385,7 @@ private fun BoxScope.FloatingBottomBarIndicatorAndHitLayer(
                         } else 1f
                     },
                     highlightProvider = {
-                        if (isLiquidGlassMode || indicatorHighlightFromDrag) pillHighlight?.value else null
+                        if (isLiquidGlassMode) pillHighlight?.value else null
                     },
                     highlightAlphaProvider = {
                         val base = indicatorOpticalProgressProvider()

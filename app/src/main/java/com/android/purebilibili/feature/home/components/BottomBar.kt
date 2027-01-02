@@ -241,14 +241,6 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import com.android.purebilibili.core.ui.toCachedImageVector
 import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.basic.NavigationBarDefaults as MiuixNavigationBarDefaults
-private val iosIndicatorSpecular = EdgeStroke(
-    width = AppSpacingTokens.Micro / 2,
-    bevel = AppSpacingTokens.Micro,
-    color = OpticalContrastPalette.Highlight.copy(alpha = 0.12f),
-    primary = EdgeLightSource(0.5f, -0.3f, -0.05f, OpticalContrastPalette.Highlight),
-    secondary = EdgeLightSource(0.5f, 0.8f, -0.5f, OpticalContrastPalette.Highlight, intensity = 0.4f),
-    peak = EdgePeak.Dual,
-)
 
 /**
  * 底部导航项枚举。图标由当前主题的导航图标策略统一解析。
@@ -5331,13 +5323,9 @@ internal fun BoxScope.BiliPaiMiuixBottomBarIndicatorLayer(
     } else null
     val latestOpticalProgress = rememberUpdatedState(opticalProgressProvider)
     val highlightActive = if (glassEnabled) {
-        if (swapMotionAxes) {
-            effectivePressProgress > 0.001f
-        } else {
-            remember {
-                derivedStateOf { latestOpticalProgress.value() > 0.001f }
-            }.value
-        }
+        remember {
+            derivedStateOf { latestOpticalProgress.value() > 0.001f }
+        }.value
     } else false
     val pillHighlight = if (glassEnabled) {
         rememberBiliPaiGravityHighlight(
@@ -5398,7 +5386,6 @@ internal fun BoxScope.BiliPaiMiuixBottomBarIndicatorLayer(
                         highlightProvider = { pillHighlight?.value },
                         highlightAlphaProvider = {
                             when {
-                                swapMotionAxes -> effectivePressProgress.coerceIn(0f, 1f)
                                 glassEnabled -> opticalProgressProvider()
                                 isDragging -> opticalProgress
                                 else -> 0f

@@ -4583,8 +4583,6 @@ private fun ProfileDynamicCard(
                 AppDropdownMenu(
                     expanded = showMoreMenu,
                     onDismissRequest = { showMoreMenu = false },
-                    modifier = if (com.android.purebilibili.core.ui.components.appGlassMenuAvailable()) Modifier
-                else Modifier.background(MaterialTheme.colorScheme.surfaceContainer)
                 ) {
                     AppDropdownMenuItem(
                         text = { AppText(stringResource(R.string.profile_copy_link)) },

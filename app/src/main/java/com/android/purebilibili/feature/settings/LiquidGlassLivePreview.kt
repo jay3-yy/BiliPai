@@ -11,25 +11,33 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.width
+import com.android.purebilibili.core.ui.components.AppLazyColumn as LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import com.android.purebilibili.core.ui.components.AppHorizontalPager as HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -37,6 +45,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import com.android.purebilibili.core.store.home.GlassPopupPalette
 import com.android.purebilibili.core.store.home.GlassMotionStyle
 import com.android.purebilibili.core.store.home.LiquidGlassSettingsStore
+import com.android.purebilibili.core.ui.components.AppFilterChip
+import com.android.purebilibili.core.ui.components.AppPreferenceDivider
+import com.android.purebilibili.core.ui.components.AppPreferenceGroup
+import com.android.purebilibili.core.ui.components.AppPreferenceGroupSegment
+import com.android.purebilibili.core.ui.components.AppPreferenceSectionTitle
 import com.android.purebilibili.core.ui.components.AppSingleChoicePreference
 import com.android.purebilibili.core.ui.components.AppChoiceOption
 import kotlinx.coroutines.launch
@@ -52,6 +65,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -59,12 +73,14 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onVisibilityChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.android.purebilibili.R
 import com.android.purebilibili.core.store.LiquidGlassAdvancedPreset
@@ -96,7 +112,6 @@ import top.yukonga.miuix.kmp.blur.ProgressiveBlur
 import com.android.purebilibili.core.util.localizedString
 import androidx.compose.ui.res.stringResource
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun LiquidGlassAdjustmentPanel(
     persistedProgress: Float,
@@ -117,6 +132,10 @@ internal fun LiquidGlassAdjustmentPanel(
     advancedSettingSearchToken: Long?,
     modifier: Modifier = Modifier,
     alwaysShowAdvanced: Boolean = false,
+    listState: LazyListState = rememberLazyListState(),
+    topContentPadding: Dp = 0.dp,
+    bottomContentPadding: Dp = 0.dp,
+    behaviorPreferencesContent: (@Composable () -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val paletteFlow = remember(context) { LiquidGlassSettingsStore.observePopupPalette(context) }
@@ -141,7 +160,6 @@ internal fun LiquidGlassAdjustmentPanel(
     val previewArtworkPagerState = rememberPagerState(
         pageCount = { LiquidGlassPreviewArtwork.entries.size },
     )
-    var presetMenuExpanded by rememberSaveable { mutableStateOf(false) }
     var advancedSettingsExpanded by rememberSaveable { mutableStateOf(advancedSettingSearchToken != null) }
     LaunchedEffect(advancedSettingSearchToken) {
         if (advancedSettingSearchToken != null) advancedSettingsExpanded = true
@@ -156,27 +174,357 @@ internal fun LiquidGlassAdjustmentPanel(
     }
     val percentage = (previewProgress * 100f).roundToInt()
 
+    val controlsContent: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {
+        item(key = ANIMATION_GLASS_PREVIEW, contentType = "glass_core_tuning") {
+            AppPreferenceSectionTitle(localizedString(R.string.w16b_lg_live_tuning, "实时预览与调节"))
+            AppPreferenceGroup(segment = AppPreferenceGroupSegment.FIRST) {
+                LiquidGlassCoreTuningCard(
+                    previewProgress = previewProgress,
+                    modeLabel = modeLabel,
+                    percentage = percentage,
+                    advancedSettings = advancedSettings,
+                    presetSliderValue = presetSliderValue,
+                    alwaysShowAdvanced = alwaysShowAdvanced,
+                    advancedSettingsExpanded = advancedSettingsExpanded,
+                    onProgressChange = { previewProgress = it.coerceIn(0f, 1f) },
+                    onProgressFinished = { onProgressCommitted(previewProgress) },
+                    onPresetSelected = { preset ->
+                        advancedSettings = resolveLiquidGlassAdvancedPreset(preset).copy(
+                            fullEdgeDragDispersion = advancedSettings.fullEdgeDragDispersion,
+                        )
+                        presetSliderValue = liquidGlassPresetSliderValue(advancedSettings)
+                        if (preset == LiquidGlassAdvancedPreset.CLASSIC_FROSTED) {
+                            previewProgress = com.android.purebilibili.core.store.CLASSIC_FROSTED_GLASS_PROGRESS
+                        }
+                        onPresetCommitted(preset)
+                    },
+                    onPresetSliderChange = { value ->
+                        presetSliderValue = value.coerceIn(0f, 1f)
+                        advancedSettings = resolveLiquidGlassPresetSliderSettings(value).copy(
+                            fullEdgeDragDispersion = advancedSettings.fullEdgeDragDispersion,
+                        )
+                    },
+                    onPresetSliderFinished = { onAdvancedSettingsCommitted(advancedSettings) },
+                    onToggleAdvancedExpanded = { advancedSettingsExpanded = !advancedSettingsExpanded },
+                    onAdvancedSettingsChange = { updated ->
+                        advancedSettings = updated
+                        presetSliderValue = liquidGlassPresetSliderValue(updated)
+                    },
+                    onAdvancedSettingsFinished = { onAdvancedSettingsCommitted(advancedSettings) },
+                )
+            }
+        }
+        item(key = "animation_glass", contentType = "glass_appearance_motion") {
+            AppPreferenceSectionTitle(localizedString(R.string.w16b_lg_icon_text_clr, "外观与动效"))
+            AppPreferenceGroup {
+                LiquidGlassAppearanceAndMotionCard(
+                    readabilityMode = readabilityMode,
+                    dockMotionStyle = dockMotionStyle,
+                    popupMotionStyle = popupMotionStyle,
+                    popupPalette = popupPalette,
+                    onReadabilityModeChanged = { mode ->
+                        readabilityMode = mode
+                        onReadabilityModeChanged(mode)
+                    },
+                    onDockMotionStyleChanged = { style ->
+                        paletteScope.launch { LiquidGlassSettingsStore.setDockMotionStyle(context, style) }
+                    },
+                    onPopupMotionStyleChanged = { style ->
+                        paletteScope.launch { LiquidGlassSettingsStore.setPopupMotionStyle(context, style) }
+                    },
+                    onPopupPaletteChanged = { palette ->
+                        paletteScope.launch { LiquidGlassSettingsStore.setPopupPalette(context, palette) }
+                    },
+                    behaviorPreferencesContent = behaviorPreferencesContent,
+                )
+            }
+        }
+        item(key = "animation_glass_presets", contentType = "glass_presets_share") {
+            AppPreferenceSectionTitle(localizedString(R.string.w16b_lg_my_presets, "我的液态玻璃预设"))
+            AppPreferenceGroup(segment = AppPreferenceGroupSegment.LAST) {
+                LiquidGlassPresetsAndShareCard(
+                    isImportingSettings = isImportingSettings,
+                    onImportSettings = onImportSettings,
+                    onShareSettings = onShareSettings,
+                )
+            }
+        }
+    }
+
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val useSideBySide = maxWidth >= 720.dp
+        val useStickyTopStage = !useSideBySide && maxHeight >= 540.dp
+
+        when {
+            useSideBySide -> {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(top = topContentPadding),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .weight(0.44f)
+                            .fillMaxHeight()
+                            .background(MaterialTheme.colorScheme.background)
+                            .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = bottomContentPadding + 16.dp),
+                        contentAlignment = Alignment.TopCenter,
+                    ) {
+                        LiquidGlassPreviewStage(
+                            progress = previewProgress,
+                            modeLabel = modeLabel,
+                            percentage = percentage,
+                            previewImageUri = previewImageUri,
+                            previewArtworkPagerState = previewArtworkPagerState,
+                            advancedSettings = advancedSettings,
+                            readabilityMode = readabilityMode,
+                            bottomBarItems = bottomBarItems,
+                            bottomBarSearchEnabled = bottomBarSearchEnabled,
+                            previewHeight = 300.dp,
+                            onPickPreviewImage = onPickPreviewImage,
+                            onResetPreviewImage = { onPreviewImageChanged(null) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier
+                            .weight(0.56f)
+                            .fillMaxHeight()
+                            .clipToBounds(),
+                        contentPadding = PaddingValues(top = 4.dp, bottom = bottomContentPadding + 16.dp),
+                        content = controlsContent,
+                    )
+                }
+            }
+            useStickyTopStage -> {
+                // 顶部固定预览舞台：拖动任何滑块或切换预设时实时预览始终可见，
+                // 同时纯色背板 + 下方 clipToBounds 彻底杜绝滚动内容串进顶栏。
+                Column(modifier = Modifier.fillMaxSize()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.background)
+                            .padding(top = topContentPadding + 4.dp, start = 16.dp, end = 16.dp, bottom = 8.dp),
+                    ) {
+                        LiquidGlassPreviewStage(
+                            progress = previewProgress,
+                            modeLabel = modeLabel,
+                            percentage = percentage,
+                            previewImageUri = previewImageUri,
+                            previewArtworkPagerState = previewArtworkPagerState,
+                            advancedSettings = advancedSettings,
+                            readabilityMode = readabilityMode,
+                            bottomBarItems = bottomBarItems,
+                            bottomBarSearchEnabled = bottomBarSearchEnabled,
+                            previewHeight = 224.dp,
+                            onPickPreviewImage = onPickPreviewImage,
+                            onResetPreviewImage = { onPreviewImageChanged(null) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                    )
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .clipToBounds(),
+                        contentPadding = PaddingValues(top = 4.dp, bottom = bottomContentPadding + 16.dp),
+                        content = controlsContent,
+                    )
+                }
+            }
+            else -> {
+                // 矮分屏或横屏手机：退回整体可滚动，但仍将预览舞台与核心质感滑块紧挨排在最上方。
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        top = topContentPadding + 4.dp,
+                        bottom = bottomContentPadding + 16.dp,
+                    ),
+                ) {
+                    item(key = "animation_glass_preview_stage", contentType = "glass_preview_stage") {
+                        LiquidGlassPreviewStage(
+                            progress = previewProgress,
+                            modeLabel = modeLabel,
+                            percentage = percentage,
+                            previewImageUri = previewImageUri,
+                            previewArtworkPagerState = previewArtworkPagerState,
+                            advancedSettings = advancedSettings,
+                            readabilityMode = readabilityMode,
+                            bottomBarItems = bottomBarItems,
+                            bottomBarSearchEnabled = bottomBarSearchEnabled,
+                            previewHeight = 216.dp,
+                            onPickPreviewImage = onPickPreviewImage,
+                            onResetPreviewImage = { onPreviewImageChanged(null) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 4.dp),
+                        )
+                    }
+                    controlsContent()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LiquidGlassPreviewStage(
+    progress: Float,
+    modeLabel: String,
+    percentage: Int,
+    previewImageUri: String?,
+    previewArtworkPagerState: PagerState,
+    advancedSettings: LiquidGlassAdvancedSettings,
+    readabilityMode: LiquidGlassReadabilityMode,
+    bottomBarItems: List<BottomNavItem>,
+    bottomBarSearchEnabled: Boolean,
+    previewHeight: Dp,
+    onPickPreviewImage: () -> Unit,
+    onResetPreviewImage: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Column(
-        modifier = modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        LiquidGlassHomeSample(
+            progress = progress,
+            previewImageUri = previewImageUri,
+            previewArtworkPagerState = previewArtworkPagerState,
+            advancedSettings = advancedSettings,
+            readabilityMode = readabilityMode,
+            bottomBarItems = bottomBarItems,
+            bottomBarSearchEnabled = bottomBarSearchEnabled,
+            previewHeight = previewHeight,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        // 背景切换指示与相册选图直接贴合预览画布，不再被其他设置项隔开。
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            if (previewImageUri == null) {
+                val selectedArtwork = LiquidGlassPreviewArtwork.entries[
+                    previewArtworkPagerState.currentPage.coerceIn(
+                        0,
+                        LiquidGlassPreviewArtwork.entries.lastIndex,
+                    )
+                ]
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    LiquidGlassPreviewArtwork.entries.forEachIndexed { index, _ ->
+                        val selected = index == previewArtworkPagerState.currentPage
+                        Box(
+                            modifier = Modifier
+                                .width(if (selected) 16.dp else 6.dp)
+                                .height(6.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (selected) {
+                                        AppContentColors.accent()
+                                    } else {
+                                        AppContentColors.secondaryText().copy(alpha = 0.32f)
+                                    }
+                                )
+                        )
+                        if (index != LiquidGlassPreviewArtwork.entries.lastIndex) {
+                            Spacer(modifier = Modifier.width(5.dp))
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    AppText(
+                        text = stringResource(R.string.w16b_lg_art_swipe_fmt, selectedArtwork.label),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = AppContentColors.secondaryText(),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            } else {
                 AppText(
-                    text = localizedString(R.string.w16b_lg_live_tuning, "实时预览与调节"),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                )
-                AppText(
-                    text = localizedString(R.string.w16b_lg_live_tuning_sub, "先选择一个预设，再按需要微调；修改会自动保存并应用到首页"),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = AppContentColors.secondaryText(),
+                    text = "$modeLabel · $percentage%",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = AppContentColors.link(),
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.weight(1f),
                 )
             }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AppTextButton(onClick = onPickPreviewImage) {
+                    Icon(rememberSettingsVector(R.drawable.ph_images_24, R.drawable.ms_photo_library_24), contentDescription = null)
+                    Spacer(modifier = Modifier.width(4.dp))
+                    AppText(
+                        text = if (previewImageUri == null) {
+                            localizedString(R.string.w16b_lg_pick_photo, "选择相册图片")
+                        } else {
+                            localizedString(R.string.w11_change_image, "更换图片")
+                        },
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+                if (previewImageUri != null) {
+                    AppTextButton(onClick = onResetPreviewImage) {
+                        Icon(rememberSettingsVector(R.drawable.ph_arrow_u_down_left_24, R.drawable.ms_restore_24), contentDescription = null)
+                        Spacer(modifier = Modifier.width(4.dp))
+                        AppText(
+                            text = stringResource(R.string.w9v_reset_default),
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LiquidGlassCoreTuningCard(
+    previewProgress: Float,
+    modeLabel: String,
+    percentage: Int,
+    advancedSettings: LiquidGlassAdvancedSettings,
+    presetSliderValue: Float,
+    alwaysShowAdvanced: Boolean,
+    advancedSettingsExpanded: Boolean,
+    onProgressChange: (Float) -> Unit,
+    onProgressFinished: () -> Unit,
+    onPresetSelected: (LiquidGlassAdvancedPreset) -> Unit,
+    onPresetSliderChange: (Float) -> Unit,
+    onPresetSliderFinished: () -> Unit,
+    onToggleAdvancedExpanded: () -> Unit,
+    onAdvancedSettingsChange: (LiquidGlassAdvancedSettings) -> Unit,
+    onAdvancedSettingsFinished: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        // 1. 质感主滑块（通透 <-> 磨砂）：紧贴预览舞台下方，一伸手即可实时微调。
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AppText(
+                text = localizedString(R.string.w16b_lg_texture_title, "液态玻璃质感"),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+            )
             AppText(
                 text = "$modeLabel · $percentage%",
                 style = MaterialTheme.typography.labelMedium,
@@ -185,159 +533,38 @@ internal fun LiquidGlassAdjustmentPanel(
                 softWrap = false,
             )
         }
-
-        LiquidGlassHomeSample(
-            progress = previewProgress,
-            previewImageUri = previewImageUri,
-            previewArtworkPagerState = previewArtworkPagerState,
-            advancedSettings = advancedSettings,
-            readabilityMode = readabilityMode,
-            bottomBarItems = bottomBarItems,
-            bottomBarSearchEnabled = bottomBarSearchEnabled,
-            modifier = Modifier.fillMaxWidth(),
-        )
-
-        AppText(
-            text = localizedString(R.string.w16b_lg_icon_text_clr, "图标与文字颜色"),
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Medium,
-        )
-        AppSegmentedControl(
-            options = remember {
-                listOf(
-                    com.android.purebilibili.core.ui.components.AppSegmentOption(
-                        LiquidGlassReadabilityMode.STABLE,
-                        localizedString(R.string.w16b_lg_fixed_theme_clr, "固定主题色"),
-                    ),
-                    com.android.purebilibili.core.ui.components.AppSegmentOption(
-                        LiquidGlassReadabilityMode.ADAPTIVE,
-                        localizedString(R.string.w16b_lg_adapt_bg_clr, "随背景调整"),
-                    ),
-                )
-            },
-            selectedValue = readabilityMode,
-            onSelectionChange = { mode ->
-                readabilityMode = mode
-                onReadabilityModeChanged(mode)
-            },
-            modifier = Modifier.fillMaxWidth(),
-        )
-        AppText(
-            text = if (readabilityMode == LiquidGlassReadabilityMode.STABLE) {
-                stringResource(R.string.w16b_lg_clr_theme_hint)
-            } else {
-                stringResource(R.string.w16b_lg_clr_adapt_hint)
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = AppContentColors.secondaryText(),
-        )
-
-        SettingsItemAnchor("glass.dock_motion_style") {
-            AppSingleChoicePreference(
-                title = settingItemTitle("glass.dock_motion_style"),
-                subtitle = stringResource(R.string.w16b_lg_dock_motion_sub),
-                selectedValue = dockMotionStyle,
-                options = remember { GlassMotionStyle.entries.map { AppChoiceOption(it, it.label) } },
-                onValueChange = { style ->
-                    paletteScope.launch { LiquidGlassSettingsStore.setDockMotionStyle(context, style) }
-                },
-            )
-        }
-
-        SettingsItemAnchor("glass.popup_motion_style") {
-            AppSingleChoicePreference(
-                title = settingItemTitle("glass.popup_motion_style"),
-                subtitle = stringResource(R.string.w16b_lg_popup_motion_sub),
-                selectedValue = popupMotionStyle,
-                options = remember { GlassMotionStyle.entries.map { AppChoiceOption(it, it.label) } },
-                onValueChange = { style ->
-                    paletteScope.launch { LiquidGlassSettingsStore.setPopupMotionStyle(context, style) }
-                },
-            )
-        }
-
-        SettingsItemAnchor("glass.popup_palette") {
-            AppSingleChoicePreference(
-                title = settingItemTitle("glass.popup_palette"),
-                subtitle = stringResource(R.string.w16b_lg_popup_palette_sub),
-                selectedValue = popupPalette,
-                options = remember { GlassPopupPalette.entries.map { AppChoiceOption(it, it.label) } },
-                onValueChange = { palette ->
-                    paletteScope.launch { LiquidGlassSettingsStore.setPopupPalette(context, palette) }
-                },
-            )
-        }
-
-        if (previewImageUri == null) {
-            val selectedArtwork = LiquidGlassPreviewArtwork.entries[
-                previewArtworkPagerState.currentPage.coerceIn(
-                    0,
-                    LiquidGlassPreviewArtwork.entries.lastIndex,
-                )
-            ]
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                LiquidGlassPreviewArtwork.entries.forEachIndexed { index, _ ->
-                    val selected = index == previewArtworkPagerState.currentPage
-                    Box(
-                        modifier = Modifier
-                            .width(if (selected) 18.dp else 6.dp)
-                            .height(6.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (selected) {
-                                    AppContentColors.accent()
-                                } else {
-                                    AppContentColors.secondaryText().copy(alpha = 0.32f)
-                                }
-                            )
-                    )
-                    if (index != LiquidGlassPreviewArtwork.entries.lastIndex) {
-                        Spacer(modifier = Modifier.width(6.dp))
-                    }
-                }
-                Spacer(modifier = Modifier.width(10.dp))
-                AppText(
-                    text = stringResource(R.string.w16b_lg_art_swipe_fmt, selectedArtwork.label),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = AppContentColors.secondaryText(),
-                )
-            }
-        }
-
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            AppTextButton(onClick = onPickPreviewImage) {
-                Icon(rememberSettingsVector(R.drawable.ph_images_24, R.drawable.ms_photo_library_24), contentDescription = null)
-                Spacer(modifier = Modifier.width(6.dp))
-                AppText(if (previewImageUri == null) localizedString(R.string.w16b_lg_pick_photo, "选择相册图片") else localizedString(R.string.w11_change_image, "更换图片"))
-            }
-            if (previewImageUri != null) {
-                AppTextButton(onClick = { onPreviewImageChanged(null) }) {
-                    Icon(rememberSettingsVector(R.drawable.ph_arrow_u_down_left_24, R.drawable.ms_restore_24), contentDescription = null)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    AppText(stringResource(R.string.w9v_reset_default))
-                }
-            }
+            AppText(
+                text = localizedString(R.string.w16a_glass_clear, "通透"),
+                style = MaterialTheme.typography.labelSmall,
+                color = AppContentColors.secondaryText(),
+            )
+            AppSlider(
+                value = previewProgress,
+                onValueChange = onProgressChange,
+                onValueChangeFinished = onProgressFinished,
+                valueRange = 0f..1f,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 8.dp)
+                    .semantics {
+                        contentDescription = localizedString(R.string.w16b_lg_texture_title, "液态玻璃质感")
+                        stateDescription = "$modeLabel，$percentage%"
+                    },
+            )
+            AppText(
+                text = localizedString(R.string.w16a_glass_frosted, "磨砂"),
+                style = MaterialTheme.typography.labelSmall,
+                color = AppContentColors.secondaryText(),
+            )
         }
-        AppText(
-            text = if (previewImageUri == null) {
-                stringResource(R.string.w16b_lg_prev_gest_hint)
-            } else {
-                stringResource(R.string.w16b_lg_prev_privacy_hint)
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = AppContentColors.secondaryText(),
-        )
 
-        LiquidGlassSavedPresets(modifier = Modifier.fillMaxWidth())
+        AppPreferenceDivider()
 
+        // 2. 效果预设：直观一键芯片切换，非经典磨砂保留连续过渡滑块。
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -345,41 +572,39 @@ internal fun LiquidGlassAdjustmentPanel(
         ) {
             AppText(
                 text = localizedString(R.string.w16b_lg_effect_presets, "效果预设"),
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
             )
-            // 锚点玻璃弹窗：触发按钮录制进来源图层，弹窗右缘对齐并向上覆盖按钮；
-            // 弹窗玻璃关闭或无同窗宿主时 AppDropdownMenu 自动回退原生路径。
-            com.android.purebilibili.core.ui.components.AppGlassMenuAnchor(
-                onOpen = { presetMenuExpanded = true },
-            ) {
-                AppTextButton(onClick = { presetMenuExpanded = true }) {
-                    AppText(if (advancedSettings.preset == LiquidGlassAdvancedPreset.CUSTOM) {
-                        stringResource(R.string.w16b_lg_custom_pct_drop_fmt, (presetSliderValue * 100f).roundToInt())
-                    } else "${advancedSettings.preset.label} ▾")
-                }
-                com.android.purebilibili.core.ui.components.AppDropdownMenu(
-                    expanded = presetMenuExpanded,
-                    onDismissRequest = { presetMenuExpanded = false },
-                ) {
-                    LiquidGlassAdvancedPreset.entries.filter { it != LiquidGlassAdvancedPreset.CUSTOM }.forEach { preset ->
-                        com.android.purebilibili.core.ui.components.AppDropdownMenuItem(
-                            text = { AppText(preset.label) },
-                            onClick = {
-                                advancedSettings = resolveLiquidGlassAdvancedPreset(preset).copy(
-                                    fullEdgeDragDispersion = advancedSettings.fullEdgeDragDispersion,
-                                )
-                                presetSliderValue = liquidGlassPresetSliderValue(advancedSettings)
-                                if (preset == LiquidGlassAdvancedPreset.CLASSIC_FROSTED) {
-                                    previewProgress = com.android.purebilibili.core.store.CLASSIC_FROSTED_GLASS_PROGRESS
-                                }
-                                presetMenuExpanded = false
-                                onPresetCommitted(preset)
-                            },
-                        )
-                    }
-                }
+            if (advancedSettings.preset == LiquidGlassAdvancedPreset.CUSTOM) {
+                AppText(
+                    text = stringResource(R.string.w16b_lg_custom_pct_fmt, (presetSliderValue * 100f).roundToInt()),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = AppContentColors.link(),
+                    maxLines = 1,
+                    softWrap = false,
+                )
             }
+        }
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            LiquidGlassAdvancedPreset.entries
+                .filter { it != LiquidGlassAdvancedPreset.CUSTOM }
+                .forEach { preset ->
+                    AppFilterChip(
+                        selected = advancedSettings.preset == preset,
+                        onClick = { onPresetSelected(preset) },
+                        label = {
+                            AppText(
+                                text = preset.label,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        },
+                    )
+                }
         }
 
         // 经典磨砂是独立配方，不伪装成清晰到棱镜插值轴上的某个百分比。
@@ -392,15 +617,8 @@ internal fun LiquidGlassAdjustmentPanel(
             }
             AppSlider(
                 value = presetSliderValue,
-                onValueChange = { value ->
-                    presetSliderValue = value.coerceIn(0f, 1f)
-                    advancedSettings = resolveLiquidGlassPresetSliderSettings(value).copy(
-                        fullEdgeDragDispersion = advancedSettings.fullEdgeDragDispersion,
-                    )
-                },
-                onValueChangeFinished = {
-                    onAdvancedSettingsCommitted(advancedSettings)
-                },
+                onValueChange = onPresetSliderChange,
+                onValueChangeFinished = onPresetSliderFinished,
                 valueRange = 0f..1f,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -441,12 +659,299 @@ internal fun LiquidGlassAdjustmentPanel(
             style = MaterialTheme.typography.bodySmall,
             color = AppContentColors.secondaryText(),
         )
+
+        // 3. 高级参数折叠入口
+        if (!alwaysShowAdvanced) {
+            AppPreferenceDivider()
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(role = Role.Button, onClick = onToggleAdvancedExpanded)
+                    .padding(vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        rememberSettingsVector(R.drawable.ph_sliders_24, R.drawable.ms_tune_24),
+                        contentDescription = null,
+                        tint = AppContentColors.accent(),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    AppText(
+                        text = if (advancedSettingsExpanded) {
+                            stringResource(R.string.w16b_lg_collapse_adv)
+                        } else {
+                            stringResource(R.string.w16b_lg_expand_adv)
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = AppContentColors.accent(),
+                    )
+                }
+            }
+        }
+        AnimatedVisibility(
+            visible = alwaysShowAdvanced || advancedSettingsExpanded,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut(),
+        ) {
+            LiquidGlassAdvancedSlidersSection(
+                advancedSettings = advancedSettings,
+                onAdvancedSettingsChange = onAdvancedSettingsChange,
+                onAdvancedSettingsFinished = onAdvancedSettingsFinished,
+            )
+        }
+    }
+}
+
+@Composable
+private fun LiquidGlassAdvancedSlidersSection(
+    advancedSettings: LiquidGlassAdvancedSettings,
+    onAdvancedSettingsChange: (LiquidGlassAdvancedSettings) -> Unit,
+    onAdvancedSettingsFinished: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LiquidGlassAdvancedSlider(
+            settingId = "glass.progressive_blur_radius",
+            title = settingItemTitle("glass.progressive_blur_radius"),
+            description = stringResource(R.string.w16b_lg_top_blur_hint),
+            value = advancedSettings.progressiveBlurRadius,
+            valueText = if (advancedSettings.progressiveBlurRadius <= 0.001f) {
+                stringResource(R.string.w15_off)
+            } else {
+                "${(advancedSettings.progressiveBlurRadius * 100f).roundToInt()}%"
+            },
+            onValueChange = { value ->
+                onAdvancedSettingsChange(
+                    advancedSettings.copy(
+                        preset = LiquidGlassAdvancedPreset.CUSTOM,
+                        progressiveBlurRadius = value,
+                    )
+                )
+            },
+            onValueChangeFinished = onAdvancedSettingsFinished,
+        )
+        LiquidGlassAdvancedSlider(
+            settingId = "glass.progressive_blur_extent",
+            title = settingItemTitle("glass.progressive_blur_extent"),
+            description = stringResource(R.string.w16b_lg_top_cov_hint),
+            value = advancedSettings.progressiveBlurExtent,
+            onValueChange = { value ->
+                onAdvancedSettingsChange(
+                    advancedSettings.copy(
+                        preset = LiquidGlassAdvancedPreset.CUSTOM,
+                        progressiveBlurExtent = value,
+                    )
+                )
+            },
+            onValueChangeFinished = onAdvancedSettingsFinished,
+        )
+        LiquidGlassAdvancedSlider(
+            settingId = "glass.progressive_blur_curve",
+            title = settingItemTitle("glass.progressive_blur_curve"),
+            description = stringResource(R.string.w16b_lg_trans_hint),
+            value = advancedSettings.progressiveBlurCurve,
+            onValueChange = { value ->
+                onAdvancedSettingsChange(
+                    advancedSettings.copy(
+                        preset = LiquidGlassAdvancedPreset.CUSTOM,
+                        progressiveBlurCurve = value,
+                    )
+                )
+            },
+            onValueChangeFinished = onAdvancedSettingsFinished,
+        )
+        LiquidGlassAdvancedSlider(
+            settingId = "glass.content_readability",
+            title = settingItemTitle("glass.content_readability"),
+            description = stringResource(R.string.w16b_lg_contrast_hint),
+            value = advancedSettings.contentReadability,
+            onValueChange = { value ->
+                onAdvancedSettingsChange(
+                    advancedSettings.copy(
+                        preset = LiquidGlassAdvancedPreset.CUSTOM,
+                        contentReadability = value,
+                    )
+                )
+            },
+            onValueChangeFinished = onAdvancedSettingsFinished,
+        )
+        LiquidGlassAdvancedSlider(
+            settingId = "glass.chromatic_aberration",
+            title = settingItemTitle("glass.chromatic_aberration"),
+            description = stringResource(R.string.w16b_lg_edge_hint),
+            value = advancedSettings.chromaticAberration,
+            onValueChange = { value ->
+                onAdvancedSettingsChange(
+                    advancedSettings.copy(
+                        preset = LiquidGlassAdvancedPreset.CUSTOM,
+                        chromaticAberration = value,
+                    )
+                )
+            },
+            onValueChangeFinished = onAdvancedSettingsFinished,
+        )
+        LiquidGlassAdvancedToggle(
+            settingId = "glass.full_edge_drag_dispersion",
+            title = settingItemTitle("glass.full_edge_drag_dispersion"),
+            description = stringResource(R.string.w16b_lg_full_edge_drag_dispersion_hint),
+            checked = advancedSettings.fullEdgeDragDispersion,
+            onCheckedChange = { enabled ->
+                onAdvancedSettingsChange(
+                    advancedSettings.copy(fullEdgeDragDispersion = enabled)
+                )
+                onAdvancedSettingsFinished()
+            },
+        )
+        LiquidGlassAdvancedSlider(
+            settingId = "glass.content_distortion",
+            title = settingItemTitle("glass.content_distortion"),
+            description = stringResource(R.string.w16b_lg_deform_hint),
+            value = advancedSettings.contentDistortion,
+            valueText = if (advancedSettings.contentDistortion <= 0.001f) {
+                stringResource(R.string.w15_off)
+            } else {
+                "${(advancedSettings.contentDistortion * 100f).roundToInt()}%"
+            },
+            onValueChange = { value ->
+                onAdvancedSettingsChange(
+                    advancedSettings.copy(
+                        preset = LiquidGlassAdvancedPreset.CUSTOM,
+                        contentDistortion = value,
+                    )
+                )
+            },
+            onValueChangeFinished = onAdvancedSettingsFinished,
+        )
+        AppTextButton(
+            onClick = {
+                onAdvancedSettingsChange(
+                    advancedSettings.copy(
+                        preset = LiquidGlassAdvancedPreset.CUSTOM,
+                        contentDistortion = 0f,
+                    )
+                )
+                onAdvancedSettingsFinished()
+            },
+            enabled = advancedSettings.contentDistortion > 0.001f,
+        ) {
+            Icon(rememberSettingsVector(R.drawable.ph_arrow_u_down_left_24, R.drawable.ms_restore_24), contentDescription = null)
+            Spacer(modifier = Modifier.width(6.dp))
+            AppText(stringResource(R.string.w16b_lg_disable_deform))
+        }
+    }
+}
+
+@Composable
+private fun LiquidGlassAppearanceAndMotionCard(
+    readabilityMode: LiquidGlassReadabilityMode,
+    dockMotionStyle: GlassMotionStyle,
+    popupMotionStyle: GlassMotionStyle,
+    popupPalette: GlassPopupPalette,
+    onReadabilityModeChanged: (LiquidGlassReadabilityMode) -> Unit,
+    onDockMotionStyleChanged: (GlassMotionStyle) -> Unit,
+    onPopupMotionStyleChanged: (GlassMotionStyle) -> Unit,
+    onPopupPaletteChanged: (GlassPopupPalette) -> Unit,
+    behaviorPreferencesContent: (@Composable () -> Unit)?,
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            AppText(
+                text = localizedString(R.string.w16b_lg_icon_text_clr, "图标与文字颜色"),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+            )
+            AppSegmentedControl(
+                options = remember {
+                    listOf(
+                        com.android.purebilibili.core.ui.components.AppSegmentOption(
+                            LiquidGlassReadabilityMode.STABLE,
+                            localizedString(R.string.w16b_lg_fixed_theme_clr, "固定主题色"),
+                        ),
+                        com.android.purebilibili.core.ui.components.AppSegmentOption(
+                            LiquidGlassReadabilityMode.ADAPTIVE,
+                            localizedString(R.string.w16b_lg_adapt_bg_clr, "随背景调整"),
+                        ),
+                    )
+                },
+                selectedValue = readabilityMode,
+                onSelectionChange = onReadabilityModeChanged,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            AppText(
+                text = if (readabilityMode == LiquidGlassReadabilityMode.STABLE) {
+                    stringResource(R.string.w16b_lg_clr_theme_hint)
+                } else {
+                    stringResource(R.string.w16b_lg_clr_adapt_hint)
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = AppContentColors.secondaryText(),
+            )
+        }
+        if (behaviorPreferencesContent != null) {
+            AppPreferenceDivider()
+            behaviorPreferencesContent()
+        }
+        AppPreferenceDivider()
+        SettingsItemAnchor("glass.dock_motion_style") {
+            AppSingleChoicePreference(
+                title = settingItemTitle("glass.dock_motion_style"),
+                subtitle = stringResource(R.string.w16b_lg_dock_motion_sub),
+                selectedValue = dockMotionStyle,
+                options = remember { GlassMotionStyle.entries.map { AppChoiceOption(it, it.label) } },
+                onValueChange = onDockMotionStyleChanged,
+            )
+        }
+        AppPreferenceDivider()
+        SettingsItemAnchor("glass.popup_motion_style") {
+            AppSingleChoicePreference(
+                title = settingItemTitle("glass.popup_motion_style"),
+                subtitle = stringResource(R.string.w16b_lg_popup_motion_sub),
+                selectedValue = popupMotionStyle,
+                options = remember { GlassMotionStyle.entries.map { AppChoiceOption(it, it.label) } },
+                onValueChange = onPopupMotionStyleChanged,
+            )
+        }
+        AppPreferenceDivider()
+        SettingsItemAnchor("glass.popup_palette") {
+            AppSingleChoicePreference(
+                title = settingItemTitle("glass.popup_palette"),
+                subtitle = stringResource(R.string.w16b_lg_popup_palette_sub),
+                selectedValue = popupPalette,
+                options = remember { GlassPopupPalette.entries.map { AppChoiceOption(it, it.label) } },
+                onValueChange = onPopupPaletteChanged,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LiquidGlassPresetsAndShareCard(
+    isImportingSettings: Boolean,
+    onImportSettings: () -> Unit,
+    onShareSettings: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        LiquidGlassSavedPresets(modifier = Modifier.fillMaxWidth())
+        AppPreferenceDivider()
         AppText(
             text = localizedString(R.string.w16b_lg_import_share, "导入与分享"),
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Medium,
         )
-        // Size actions by their content; narrow windows move the second action to its own row.
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -481,191 +986,6 @@ internal fun LiquidGlassAdjustmentPanel(
         }
         AppText(
             text = localizedString(R.string.w16b_lg_import_hint, "导入前会先确认，只替换液态玻璃参数；分享文件不包含预览图片和其他设置。"),
-            style = MaterialTheme.typography.bodySmall,
-            color = AppContentColors.secondaryText(),
-        )
-        if (!alwaysShowAdvanced) AppTextButton(
-            onClick = { advancedSettingsExpanded = !advancedSettingsExpanded },
-        ) {
-            Icon(rememberSettingsVector(R.drawable.ph_sliders_24, R.drawable.ms_tune_24), contentDescription = null)
-            Spacer(modifier = Modifier.width(6.dp))
-            AppText(if (advancedSettingsExpanded) stringResource(R.string.w16b_lg_collapse_adv) else stringResource(R.string.w16b_lg_expand_adv))
-        }
-        AnimatedVisibility(
-            visible = alwaysShowAdvanced || advancedSettingsExpanded,
-            enter = expandVertically() + fadeIn(),
-            exit = shrinkVertically() + fadeOut(),
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                LiquidGlassAdvancedSlider(
-                    settingId = "glass.progressive_blur_radius",
-                    title = settingItemTitle("glass.progressive_blur_radius"),
-                    description = stringResource(R.string.w16b_lg_top_blur_hint),
-                    value = advancedSettings.progressiveBlurRadius,
-                    valueText = if (advancedSettings.progressiveBlurRadius <= 0.001f) {
-                        stringResource(R.string.w15_off)
-                    } else {
-                        "${(advancedSettings.progressiveBlurRadius * 100f).roundToInt()}%"
-                    },
-                    onValueChange = { value ->
-                        val updatedSettings = advancedSettings.copy(
-                            preset = LiquidGlassAdvancedPreset.CUSTOM,
-                            progressiveBlurRadius = value,
-                        )
-                        advancedSettings = updatedSettings
-                        presetSliderValue = liquidGlassPresetSliderValue(updatedSettings)
-                    },
-                    onValueChangeFinished = { onAdvancedSettingsCommitted(advancedSettings) },
-                )
-                LiquidGlassAdvancedSlider(
-                    settingId = "glass.progressive_blur_extent",
-                    title = settingItemTitle("glass.progressive_blur_extent"),
-                    description = stringResource(R.string.w16b_lg_top_cov_hint),
-                    value = advancedSettings.progressiveBlurExtent,
-                    onValueChange = { value ->
-                        val updatedSettings = advancedSettings.copy(
-                            preset = LiquidGlassAdvancedPreset.CUSTOM,
-                            progressiveBlurExtent = value,
-                        )
-                        advancedSettings = updatedSettings
-                        presetSliderValue = liquidGlassPresetSliderValue(updatedSettings)
-                    },
-                    onValueChangeFinished = { onAdvancedSettingsCommitted(advancedSettings) },
-                )
-                LiquidGlassAdvancedSlider(
-                    settingId = "glass.progressive_blur_curve",
-                    title = settingItemTitle("glass.progressive_blur_curve"),
-                    description = stringResource(R.string.w16b_lg_trans_hint),
-                    value = advancedSettings.progressiveBlurCurve,
-                    onValueChange = { value ->
-                        val updatedSettings = advancedSettings.copy(
-                            preset = LiquidGlassAdvancedPreset.CUSTOM,
-                            progressiveBlurCurve = value,
-                        )
-                        advancedSettings = updatedSettings
-                        presetSliderValue = liquidGlassPresetSliderValue(updatedSettings)
-                    },
-                    onValueChangeFinished = { onAdvancedSettingsCommitted(advancedSettings) },
-                )
-                LiquidGlassAdvancedSlider(
-                    settingId = "glass.content_readability",
-                    title = settingItemTitle("glass.content_readability"),
-                    description = stringResource(R.string.w16b_lg_contrast_hint),
-                    value = advancedSettings.contentReadability,
-                    onValueChange = { value ->
-                        val updatedSettings = advancedSettings.copy(
-                            preset = LiquidGlassAdvancedPreset.CUSTOM,
-                            contentReadability = value,
-                        )
-                        advancedSettings = updatedSettings
-                        presetSliderValue = liquidGlassPresetSliderValue(updatedSettings)
-                    },
-                    onValueChangeFinished = {
-                        onAdvancedSettingsCommitted(advancedSettings)
-                    },
-                )
-                LiquidGlassAdvancedSlider(
-                    settingId = "glass.chromatic_aberration",
-                    title = settingItemTitle("glass.chromatic_aberration"),
-                    description = stringResource(R.string.w16b_lg_edge_hint),
-                    value = advancedSettings.chromaticAberration,
-                    onValueChange = { value ->
-                        val updatedSettings = advancedSettings.copy(
-                            preset = LiquidGlassAdvancedPreset.CUSTOM,
-                            chromaticAberration = value,
-                        )
-                        advancedSettings = updatedSettings
-                        presetSliderValue = liquidGlassPresetSliderValue(updatedSettings)
-                    },
-                    onValueChangeFinished = {
-                        onAdvancedSettingsCommitted(advancedSettings)
-                    },
-                )
-                LiquidGlassAdvancedToggle(
-                    settingId = "glass.full_edge_drag_dispersion",
-                    title = settingItemTitle("glass.full_edge_drag_dispersion"),
-                    description = stringResource(R.string.w16b_lg_full_edge_drag_dispersion_hint),
-                    checked = advancedSettings.fullEdgeDragDispersion,
-                    onCheckedChange = { enabled ->
-                        val updatedSettings = advancedSettings.copy(
-                            fullEdgeDragDispersion = enabled,
-                        )
-                        advancedSettings = updatedSettings
-                        onAdvancedSettingsCommitted(updatedSettings)
-                    },
-                )
-                LiquidGlassAdvancedSlider(
-                    settingId = "glass.content_distortion",
-                    title = settingItemTitle("glass.content_distortion"),
-                    description = stringResource(R.string.w16b_lg_deform_hint),
-                    value = advancedSettings.contentDistortion,
-                    valueText = if (advancedSettings.contentDistortion <= 0.001f) {
-                        stringResource(R.string.w15_off)
-                    } else {
-                        "${(advancedSettings.contentDistortion * 100f).roundToInt()}%"
-                    },
-                    onValueChange = { value ->
-                        val updatedSettings = advancedSettings.copy(
-                            preset = LiquidGlassAdvancedPreset.CUSTOM,
-                            contentDistortion = value,
-                        )
-                        advancedSettings = updatedSettings
-                        presetSliderValue = liquidGlassPresetSliderValue(updatedSettings)
-                    },
-                    onValueChangeFinished = {
-                        onAdvancedSettingsCommitted(advancedSettings)
-                    },
-                )
-                AppTextButton(
-                    onClick = {
-                        val updatedSettings = advancedSettings.copy(
-                            preset = LiquidGlassAdvancedPreset.CUSTOM,
-                            contentDistortion = 0f,
-                        )
-                        advancedSettings = updatedSettings
-                        presetSliderValue = liquidGlassPresetSliderValue(updatedSettings)
-                        onAdvancedSettingsCommitted(updatedSettings)
-                    },
-                    enabled = advancedSettings.contentDistortion > 0.001f,
-                ) {
-                    Icon(rememberSettingsVector(R.drawable.ph_arrow_u_down_left_24, R.drawable.ms_restore_24), contentDescription = null)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    AppText(stringResource(R.string.w16b_lg_disable_deform))
-                }
-            }
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            AppText(
-                text = localizedString(R.string.w16a_glass_clear, "通透"),
-                style = MaterialTheme.typography.labelSmall,
-                color = AppContentColors.secondaryText(),
-            )
-            AppSlider(
-                value = previewProgress,
-                onValueChange = { previewProgress = it.coerceIn(0f, 1f) },
-                onValueChangeFinished = { onProgressCommitted(previewProgress) },
-                valueRange = 0f..1f,
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 8.dp)
-                    .semantics {
-                        contentDescription = localizedString(R.string.w16b_lg_texture_title, "液态玻璃质感")
-                        stateDescription = "$modeLabel，$percentage%"
-                    },
-            )
-            AppText(
-                text = localizedString(R.string.w16a_glass_frosted, "磨砂"),
-                style = MaterialTheme.typography.labelSmall,
-                color = AppContentColors.secondaryText(),
-            )
-        }
-
-        AppText(
-            text = localizedString(R.string.w16b_lg_drag_hint, "拖动时实时预览，松手后自动保存；中间位置是推荐强度。"),
             style = MaterialTheme.typography.bodySmall,
             color = AppContentColors.secondaryText(),
         )
@@ -876,6 +1196,7 @@ private fun LiquidGlassHomeSample(
     readabilityMode: LiquidGlassReadabilityMode,
     bottomBarItems: List<BottomNavItem>,
     bottomBarSearchEnabled: Boolean,
+    previewHeight: Dp = 224.dp,
     modifier: Modifier = Modifier,
 ) {
     // 调整控件仍在视口时，预览图可以已经滚出同一个列表项。
@@ -936,7 +1257,7 @@ private fun LiquidGlassHomeSample(
 
     Box(
         modifier = modifier
-            .height(360.dp)
+            .height(previewHeight)
             .onVisibilityChanged(minFractionVisible = 0f) { previewInViewport = it }
             .clip(sampleShape)
             .background(MaterialTheme.colorScheme.surfaceVariant)

@@ -990,7 +990,7 @@ fun AppDropdownMenu(
     if (LocalAppUiStyle.current == AppUiStyle.MIUIX && LocalAppThemeConfig.current.nativeMiuixPopupsEnabled) {
         WindowListPopup(
             show = expanded,
-            popupModifier = modifier,
+            popupModifier = Modifier,
             alignment = miuixAlignment,
             enableWindowDim = miuixEnableWindowDim,
             maxHeight = miuixMaxHeight,
@@ -999,6 +999,7 @@ fun AppDropdownMenu(
             Column(
                 modifier = Modifier
                     .widthIn(max = 288.dp)
+                    .then(modifier)
                     .verticalScroll(scrollState)
                     .padding(vertical = if (com.android.purebilibili.core.ui.isMiuixNonGlassEnabled()) {
                         DropdownDefaults.FirstLastVerticalPadding - DropdownDefaults.MiddleVerticalPadding

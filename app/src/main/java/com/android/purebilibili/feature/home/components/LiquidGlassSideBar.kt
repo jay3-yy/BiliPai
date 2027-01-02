@@ -95,6 +95,7 @@ import com.android.purebilibili.core.ui.blur.rememberChromeBackdropSource
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.isAppInDarkTheme
+import com.android.purebilibili.core.ui.liquidglass.optical.drawGlassEdgeStroke
 import com.android.purebilibili.core.ui.liquidglass.policy.LocalGlassQualityTier
 import com.android.purebilibili.core.ui.liquidglass.primitives.GlassCapsuleShape
 import com.android.purebilibili.core.ui.motion.AppMotionTokens
@@ -389,6 +390,12 @@ internal fun LiquidGlassSideBar(
                 crossAxisExtentPx = geometry.shellWidthDp.dp.toPx(),
                 dragPx = dragHighlight.offset.x,
             )
+            // 与横向底栏对齐：竖向拖动指示器时整条侧栏沿主轴跟随微移（上限 4dp），松手弹性归位。
+            translationY = resolveSharedLiquidIndicatorPanelOffsetPx(
+                dragOffsetPx = dragHighlight.offset.y,
+                dockWidthPx = size.height,
+                maxOffsetPx = AppSpacingTokens.ExtraSmall.toPx(),
+            )
         }
     } else Modifier
 
@@ -612,6 +619,12 @@ private fun LiquidGlassSideBarTrack(
             recordingEnabled = indicatorMotionActive,
         )
     } else null
+    val baseHighlight = if (recordGlass && sampledPageBackdrop != null && indicatorMotionActive) {
+        rememberBiliPaiGravityHighlight(
+            extraDegrees = -45f,
+            active = animate && motionGateActive && indicatorMotionActive,
+        )
+    } else null
     val combinedBackdrop = if (
         sampledPageBackdrop != null &&
         tabsBackdropSource != null &&
@@ -620,7 +633,8 @@ private fun LiquidGlassSideBarTrack(
         rememberCombinedBackdrop(
             sampledPageBackdrop,
             tabsBackdropSource.backdrop,
-            includeFirst = { false },
+            // 拖动放大后指示器左右超出侧栏外壳，必须先绘入底层页面背景，透镜才能在左右缝隙处产生色散。
+            includeFirst = { true },
         )
     } else null
 
@@ -711,24 +725,16 @@ private fun LiquidGlassSideBarTrack(
                         )
                         .drawWithContent {
                             drawContent()
-                            val strokePx = 1.5.dp.toPx()
-                            val rimColor = if (isDarkTheme) {
-                                Color.White.copy(alpha = 0.55f)
-                            } else {
-                                Color.White.copy(alpha = 0.72f)
+                            val optical = indicator.pressProgress.coerceIn(0f, 1f)
+                            if (optical > 0.001f) {
+                                baseHighlight?.value?.let { stroke ->
+                                    drawGlassEdgeStroke(
+                                        shellShape,
+                                        stroke,
+                                        optical,
+                                    )
+                                }
                             }
-                            drawLine(
-                                color = rimColor,
-                                start = Offset(strokePx * 0.5f, 0f),
-                                end = Offset(strokePx * 0.5f, size.height),
-                                strokeWidth = strokePx,
-                            )
-                            drawLine(
-                                color = rimColor,
-                                start = Offset(size.width - strokePx * 0.5f, 0f),
-                                end = Offset(size.width - strokePx * 0.5f, size.height),
-                                strokeWidth = strokePx,
-                            )
                         },
                 )
                 TrackItemsColumn(isCaptureLayer = true)
@@ -756,16 +762,8 @@ private fun LiquidGlassSideBarIndicator(
     val lastIndex = (itemCount - 1).coerceAtLeast(0)
     val indicatorWidth = geometry.indicatorWidthDp.dp
     val indicatorHeight = geometry.indicatorHeightDp.dp
-    val pillHighlight = if (combinedBackdrop != null) {
-        rememberBiliPaiGravityHighlight(
-            extraDegrees = 90f,
-            width = resolveDockPillHighlightWidthDp(
-                indicatorWidthDp = geometry.indicatorHeightDp,
-                indicatorHeightDp = geometry.indicatorWidthDp,
-            ).dp,
-            active = animate && motionGateActive && indicator.pressProgress > 0.001f,
-        )
-    } else null
+    val elasticDockMotion = rememberGlassDockMotionStyle(combinedBackdrop != null) ==
+        com.android.purebilibili.core.store.home.GlassMotionStyle.ELASTIC
     val wobble = rememberLiquidIndicatorWobble(
         enabled = animate && motionGateActive && combinedBackdrop != null && !indicator.isDragging,
         geometryKey = lastIndex,
@@ -773,10 +771,55 @@ private fun LiquidGlassSideBarIndicator(
         selectionKey = { selectedIndex.takeIf { it >= 0 } },
         interactionActive = { indicator.isDragging },
         selectionMotionActive = { indicator.isDragging || abs(indicator.velocity) > 0.01f },
+        elastic = elasticDockMotion,
     ) { indicator.value }
     val recoilStretch: () -> Float = {
         resolveLiquidIndicatorRecoilStretch(wobble.value, !indicator.isDragging)
     }
+    val scaleXProvider: () -> Float = {
+        liquidWobbleScaleY(
+            resolveFloatingDockIndicatorLayerScaleY(
+                indicator.scaleY,
+                indicator.velocity,
+                elastic = elasticDockMotion,
+            ),
+            recoilStretch(),
+        )
+    }
+    val scaleYProvider: () -> Float = {
+        liquidWobbleScaleX(
+            LiquidIndicatorMotion.scaleX(
+                indicator.scaleX,
+                indicator.velocity,
+                elastic = elasticDockMotion,
+            ),
+            recoilStretch(),
+        )
+    }
+    val opticalProgressProvider: () -> Float = {
+        maxOf(
+            indicator.pressProgress,
+            com.android.purebilibili.core.ui.animation.liquidIndicatorShapeProgress(
+                scaleXProvider(),
+                scaleYProvider(),
+                FloatingBottomBarPressedScale,
+            ),
+        )
+    }
+    val latestOpticalProgress = rememberUpdatedState(opticalProgressProvider)
+    val opticalActive by remember {
+        derivedStateOf { latestOpticalProgress.value() > 0.001f }
+    }
+    val pillHighlight = if (combinedBackdrop != null) {
+        rememberBiliPaiGravityHighlight(
+            extraDegrees = 90f,
+            width = resolveDockPillHighlightWidthDp(
+                indicatorWidthDp = geometry.indicatorHeightDp,
+                indicatorHeightDp = geometry.indicatorWidthDp,
+            ).dp,
+            active = animate && motionGateActive && opticalActive,
+        )
+    } else null
 
     val indicatorLayout = modifier
         .padding(top = geometry.indicatorVerticalInsetDp.dp)
@@ -806,23 +849,14 @@ private fun LiquidGlassSideBarIndicator(
                     shellExtent = geometry.shellWidthDp.dp,
                     tuning = liquidGlassTuning,
                     darkTheme = isDarkTheme,
-                    progressProvider = { indicator.pressProgress },
-                    scaleXProvider = {
-                        liquidWobbleScaleY(
-                            resolveFloatingDockIndicatorLayerScaleY(indicator.scaleY, indicator.velocity),
-                            recoilStretch(),
-                        )
-                    },
-                    scaleYProvider = {
-                        liquidWobbleScaleX(
-                            LiquidIndicatorMotion.scaleX(indicator.scaleX, indicator.velocity),
-                            recoilStretch(),
-                        )
-                    },
+                    progressProvider = opticalProgressProvider,
+                    scaleXProvider = scaleXProvider,
+                    scaleYProvider = scaleYProvider,
                     highlightProvider = { pillHighlight?.value },
-                    highlightAlphaProvider = { indicator.pressProgress },
+                    highlightAlphaProvider = opticalProgressProvider,
                     vertical = true,
-                    gapOnlyDispersion = false,
+                    // 竖向侧栏指示器仅在左右凸出外壳的缝隙带色散，避免上下壳内边缘出现多余色边。
+                    gapOnlyDispersion = true,
                 ),
         )
     } else {

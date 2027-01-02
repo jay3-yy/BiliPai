@@ -153,7 +153,7 @@ fun GlassVerticalTrackControl(
     val positionAnim = remember { Animatable(safeSelected.toFloat(), 0.001f) }
     val pressAnim = remember { Animatable(0f, 0.001f) }
     var isDragging by remember { mutableStateOf(false) }
-    var dragVelocityPx by remember { mutableFloatStateOf(0f) }
+    val dragVelocityAnim = remember(scope) { com.android.purebilibili.core.ui.animation.LiquidIndicatorVelocity(scope) }
 
     val latestSelected by rememberUpdatedState(safeSelected)
     val latestOnSelected by rememberUpdatedState(onSelected)
@@ -219,7 +219,7 @@ fun GlassVerticalTrackControl(
                             val currentCenter = latestGeometry.indicatorRectAt(positionAnim.value).centerPx
                             val nextPos = latestGeometry.pxToPosition(currentCenter + dy)
                                 .coerceIn(-0.18f, latestGeometry.lastIndex + 0.18f)
-                            dragVelocityPx = velocityTracker.calculateVelocity().y
+                            dragVelocityAnim.updateTarget(velocityTracker.calculateVelocity().y)
                             scope.launch { positionAnim.snapTo(nextPos) }
                             val candidate = nextPos.roundToInt().coerceIn(0, latestGeometry.lastIndex)
                             if (hapticTracker.onPositionChanged(candidate, latestGeometry.count)) {
@@ -231,7 +231,7 @@ fun GlassVerticalTrackControl(
                     if (startedDrag) {
                         val finalVel = if (completed) velocityTracker.calculateVelocity().y else 0f
                         isDragging = false
-                        dragVelocityPx = 0f
+                        dragVelocityAnim.updateTarget(0f)
                         hapticTracker.end()
                         val targetIndex = resolvePixelSpaceDragReleaseIndex(
                             currentPosition = positionAnim.value,
@@ -290,7 +290,7 @@ fun GlassVerticalTrackControl(
                             resolveBoundedHorizontalStretchScale(
                                 capsuleWidthPx = indicatorHeightPx,
                                 baseScaleX = baseScale,
-                                velocityPxPerSecond = dragVelocityPx,
+                                velocityPxPerSecond = dragVelocityAnim.value,
                                 referenceVelocityPxPerSecond = refVelocityPx,
                                 maxAdditionalBloomPx = maxBloomPx,
                             )
@@ -298,7 +298,8 @@ fun GlassVerticalTrackControl(
                         val drawH = (indicatorHeightPx * stretchY).coerceAtMost(
                             (geometry.totalTrackWidthPx - edgeInsetPx * 2f).coerceAtLeast(indicatorHeightPx),
                         )
-                        val drawW = (indicatorWidthPx * baseScale).coerceAtMost(
+                        val stretchRatio = (stretchY / baseScale.coerceAtLeast(1f)).coerceAtLeast(1f)
+                        val drawW = (indicatorWidthPx * baseScale / kotlin.math.sqrt(stretchRatio)).coerceAtMost(
                             (dockWidthPx - edgeInsetPx * 2f).coerceAtLeast(indicatorWidthPx),
                         )
                         val left = (dockWidthPx - drawW) * 0.5f

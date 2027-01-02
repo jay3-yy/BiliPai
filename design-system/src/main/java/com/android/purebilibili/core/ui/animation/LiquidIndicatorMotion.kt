@@ -5,6 +5,7 @@ import androidx.compose.animation.core.spring
 import com.android.purebilibili.core.ui.BottomBarReferencePressedScale
 import com.android.purebilibili.core.ui.motion.pressFeedbackSpring
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.sin
 
@@ -31,9 +32,17 @@ object LiquidIndicatorMotion {
         return sin(PI * fraction).toFloat().coerceIn(0f, 1f)
     }
 
-    fun scaleX(base: Float, velocity: Float): Float =
+    // 标准档（elastic = false）精确还原 v0.16.5 原版速度形变；
+    // 弹性档（elastic = true）采用双向对称高灵敏拉伸。
+    fun scaleX(base: Float, velocity: Float, elastic: Boolean = false): Float = if (elastic) {
+        base / (1f - (abs(velocity) / VelocityDivisor * 1.25f).coerceIn(0f, 0.24f))
+    } else {
         base / (1f - (velocity / VelocityDivisor * 0.75f).coerceIn(-VelocityClamp, VelocityClamp))
+    }
 
-    fun scaleY(base: Float, velocity: Float): Float =
+    fun scaleY(base: Float, velocity: Float, elastic: Boolean = false): Float = if (elastic) {
+        base * (1f - (abs(velocity) / VelocityDivisor * 0.42f).coerceIn(0f, 0.24f))
+    } else {
         base * (1f - (velocity / VelocityDivisor * 0.25f).coerceIn(-VelocityClamp, VelocityClamp))
+    }
 }

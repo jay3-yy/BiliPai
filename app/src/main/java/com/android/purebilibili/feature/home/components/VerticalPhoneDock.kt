@@ -65,6 +65,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import com.android.purebilibili.core.ui.liquidglass.optical.drawGlassEdgeStroke
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.Shape
@@ -549,9 +551,17 @@ internal fun VerticalPhoneDock(
     } else null
     val dragShift = if (dragHighlight != null && globalDragFeedbackEnabled) {
         Modifier.graphicsLayer {
+            val dockWidthPx = dockWidth.toPx()
             translationX = resolveDockDragTranslationPx(
-                crossAxisExtentPx = dockWidth.toPx(),
+                crossAxisExtentPx = dockWidthPx,
                 dragPx = dragHighlight.offset.x,
+            )
+            // 与横向底栏对齐：竖向拖动指示器时 dock 与联动圆钮同步沿主轴跟随微移（上限 4dp），松手弹性归位。
+            // 使用固定 5 槽基准高度，保证主 dock、音频胶囊与搜索圆钮位移完全一致不错位。
+            translationY = resolveSharedLiquidIndicatorPanelOffsetPx(
+                dragOffsetPx = dragHighlight.offset.y,
+                dockWidthPx = dockWidthPx * 5f,
+                maxOffsetPx = 4.dp.toPx(),
             )
         }
     } else Modifier
@@ -1331,33 +1341,8 @@ private fun VerticalDockEntries(
         }
     }
 
-    val tabsBackdropSource = if (isLiquidGlassMode) {
-        rememberChromeBackdropSource(drawContentToScreen = false)
-    } else {
-        null
-    }
-    val combinedBackdrop = if (glassBackdrop != null && tabsBackdropSource != null) {
-        rememberCombinedBackdrop(
-            glassBackdrop,
-            tabsBackdropSource.backdrop,
-            includeFirst = { false },
-        )
-    } else {
-        glassBackdrop
-    }
-
-    val pillHighlight = if (isLiquidGlassMode) {
-        rememberBiliPaiGravityHighlight(
-            extraDegrees = 90f,
-            width = resolveDockPillHighlightWidthDp(
-                indicatorWidthDp = indicatorHeight.value,
-                indicatorHeightDp = indicatorWidth.value,
-            ).dp,
-            active = animate && combinedBackdrop != null && indicator.pressProgress > 0.001f && gravityGate.active,
-        )
-    } else {
-        null
-    }
+    val elasticDockMotion = rememberGlassDockMotionStyle(isLiquidGlassMode) ==
+        com.android.purebilibili.core.store.home.GlassMotionStyle.ELASTIC
     val wobble = rememberLiquidIndicatorWobble(
         // 手动拖动沿用一次位置吸附及缩放收尾。额外形变留给独立的点按和分页。
         enabled = animate && isLiquidGlassMode && !manualMotion,
@@ -1371,8 +1356,81 @@ private fun VerticalDockEntries(
                 isPagerDraggingProvider?.invoke() == true ||
                 isPagerNavigatingProvider?.invoke() == true
         },
+        elastic = elasticDockMotion,
     ) { indicator.value }
     val wobbleCanSettle = !indicator.isDragging && !isPagerScrollInProgressProvider()
+    val verticalRecoilStretch: () -> Float = {
+        resolveLiquidIndicatorRecoilStretch(wobble.value, wobbleCanSettle)
+    }
+    val indicatorScaleXProvider: () -> Float = {
+        liquidWobbleScaleY(
+            resolveFloatingDockIndicatorLayerScaleY(
+                indicator.scaleY,
+                indicator.velocity,
+                elastic = elasticDockMotion,
+            ),
+            verticalRecoilStretch(),
+        )
+    }
+    val indicatorScaleYProvider: () -> Float = {
+        liquidWobbleScaleX(
+            LiquidIndicatorMotion.scaleX(
+                indicator.scaleX,
+                indicator.velocity,
+                elastic = elasticDockMotion,
+            ),
+            verticalRecoilStretch(),
+        )
+    }
+    val indicatorOpticalProgressProvider: () -> Float = {
+        maxOf(
+            indicator.pressProgress,
+            com.android.purebilibili.core.ui.animation.liquidIndicatorShapeProgress(
+                indicatorScaleXProvider(),
+                indicatorScaleYProvider(),
+                FloatingBottomBarPressedScale,
+            ),
+        )
+    }
+    val latestIndicatorOpticalProgress = rememberUpdatedState(indicatorOpticalProgressProvider)
+    val indicatorOpticalActive by remember {
+        derivedStateOf { latestIndicatorOpticalProgress.value() > 0.001f }
+    }
+    val tabsBackdropSource = if (isLiquidGlassMode) {
+        rememberChromeBackdropSource(drawContentToScreen = false)
+    } else {
+        null
+    }
+    val combinedBackdrop = if (glassBackdrop != null && tabsBackdropSource != null) {
+        rememberCombinedBackdrop(
+            glassBackdrop,
+            tabsBackdropSource.backdrop,
+            // 拖动放大后指示器左右超出竖向外壳，需先绘入底层页面背景，透镜才能在左右缝隙形成色散。
+            includeFirst = { indicatorOpticalActive },
+        )
+    } else {
+        glassBackdrop
+    }
+    val pillHighlight = if (isLiquidGlassMode) {
+        rememberBiliPaiGravityHighlight(
+            extraDegrees = 90f,
+            width = resolveDockPillHighlightWidthDp(
+                indicatorWidthDp = indicatorHeight.value,
+                indicatorHeightDp = indicatorWidth.value,
+            ).dp,
+            active = animate && combinedBackdrop != null && indicatorOpticalActive && gravityGate.active,
+        )
+    } else {
+        null
+    }
+    val baseHighlight = if (isLiquidGlassMode) {
+        rememberBiliPaiGravityHighlight(
+            extraDegrees = -45f,
+            active = animate && combinedBackdrop != null && indicatorOpticalActive && gravityGate.active,
+        )
+    } else {
+        null
+    }
 
     @Composable
     fun EntriesColumn(isCaptureLayer: Boolean) {
@@ -1555,23 +1613,14 @@ private fun VerticalDockEntries(
                         shellExtent = dockWidth,
                         tuning = liquidGlassTuning,
                         darkTheme = darkTheme,
-                        progressProvider = { indicator.pressProgress },
-                        scaleXProvider = {
-                            liquidWobbleScaleY(
-                                resolveFloatingDockIndicatorLayerScaleY(indicator.scaleY, indicator.velocity),
-                                recoilStretch(),
-                            )
-                        },
-                        scaleYProvider = {
-                            liquidWobbleScaleX(
-                                LiquidIndicatorMotion.scaleX(indicator.scaleX, indicator.velocity),
-                                recoilStretch(),
-                            )
-                        },
+                        progressProvider = indicatorOpticalProgressProvider,
+                        scaleXProvider = indicatorScaleXProvider,
+                        scaleYProvider = indicatorScaleYProvider,
                         highlightProvider = { pillHighlight?.value },
-                        highlightAlphaProvider = { indicator.pressProgress },
+                        highlightAlphaProvider = indicatorOpticalProgressProvider,
                         vertical = true,
-                        gapOnlyDispersion = false,
+                        // 竖向指示器仅在左右凸出外壳的缝隙带色散，避免上下壳内边缘出现多余色边。
+                        gapOnlyDispersion = true,
                     )
                     glassEnabled -> indicatorLayout.clip(indicatorShape).drawBehind {
                         drawHomeIndicatorSurface(progress = 0f, darkTheme = darkTheme)
@@ -1599,6 +1648,19 @@ private fun VerticalDockEntries(
                             shape = shellShape,
                             liquidGlassTuning = liquidGlassTuning,
                         )
+                        .drawWithContent {
+                            drawContent()
+                            val optical = indicatorOpticalProgressProvider().coerceIn(0f, 1f)
+                            if (optical > 0.001f) {
+                                baseHighlight?.value?.let { stroke ->
+                                    drawGlassEdgeStroke(
+                                        shellShape,
+                                        stroke,
+                                        optical,
+                                    )
+                                }
+                            }
+                        }
                 )
                 EntriesColumn(isCaptureLayer = true)
             }

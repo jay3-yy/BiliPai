@@ -2027,12 +2027,17 @@ private fun LightweightHomeTopTabs(
                 } else null
                 SideEffect {
                     topTabCaptureHighlight?.drawPositionProvider = { size ->
-                        // The capture row is in content coordinates; its layer already
-                        // applies padding/scroll. Keep tap light on the moving capsule.
-                        androidx.compose.ui.geometry.Offset(
-                            (topTabContentPositionState.value + 0.5f) * with(density) { itemWidth.toPx() },
-                            size.height / 2f,
-                        )
+                        if (topTabIndicatorDirectDragActive || topTabIndicatorPressed) {
+                            // 拖拽或按压顶栏指示器时交由指针坐标驱动光斑。
+                            null
+                        } else {
+                            // The capture row is in content coordinates; its layer already
+                            // applies padding/scroll. Keep tap light on the moving capsule.
+                            androidx.compose.ui.geometry.Offset(
+                                (topTabContentPositionState.value + 0.5f) * with(density) { itemWidth.toPx() },
+                                size.height / 2f,
+                            )
+                        }
                     }
                 }
                 Box(

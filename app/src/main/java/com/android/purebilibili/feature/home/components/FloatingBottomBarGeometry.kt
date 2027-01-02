@@ -241,15 +241,17 @@ internal fun resolveFloatingDockIndicatorHeightDp(
 internal fun resolveFloatingDockIndicatorLayerScaleX(
     baseScaleX: Float,
     velocity: Float,
+    elastic: Boolean = false,
 ): Float {
-    return LiquidIndicatorMotion.scaleX(baseScaleX, velocity)
+    return LiquidIndicatorMotion.scaleX(baseScaleX, velocity, elastic = elastic)
 }
 
 internal fun resolveFloatingDockIndicatorLayerScaleY(
     baseScaleY: Float,
     velocity: Float,
+    elastic: Boolean = false,
 ): Float {
-    return LiquidIndicatorMotion.scaleY(baseScaleY, velocity)
+    return LiquidIndicatorMotion.scaleY(baseScaleY, velocity, elastic = elastic)
 }
 
 internal fun resolveFloatingDockCapturedContentHorizontalScale(

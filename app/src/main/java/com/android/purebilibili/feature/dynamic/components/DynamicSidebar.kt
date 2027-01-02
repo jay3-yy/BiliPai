@@ -787,8 +787,6 @@ fun SidebarUserItem(
             expanded = showMenu,
             onDismissRequest = { showMenu = false },
             glassSource = menuSource,
-            modifier = if (com.android.purebilibili.core.ui.components.appGlassMenuAvailable()) Modifier
-                else Modifier.background(MaterialTheme.colorScheme.surfaceContainer) // 自适应菜单背景
         ) {
             if (menu.canPin) {
                 AppDropdownMenuItem(

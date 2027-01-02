@@ -322,6 +322,8 @@ class DampedDragAnimation(
                     launch { scaleXAnimation.animateTo(initialScale, scaleXAnimationSpec) }
                     launch { scaleYAnimation.animateTo(initialScale, scaleYAnimationSpec) }
                 }
+                // 拖到边界或停手释放时位置弹簧可能无需再走帧，显式归零速度防止残留椭圆变形。
+                velocityAnimation.updateTarget(0f)
                 return@launch
             }
             if (waitForBloom && (pressJob?.isActive == true || pressProgressAnimation.value > 0f)) {
@@ -495,11 +497,6 @@ class DampedDragAnimation(
             slotVelocity = velocityTracker.calculateVelocity().x,
             valueRange = valueRange,
         )
-        if (useMiuixIndicatorMotion) {
-            // 玻璃跟手直接发布采样速度；原生路径保留平滑弹簧。
-            velocityAnimation.snapTo(targetVelocity)
-        } else {
-            velocityAnimation.updateTarget(targetVelocity)
-        }
+        velocityAnimation.updateTarget(targetVelocity)
     }
 }

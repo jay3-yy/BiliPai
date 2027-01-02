@@ -306,7 +306,7 @@ private fun GlassTrackBody(
     val positionAnim = remember { Animatable(selectedIndex.toFloat(), 0.001f) }
     val pressAnim = remember { Animatable(0f, 0.001f) }
     var isDragging by remember { mutableStateOf(false) }
-    var dragVelocityPx by remember { mutableFloatStateOf(0f) }
+    val dragVelocityAnim = remember(scope) { com.android.purebilibili.core.ui.animation.LiquidIndicatorVelocity(scope) }
 
     val latestSelected by rememberUpdatedState(selectedIndex)
     val latestOnSelected by rememberUpdatedState(onSelected)
@@ -445,11 +445,12 @@ private fun GlassTrackBody(
                             val currentCenter = latestGeometry.indicatorRectAt(positionAnim.value).centerPx
                             val nextPos = latestGeometry.pxToPosition(currentCenter + signedDx)
                                 .coerceIn(-0.18f, latestGeometry.lastIndex + 0.18f)
-                            dragVelocityPx = if (isLtr) {
+                            val nextVelocityPx = if (isLtr) {
                                 velocityTracker.calculateVelocity().x
                             } else {
                                 -velocityTracker.calculateVelocity().x
                             }
+                            dragVelocityAnim.updateTarget(nextVelocityPx)
                             scope.launch { positionAnim.snapTo(nextPos) }
                             val candidate = nextPos.roundToInt().coerceIn(0, latestGeometry.lastIndex)
                             if (hapticTracker.onPositionChanged(candidate, latestGeometry.count)) {
@@ -464,7 +465,7 @@ private fun GlassTrackBody(
                             if (isLtr) raw else -raw
                         } else 0f
                         isDragging = false
-                        dragVelocityPx = 0f
+                        dragVelocityAnim.updateTarget(0f)
                         hapticTracker.end()
                         val targetIndex = resolvePixelSpaceDragReleaseIndex(
                             currentPosition = positionAnim.value,
@@ -608,7 +609,7 @@ private fun GlassTrackBody(
                         isLtr = isLtr,
                         livePositionProvider = livePositionProvider,
                         pressProgressProvider = { pressAnim.value },
-                        velocityPxProvider = { dragVelocityPx },
+                        velocityPxProvider = { dragVelocityAnim.value },
                     )
 
                     // 3) 选中高亮前景文字层：实时裁剪至胶囊区间，确保文字清晰锐利。
@@ -809,8 +810,9 @@ private fun GlassTrackIndicatorOverlay(
             }
             val maxDrawWidth = (geometry.totalTrackWidthPx - edgeInsetPx * 2f).coerceAtLeast(span.widthPx)
             val drawW = (span.widthPx * stretchX).coerceAtMost(maxDrawWidth)
+            val stretchRatio = (stretchX / baseScale.coerceAtLeast(1f)).coerceAtLeast(1f)
             val maxDrawHeight = (heightPx - edgeInsetPx * 2f).coerceAtLeast(indicatorHeightPx)
-            val drawH = (indicatorHeightPx * baseScale).coerceAtMost(maxDrawHeight)
+            val drawH = (indicatorHeightPx * baseScale / kotlin.math.sqrt(stretchRatio)).coerceAtMost(maxDrawHeight)
             val visualCenterX = geometry.toVisualLeftPx(span.leftPx, span.widthPx, isLtr) + span.widthPx * 0.5f
             val minLeft = edgeInsetPx
             val maxLeft = (geometry.totalTrackWidthPx - edgeInsetPx - drawW).coerceAtLeast(minLeft)
@@ -886,6 +888,7 @@ internal fun GlassTrackLens(
         })
         return
     }
+    val isDark = com.android.purebilibili.core.ui.isAppInDarkTheme()
     val tier = LocalGlassQualityTier.current
     val capsule by remember(bounds) {
         androidx.compose.runtime.derivedStateOf { GlassCapsuleRectShape(bounds()) }
@@ -922,7 +925,15 @@ internal fun GlassTrackLens(
                 val optical = strength
                 val idleAlpha = indicatorSurfaceColor.alpha * (1f - optical)
                 if (idleAlpha > 0.001f) drawRect(indicatorSurfaceColor.copy(alpha = idleAlpha))
-                if (optical > 0.01f) drawRect(Color.White.copy(alpha = 0.07f * optical))
+                if (optical > 0.01f) {
+                    // 与主底栏一致：浅色模式轻微压暗增强水滴立体边界，深色模式轻度提亮。
+                    val tintColor = if (isDark) {
+                        Color.White.copy(alpha = 0.06f * optical)
+                    } else {
+                        Color.Black.copy(alpha = 0.03f * optical)
+                    }
+                    drawRect(tintColor)
+                }
             },
         ).drawGlassFrontRim {
             val optical = strength

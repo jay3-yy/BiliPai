@@ -59,20 +59,27 @@ class InteractiveHighlight(
     /** Read in draw so non-pointer selection light shares the capsule's current geometry. */
     var drawPositionProvider: ((Size) -> Offset?)? = null
 
-    private val highlight = com.android.purebilibili.core.ui.components.AppPressHighlight()
+    // 外壳与捕获层会在同一帧以不同尺寸/坐标绘制；各自惰性持有独立的 RuntimeShader，
+    // 避免后一次 uniform 覆盖前一次，也让仅借用 offset 的竖向栏免去着色器编译开销。
+    private val foregroundHighlight by lazy(LazyThreadSafetyMode.NONE) {
+        com.android.purebilibili.core.ui.components.AppPressHighlight()
+    }
+    private val backgroundHighlight by lazy(LazyThreadSafetyMode.NONE) {
+        com.android.purebilibili.core.ui.components.AppPressHighlight()
+    }
 
     val modifier: Modifier = Modifier.drawWithCache {
         val pill = createClipPath(size)
         onDrawWithContent {
             drawContent()
-            drawHighlight(pill)
+            drawHighlight(pill, foregroundHighlight)
         }
     }
 
     /** 玻璃捕获层先照亮材质，再绘制选中内容，避免加亮混合改变图标与文字的主题色。 */
     val backgroundModifier: Modifier = Modifier.drawWithCache {
         val pill = createClipPath(size)
-        onDrawBehind { drawHighlight(pill) }
+        onDrawBehind { drawHighlight(pill, backgroundHighlight) }
     }
 
     // 轮廓只随绘制尺寸重建；按压进度和指尖位置仍在绘制阶段读取。
@@ -81,9 +88,12 @@ class InteractiveHighlight(
         else addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(size.minDimension / 2f)))
     }
 
-    private fun DrawScope.drawHighlight(pill: Path) {
+    private fun DrawScope.drawHighlight(
+        pill: Path,
+        renderer: com.android.purebilibili.core.ui.components.AppPressHighlight,
+    ) {
         clipPath(pill) {
-            highlight.draw(
+            renderer.draw(
                 this,
                 maxOf(
                     pressProgressProvider?.invoke() ?: pressProgressAnimation.value,

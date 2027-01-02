@@ -340,7 +340,6 @@ internal fun HomeTopTabFloatingDock(
         Modifier.liquidDockScrollViewport(
             scrollState = scrollState,
             verticalOverflow = captureInsets.verticalDp.dp,
-            horizontalBloomOverflow = captureInsets.horizontalDp.dp,
         )
     } else Modifier
     BottomBarFloatingSegmentedControl(
@@ -378,6 +377,7 @@ internal fun HomeTopTabFloatingDock(
         liquidGlassTuningOverride = liquidGlassTuning,
         onItemReselected = onReselected,
         scrollState = scrollState,
+        liquidGlassAllowHorizontalOverflow = false,
         adaptIndicatorToLabel = showText,
         itemContent = { index, label, selected ->
             val contentColor = LocalFloatingBottomBarContentColor.current

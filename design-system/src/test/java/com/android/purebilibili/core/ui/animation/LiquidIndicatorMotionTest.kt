@@ -42,10 +42,15 @@ class LiquidIndicatorMotionTest {
     }
 
     @Test
-    fun `directional deformation remains bounded at extreme velocities`() {
+    fun `standard mode preserves v0_16_5 deformation and elastic mode stretches symmetrically`() {
         assertEquals(1.25f, LiquidIndicatorMotion.scaleX(1f, 1000f), 0.0001f)
         assertEquals(0.8f, LiquidIndicatorMotion.scaleY(1f, 1000f), 0.0001f)
         assertEquals(1f / 1.2f, LiquidIndicatorMotion.scaleX(1f, -1000f), 0.0001f)
         assertEquals(1.2f, LiquidIndicatorMotion.scaleY(1f, -1000f), 0.0001f)
+
+        assertEquals(1f / 0.76f, LiquidIndicatorMotion.scaleX(1f, 1000f, elastic = true), 0.0001f)
+        assertEquals(0.76f, LiquidIndicatorMotion.scaleY(1f, 1000f, elastic = true), 0.0001f)
+        assertEquals(1f / 0.76f, LiquidIndicatorMotion.scaleX(1f, -1000f, elastic = true), 0.0001f)
+        assertEquals(0.76f, LiquidIndicatorMotion.scaleY(1f, -1000f, elastic = true), 0.0001f)
     }
 }

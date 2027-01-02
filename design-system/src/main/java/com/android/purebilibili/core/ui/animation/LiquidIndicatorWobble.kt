@@ -29,6 +29,7 @@ val LocalLiquidIndicatorWobbleEnabled = compositionLocalOf { true }
 internal class LiquidIndicatorWobble(
     initialPosition: Float,
     private val scope: CoroutineScope,
+    private val elastic: Boolean = false,
 ) {
     private var position = initialPosition
     private var peakSpeed = 0f
@@ -111,13 +112,21 @@ internal class LiquidIndicatorWobble(
             peakSpeed = 0f
             stop()
             isSelectionMotion = true
+            val speedFactor = 1f - 2f / (exp(2f * speed / 3f) + 1f)
+            // 标准档精确还原 v0.16.5 原版甩尾初速度与阻尼；弹性档进一步增强回弹力度。
+            val impulse = if (elastic) {
+                -(1.95f + 0.85f * speedFactor)
+            } else {
+                -(1.8f + 0.5f * speedFactor)
+            }
+            val damping = if (elastic) 0.56f else 0.65f
             val current = AnimationState(
                 initialValue = 0f,
-                initialVelocity = -(1.8f + 0.5f * (1f - 2f / (exp(2f * speed / 3f) + 1f))),
+                initialVelocity = impulse,
             )
             animation = current
             worker = scope.launch {
-                current.animateTo(0f, spring(dampingRatio = 0.65f, stiffness = 300f, visibilityThreshold = 0.001f))
+                current.animateTo(0f, spring(dampingRatio = damping, stiffness = 300f, visibilityThreshold = 0.001f))
                 animation = AnimationState(0f)
                 isSelectionMotion = false
                 released = false
@@ -154,6 +163,7 @@ fun rememberLiquidIndicatorWobble(
     selectionKey: () -> Any? = { null },
     interactionActive: () -> Boolean = { false },
     selectionMotionActive: () -> Boolean? = { null },
+    elastic: Boolean = false,
     position: () -> Float,
 ): LiquidIndicatorWobbleState {
     val latestPosition = rememberUpdatedState(position)
@@ -165,8 +175,8 @@ fun rememberLiquidIndicatorWobble(
         com.android.purebilibili.core.ui.LocalComponentMotionEnabled.current &&
         !com.android.purebilibili.core.ui.LocalSystemReduceMotion.current
     val scope = rememberCoroutineScope()
-    val wobble = remember(motionEnabled, geometryKey) { LiquidIndicatorWobble(position(), scope) }
-    val result = remember(motionEnabled, geometryKey) { LiquidIndicatorWobbleState(motionEnabled) }
+    val wobble = remember(motionEnabled, geometryKey, elastic) { LiquidIndicatorWobble(position(), scope, elastic) }
+    val result = remember(motionEnabled, geometryKey, elastic) { LiquidIndicatorWobbleState(motionEnabled) }
     // Frame reads are confined to the indicator consumer, including the official spring state.
     result.source = { wobble.stretch.coerceIn(-0.18f, 0.18f) }
     result.selectionMotion = { wobble.isSelectionMotion }
