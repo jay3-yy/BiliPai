@@ -202,6 +202,61 @@ internal class LocalAudioViewModel(application: Application) : AndroidViewModel(
         }
     }
 
+    fun removeTrackFromLibrary(track: LocalAudioTrack) {
+        viewModelScope.launch {
+            try {
+                LocalAudioRepository.removeTrackFromLibrary(
+                    context = appContext,
+                    track = track,
+                    rememberHidden = true,
+                )
+                _messages.trySend(appContext.getString(R.string.w20_local_removed_fmt, track.title))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _messages.trySend(error.message ?: appContext.getString(R.string.w20_local_remove_fail))
+            }
+        }
+    }
+
+    fun restoreHiddenTracks() {
+        viewModelScope.launch {
+            LocalAudioPreferences.clearHiddenTrackIds(appContext)
+            rescanAll()
+        }
+    }
+
+    suspend fun requestDeleteLocalTrackFile(track: LocalAudioTrack): LocalAudioFileDeleteResult {
+        val result = LocalAudioRepository.deleteLocalTrackFile(appContext, track)
+        when (result) {
+            is LocalAudioFileDeleteResult.Deleted ->
+                _messages.trySend(appContext.getString(R.string.w20_local_deleted_fmt, track.title))
+            is LocalAudioFileDeleteResult.NeedsSafWritePermission ->
+                _messages.trySend(appContext.getString(R.string.w20_local_saf_ro_hint))
+            is LocalAudioFileDeleteResult.Failed ->
+                _messages.trySend(result.reason)
+            is LocalAudioFileDeleteResult.NeedsSystemConfirmation -> Unit
+        }
+        return result
+    }
+
+    fun completeConfirmedFileDelete(track: LocalAudioTrack) {
+        viewModelScope.launch {
+            try {
+                LocalAudioRepository.removeTrackFromLibrary(
+                    context = appContext,
+                    track = track,
+                    rememberHidden = false,
+                )
+                _messages.trySend(appContext.getString(R.string.w20_local_deleted_fmt, track.title))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _messages.trySend(error.message ?: appContext.getString(R.string.w20_local_cleanup_fail))
+            }
+        }
+    }
+
     fun createMixedPlaylist(name: String, initialItems: List<LocalPlaylistItem> = emptyList()) {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return

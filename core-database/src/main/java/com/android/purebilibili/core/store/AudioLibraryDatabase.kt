@@ -213,6 +213,9 @@ abstract class AudioLibraryDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     abstract suspend fun upsertLocalTracks(rows: List<LocalAudioTrackRecord>)
 
+    @Query("DELETE FROM local_audio_tracks WHERE id = :id")
+    abstract suspend fun deleteLocalTrackById(id: String)
+
     @Query("DELETE FROM local_audio_tracks WHERE sourceType = :sourceType")
     abstract suspend fun deleteLocalTracksBySource(sourceType: String)
 

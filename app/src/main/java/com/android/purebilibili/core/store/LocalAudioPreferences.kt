@@ -23,6 +23,7 @@ data class LocalAudioSettings(
     val minDurationSec: Int = 15,
     val skipSystemSounds: Boolean = true,
     val excludedFolderPaths: Set<String> = emptySet(),
+    val hiddenTrackIds: Set<String> = emptySet(),
     val lastScanAtMs: Long = 0L,
 )
 
@@ -32,6 +33,7 @@ object LocalAudioPreferences {
     private val KEY_MIN_DURATION_SEC = intPreferencesKey("local_audio_min_duration_sec")
     private val KEY_SKIP_SYSTEM_SOUNDS = booleanPreferencesKey("local_audio_skip_system_sounds")
     private val KEY_EXCLUDED_FOLDERS = stringSetPreferencesKey("local_audio_excluded_folders")
+    private val KEY_HIDDEN_TRACK_IDS = stringSetPreferencesKey("local_audio_hidden_track_ids")
     private val KEY_LAST_SCAN_AT_MS = longPreferencesKey("local_audio_last_scan_at_ms")
 
     fun observe(context: Context): Flow<LocalAudioSettings> =
@@ -42,6 +44,7 @@ object LocalAudioPreferences {
                 minDurationSec = (prefs[KEY_MIN_DURATION_SEC] ?: 15).coerceIn(0, 300),
                 skipSystemSounds = prefs[KEY_SKIP_SYSTEM_SOUNDS] ?: true,
                 excludedFolderPaths = prefs[KEY_EXCLUDED_FOLDERS].orEmpty(),
+                hiddenTrackIds = prefs[KEY_HIDDEN_TRACK_IDS].orEmpty(),
                 lastScanAtMs = prefs[KEY_LAST_SCAN_AT_MS] ?: 0L,
             )
         }.distinctUntilChanged()
@@ -69,6 +72,19 @@ object LocalAudioPreferences {
 
     suspend fun setExcludedFolderPaths(context: Context, paths: Set<String>) {
         context.settingsDataStore.edit { it[KEY_EXCLUDED_FOLDERS] = paths }
+    }
+
+    suspend fun hideTrackId(context: Context, trackId: String) {
+        if (trackId.isBlank()) return
+        context.settingsDataStore.edit { prefs ->
+            prefs[KEY_HIDDEN_TRACK_IDS] = prefs[KEY_HIDDEN_TRACK_IDS].orEmpty() + trackId
+        }
+    }
+
+    suspend fun clearHiddenTrackIds(context: Context) {
+        context.settingsDataStore.edit { prefs ->
+            prefs.remove(KEY_HIDDEN_TRACK_IDS)
+        }
     }
 
     suspend fun updateLastScanAt(context: Context, timestampMs: Long) {

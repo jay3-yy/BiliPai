@@ -17,13 +17,252 @@ import java.nio.charset.CodingErrorAction
 
 private const val MAX_LRC_BYTES = 512 * 1024
 private const val MAX_TAG_HEADER_BYTES = 4 * 1024 * 1024
+private const val MAX_BASIC_METADATA_HEADER_BYTES = 512 * 1024
 private const val MAX_ATOM_SCAN_STEPS = 256
 
+internal data class EmbeddedAudioMetadata(
+    val title: String = "",
+    val artist: String = "",
+    val albumArtist: String = "",
+    val album: String = "",
+)
+
 /**
- * 本地音频内嵌歌词与同名 `.lrc` 文件读取器。
+ * 本地音频内嵌歌词、基础标签与同名 `.lrc` 文件读取器。
  * 全部采用受限流式读取，不把整首无损音频加载进内存。
  */
 internal object LocalAudioTagReader {
+
+    /**
+     * 受限读取音频头部基础标签（ID3v2、FLAC Vorbis Comment、WAV RIFF LIST INFO），
+     * 仅在系统 MediaStore / MediaMetadataRetriever 缺失标签或出现 Latin-1 乱码时按需调用。
+     */
+    internal fun readEmbeddedBasicMetadata(
+        context: Context,
+        audioUri: String,
+    ): EmbeddedAudioMetadata? {
+        if (audioUri.isBlank()) return null
+        return runCatching {
+            val uri = Uri.parse(audioUri)
+            val stream = if (uri.scheme.equals("file", ignoreCase = true)) {
+                uri.path?.let { File(it).takeIf { f -> f.isFile && f.canRead() }?.inputStream() }
+            } else {
+                context.contentResolver.openInputStream(uri)
+            } ?: return null
+            stream.use { input ->
+                val header = readExactOrLess(input, 12)
+                if (header.size < 4) return null
+                when {
+                    header[0] == 'I'.code.toByte() && header[1] == 'D'.code.toByte() && header[2] == '3'.code.toByte() ->
+                        parseId3v2BasicMetadata(header, input)
+                    header[0] == 'f'.code.toByte() && header[1] == 'L'.code.toByte() && header[2] == 'a'.code.toByte() && header[3] == 'C'.code.toByte() ->
+                        parseFlacBasicMetadata(header, input)
+                    header.size >= 12 &&
+                        header[0] == 'R'.code.toByte() && header[1] == 'I'.code.toByte() && header[2] == 'F'.code.toByte() && header[3] == 'F'.code.toByte() &&
+                        header[8] == 'W'.code.toByte() && header[9] == 'A'.code.toByte() && header[10] == 'V'.code.toByte() && header[11] == 'E'.code.toByte() ->
+                        parseWavRiffBasicMetadata(input)
+                    else -> null
+                }
+            }
+        }.getOrNull()
+    }
+
+    private fun parseId3v2BasicMetadata(header: ByteArray, input: InputStream): EmbeddedAudioMetadata? {
+        if (header.size < 10) return null
+        val majorVersion = header[3].toInt() and 0xFF
+        val flags = header[5].toInt() and 0xFF
+        val tagSize = ((header[6].toInt() and 0x7F) shl 21) or
+            ((header[7].toInt() and 0x7F) shl 14) or
+            ((header[8].toInt() and 0x7F) shl 7) or
+            (header[9].toInt() and 0x7F)
+        if (tagSize <= 0) return null
+        val remaining = (tagSize - (header.size - 10)).coerceAtLeast(0).coerceAtMost(MAX_BASIC_METADATA_HEADER_BYTES)
+        val bodyRest = readExactOrLess(input, remaining)
+        val body = ByteArray((header.size - 10) + bodyRest.size)
+        System.arraycopy(header, 10, body, 0, header.size - 10)
+        System.arraycopy(bodyRest, 0, body, header.size - 10, bodyRest.size)
+        val data = if ((flags and 0x80) != 0 && majorVersion < 4) removeId3Unsync(body) else body
+        var offset = 0
+        if ((flags and 0x40) != 0 && data.size >= 4) {
+            val extSize = if (majorVersion >= 4) readSynchsafeInt(data, 0) else readBigEndianInt(data, 0)
+            offset = (if (majorVersion >= 4) extSize else extSize + 4).coerceAtLeast(0)
+        }
+        var title = ""
+        var artist = ""
+        var albumArtist = ""
+        var album = ""
+        val headerSize = if (majorVersion == 2) 6 else 10
+        while (offset + headerSize <= data.size) {
+            if (data[offset] == 0.toByte()) break
+            val frameId: String
+            val frameSize: Int
+            if (majorVersion == 2) {
+                frameId = String(data, offset, 3, Charsets.ISO_8859_1)
+                frameSize = ((data[offset + 3].toInt() and 0xFF) shl 16) or
+                    ((data[offset + 4].toInt() and 0xFF) shl 8) or
+                    (data[offset + 5].toInt() and 0xFF)
+            } else {
+                frameId = String(data, offset, 4, Charsets.ISO_8859_1)
+                frameSize = if (majorVersion >= 4) readSynchsafeInt(data, offset + 4) else readBigEndianInt(data, offset + 4)
+            }
+            if (frameSize <= 0 || offset + headerSize + frameSize > data.size) break
+            val payloadStart = offset + headerSize
+            if (frameSize >= 2) {
+                val encoding = data[payloadStart].toInt() and 0xFF
+                val text = decodeId3Text(data, payloadStart + 1, frameSize - 1, encoding).orEmpty().trim()
+                when (frameId) {
+                    "TIT2", "TT2" -> if (title.isBlank()) title = text
+                    "TPE1", "TP1" -> if (artist.isBlank()) artist = text
+                    "TPE2", "TP2" -> if (albumArtist.isBlank()) albumArtist = text
+                    "TALB", "TAL" -> if (album.isBlank()) album = text
+                }
+            }
+            offset += headerSize + frameSize
+            if (title.isNotBlank() && artist.isNotBlank() && album.isNotBlank()) break
+        }
+        if (title.isBlank() && artist.isBlank() && albumArtist.isBlank() && album.isBlank()) return null
+        return EmbeddedAudioMetadata(title = title, artist = artist, albumArtist = albumArtist, album = album)
+    }
+
+    private fun parseFlacBasicMetadata(header: ByteArray, input: InputStream): EmbeddedAudioMetadata? {
+        val buffered = java.io.SequenceInputStream(
+            java.io.ByteArrayInputStream(header, 4, (header.size - 4).coerceAtLeast(0)),
+            input,
+        )
+        var steps = 0
+        while (steps++ < 32) {
+            val blockHeader = readExactOrLess(buffered, 4)
+            if (blockHeader.size < 4) break
+            val isLast = (blockHeader[0].toInt() and 0x80) != 0
+            val blockType = blockHeader[0].toInt() and 0x7F
+            val length = ((blockHeader[1].toInt() and 0xFF) shl 16) or
+                ((blockHeader[2].toInt() and 0xFF) shl 8) or
+                (blockHeader[3].toInt() and 0xFF)
+            if (length < 0 || length > MAX_BASIC_METADATA_HEADER_BYTES) break
+            if (blockType == 4) {
+                val payload = readExactOrLess(buffered, length)
+                return parseVorbisBasicMetadata(payload)
+            } else {
+                skipFully(buffered, length.toLong())
+            }
+            if (isLast) break
+        }
+        return null
+    }
+
+    private fun parseVorbisBasicMetadata(data: ByteArray): EmbeddedAudioMetadata? {
+        if (data.size < 8) return null
+        var pos = 0
+        val vendorLen = readLittleEndianInt(data, pos)
+        pos += 4
+        if (vendorLen < 0 || pos + vendorLen + 4 > data.size) return null
+        pos += vendorLen
+        val count = readLittleEndianInt(data, pos).coerceAtMost(512)
+        pos += 4
+        var title = ""
+        var artist = ""
+        var albumArtist = ""
+        var album = ""
+        repeat(count.coerceAtLeast(0)) {
+            if (pos + 4 > data.size) return@repeat
+            val len = readLittleEndianInt(data, pos)
+            pos += 4
+            if (len < 0 || pos + len > data.size) return@repeat
+            val entry = String(data, pos, len, Charsets.UTF_8)
+            pos += len
+            val eq = entry.indexOf('=')
+            if (eq > 0) {
+                val key = entry.substring(0, eq).trim().uppercase()
+                val value = entry.substring(eq + 1).trim()
+                when (key) {
+                    "TITLE" -> if (title.isBlank()) title = value
+                    "ARTIST" -> if (artist.isBlank()) artist = value
+                    "ALBUMARTIST", "ALBUM ARTIST" -> if (albumArtist.isBlank()) albumArtist = value
+                    "ALBUM" -> if (album.isBlank()) album = value
+                }
+            }
+        }
+        if (title.isBlank() && artist.isBlank() && albumArtist.isBlank() && album.isBlank()) return null
+        return EmbeddedAudioMetadata(title = title, artist = artist, albumArtist = albumArtist, album = album)
+    }
+
+    private fun parseWavRiffBasicMetadata(input: InputStream): EmbeddedAudioMetadata? {
+        var scannedBytes = 0
+        var steps = 0
+        var title = ""
+        var artist = ""
+        var album = ""
+        while (steps++ < 32 && scannedBytes < MAX_BASIC_METADATA_HEADER_BYTES) {
+            val chunkHeader = readExactOrLess(input, 8)
+            if (chunkHeader.size < 8) break
+            scannedBytes += 8
+            val chunkId = String(chunkHeader, 0, 4, Charsets.ISO_8859_1)
+            val chunkSize = readLittleEndianInt(chunkHeader, 4).coerceAtLeast(0)
+            val paddedSize = chunkSize + (chunkSize and 1)
+            if (chunkId == "LIST" && chunkSize in 4..MAX_BASIC_METADATA_HEADER_BYTES) {
+                val listBytes = readExactOrLess(input, paddedSize)
+                scannedBytes += listBytes.size
+                if (listBytes.size >= 4 && String(listBytes, 0, 4, Charsets.ISO_8859_1) == "INFO") {
+                    var pos = 4
+                    while (pos + 8 <= listBytes.size) {
+                        val subId = String(listBytes, pos, 4, Charsets.ISO_8859_1)
+                        val subSize = readLittleEndianInt(listBytes, pos + 4).coerceAtLeast(0)
+                        pos += 8
+                        if (pos + subSize > listBytes.size) break
+                        val value = decodeId3Latin1OrGbk(listBytes.copyOfRange(pos, pos + subSize))
+                            .trimEnd('\u0000')
+                            .trim()
+                        when (subId) {
+                            "INAM" -> if (title.isBlank()) title = value
+                            "IART" -> if (artist.isBlank()) artist = value
+                            "IPRD" -> if (album.isBlank()) album = value
+                        }
+                        pos += subSize + (subSize and 1)
+                    }
+                    break
+                }
+            } else if (chunkId == "id3 " && chunkSize in 10..MAX_BASIC_METADATA_HEADER_BYTES) {
+                val id3Bytes = readExactOrLess(input, paddedSize)
+                if (id3Bytes.size >= 10 &&
+                    id3Bytes[0] == 'I'.code.toByte() && id3Bytes[1] == 'D'.code.toByte() && id3Bytes[2] == '3'.code.toByte()
+                ) {
+                    return parseId3v2BasicMetadata(
+                        header = id3Bytes.copyOfRange(0, minOf(12, id3Bytes.size)),
+                        input = java.io.ByteArrayInputStream(id3Bytes, minOf(12, id3Bytes.size), (id3Bytes.size - 12).coerceAtLeast(0)),
+                    )
+                }
+                break
+            } else {
+                // 跳过音频 data 块时避免扫描几十 MB PCM 数据
+                if (chunkId == "data") break
+                if (paddedSize > MAX_BASIC_METADATA_HEADER_BYTES) break
+                skipFully(input, paddedSize.toLong())
+                scannedBytes += paddedSize
+            }
+        }
+        if (title.isBlank() && artist.isBlank() && album.isBlank()) return null
+        return EmbeddedAudioMetadata(title = title, artist = artist, album = album)
+    }
+
+    private fun readExactOrLess(input: InputStream, count: Int): ByteArray {
+        if (count <= 0) return ByteArray(0)
+        val buf = ByteArray(count)
+        val read = readFullyOrEof(input, buf, 0, count)
+        return if (read == count) buf else buf.copyOf(read.coerceAtLeast(0))
+    }
+
+    private fun readSynchsafeInt(data: ByteArray, offset: Int): Int =
+        if (offset + 4 <= data.size) decodeSynchsafeInt(data, offset) else 0
+
+    private fun readBigEndianInt(data: ByteArray, offset: Int): Int =
+        if (offset + 4 <= data.size) decodeBigEndianInt(data, offset) else 0
+
+    private fun skipFully(input: InputStream, count: Long) {
+        if (count > 0L) skipExactly(input, count)
+    }
+
+    private fun readLittleEndianInt(data: ByteArray, offset: Int): Int =
+        if (offset + 4 <= data.size) decodeLittleEndianInt(data, offset) else 0
 
     suspend fun readLyricsForLocalTrack(
         context: Context,
@@ -291,12 +530,38 @@ internal object LocalAudioTagReader {
         if (length <= 0 || offset < 0 || offset + length > data.size) return null
         val slice = data.copyOfRange(offset, offset + length)
         return when (encoding) {
-            0 -> String(slice, Charsets.ISO_8859_1)
+            0 -> decodeId3Latin1OrGbk(slice)
             1 -> decodeUtf16WithBom(slice)
             2 -> String(slice, Charsets.UTF_16BE)
             3 -> String(slice, Charsets.UTF_8)
             else -> String(slice, Charsets.UTF_8)
         }.trimEnd('\u0000')
+    }
+
+    private fun decodeId3Latin1OrGbk(bytes: ByteArray): String {
+        val hasHighByte = bytes.any { (it.toInt() and 0x80) != 0 }
+        if (!hasHighByte) return String(bytes, Charsets.ISO_8859_1)
+        val strictUtf8 = runCatching {
+            Charsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+                .decode(ByteBuffer.wrap(bytes))
+                .toString()
+        }.getOrNull()
+        if (!strictUtf8.isNullOrBlank() && '\uFFFD' !in strictUtf8) {
+            return strictUtf8
+        }
+        val gb18030 = runCatching {
+            Charset.forName("GB18030").newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+                .decode(ByteBuffer.wrap(bytes))
+                .toString()
+        }.getOrNull()
+        if (!gb18030.isNullOrBlank() && '\uFFFD' !in gb18030 && containsCjkOrKanaOrHangul(gb18030)) {
+            return gb18030
+        }
+        return String(bytes, Charsets.ISO_8859_1)
     }
 
     private fun decodeUtf16WithBom(bytes: ByteArray): String {

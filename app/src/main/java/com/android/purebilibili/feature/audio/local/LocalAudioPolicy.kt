@@ -142,31 +142,215 @@ internal fun resolveLocalAudioFormatLabel(fileName: String?, mimeType: String?):
 }
 
 internal fun normalizeLocalAudioTag(raw: String?): String {
-    val trimmed = raw?.trim().orEmpty()
-    return if (trimmed.lowercase(Locale.ROOT) in UNKNOWN_TAG_VALUES) "" else trimmed
+    val cleaned = raw
+        ?.replace('\u0000', ' ')
+        ?.replace(Regex("""[\p{Cc}&&[^\r\n\t]]+"""), "")
+        ?.replace(Regex("""\s+"""), " ")
+        ?.trim()
+        .orEmpty()
+    if (cleaned.isEmpty()) return ""
+    val repaired = repairMojibakeTag(cleaned)
+    return if (repaired.lowercase(Locale.ROOT) in UNKNOWN_TAG_VALUES) "" else repaired
+}
+
+/**
+ * 判断字符串是否像 ISO-8859-1 误解码产生的乱码（全字符 <= 0xFF 且包含 0x80..0xFF 字节）。
+ */
+internal fun isLikelyLatin1Mojibake(text: String): Boolean {
+    if (text.length < 2) return false
+    var highByteCount = 0
+    for (ch in text) {
+        val code = ch.code
+        if (code > 0xFF) return false
+        if (code in 0x80..0xFF) highByteCount++
+    }
+    return highByteCount >= 2
+}
+
+internal fun containsCjkOrKanaOrHangul(text: String): Boolean {
+    for (ch in text) {
+        val block = Character.UnicodeBlock.of(ch)
+        if (block == Character.UnicodeBlock.CJK_UNIFIED_IDEOGRAPHS ||
+            block == Character.UnicodeBlock.CJK_UNIFIED_IDEOGRAPHS_EXTENSION_A ||
+            block == Character.UnicodeBlock.CJK_COMPATIBILITY_IDEOGRAPHS ||
+            block == Character.UnicodeBlock.HIRAGANA ||
+            block == Character.UnicodeBlock.KATAKANA ||
+            block == Character.UnicodeBlock.HANGUL_SYLLABLES
+        ) {
+            return true
+        }
+    }
+    return false
+}
+
+/**
+ * 将被系统按 ISO-8859-1 误解码的 UTF-8 / GB18030 标签恢复为正常文本；
+ * 仅在解码无替换符且产出可识别东亚字符时替换，避免误伤真西欧重音文字（如 Café / Björk）。
+ */
+internal fun repairMojibakeTag(text: String): String {
+    if (!isLikelyLatin1Mojibake(text)) return text
+    val rawBytes = text.toByteArray(Charsets.ISO_8859_1)
+    val strictUtf8 = runCatching {
+        Charsets.UTF_8.newDecoder()
+            .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+            .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+            .decode(java.nio.ByteBuffer.wrap(rawBytes))
+            .toString()
+    }.getOrNull()
+    if (!strictUtf8.isNullOrBlank() && '\uFFFD' !in strictUtf8 && containsCjkOrKanaOrHangul(strictUtf8)) {
+        return strictUtf8.trim()
+    }
+    val strictGb18030 = runCatching {
+        java.nio.charset.Charset.forName("GB18030").newDecoder()
+            .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+            .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+            .decode(java.nio.ByteBuffer.wrap(rawBytes))
+            .toString()
+    }.getOrNull()
+    if (!strictGb18030.isNullOrBlank() && '\uFFFD' !in strictGb18030 && containsCjkOrKanaOrHangul(strictGb18030)) {
+        return strictGb18030.trim()
+    }
+    return text
+}
+
+internal fun cleanFilenameDisplaySegment(raw: String): String {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return ""
+    // 仅在没有空格但包含下划线（典型下载/无标签文件名格式如 Andra_Day）时将下划线转为空格。
+    val normalized = if ('_' in trimmed && ' ' !in trimmed) {
+        trimmed.replace('_', ' ')
+    } else {
+        trimmed
+    }
+    return normalized.replace(Regex("""\s+"""), " ").trim()
 }
 
 internal data class ParsedFilenameMetadata(
     val title: String,
     val artist: String,
+    val parts: Pair<String, String>? = null,
 )
 
 /**
- * 当标签缺失时从文件名解析歌手与歌名（支持 "01. 周杰伦 - 七里香.flac" / "周杰伦-七里香.mp3"）。
+ * 当标签缺失时从文件名解析歌手与歌名（支持 "01. 周杰伦 - 七里香.flac" / "周杰伦-七里香.mp3" / "Andra_Day_-_Rise_Up.wav"）。
  */
 internal fun parseLocalAudioFilename(fileName: String): ParsedFilenameMetadata {
-    val base = extractBaseFileName(fileName)
+    val rawBase = extractBaseFileName(fileName)
         .replace(Regex("""^\s*\d{1,3}\s*[.、_\-]\s*"""), "")
         .trim()
         .ifBlank { extractBaseFileName(fileName).ifBlank { fileName } }
-    val dashParts = base.split(Regex("""\s+[-–—]\s+"""), limit = 2)
-    if (dashParts.size == 2 && dashParts[0].isNotBlank() && dashParts[1].isNotBlank()) {
+    val normalizedBase = if ('_' in rawBase && ' ' !in rawBase) {
+        rawBase.replace(Regex("""_+"""), " ").trim()
+    } else {
+        rawBase
+    }
+    val spacedDashParts = normalizedBase.split(Regex("""\s+[-–—]\s+"""), limit = 2)
+    if (spacedDashParts.size == 2 && spacedDashParts[0].isNotBlank() && spacedDashParts[1].isNotBlank()) {
+        val left = cleanFilenameDisplaySegment(spacedDashParts[0])
+        val right = cleanFilenameDisplaySegment(spacedDashParts[1])
         return ParsedFilenameMetadata(
-            title = dashParts[1].trim(),
-            artist = dashParts[0].trim(),
+            title = right,
+            artist = left,
+            parts = left to right,
         )
     }
-    return ParsedFilenameMetadata(title = base, artist = "")
+    // 兼容无空格连字符格式（如 "周杰伦-七里香.mp3"），要求两侧均非空且至少一侧包含 CJK 字符，避免误拆英文连字符词（如 Spider-Man）。
+    val tightDashParts = normalizedBase.split(Regex("""[-–—]"""), limit = 2)
+    if (tightDashParts.size == 2) {
+        val left = cleanFilenameDisplaySegment(tightDashParts[0])
+        val right = cleanFilenameDisplaySegment(tightDashParts[1])
+        if (left.isNotBlank() && right.isNotBlank() &&
+            (containsCjkOrKanaOrHangul(left) || containsCjkOrKanaOrHangul(right))
+        ) {
+            return ParsedFilenameMetadata(
+                title = right,
+                artist = left,
+                parts = left to right,
+            )
+        }
+    }
+    return ParsedFilenameMetadata(
+        title = cleanFilenameDisplaySegment(normalizedBase).ifBlank { normalizedBase },
+        artist = "",
+        parts = null,
+    )
+}
+
+internal data class ResolvedLocalAudioMetadata(
+    val title: String,
+    val artist: String,
+    val album: String,
+)
+
+/**
+ * 合并音频标签与文件名解析结果：
+ * - 修复 MediaStore 把完整文件名塞入 TITLE 且缺失 ARTIST 时的未拆分问题；
+ * - 当一侧标签存在（如已有 TITLE="Rise Up"）而另一侧缺失时，通过文件名两端比对精确提取另一侧，彻底避免 "Rise Up - Andra Day.mp3" 歌名与歌手颠倒或重复；
+ * - 当双侧标签均缺失时，结合同目录/曲库已知歌手列表 [knownArtistsLower] 纠正 "Title - Artist" 格式。
+ */
+internal fun resolveLocalAudioMetadata(
+    rawTitle: String?,
+    rawArtist: String?,
+    rawAlbumArtist: String?,
+    rawAlbum: String?,
+    fileName: String,
+    knownArtistsLower: Set<String> = emptySet(),
+): ResolvedLocalAudioMetadata {
+    var title = normalizeLocalAudioTag(rawTitle)
+    var artist = normalizeLocalAudioTag(rawArtist)
+        .ifBlank { normalizeLocalAudioTag(rawAlbumArtist) }
+    val album = normalizeLocalAudioTag(rawAlbum)
+    val parsedName = parseLocalAudioFilename(fileName)
+    val baseFileName = extractBaseFileName(fileName).trim()
+
+    // 部分无标签音频（如 WAV/下载 MP3）会被 MediaStore 直接用原始文件名填充 TITLE。
+    if (artist.isBlank() && parsedName.parts != null &&
+        (title.equals(baseFileName, ignoreCase = true) ||
+            cleanFilenameDisplaySegment(title).equals(cleanFilenameDisplaySegment(baseFileName), ignoreCase = true))
+    ) {
+        title = ""
+    }
+
+    val parts = parsedName.parts
+    if (title.isNotBlank() && artist.isBlank()) {
+        // 仅当文件名有一侧与已知歌名匹配时，才把另一侧作为歌手；避免把无关前缀（如 "01"、"Live"）误当歌手。
+        artist = when {
+            parts != null && parts.first.equals(title, ignoreCase = true) -> parts.second
+            parts != null && parts.second.equals(title, ignoreCase = true) -> parts.first
+            else -> ""
+        }
+    } else if (title.isBlank() && artist.isNotBlank()) {
+        title = when {
+            parts != null && parts.first.equals(artist, ignoreCase = true) -> parts.second
+            parts != null && parts.second.equals(artist, ignoreCase = true) -> parts.first
+            else -> parsedName.title
+        }
+    } else if (title.isBlank() && artist.isBlank()) {
+        if (parts != null && knownArtistsLower.isNotEmpty()) {
+            val leftKnown = parts.first.lowercase(Locale.ROOT) in knownArtistsLower
+            val rightKnown = parts.second.lowercase(Locale.ROOT) in knownArtistsLower
+            if (rightKnown && !leftKnown) {
+                title = parts.first
+                artist = parts.second
+            } else {
+                title = parts.second
+                artist = parts.first
+            }
+        } else {
+            title = parsedName.title
+            artist = parsedName.artist
+        }
+    }
+
+    // 清洗仅剩无标签下划线文件名的标题
+    if (title.equals(baseFileName, ignoreCase = true) && '_' in title && ' ' !in title) {
+        title = cleanFilenameDisplaySegment(title)
+    }
+    return ResolvedLocalAudioMetadata(
+        title = title.ifBlank { parsedName.title.ifBlank { fileName } },
+        artist = artist,
+        album = album,
+    )
 }
 
 internal fun isLikelySystemSoundPath(relativePath: String, filePath: String): Boolean {

@@ -75,6 +75,9 @@ internal object LocalAudioScanner {
             add(MediaStore.Audio.Media._ID)
             add(MediaStore.Audio.Media.TITLE)
             add(MediaStore.Audio.Media.ARTIST)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                add(MediaStore.Audio.Media.ALBUM_ARTIST)
+            }
             add(MediaStore.Audio.Media.ALBUM)
             add(MediaStore.Audio.Media.ALBUM_ID)
             add(MediaStore.Audio.Media.DURATION)
@@ -91,6 +94,8 @@ internal object LocalAudioScanner {
         }.toTypedArray()
 
         val tracks = ArrayList<LocalAudioTrack>(256)
+        val verifiedArtistsLower = HashSet<String>(64)
+        val filenameInferredIndices = ArrayList<Int>(32)
         var scannedCount = 0
         resolver.query(
             MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
@@ -102,6 +107,9 @@ internal object LocalAudioScanner {
             val idIdx = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
             val titleIdx = cursor.getColumnIndex(MediaStore.Audio.Media.TITLE)
             val artistIdx = cursor.getColumnIndex(MediaStore.Audio.Media.ARTIST)
+            val albumArtistIdx = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                cursor.getColumnIndex(MediaStore.Audio.Media.ALBUM_ARTIST)
+            } else -1
             val albumIdx = cursor.getColumnIndex(MediaStore.Audio.Media.ALBUM)
             val albumIdIdx = cursor.getColumnIndex(MediaStore.Audio.Media.ALBUM_ID)
             val durationIdx = cursor.getColumnIndex(MediaStore.Audio.Media.DURATION)
@@ -145,16 +153,50 @@ internal object LocalAudioScanner {
                     )
                 ) continue
 
-                val parsedName = parseLocalAudioFilename(fileName)
-                val rawTitle = if (titleIdx >= 0) normalizeLocalAudioTag(cursor.getString(titleIdx)) else ""
-                val rawArtist = if (artistIdx >= 0) normalizeLocalAudioTag(cursor.getString(artistIdx)) else ""
-                val rawAlbum = if (albumIdx >= 0) normalizeLocalAudioTag(cursor.getString(albumIdx)) else ""
+                val trackId = buildMediaStoreLocalAudioId(id)
+                if (trackId in settings.hiddenTrackIds) continue
+
+                val rawTitleFromStore = if (titleIdx >= 0) cursor.getString(titleIdx) else null
+                val rawArtistFromStore = if (artistIdx >= 0) cursor.getString(artistIdx) else null
+                val rawAlbumArtistFromStore = if (albumArtistIdx >= 0) cursor.getString(albumArtistIdx) else null
+                val rawAlbumFromStore = if (albumIdx >= 0) cursor.getString(albumIdx) else null
                 val albumId = if (albumIdIdx >= 0) cursor.getLong(albumIdIdx) else 0L
 
                 val contentUri = ContentUris.withAppendedId(
                     MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
                     id,
                 ).toString()
+
+                val normalizedStoreTitle = normalizeLocalAudioTag(rawTitleFromStore)
+                val normalizedStoreArtist = normalizeLocalAudioTag(rawArtistFromStore)
+                    .ifBlank { normalizeLocalAudioTag(rawAlbumArtistFromStore) }
+                val needsEmbeddedFallback = normalizedStoreTitle.isBlank() ||
+                    normalizedStoreArtist.isBlank() ||
+                    isLikelyLatin1Mojibake(rawTitleFromStore.orEmpty()) ||
+                    isLikelyLatin1Mojibake(rawArtistFromStore.orEmpty()) ||
+                    isLikelyLatin1Mojibake(rawAlbumFromStore.orEmpty())
+                val embedded = if (needsEmbeddedFallback) {
+                    LocalAudioTagReader.readEmbeddedBasicMetadata(context, contentUri)
+                } else {
+                    null
+                }
+                val finalRawTitle = embedded?.title?.takeIf { it.isNotBlank() } ?: rawTitleFromStore
+                val finalRawArtist = embedded?.artist?.takeIf { it.isNotBlank() } ?: rawArtistFromStore
+                val finalRawAlbumArtist = embedded?.albumArtist?.takeIf { it.isNotBlank() } ?: rawAlbumArtistFromStore
+                val resolvedMeta = resolveLocalAudioMetadata(
+                    rawTitle = finalRawTitle,
+                    rawArtist = finalRawArtist,
+                    rawAlbumArtist = finalRawAlbumArtist,
+                    rawAlbum = embedded?.album?.takeIf { it.isNotBlank() } ?: rawAlbumFromStore,
+                    fileName = fileName,
+                )
+                val verifiedArtist = normalizeLocalAudioTag(finalRawArtist)
+                    .ifBlank { normalizeLocalAudioTag(finalRawAlbumArtist) }
+                if (verifiedArtist.isNotBlank()) {
+                    verifiedArtistsLower += verifiedArtist.lowercase(java.util.Locale.ROOT)
+                } else if (parseLocalAudioFilename(fileName).parts != null) {
+                    filenameInferredIndices += tracks.size
+                }
                 val albumArtUri = if (albumId > 0L) {
                     ContentUris.withAppendedId(
                         Uri.parse("content://media/external/audio/albumart"),
@@ -170,11 +212,11 @@ internal object LocalAudioScanner {
                 val lyricsUri = lrcLookup[lrcKey].orEmpty()
 
                 tracks += LocalAudioTrack(
-                    id = buildMediaStoreLocalAudioId(id),
+                    id = trackId,
                     contentUri = contentUri,
-                    title = rawTitle.ifBlank { parsedName.title },
-                    artist = rawArtist.ifBlank { parsedName.artist },
-                    album = rawAlbum,
+                    title = resolvedMeta.title,
+                    artist = resolvedMeta.artist,
+                    album = resolvedMeta.album,
                     durationMs = durationMs,
                     coverUri = albumArtUri,
                     lyricsUri = lyricsUri,
@@ -190,6 +232,17 @@ internal object LocalAudioScanner {
                     sourceTreeUri = "",
                     filePath = filePath,
                 )
+            }
+        }
+        if (verifiedArtistsLower.isNotEmpty() && filenameInferredIndices.isNotEmpty()) {
+            for (idx in filenameInferredIndices) {
+                val track = tracks.getOrNull(idx) ?: continue
+                val parts = parseLocalAudioFilename(track.fileName).parts ?: continue
+                val leftKnown = parts.first.lowercase(java.util.Locale.ROOT) in verifiedArtistsLower
+                val rightKnown = parts.second.lowercase(java.util.Locale.ROOT) in verifiedArtistsLower
+                if (rightKnown && !leftKnown && track.artist == parts.first && track.title == parts.second) {
+                    tracks[idx] = track.copy(title = parts.first, artist = parts.second)
+                }
             }
         }
         onProgress(LocalAudioScanProgress(scannedCount, tracks.size))
@@ -409,18 +462,18 @@ internal object LocalAudioScanner {
         file: DiscoveredSafFile,
         treeUriString: String,
     ): LocalAudioTrack {
-        val parsedName = parseLocalAudioFilename(file.displayName)
-        var title = ""
-        var artist = ""
-        var album = ""
+        var rawTitle: String? = null
+        var rawArtist: String? = null
+        var rawAlbumArtist: String? = null
+        var rawAlbum: String? = null
         var durationMs = 0L
         val retriever = MediaMetadataRetriever()
         try {
             retriever.setDataSource(context, Uri.parse(file.documentUri))
-            title = normalizeLocalAudioTag(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE))
-            artist = normalizeLocalAudioTag(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST))
-                .ifBlank { normalizeLocalAudioTag(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST)) }
-            album = normalizeLocalAudioTag(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM))
+            rawTitle = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
+            rawArtist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
+            rawAlbumArtist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST)
+            rawAlbum = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)
             durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
                 ?.toLongOrNull()
                 ?.coerceAtLeast(0L)
@@ -430,12 +483,32 @@ internal object LocalAudioScanner {
         } finally {
             runCatching { retriever.release() }
         }
+        val normalizedTitle = normalizeLocalAudioTag(rawTitle)
+        val normalizedArtist = normalizeLocalAudioTag(rawArtist)
+            .ifBlank { normalizeLocalAudioTag(rawAlbumArtist) }
+        val needsEmbeddedFallback = normalizedTitle.isBlank() ||
+            normalizedArtist.isBlank() ||
+            isLikelyLatin1Mojibake(rawTitle.orEmpty()) ||
+            isLikelyLatin1Mojibake(rawArtist.orEmpty()) ||
+            isLikelyLatin1Mojibake(rawAlbum.orEmpty())
+        val embedded = if (needsEmbeddedFallback) {
+            LocalAudioTagReader.readEmbeddedBasicMetadata(context, file.documentUri)
+        } else {
+            null
+        }
+        val resolvedMeta = resolveLocalAudioMetadata(
+            rawTitle = embedded?.title?.takeIf { it.isNotBlank() } ?: rawTitle,
+            rawArtist = embedded?.artist?.takeIf { it.isNotBlank() } ?: rawArtist,
+            rawAlbumArtist = embedded?.albumArtist?.takeIf { it.isNotBlank() } ?: rawAlbumArtist,
+            rawAlbum = embedded?.album?.takeIf { it.isNotBlank() } ?: rawAlbum,
+            fileName = file.displayName,
+        )
         return LocalAudioTrack(
             id = buildSafLocalAudioId(file.documentUri),
             contentUri = file.documentUri,
-            title = title.ifBlank { parsedName.title },
-            artist = artist.ifBlank { parsedName.artist },
-            album = album,
+            title = resolvedMeta.title,
+            artist = resolvedMeta.artist,
+            album = resolvedMeta.album,
             durationMs = durationMs,
             coverUri = file.folderCoverUri,
             lyricsUri = file.lyricsUri,

@@ -1040,8 +1040,15 @@ class BackgroundAudioService : MediaLibraryService() {
                 ?.localAudioUri
                 ?.takeIf { it.isNotBlank() }
             ?: error("Local audio URI unavailable")
-        val artworkBytes = com.android.purebilibili.feature.audio.local.LocalAudioArtworkCache
-            .extractArtworkBytesForMediaSession(this, uri, entry.bvid)
+        val artworkBytes = try {
+            com.android.purebilibili.feature.audio.local.LocalAudioArtworkCache
+                .extractArtworkBytesForMediaSession(this, uri, entry.bvid)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Logger.w("BackgroundAudio", "Local audio artwork extraction failed for ${entry.bvid}", error)
+            null
+        }
         val metadataBuilder = MediaMetadata.Builder()
             .setTitle(entry.title)
             .setArtist(entry.owner)
@@ -1102,7 +1109,11 @@ class BackgroundAudioService : MediaLibraryService() {
                 currentCid = catalog.cid,
             )
             if (expandedQueue.size != activeSnapshot.queue.size) {
-                snapshot = activeSnapshot.copy(queue = expandedQueue)
+                snapshot = if (index == activeSnapshot.index) {
+                    activeSnapshot.copy(queue = expandedQueue, index = expandedIndex)
+                } else {
+                    activeSnapshot.copy(queue = expandedQueue)
+                }
                 val expandedEntry = expandedQueue.getOrNull(expandedIndex) ?: entry.copy(cid = catalog.cid)
                 return mediaItem(
                     expandedIndex,
@@ -1189,33 +1200,63 @@ class BackgroundAudioService : MediaLibraryService() {
         val sourceMediaId = player.currentMediaItem?.mediaId
         nextLoad = scope.launch {
             try {
+                // 优先解析下一首，避免上一首的网络请求阻塞锁屏/后台自然播完后的自动切歌。
+                if (next != null && next != request.index && player.nextMediaItemIndex == C.INDEX_UNSET) {
+                    var resolvedNext: MediaItem? = null
+                    var lastError: Exception? = null
+                    for (attempt in 0 until 2) {
+                        if (ticket != generation || !committed) return@launch
+                        try {
+                            resolvedNext = resolve(next)
+                            break
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (error: Exception) {
+                            lastError = error
+                            Logger.w(
+                                "BackgroundAudio",
+                                "Prefetch next failed (attempt=${attempt + 1}, index=$next)",
+                                error
+                            )
+                            if (attempt == 0) delay(1_500L)
+                        }
+                    }
+                    if (ticket != generation || !committed) return@launch
+                    val media = resolvedNext
+                    if (media != null) {
+                        val shouldContinue = player.playbackState == Player.STATE_ENDED &&
+                            player.playWhenReady && player.currentMediaItem?.mediaId == sourceMediaId &&
+                            !expireSleepCountdown()
+                        player.addMediaItem(media)
+                        // 播完后才入队时，主动离开结束态并确保准备播放，保持用户当前的播放意图。
+                        if (shouldContinue && player.playWhenReady && player.currentMediaItem?.mediaId == sourceMediaId) {
+                            player.seekToNextMediaItem()
+                            if (player.playbackState == Player.STATE_ENDED || player.playbackState == Player.STATE_IDLE) {
+                                player.prepare()
+                            }
+                        }
+                    } else if (lastError != null) {
+                        Logger.w("BackgroundAudio", "Prefetch next exhausted retries for index=$next", lastError)
+                    }
+                }
                 if (previous != null) {
+                    if (ticket != generation || !committed) return@launch
                     val media = try {
                         resolve(previous)
                     } catch (cancelled: CancellationException) {
                         throw cancelled
-                    } catch (_: Exception) {
+                    } catch (error: Exception) {
+                        Logger.w("BackgroundAudio", "Prefetch previous failed (index=$previous)", error)
                         null
                     }
                     if (ticket != generation || !committed) return@launch
                     if (media != null) player.addMediaItem(0, media)
                 }
-                if (next != null && next != request.index && player.nextMediaItemIndex == C.INDEX_UNSET) {
-                    val media = resolve(next)
-                    if (ticket != generation || !committed) return@launch
-                    val shouldContinue = player.playbackState == Player.STATE_ENDED &&
-                        player.playWhenReady && player.currentMediaItem?.mediaId == sourceMediaId &&
-                        !expireSleepCountdown()
-                    player.addMediaItem(media)
-                    // 播完后才入队时，主动离开结束态，保持用户当前的播放意图。
-                    if (shouldContinue && player.playWhenReady && player.currentMediaItem?.mediaId == sourceMediaId) {
-                        player.seekToNextMediaItem()
-                    }
-                }
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (error: Exception) {
                 // Keep the current audio intact; a failed prefetch must not stop it.
+                Logger.w("BackgroundAudio", "Prefetch task aborted unexpectedly", error)
             }
         }
     }
@@ -1361,6 +1402,8 @@ class BackgroundAudioService : MediaLibraryService() {
             if (committed) scope.launch { persist() }
             if (committed && (!player.playWhenReady || player.playbackState == Player.STATE_ENDED)) pauseRelease = scope.launch {
                 delay(30_000L)
+                // 若下一首仍在后台解析衔接中，等待其结束后再复核是否真正停播。
+                nextLoad?.takeIf { it.isActive }?.join()
                 if (!player.playWhenReady || player.playbackState == Player.STATE_ENDED) {
                     persist()
                     player.stop()

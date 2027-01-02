@@ -64,6 +64,60 @@ class LocalAudioPolicyTest {
         val parsed3 = parseLocalAudioFilename("My Solo Track.m4a")
         assertEquals("My Solo Track", parsed3.title)
         assertEquals("", parsed3.artist)
+
+        // 兼容无空格中文连字符与下划线文件名
+        val parsed4 = parseLocalAudioFilename("周杰伦-晴天.mp3")
+        assertEquals("晴天", parsed4.title)
+        assertEquals("周杰伦", parsed4.artist)
+
+        val parsed5 = parseLocalAudioFilename("Andra_Day_-_Rise_Up.wav")
+        assertEquals("Rise Up", parsed5.title)
+        assertEquals("Andra Day", parsed5.artist)
+    }
+
+    @Test
+    fun `metadata resolver prevents title-artist swap and repairs latin1 gbk mojibake`() {
+        // 已有歌名 Rise Up、缺少歌手，文件名是 Title - Artist 顺序时，应提取另一侧作为歌手
+        val crossMatched = resolveLocalAudioMetadata(
+            rawTitle = "Rise Up",
+            rawArtist = "<unknown>",
+            rawAlbumArtist = null,
+            rawAlbum = "",
+            fileName = "Rise Up - Andra Day.mp3",
+        )
+        assertEquals("Rise Up", crossMatched.title)
+        assertEquals("Andra Day", crossMatched.artist)
+
+        // 双缺标签时，利用已知歌手集合纠正 Title - Artist 顺序
+        val inferred = resolveLocalAudioMetadata(
+            rawTitle = "Rise Up - Andra Day",
+            rawArtist = "<unknown>",
+            rawAlbumArtist = null,
+            rawAlbum = null,
+            fileName = "Rise Up - Andra Day.mp3",
+            knownArtistsLower = setOf("andra day"),
+        )
+        assertEquals("Rise Up", inferred.title)
+        assertEquals("Andra Day", inferred.artist)
+
+        // MediaStore 未提供 ARTIST 但提供 ALBUM_ARTIST 时优先采用 ALBUM_ARTIST
+        val albumArtistFallback = resolveLocalAudioMetadata(
+            rawTitle = "Rise Up",
+            rawArtist = "<unknown>",
+            rawAlbumArtist = "Andra Day",
+            rawAlbum = "Cheers to the Fall",
+            fileName = "01.wav",
+        )
+        assertEquals("Andra Day", albumArtistFallback.artist)
+
+        // 修复被 ISO-8859-1 误解码的 GB18030 中文标签
+        val gbBytes = "周杰伦".toByteArray(java.nio.charset.Charset.forName("GB18030"))
+        val mojibake = String(gbBytes, Charsets.ISO_8859_1)
+        assertEquals("周杰伦", normalizeLocalAudioTag(mojibake))
+
+        // 不误伤真实西欧重音文字
+        assertEquals("Café", normalizeLocalAudioTag("Café"))
+        assertEquals("Björk", normalizeLocalAudioTag("Björk"))
     }
 
     @Test

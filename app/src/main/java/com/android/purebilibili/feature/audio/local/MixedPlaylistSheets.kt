@@ -71,6 +71,8 @@ internal fun TrackMixActionSheet(
     onAddToQueue: () -> Unit,
     onAddToPlaylist: () -> Unit,
     onRemoveFromPlaylist: (() -> Unit)? = null,
+    onRemoveFromLocalLibrary: (() -> Unit)? = null,
+    onDeleteLocalFile: (() -> Unit)? = null,
     onAddToListenBlacklist: (() -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
@@ -135,6 +137,27 @@ internal fun TrackMixActionSheet(
                     onClick = {
                         onRemoveFromPlaylist()
                         onDismiss()
+                    },
+                )
+            }
+            if (onRemoveFromLocalLibrary != null) {
+                MixActionRow(
+                    icon = Icons.Outlined.DeleteOutline,
+                    label = stringResource(R.string.w20_local_remove_from_lib),
+                    onClick = {
+                        onDismiss()
+                        onRemoveFromLocalLibrary()
+                    },
+                )
+            }
+            if (onDeleteLocalFile != null) {
+                MixActionRow(
+                    icon = Icons.Outlined.DeleteOutline,
+                    label = stringResource(R.string.w20_local_delete_file),
+                    isDestructive = true,
+                    onClick = {
+                        onDismiss()
+                        onDeleteLocalFile()
                     },
                 )
             }
@@ -524,6 +547,74 @@ internal fun MixedPlaylistDetailSheet(
             },
             dismissButton = {
                 AppDialogAction(onClick = { showDeleteConfirm = false }) {
+                    AppText(stringResource(R.string.w10v_cancel))
+                }
+            },
+        )
+    }
+}
+
+@Composable
+internal fun LocalAudioTrackDeleteDialogs(
+    pendingRemoveTrack: com.android.purebilibili.core.store.LocalAudioTrack?,
+    pendingDeleteFileTrack: com.android.purebilibili.core.store.LocalAudioTrack?,
+    referencedPlaylistCount: Int = 0,
+    onDismissRemove: () -> Unit,
+    onConfirmRemove: (com.android.purebilibili.core.store.LocalAudioTrack) -> Unit,
+    onDismissDeleteFile: () -> Unit,
+    onConfirmDeleteFile: (com.android.purebilibili.core.store.LocalAudioTrack) -> Unit,
+) {
+    pendingRemoveTrack?.let { track ->
+        AppAlertDialog(
+            onDismissRequest = onDismissRemove,
+            title = { AppText(stringResource(R.string.w20_local_remove_dlg_title)) },
+            text = {
+                AppText(stringResource(R.string.w20_local_remove_dlg_msg_fmt, track.title))
+            },
+            confirmButton = {
+                AppDialogAction(onClick = { onConfirmRemove(track) }) {
+                    AppText(stringResource(R.string.w20_local_remove_confirm))
+                }
+            },
+            dismissButton = {
+                AppDialogAction(onClick = onDismissRemove) {
+                    AppText(stringResource(R.string.w10v_cancel))
+                }
+            },
+        )
+    }
+
+    pendingDeleteFileTrack?.let { track ->
+        val sourceLabel = stringResource(
+            if (track.sourceType == com.android.purebilibili.core.store.LocalAudioSourceType.SAF_FOLDER) {
+                R.string.w20_local_source_saf
+            } else {
+                R.string.w20_local_source_device
+            }
+        )
+        val fileDetail = track.fileName.ifBlank { track.title }
+        val baseMessage = stringResource(R.string.w20_local_delete_dlg_msg_fmt, sourceLabel, fileDetail, track.title)
+        val playlistNote = if (referencedPlaylistCount > 0) {
+            stringResource(R.string.w20_local_delete_dlg_playlist_note_fmt, referencedPlaylistCount)
+        } else {
+            ""
+        }
+        AppAlertDialog(
+            onDismissRequest = onDismissDeleteFile,
+            title = { AppText(stringResource(R.string.w20_local_delete_dlg_title)) },
+            text = {
+                AppText(baseMessage + playlistNote)
+            },
+            confirmButton = {
+                AppDialogAction(
+                    tone = com.android.purebilibili.core.ui.AppDialogActionTone.DESTRUCTIVE,
+                    onClick = { onConfirmDeleteFile(track) },
+                ) {
+                    AppText(stringResource(R.string.w20_local_delete_confirm))
+                }
+            },
+            dismissButton = {
+                AppDialogAction(onClick = onDismissDeleteFile) {
                     AppText(stringResource(R.string.w10v_cancel))
                 }
             },

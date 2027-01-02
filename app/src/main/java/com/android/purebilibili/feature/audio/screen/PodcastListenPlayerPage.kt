@@ -17,9 +17,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -96,6 +96,7 @@ import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
 import com.android.purebilibili.core.ui.components.AppCircularProgressIndicator
 import com.android.purebilibili.core.ui.components.AppDropdownMenuItem
+import com.android.purebilibili.core.ui.components.AppExactTouchTargets
 import com.android.purebilibili.core.ui.components.AppGlassMenu
 import com.android.purebilibili.core.ui.components.AppGlassMenuAnchor
 import com.android.purebilibili.core.ui.components.AppIcon
@@ -1384,44 +1385,46 @@ private fun PodcastEngagementSpeedRow(
         AppGlassMenuAnchor(
             onOpen = openSpeedMenu,
         ) {
-            AppSurface(
-                onClick = openSpeedMenu,
-                enabled = onSpeedSelected != null || onSpeedClick != null,
-                shape = speedShape,
-                color = if (useGlass) Color.Transparent else speedSurfaceColor,
-                modifier = Modifier
-                    .appElasticPress()
-                    .then(
-                        if (useGlass) {
-                            Modifier.biliPaiFloatingDockShell(
-                                backdrop = miuixBackdrop,
-                                containerColor = resolveBiliPaiBottomBarContainerColor(
-                                    darkTheme = isDarkEnvironment,
-                                    liquidGlassTuning = liquidGlassTuning,
-                                ),
-                                pressProgress = 0f,
-                                shape = speedShape,
-                                enabled = true,
-                                blurEnabled = false,
-                                liquidGlassTuning = liquidGlassTuning,
-                            )
-                        } else {
-                            Modifier.border(
-                                width = 0.5.dp,
-                                color = MusicContentColor.copy(alpha = 0.14f),
-                                shape = speedShape,
-                            )
-                        }
+            AppExactTouchTargets {
+                AppSurface(
+                    onClick = openSpeedMenu,
+                    enabled = onSpeedSelected != null || onSpeedClick != null,
+                    shape = speedShape,
+                    color = if (useGlass) Color.Transparent else speedSurfaceColor,
+                    border = if (useGlass) null else BorderStroke(
+                        width = 0.5.dp,
+                        color = MusicContentColor.copy(alpha = 0.14f),
                     ),
-            ) {
-                AppText(
-                    text = formatPodcastSpeedLabel(playbackSpeed),
-                    color = MusicContentColor,
-                    style = com.android.purebilibili.core.ui.appCompactChipBaseTextStyle(),
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                )
+                    modifier = Modifier
+                        .appElasticPress()
+                        .then(
+                            if (useGlass) {
+                                Modifier.biliPaiFloatingDockShell(
+                                    backdrop = miuixBackdrop,
+                                    containerColor = resolveBiliPaiBottomBarContainerColor(
+                                        darkTheme = isDarkEnvironment,
+                                        liquidGlassTuning = liquidGlassTuning,
+                                    ),
+                                    pressProgress = 0f,
+                                    shape = speedShape,
+                                    enabled = true,
+                                    blurEnabled = false,
+                                    liquidGlassTuning = liquidGlassTuning,
+                                )
+                            } else {
+                                Modifier
+                            }
+                        ),
+                ) {
+                    AppText(
+                        text = formatPodcastSpeedLabel(playbackSpeed),
+                        color = MusicContentColor,
+                        style = com.android.purebilibili.core.ui.appCompactChipBaseTextStyle(),
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    )
+                }
             }
             if (onSpeedSelected != null) {
                 PodcastAnchoredOptionMenu(

@@ -76,13 +76,20 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -126,6 +133,7 @@ import com.android.purebilibili.feature.audio.local.LocalAudioManageSheet
 import com.android.purebilibili.feature.audio.local.LocalAudioPermissionHelper
 import com.android.purebilibili.feature.audio.local.LocalAudioPickerMode
 import com.android.purebilibili.feature.audio.local.LocalAudioPickerSheet
+import com.android.purebilibili.feature.audio.local.LocalAudioTrackDeleteDialogs
 import com.android.purebilibili.feature.audio.local.LocalAudioUiState
 import com.android.purebilibili.feature.audio.local.LocalAudioViewModel
 import com.android.purebilibili.feature.audio.local.MixedPlaylistDetailSheet
@@ -871,7 +879,24 @@ internal fun ListenVideoScreen(
         }
     }
     var isSearchExpanded by rememberSaveable { mutableStateOf(false) }
+    var searchFocusTrigger by remember { mutableIntStateOf(0) }
     var filterQuery by rememberSaveable { mutableStateOf("") }
+    val searchFocusRequester = remember { FocusRequester() }
+    val keyboardController = LocalSoftwareKeyboardController.current
+    LaunchedEffect(isSearchExpanded, searchFocusTrigger) {
+        if (isSearchExpanded && searchFocusTrigger > 0) {
+            withFrameNanos { }
+            runCatching { searchFocusRequester.requestFocus() }
+            keyboardController?.show()
+        } else if (!isSearchExpanded) {
+            keyboardController?.hide()
+        }
+    }
+    BackHandler(enabled = isSearchExpanded) {
+        isSearchExpanded = false
+        filterQuery = ""
+        keyboardController?.hide()
+    }
     val filteredPlaylists = remember(state.playlists, filterQuery) {
         filterListenVideoPlaylists(state.playlists, filterQuery)
     }
@@ -958,8 +983,10 @@ internal fun ListenVideoScreen(
                     if (isSearchExpanded) {
                         isSearchExpanded = false
                         filterQuery = ""
+                        keyboardController?.hide()
                     } else {
                         isSearchExpanded = true
+                        searchFocusTrigger += 1
                     }
                 },
                 onOpenSleepTimer = onOpenSleepTimer,
@@ -982,6 +1009,9 @@ internal fun ListenVideoScreen(
                         .padding(start = 20.dp, end = 20.dp, bottom = if (isCompactHeight) 6.dp else 10.dp),
                     placeholderText = stringResource(R.string.w13_aud_filter_hint),
                     singleLine = true,
+                    focusRequester = searchFocusRequester,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { keyboardController?.hide() }),
                     leadingIcon = {
                         AppIcon(MusicPlayerIcons.Search, contentDescription = null, modifier = Modifier.size(18.dp))
                     },
@@ -2564,6 +2594,20 @@ private fun ListenVideoLocalOverlays(
     enqueueBatchEnd: (List<PlaylistItem>) -> Unit,
     onAddToListenBlacklist: ((PlaylistItem) -> Unit)? = null,
 ) {
+    val overlayScope = rememberCoroutineScope()
+    var pendingRemoveLocalTrack by remember { mutableStateOf<LocalAudioTrack?>(null) }
+    var pendingDeleteLocalFileTrack by remember { mutableStateOf<LocalAudioTrack?>(null) }
+    var pendingSystemDeleteTrack by remember { mutableStateOf<LocalAudioTrack?>(null) }
+    val systemDeleteLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult(),
+    ) { result ->
+        val confirmedTrack = pendingSystemDeleteTrack
+        pendingSystemDeleteTrack = null
+        if (result.resultCode == android.app.Activity.RESULT_OK && confirmedTrack != null) {
+            localAudioViewModel.completeConfirmedFileDelete(confirmedTrack)
+        }
+    }
+
     if (showLocalManageSheet) {
         LocalAudioManageSheet(
             state = localState,
@@ -2574,18 +2618,29 @@ private fun ListenVideoLocalOverlays(
             onRemoveSafFolder = { folder -> localAudioViewModel.removeSafFolder(folder.treeUri) },
             onMinDurationChange = localAudioViewModel::setMinDurationSec,
             onSkipSystemSoundsChange = localAudioViewModel::setSkipSystemSounds,
+            onRestoreHiddenTracks = localAudioViewModel::restoreHiddenTracks,
             onClearAll = localAudioViewModel::clearAllLocalMusic,
         )
     }
 
     openedLocalGroup?.let { (groupTitle, groupTracks) ->
+        val liveTrackIds = remember(localState.tracks) {
+            localState.tracks.mapTo(HashSet(localState.tracks.size)) { it.id }
+        }
+        val liveGroupTracks = remember(groupTracks, liveTrackIds) {
+            groupTracks.filter { it.id in liveTrackIds }
+        }
+        LaunchedEffect(liveGroupTracks.isEmpty()) {
+            if (liveGroupTracks.isEmpty()) onDismissLocalGroup()
+        }
+        if (liveGroupTracks.isNotEmpty()) {
         AppModalBottomSheet(
             onDismissRequest = onDismissLocalGroup,
             containerColor = AppSurfaceTokens.surface().copy(alpha = 0.96f),
         ) {
             ListenVideoTrackSheet(
                 title = groupTitle,
-                tracks = groupTracks.map {
+                tracks = liveGroupTracks.map {
                     ListenVideoTrack(
                         bvid = it.id,
                         cid = 0L,
@@ -2602,22 +2657,23 @@ private fun ListenVideoLocalOverlays(
                 onClose = onDismissLocalGroup,
                 onRetry = {},
                 onTrackSelected = { _, bvid ->
-                    val idx = groupTracks.indexOfFirst { it.id == bvid }.coerceAtLeast(0)
-                    groupTracks.getOrNull(idx)?.let(onRecordLocalLastPlayed)
+                    val idx = liveGroupTracks.indexOfFirst { it.id == bvid }.coerceAtLeast(0)
+                    liveGroupTracks.getOrNull(idx)?.let(onRecordLocalLastPlayed)
                     onDismissLocalGroup()
                     onPauseBackgroundLoading()
-                    onPlayPlaylistItems(groupTracks.map { it.toPlaylistItem() }, idx, false)
+                    onPlayPlaylistItems(liveGroupTracks.map { it.toPlaylistItem() }, idx, false)
                 },
                 onAddAllToQueue = {
-                    enqueueBatchEnd(groupTracks.map { it.toPlaylistItem() })
+                    enqueueBatchEnd(liveGroupTracks.map { it.toPlaylistItem() })
                 },
                 onTrackMore = { track ->
-                    groupTracks.firstOrNull { it.id == track.bvid }?.let { local ->
+                    liveGroupTracks.firstOrNull { it.id == track.bvid }?.let { local ->
                         onSetActionTargetItem(Triple(local.toPlaylistItem(), local.toLocalPlaylistItem(), null))
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),
             )
+        }
         }
     }
 
@@ -2678,6 +2734,13 @@ private fun ListenVideoLocalOverlays(
     }
 
     actionTargetItem?.let { (playlistItem, localItem, sourceMixedPlaylistId) ->
+        val matchedLocalTrack = remember(playlistItem.bvid, localState.tracks) {
+            if (playlistItem.isLocalAudio) {
+                localState.tracks.firstOrNull { it.id == playlistItem.bvid }
+            } else {
+                null
+            }
+        }
         TrackMixActionSheet(
             title = playlistItem.title.ifBlank { playlistItem.bvid },
             subtitle = playlistItem.owner,
@@ -2687,12 +2750,46 @@ private fun ListenVideoLocalOverlays(
             onRemoveFromPlaylist = sourceMixedPlaylistId?.let { pid ->
                 { localAudioViewModel.removeItemFromMixedPlaylist(pid, playlistItem.bvid) }
             },
+            onRemoveFromLocalLibrary = if (matchedLocalTrack != null && sourceMixedPlaylistId == null) {
+                { pendingRemoveLocalTrack = matchedLocalTrack }
+            } else null,
+            onDeleteLocalFile = if (matchedLocalTrack != null && sourceMixedPlaylistId == null) {
+                { pendingDeleteLocalFileTrack = matchedLocalTrack }
+            } else null,
             onAddToListenBlacklist = if (!playlistItem.isLocalAudio && onAddToListenBlacklist != null) {
                 { onAddToListenBlacklist(playlistItem) }
             } else null,
             onDismiss = { onSetActionTargetItem(null) },
         )
     }
+
+    val deleteFilePlaylistCount = remember(pendingDeleteLocalFileTrack?.id, localState.localPlaylists) {
+        val trackId = pendingDeleteLocalFileTrack?.id ?: return@remember 0
+        localState.localPlaylists.count { pl -> pl.items.any { it.bvid == trackId } }
+    }
+    LocalAudioTrackDeleteDialogs(
+        pendingRemoveTrack = pendingRemoveLocalTrack,
+        pendingDeleteFileTrack = pendingDeleteLocalFileTrack,
+        referencedPlaylistCount = deleteFilePlaylistCount,
+        onDismissRemove = { pendingRemoveLocalTrack = null },
+        onConfirmRemove = { track ->
+            pendingRemoveLocalTrack = null
+            localAudioViewModel.removeTrackFromLibrary(track)
+        },
+        onDismissDeleteFile = { pendingDeleteLocalFileTrack = null },
+        onConfirmDeleteFile = { track ->
+            pendingDeleteLocalFileTrack = null
+            overlayScope.launch {
+                val result = localAudioViewModel.requestDeleteLocalTrackFile(track)
+                if (result is com.android.purebilibili.feature.audio.local.LocalAudioFileDeleteResult.NeedsSystemConfirmation) {
+                    pendingSystemDeleteTrack = track
+                    systemDeleteLauncher.launch(
+                        androidx.activity.result.IntentSenderRequest.Builder(result.intentSender).build()
+                    )
+                }
+            }
+        },
+    )
 
     pendingAddToPlaylistItems?.let { itemsToAdd ->
         AddToMixedPlaylistSheet(
