@@ -250,6 +250,42 @@ private fun buildPlaybackSettingDirectory(): List<PlaybackSettingItem> = listOf(
     PlaybackSettingItem("playback.center_swipe_to_fullscreen_enabled", localizedString(R.string.pb_title_center_swipe_to_fullscreen_enabled, "中部滑动切换全屏"), SettingsRootCategory.FULLSCREEN_GESTURE, SettingsSearchFocusIds.PLAYBACK_FULLSCREEN, { context -> com.android.purebilibili.core.store.SettingsManager .getCenterSwipeToFullscreenEnabled(context).map { if (it) localizedString(R.string.vp_ov_enable, "开启") else localizedString(R.string.w15_off, "关闭") } }),
     PlaybackSettingItem("playback.slide_volume_brightness_enabled", localizedString(R.string.pb_title_slide_volume_brightness_enabled, "滑动调亮度和音量"), SettingsRootCategory.FULLSCREEN_GESTURE, SettingsSearchFocusIds.PLAYBACK_FULLSCREEN, { context -> com.android.purebilibili.core.store.SettingsManager .getSlideVolumeBrightnessEnabled(context).map { if (it) localizedString(R.string.vp_ov_enable, "开启") else localizedString(R.string.w15_off, "关闭") } }),
     PlaybackSettingItem("playback.set_system_brightness_enabled", localizedString(R.string.pb_title_set_system_brightness_enabled, "调节系统亮度"), SettingsRootCategory.FULLSCREEN_GESTURE, SettingsSearchFocusIds.PLAYBACK_FULLSCREEN, { context -> com.android.purebilibili.core.store.SettingsManager .getSetSystemBrightnessEnabled(context).map { if (it) localizedString(R.string.vp_ov_enable, "开启") else localizedString(R.string.w15_off, "关闭") } }),
+    PlaybackSettingItem(
+        "playback.volume_gesture_max_percent",
+        localizedString(R.string.w20_pb_vol_cap_title, "单次滑动音量上限"),
+        SettingsRootCategory.FULLSCREEN_GESTURE,
+        SettingsSearchFocusIds.PLAYBACK_FULLSCREEN,
+        { context ->
+            com.android.purebilibili.core.store.SettingsManager.getVolumeGestureMaxPercent(context).map {
+                if (it >= 100) localizedString(R.string.w20_pb_vol_cap_unlimited, "不限制") else "$it%"
+            }
+        },
+        aliases = listOf("音量上限", "防误触音量", "防炸耳", "手势音量限制", "volume cap"),
+    ),
+    PlaybackSettingItem(
+        "playback.volume_gesture_dark_cap_enabled",
+        localizedString(R.string.w20_pb_vol_cap_dark_enable_title, "深色模式独立音量上限"),
+        SettingsRootCategory.FULLSCREEN_GESTURE,
+        SettingsSearchFocusIds.PLAYBACK_FULLSCREEN,
+        { context ->
+            com.android.purebilibili.core.store.SettingsManager.getVolumeGestureDarkCapEnabled(context).map {
+                if (it) localizedString(R.string.vp_ov_enable, "开启") else localizedString(R.string.w15_off, "关闭")
+            }
+        },
+        aliases = listOf("夜间音量上限", "深色音量上限"),
+    ),
+    PlaybackSettingItem(
+        "playback.volume_gesture_dark_max_percent",
+        localizedString(R.string.w20_pb_vol_cap_dark_val_title, "深色模式音量上限"),
+        SettingsRootCategory.FULLSCREEN_GESTURE,
+        SettingsSearchFocusIds.PLAYBACK_FULLSCREEN,
+        { context ->
+            com.android.purebilibili.core.store.SettingsManager.getVolumeGestureDarkMaxPercent(context).map {
+                if (it >= 100) localizedString(R.string.w20_pb_vol_cap_unlimited, "不限制") else "$it%"
+            }
+        },
+        aliases = listOf("夜间音量", "深色模式防炸耳"),
+    ),
     PlaybackSettingItem("playback.fullscreen_swipe_seek_enabled", localizedString(R.string.pb_title_fullscreen_swipe_seek_enabled, "固定秒数滑动调进度"), SettingsRootCategory.FULLSCREEN_GESTURE, SettingsSearchFocusIds.PLAYBACK_FULLSCREEN, { context -> com.android.purebilibili.core.store.SettingsManager .getFullscreenSwipeSeekEnabled(context).map { if (it) localizedString(R.string.vp_ov_enable, "开启") else localizedString(R.string.w15_off, "关闭") } }, aliases = listOf("横屏滑动调进度", "横屏精细调进度")),
     PlaybackSettingItem("playback.swipe_seek_seconds", "滑动跳转秒数", SettingsRootCategory.FULLSCREEN_GESTURE, SettingsSearchFocusIds.PLAYBACK_FULLSCREEN, { context -> com.android.purebilibili.core.store.SettingsManager.getSwipeSeekSeconds(context).map { localizedString(R.string.w16a_sec_compact_fmt, "${it}秒", it) } }),
     PlaybackSettingItem("playback.auto_rotate_enabled", localizedString(R.string.pb_title_auto_rotate_enabled, "自动横竖屏切换"), SettingsRootCategory.FULLSCREEN_GESTURE, SettingsSearchFocusIds.PLAYBACK_FULLSCREEN, { context -> com.android.purebilibili.core.store.SettingsManager .getAutoRotateEnabled(context).map { if (it) localizedString(R.string.vp_ov_enable, "开启") else localizedString(R.string.w15_off, "关闭") } }),
@@ -420,6 +456,9 @@ private val playbackSettingTitleResMap: Map<String, Int> = mapOf(
     "playback.seek_backward_seconds" to R.string.pb_title_seek_backward_seconds,
     "playback.seek_forward_seconds" to R.string.pb_title_seek_forward_seconds,
     "playback.set_system_brightness_enabled" to R.string.pb_title_set_system_brightness_enabled,
+    "playback.volume_gesture_max_percent" to R.string.w20_pb_vol_cap_title,
+    "playback.volume_gesture_dark_cap_enabled" to R.string.w20_pb_vol_cap_dark_enable_title,
+    "playback.volume_gesture_dark_max_percent" to R.string.w20_pb_vol_cap_dark_val_title,
     "playback.show_center_playback_button" to R.string.pb_title_show_center_playback_button,
     "playback.show_continue_part_notice" to R.string.pb_title_show_continue_part_notice,
     "playback.show_detail_related_videos" to R.string.pb_title_show_detail_related_videos,

@@ -2,8 +2,11 @@
 package com.android.purebilibili.feature.bangumi
 
 import com.android.purebilibili.feature.video.viewmodel.PlaybackEndResult
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.sync.withPermit
 import com.android.purebilibili.feature.download.allDownloadAudioTracks
 import com.android.purebilibili.feature.download.downloadAudioBackupUrls
 import com.android.purebilibili.feature.download.downloadVideoBackupUrls
@@ -615,8 +618,8 @@ class BangumiPlayerViewModel : BasePlayerViewModel() {
                 val targetEpId = resumeTarget?.epId ?: epId
                 val serverResumeMs = resumeTarget?.resumePositionMs ?: 0L
 
-                // 找到当前剧集 (优先 targetEpId，否则首集)
-                val episode = bangumiAllEpisodes(detail).find { it.id == targetEpId }
+                // 找到当前剧集 (优先精确匹配 targetEpId，否则首集)
+                val episode = bangumiAllEpisodes(detail).find { it.matchesEpisodeId(targetEpId) }
                     ?: bangumiAllEpisodes(detail).firstOrNull()
                 
                 if (episode == null) {
@@ -624,7 +627,8 @@ class BangumiPlayerViewModel : BasePlayerViewModel() {
                     return@onSuccess
                 }
                 
-                val episodeIndex = resolveBangumiPlaybackEpisodes(detail, episode.id).indexOfFirst { it.id == episode.id }
+                val episodeIndex = resolveBangumiPlaybackEpisodes(detail, episode.resolvedEpId)
+                    .indexOfFirst { it.matchesEpisodeId(episode.resolvedEpId) }
                 
                 // 2. 获取播放地址
                 val playInitialEpisode = autoPlay ?: playOnOpen
@@ -736,7 +740,7 @@ class BangumiPlayerViewModel : BasePlayerViewModel() {
         val isCourse = detail.seasonType == 10
         var requestedQn = resolveBangumiInitialQuality()
         var playUrlResult = BangumiRepository.getBangumiPlayUrl(
-            epId = episode.id,
+            epId = episode.resolvedEpId,
             qn = requestedQn,
             cid = episode.cid,
             bvid = episode.bvid,
@@ -754,7 +758,7 @@ class BangumiPlayerViewModel : BasePlayerViewModel() {
             )
             requestedQn = 80
             playUrlResult = BangumiRepository.getBangumiPlayUrl(
-                epId = episode.id,
+                epId = episode.resolvedEpId,
                 qn = requestedQn,
                 cid = episode.cid,
                 bvid = episode.bvid,
@@ -1221,6 +1225,8 @@ class BangumiPlayerViewModel : BasePlayerViewModel() {
         }
     }
 
+    private var batchDownloadEnqueueJob: kotlinx.coroutines.Job? = null
+
     internal fun downloadEpisodesBatch(
         qualityId: Int,
         options: DownloadOptions = DownloadOptions(),
@@ -1229,53 +1235,84 @@ class BangumiPlayerViewModel : BasePlayerViewModel() {
         val state = _uiState.value as? BangumiPlayerState.Success ?: return
         val detail = state.seasonDetail
         val episodes = bangumiAllEpisodes(detail)
-        val selected = candidates.filter { it.selected }
+        val selected = candidates.filter { it.selected }.distinctBy { it.id }
         if (selected.isEmpty()) return
-        viewModelScope.launch {
-            val tasksToEnqueue = mutableListOf<DownloadTask>()
-            var skippedExisting = 0
-            var failed = 0
-            val audioOnly = isBatchAudioDownloadQuality(qualityId)
-            selected.forEach { candidate ->
-                val ep = episodes.firstOrNull { item ->
-                    item.cid == candidate.cid &&
-                        (item.bvid.ifBlank { "ep${item.id}" } == candidate.bvid)
+        if (batchDownloadEnqueueJob?.isActive == true) {
+            _toastEvent.trySend(localizedString(R.string.w13_dl_enqueueing, "正在加入队列…"))
+            return
+        }
+        val pillKey = "bangumi_batch_download_enqueue"
+        val total = selected.size
+        batchDownloadEnqueueJob = viewModelScope.launch {
+            var completed = false
+            com.android.purebilibili.core.ui.AppStatusPillBus.loading(
+                message = localizedString(R.string.w13_dl_enqueueing_progress_fmt, "正在加入队列 (0/$total)…", 0, total),
+                replaceKey = pillKey,
+            )
+            try {
+                val audioOnly = isBatchAudioDownloadQuality(qualityId)
+                val limiter = kotlinx.coroutines.sync.Semaphore(3)
+                val resolvedCount = java.util.concurrent.atomic.AtomicInteger(0)
+                val resolved = kotlinx.coroutines.coroutineScope {
+                    selected.map { candidate ->
+                        async {
+                            limiter.withPermit {
+                                try {
+                                    val ep = episodes.firstOrNull { item ->
+                                        item.cid == candidate.cid &&
+                                            (item.bvid.ifBlank { "ep${item.id}" } == candidate.bvid)
+                                    }
+                                    if (ep == null) {
+                                        return@withPermit Pair<DownloadTask?, Boolean>(null, false)
+                                    }
+                                    val existing = DownloadManager.findActiveDownload(candidate.bvid, candidate.cid, audioOnly)
+                                    if (existing != null) {
+                                        return@withPermit Pair(null, true)
+                                    }
+                                    val task = buildEpisodeDownloadTask(
+                                        state = state,
+                                        episode = ep,
+                                        episodeSortIndex = candidate.episodeSortIndex,
+                                        episodeCount = candidate.episodeCount,
+                                        requestedQuality = qualityId,
+                                        options = options,
+                                        requireExactQuality = true,
+                                    )
+                                    Pair(task, false)
+                                } finally {
+                                    val done = resolvedCount.incrementAndGet()
+                                    com.android.purebilibili.core.ui.AppStatusPillBus.loading(
+                                        message = localizedString(
+                                            R.string.w13_dl_enqueueing_progress_fmt,
+                                            "正在加入队列 ($done/$total)…",
+                                            done,
+                                            total,
+                                        ),
+                                        replaceKey = pillKey,
+                                    )
+                                }
+                            }
+                        }
+                    }.awaitAll()
                 }
-                if (ep == null) {
-                    failed++
-                    return@forEach
-                }
-                val existing = DownloadManager.findActiveDownload(candidate.bvid, candidate.cid, audioOnly)
-                if (existing != null) {
-                    skippedExisting++
-                    return@forEach
-                }
-                val task = buildEpisodeDownloadTask(
-                    state = state,
-                    episode = ep,
-                    episodeSortIndex = candidate.episodeSortIndex,
-                    episodeCount = candidate.episodeCount,
-                    requestedQuality = qualityId,
-                    options = options,
-                    requireExactQuality = true,
-                )
-                if (task == null) {
-                    failed++
-                } else {
-                    tasksToEnqueue += task
-                }
-            }
-            val (added, duplicates) = DownloadManager.addTasks(tasksToEnqueue)
-            skippedExisting += duplicates
-            _toastEvent.send(
-                summarizeBatchDownloadQueueResult(
+                val tasksToEnqueue = resolved.mapNotNull { it.first }
+                var skippedExisting = resolved.count { it.second }
+                val failed = resolved.count { it.first == null && !it.second }
+                val (added, duplicates) = DownloadManager.addTasks(tasksToEnqueue)
+                skippedExisting += duplicates
+                completed = true
+                val summary = summarizeBatchDownloadQueueResult(
                     BatchDownloadQueueResult(
                         addedCount = added,
                         skippedExistingCount = skippedExisting,
                         failedCount = failed,
                     )
                 )
-            )
+                com.android.purebilibili.core.ui.AppStatusPillBus.dismiss()
+                _toastEvent.send(summary)
+            } finally {
+                if (!completed) com.android.purebilibili.core.ui.AppStatusPillBus.dismiss()
+            }
         }
     }
 

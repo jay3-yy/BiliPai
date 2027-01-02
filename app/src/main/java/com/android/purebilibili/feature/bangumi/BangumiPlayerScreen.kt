@@ -2,6 +2,8 @@
 package com.android.purebilibili.feature.bangumi
 
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import com.android.purebilibili.feature.video.viewmodel.PlaybackEndResult
 import com.android.purebilibili.feature.video.ui.section.PlayerAutoFullscreenEffect
 import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
@@ -1708,19 +1710,25 @@ fun BangumiPlayerScreen(
                     }
 
                     is BangumiPlayerState.Success -> {
-                        val epTasks by DownloadManager.tasks.collectAsStateWithLifecycle()
                         val epBvid = state.currentEpisode.bvid.ifBlank { "ep${state.currentEpisode.id}" }
-                        val currentEpDownloadTask = epTasks.values.firstOrNull { task ->
-                            !task.isAudioOnly &&
-                                !task.isFailed &&
-                                task.bvid == epBvid &&
-                                task.cid == state.currentEpisode.cid
-                        }
-                        val currentEpisodeDownloadProgress = when {
-                            currentEpDownloadTask == null -> -1f
-                            currentEpDownloadTask.isComplete -> 1f
-                            else -> currentEpDownloadTask.progress.coerceIn(0f, 0.99f)
-                        }
+                        val epCid = state.currentEpisode.cid
+                        val currentEpisodeDownloadProgress by remember(epBvid, epCid) {
+                            DownloadManager.tasks
+                                .map { epTasks ->
+                                    val task = epTasks.values.firstOrNull { item ->
+                                        !item.isAudioOnly &&
+                                            !item.isFailed &&
+                                            item.bvid == epBvid &&
+                                            item.cid == epCid
+                                    }
+                                    when {
+                                        task == null -> -1f
+                                        task.isComplete -> 1f
+                                        else -> ((task.progress.coerceIn(0f, 0.99f) * 100f).toInt() / 100f)
+                                    }
+                                }
+                                .distinctUntilChanged()
+                        }.collectAsStateWithLifecycle(initialValue = -1f)
                         BangumiPlayerContent(
                             detail = state.seasonDetail,
                             currentEpisode = state.currentEpisode,

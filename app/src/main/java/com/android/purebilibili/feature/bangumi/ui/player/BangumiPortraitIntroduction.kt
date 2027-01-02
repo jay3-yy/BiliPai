@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.bangumi.ui.player
 
+import com.android.purebilibili.feature.bangumi.matchesEpisodeId
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import com.android.purebilibili.core.ui.components.AppLazyRow as LazyRow
@@ -125,7 +127,7 @@ internal fun BangumiSupplementarySections(
     val sections = detail.section.orEmpty().filter { it.episodes.orEmpty().isNotEmpty() }
     if (sections.isEmpty()) return
     val playingSection = sections.indexOfFirst { section ->
-        section.episodes.orEmpty().any { it.id == currentEpisodeId }
+        section.episodes.orEmpty().any { it.matchesEpisodeId(currentEpisodeId) }
     }
     var selectedSection by rememberSaveable(detail.seasonId) {
         mutableIntStateOf(playingSection.coerceAtLeast(0))
@@ -137,13 +139,13 @@ internal fun BangumiSupplementarySections(
     val selectedEpisodes = sections[selectedIndex].episodes.orEmpty()
     val sectionListState = rememberLazyListState(initialFirstVisibleItemIndex = selectedIndex)
     val episodeListState = key(detail.seasonId, selectedIndex) {
-        rememberLazyListState(initialFirstVisibleItemIndex = selectedEpisodes.indexOfFirst { it.id == currentEpisodeId }.coerceAtLeast(0))
+        rememberLazyListState(initialFirstVisibleItemIndex = selectedEpisodes.indexOfFirst { it.matchesEpisodeId(currentEpisodeId) }.coerceAtLeast(0))
     }
     LaunchedEffect(selectedIndex) {
         sectionListState.scrollToItem(selectedIndex)
     }
     LaunchedEffect(currentEpisodeId, selectedIndex) {
-        val index = selectedEpisodes.indexOfFirst { it.id == currentEpisodeId }
+        val index = selectedEpisodes.indexOfFirst { it.matchesEpisodeId(currentEpisodeId) }
         episodeListState.scrollToItem(index.coerceAtLeast(0))
     }
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -174,8 +176,12 @@ internal fun BangumiSupplementarySections(
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            items(selectedEpisodes, key = { it.id }) { episode ->
-                val isPlaying = episode.id == currentEpisodeId
+            items(
+                count = selectedEpisodes.size,
+                key = { idx -> selectedEpisodes[idx].stableListKey(idx) },
+            ) { idx ->
+                val episode = selectedEpisodes[idx]
+                val isPlaying = episode.matchesEpisodeId(currentEpisodeId)
                 Column(
                     Modifier
                         .width(144.dp)

@@ -116,6 +116,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -3115,6 +3117,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 )
             }
         }
+        keepServiceForPlaybackContinuation(activeLoadJob)
     }
 
     // [修复] 添加 aid 参数支持，用于移动端推荐流（可能只返回 aid）
@@ -3132,6 +3135,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         linkStartPositionMs: Long? = null,
         refreshingMediaSource: Boolean = false,
         entryClickNs: Long? = null,
+        allowResumeSuggestion: Boolean = false,
     ) {
         if (bvid.isBlank()) return
         if (com.android.purebilibili.core.store.isLocalAudioId(bvid)) {
@@ -3161,7 +3165,8 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
             autoPlay = autoPlay,
             ignoreSavedProgress = ignoreSavedProgress || explicitStartPosition != null,
             audioLang = audioLang,
-            videoCodecOverride = videoCodecOverride
+            videoCodecOverride = videoCodecOverride,
+            allowResumeSuggestion = allowResumeSuggestion,
         )
         loadVideoAttempt(
             playbackRequest, explicitStartPosition, ignoreSavedProgress, fallbackResumePositionMs,
@@ -3966,10 +3971,12 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                                 initialUnavailableReason = initialQualityUnavailableReason
                             )
                         }
-                        maybeEmitResumePlaybackSuggestion(
-                            requestCid = playbackRequest.cid,
-                            loadedInfo = result.info
-                        )
+                        if (playbackRequest.allowResumeSuggestion) {
+                            maybeEmitResumePlaybackSuggestion(
+                                requestCid = playbackRequest.cid,
+                                loadedInfo = result.info
+                            )
+                        }
 
                         scheduleDeferredPostLoadWork(
                             loadedBvid = result.info.bvid,
@@ -8678,6 +8685,8 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         }
     }
 
+    private var batchDownloadEnqueueJob: Job? = null
+
     internal fun downloadBatchWithQuality(
         qualityId: Int,
         options: com.android.purebilibili.feature.download.DownloadOptions = com.android.purebilibili.feature.download.DownloadOptions(),
@@ -8685,55 +8694,89 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
     ) {
         val current = _uiState.value as? VideoPlaybackUiState.Success ?: return
         _showDownloadDialog.value = false
+        val selectedCandidates = candidates.filter { it.selected }.distinctBy { it.id }
+        if (selectedCandidates.isEmpty()) return
+        if (batchDownloadEnqueueJob?.isActive == true) {
+            toast(getApplication<Application>().getString(R.string.w13_dl_enqueueing))
+            return
+        }
 
-        viewModelScope.launch {
-            var skippedExistingCount = 0
-            var failedCount = 0
-            val tasksToEnqueue = mutableListOf<com.android.purebilibili.feature.download.DownloadTask>()
-
-            val audioOnly = com.android.purebilibili.feature.download.isBatchAudioDownloadQuality(qualityId)
-            candidates.filter { it.selected }.forEach { candidate ->
-                val existingTask = com.android.purebilibili.feature.download.DownloadManager.findActiveDownload(
-                    candidate.bvid,
-                    candidate.cid,
-                    audioOnly,
-                )
-                if (existingTask != null) {
-                    skippedExistingCount += 1
-                    return@forEach
-                }
-
-                val task = buildDownloadTaskForTarget(
-                    current = current,
-                    targetBvid = candidate.bvid,
-                    targetCid = candidate.cid,
-                    targetTitle = candidate.title,
-                    targetLabel = candidate.label,
-                    targetCover = candidate.cover,
-                    qualityId = qualityId,
-                    options = options,
-                    candidateOverride = candidate,
-                )
-                if (task == null) {
-                    failedCount += 1
-                    return@forEach
-                }
-                tasksToEnqueue += task
-            }
-
-            val (addedCount, duplicateCount) = com.android.purebilibili.feature.download.DownloadManager
-                .addTasks(tasksToEnqueue)
-            skippedExistingCount += duplicateCount
-
-            toast(
-                com.android.purebilibili.feature.download.summarizeBatchDownloadQueueResult(
-                    com.android.purebilibili.feature.download.BatchDownloadQueueResult(
-                        addedCount = addedCount,
-                        skippedExistingCount = skippedExistingCount,
-                        failedCount = failedCount
-                    )
-                )
+        val pillKey = "video_batch_download_enqueue"
+        val total = selectedCandidates.size
+        batchDownloadEnqueueJob = viewModelScope.launch {
+            var completed = false
+            AppStatusPillBus.loading(
+                message = getApplication<Application>().getString(R.string.w13_dl_enqueueing_progress_fmt, 0, total),
+                replaceKey = pillKey,
             )
+            try {
+                val audioOnly = com.android.purebilibili.feature.download.isBatchAudioDownloadQuality(qualityId)
+                val limiter = kotlinx.coroutines.sync.Semaphore(3)
+                val resolvedCount = java.util.concurrent.atomic.AtomicInteger(0)
+                val resolved = kotlinx.coroutines.coroutineScope {
+                    selectedCandidates.map { candidate ->
+                        async {
+                            limiter.withPermit {
+                                try {
+                                    val existingTask = com.android.purebilibili.feature.download.DownloadManager.findActiveDownload(
+                                        candidate.bvid,
+                                        candidate.cid,
+                                        audioOnly,
+                                    )
+                                    if (existingTask != null) {
+                                        return@withPermit Pair<com.android.purebilibili.feature.download.DownloadTask?, Boolean>(null, true)
+                                    }
+                                    val task = buildDownloadTaskForTarget(
+                                        current = current,
+                                        targetBvid = candidate.bvid,
+                                        targetCid = candidate.cid,
+                                        targetTitle = candidate.title,
+                                        targetLabel = candidate.label,
+                                        targetCover = candidate.cover,
+                                        qualityId = qualityId,
+                                        options = options,
+                                        candidateOverride = candidate,
+                                    )
+                                    Pair(task, false)
+                                } finally {
+                                    val done = resolvedCount.incrementAndGet()
+                                    AppStatusPillBus.loading(
+                                        message = getApplication<Application>().getString(
+                                            R.string.w13_dl_enqueueing_progress_fmt,
+                                            done,
+                                            total,
+                                        ),
+                                        replaceKey = pillKey,
+                                    )
+                                }
+                            }
+                        }
+                    }.awaitAll()
+                }
+
+                val tasksToEnqueue = resolved.mapNotNull { it.first }
+                var skippedExistingCount = resolved.count { it.second }
+                val failedCount = resolved.count { it.first == null && !it.second }
+
+                val (addedCount, duplicateCount) = com.android.purebilibili.feature.download.DownloadManager
+                    .addTasks(tasksToEnqueue)
+                skippedExistingCount += duplicateCount
+                completed = true
+
+                AppStatusPillBus.showOrToast(
+                    getApplication(),
+                    com.android.purebilibili.feature.download.summarizeBatchDownloadQueueResult(
+                        com.android.purebilibili.feature.download.BatchDownloadQueueResult(
+                            addedCount = addedCount,
+                            skippedExistingCount = skippedExistingCount,
+                            failedCount = failedCount,
+                        )
+                    ),
+                    replaceKey = pillKey,
+                )
+            } finally {
+                if (!completed) AppStatusPillBus.dismiss()
+            }
         }
     }
     

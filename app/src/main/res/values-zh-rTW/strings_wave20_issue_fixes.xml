@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- #1665 保存設定管理 -->
+    <string name="w20_shr_err_del_unavail">刪除設定不可用</string>
+    <string name="w20_shr_err_del_file">無法刪除設定檔</string>
+    <string name="w20_shr_overwritten_fmt">已覆蓋設定：%1$s</string>
+    <string name="w20_shr_deleting">正在刪除設定…</string>
+    <string name="w20_shr_del_fail">刪除設定失敗，請稍後重試</string>
+    <string name="w20_shr_deleted_fmt">已刪除設定：%1$s</string>
+    <string name="w20_shr_saved_at_tap_restore_fmt">儲存於 %1$s · %2$s</string>
+    <string name="w20_shr_saved_at_restore_dlg_fmt">儲存於 %1$s\n%2$s</string>
+    <string name="w20_shr_overwrite_hint_time_fmt">已存在同名設定（儲存於 %1$s），繼續將覆蓋原設定。</string>
+    <string name="w20_shr_overwrite_hint">已存在同名設定，繼續將覆蓋原設定。</string>
+    <string name="w20_shr_overwrite_save">覆蓋儲存</string>
+    <string name="w20_shr_del_dlg_title">刪除已儲存設定？</string>
+    <string name="w20_shr_del_dlg_msg_time_fmt">將永久刪除「%1$s」（儲存於 %2$s），刪除後無法復原。</string>
+    <string name="w20_shr_del_dlg_msg_fmt">將永久刪除「%1$s」，刪除後無法復原。</string>
+
+    <!-- #1666 無小窗與橫條提示 -->
+    <string name="w20_pb_no_ctrl_exit_note_fmt">%1$s（小窗與底部播放條皆已關閉，應用程式內僅能透過通知欄暫停）</string>
+    <string name="w20_pb_no_ctrl_bar_note_fmt">%1$s（目前未開啟小窗，應用程式內背景音訊需透過通知欄暫停）</string>
+    <string name="w20_pb_no_ctrl_dlg_title">關閉底部播放條提醒</string>
+    <string name="w20_pb_no_ctrl_dlg_msg">目前「離開播放頁時」為應用程式內背景音訊播放，且未開啟應用程式內小窗。關閉底部播放條後，應用程式內將沒有直接的暫停入口，只能透過系統媒體通知欄暫停或停止。\n\n是否同時將「離開播放頁時」改為「停止播放」？</string>
+    <string name="w20_pb_no_ctrl_keep_bg">仍僅關閉底部播放條</string>
+    <string name="w20_pb_no_ctrl_switch_stop">改為停止播放</string>
+
+    <!-- #1661 系統亮度回饋與說明 -->
+    <string name="w20_pb_sys_bright_on_note_fmt">%1$s（會關閉系統自動亮度，離開應用程式後仍保留）</string>
+    <string name="w20_pb_sys_bright_perm_denied">未授予修改系統設定權限，亮度僅在目前播放頁生效</string>
+    <string name="w20_pb_sys_bright_write_fail">系統亮度寫入失敗，僅在目前播放頁生效</string>
+
+    <!-- #1663 單次滑動音量上限 -->
+    <string name="w20_pb_vol_cap_title">單次滑動音量上限</string>
+    <string name="w20_pb_vol_cap_dark_enable_title">深色模式獨立音量上限</string>
+    <string name="w20_pb_vol_cap_dark_val_title">深色模式音量上限</string>
+    <string name="w20_pb_vol_cap_unlimited">不限制</string>
+    <string name="w20_pb_vol_cap_opt_unlimited_desc">滑動調音量不設上限</string>
+    <string name="w20_pb_vol_cap_opt_pct_desc_fmt">單次上滑最高到 %1$d%%，停留或 3 秒內再次上滑可暫時解鎖</string>
+    <string name="w20_pb_vol_cap_need_slide">需先開啟「滑動調亮度與音量」</string>
+    <string name="w20_pb_vol_cap_sub_unlimited">不限制（防止誤觸炸耳時可設上限，停留或再次上滑可解鎖）</string>
+    <string name="w20_pb_vol_cap_sub_pct_fmt">上限 %1$d%%，停留或 3 秒內再次上滑可暫時解鎖</string>
+    <string name="w20_pb_vol_cap_dark_on_fmt">深色主題下使用獨立上限（目前 %1$s）</string>
+    <string name="w20_pb_vol_cap_dark_off">關閉時深淺色共用同一個單次滑動音量上限</string>
+    <string name="w20_pb_vol_cap_dark_val_unlimited">深色主題下不限制</string>
+    <string name="w20_pb_vol_cap_dark_val_pct_fmt">深色主題下單次上滑最高到 %1$d%%</string>
+    <string name="w20_pb_vol_cap_hit_toast_fmt">已達單次音量上限 %1$d%%，停留或 3 秒內再次上滑可解鎖</string>
+    <string name="w20_pb_vol_cap_unlocked_toast">已暫時解除本次音量上限</string>
+
+    <!-- #1654 本機歌曲移除與刪除 -->
+    <string name="w20_local_remove_from_lib">從本機庫移除</string>
+    <string name="w20_local_delete_file">刪除本機檔案</string>
+    <string name="w20_local_restore_hidden_fmt">還原已移除的 %1$d 首本機歌曲</string>
+    <string name="w20_local_removed_fmt">已從本機庫移除「%1$s」</string>
+    <string name="w20_local_remove_fail">移除本機歌曲失敗</string>
+    <string name="w20_local_deleted_fmt">已刪除本機檔案「%1$s」</string>
+    <string name="w20_local_saf_ro_hint">此資料夾僅授予讀取權限，請重新新增資料夾以授予寫入權限，或選擇「從本機庫移除」</string>
+    <string name="w20_local_cleanup_fail">清理本機曲目記錄失敗</string>
+    <string name="w20_local_remove_dlg_title">從本機庫移除？</string>
+    <string name="w20_local_remove_dlg_msg_fmt">將從 BiliPai 本機音樂列表中移除「%1$s」，不會刪除手機裡的原檔案。重新掃描時也不會再次出現，後續可在「本機管理」中還原。</string>
+    <string name="w20_local_remove_confirm">移除</string>
+    <string name="w20_local_delete_dlg_title">永久刪除本機檔案？</string>
+    <string name="w20_local_delete_dlg_msg_fmt">將從%1$s永久刪除音訊檔案「%2$s」（歌曲：%3$s），刪除後無法復原。若只想隱藏列表記錄，請改選「從本機庫移除」。</string>
+    <string name="w20_local_delete_dlg_playlist_note_fmt">\n\n此歌曲亦存在於 %1$d 個混播歌單中，刪除檔案後將同步移出失效項目。</string>
+    <string name="w20_local_source_saf">授權資料夾</string>
+    <string name="w20_local_source_device">裝置儲存空間</string>
+    <string name="w20_local_delete_confirm">刪除檔案</string>
+</resources>

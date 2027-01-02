@@ -36,6 +36,8 @@ internal object PiliPlaybackOrder {
 
     fun pageStep(bvid: String): Int = step(0L, bvid)
 
+    fun seasonStep(seasonId: Long, bvid: String): Int = step(seasonId, bvid)
+
     fun seasonStep(info: ViewInfo): Int {
         val season = info.ugc_season
         val id = season?.id?.takeIf { it > 0 }

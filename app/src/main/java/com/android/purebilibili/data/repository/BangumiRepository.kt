@@ -185,7 +185,7 @@ private fun mergeBangumiEpisodes(
 ): List<BangumiEpisode> {
     return (primary + fallback).distinctBy { episode ->
         when {
-            episode.id > 0L -> "ep:${episode.id}"
+            episode.resolvedEpId > 0L -> "ep:${episode.resolvedEpId}"
             episode.cid > 0L -> "cid:${episode.cid}"
             episode.bvid.isNotBlank() -> "bvid:${episode.bvid}"
             else -> "title:${episode.title}:${episode.longTitle}"
@@ -326,21 +326,22 @@ object BangumiRepository {
             if (seasonId <= 0L && epId <= 0L) {
                 return@withContext Result.failure(Exception(localizedString(R.string.w17_bgm_empty_ids, "参数错误: seasonId 和 epId 不能同时为空")))
             }
-            // 未播出的分集可能无法单独查询，保留番剧 ID 以获取整季详情。
-            val responseBody = api.getSeasonDetail(
-                seasonId = seasonId.takeIf { it > 0L },
-                epId = epId.takeIf { it > 0L }
-            )
-
-            val jsonString = responseBody.string()
-            
-            // 使用 kotlinx.serialization.json 手动解析
-            val json = kotlinx.serialization.json.Json { 
-                ignoreUnknownKeys = true 
+            // 未播出的分集或 section 附加条目可能无法带 ep_id 单独查询，若失败则退回仅按 season_id 查询整季详情。
+            val json = kotlinx.serialization.json.Json {
+                ignoreUnknownKeys = true
                 coerceInputValues = true
             }
-            
-            val response = json.decodeFromString<BangumiDetailResponse>(jsonString)
+            var response = json.decodeFromString<BangumiDetailResponse>(
+                api.getSeasonDetail(
+                    seasonId = seasonId.takeIf { it > 0L },
+                    epId = epId.takeIf { it > 0L }
+                ).string()
+            )
+            if ((response.code != 0 || response.result == null) && seasonId > 0L && epId > 0L) {
+                response = json.decodeFromString<BangumiDetailResponse>(
+                    api.getSeasonDetail(seasonId = seasonId, epId = null).string()
+                )
+            }
             
             if (response.code == 0 && response.result != null) {
                 val checkedResponseResult = requireNotNull(response.result)
@@ -552,18 +553,42 @@ object BangumiRepository {
                             )
                         }.onFailure { if (it is CancellationException) throw it }.getOrNull() ?: primaryResponse
                     }
-                    // 如果常规 PGC playurl 失败（例如 -404 啥都木有，或异常），尝试 PUGV 课堂/课程 playurl
+                    // 如果常规 PGC playurl 失败（例如 -404 啥都木有，或异常），依次尝试 PUGV 与普通 UGC 稿件回退
                     if (response != null && (response.hasPlaybackRestriction ||
                             (response.code == 0 && response.videoInfo != null))) {
                         response
                     } else {
-                        runCatching {
+                        val pugvFallback = runCatching {
                             val pugvRawJson = playbackApi.getPugvPlayUrl(signedParams).string()
                             decodeBangumiPlayUrlPayload(pugvRawJson)
                         }.onFailure { if (it is CancellationException) throw it }
                             .getOrNull()?.takeIf { it.code == 0 && it.videoInfo != null }
-                            ?: response
-                            ?: BangumiPlayUrlPayload(code = -1, message = localizedString(R.string.w12_pgm_playurl_failed, "获取播放地址失败"), videoInfo = null)
+                        if (pugvFallback != null) {
+                            pugvFallback
+                        } else {
+                            // 番剧/晚会 section 分幕条目常为普通 UGC 稿件，PGC 接口会返回 -404；
+                            // 携带有效 bvid/aid 与 cid 时回退 UGC 播流接口，避免误报「视频或课程不存在」。
+                            val fallbackBvid = bvid?.trim().orEmpty().ifBlank {
+                                aid.takeIf { it > 0L }?.let(com.android.purebilibili.core.util.IdUtils::av2bv).orEmpty()
+                            }
+                            val ugcFallbackInfo = if (fallbackBvid.isNotBlank() && cid > 0L) {
+                                runCatching {
+                                    VideoRepository.getPlayUrlData(
+                                        bvid = fallbackBvid,
+                                        cid = cid,
+                                        qn = qn,
+                                    )?.toBangumiVideoInfo()
+                                }.onFailure { if (it is CancellationException) throw it }.getOrNull()
+                            } else {
+                                null
+                            }
+                            if (ugcFallbackInfo != null) {
+                                BangumiPlayUrlPayload(code = 0, message = "", videoInfo = ugcFallbackInfo)
+                            } else {
+                                response
+                                    ?: BangumiPlayUrlPayload(code = -1, message = localizedString(R.string.w12_pgm_playurl_failed, "获取播放地址失败"), videoInfo = null)
+                            }
+                        }
                     }
                 }
                 if (accountScope != videoPlaybackAccountScope()) {
@@ -936,3 +961,16 @@ object BangumiRepository {
         }
     }
 }
+
+private fun PlayUrlData.toBangumiVideoInfo(): BangumiVideoInfo = BangumiVideoInfo(
+    quality = quality,
+    format = format,
+    timelength = timelength,
+    acceptFormat = acceptFormat,
+    acceptQuality = acceptQuality,
+    acceptDescription = acceptDescription,
+    videoCodecid = videoCodecid,
+    durl = durl,
+    dash = dash,
+    supportFormats = supportFormats,
+)

@@ -655,6 +655,10 @@ internal fun resolveMediaControlType(controlType: Int): MediaControlType? {
 
 internal fun resolveMediaButtonControlType(keyCode: Int, action: Int): MediaControlType? {
     if (action != KeyEvent.ACTION_UP) return null
+    return resolveMediaButtonControlTypeByKeyCode(keyCode)
+}
+
+internal fun resolveMediaButtonControlTypeByKeyCode(keyCode: Int): MediaControlType? {
     return when (keyCode) {
         KeyEvent.KEYCODE_MEDIA_PREVIOUS -> MediaControlType.PREVIOUS
         KeyEvent.KEYCODE_MEDIA_NEXT -> MediaControlType.NEXT
@@ -669,7 +673,23 @@ internal fun resolveMediaButtonControlType(keyCode: Int, action: Int): MediaCont
 }
 
 internal fun isMediaButtonKeyCode(keyCode: Int): Boolean {
-    return resolveMediaButtonControlType(keyCode, KeyEvent.ACTION_UP) != null
+    return resolveMediaButtonControlTypeByKeyCode(keyCode) != null
+}
+
+/**
+ * Media3 通知栏按钮（PlaybackPendingIntentBuilder）与部分系统媒体卡片仅发送单帧
+ * KeyEvent(ACTION_DOWN, keyCode)（downTime/eventTime 均为 0），永远不会补发 ACTION_UP。
+ * 这类事件必须在 ACTION_DOWN 立即触发，否则通知栏暂停/切曲会被静默吞掉。
+ */
+internal fun shouldTriggerImmediateMediaButtonDown(
+    action: Int,
+    repeatCount: Int,
+    isMediaNotificationController: Boolean,
+    downTime: Long,
+    eventTime: Long,
+): Boolean {
+    if (action != KeyEvent.ACTION_DOWN || repeatCount != 0) return false
+    return isMediaNotificationController || (downTime == 0L && eventTime == 0L)
 }
 
 internal fun shouldTriggerMediaButtonControl(
@@ -3258,8 +3278,30 @@ class MiniPlayerManager private constructor(private val context: Context) :
                 @Suppress("DEPRECATION")
                 intent.getParcelableExtra(Intent.EXTRA_KEY_EVENT) as? KeyEvent
             }
-            Logger.d(TAG, " onMediaButtonEvent: action=${intent.action} keyCode=${keyEvent?.keyCode} keyAction=${keyEvent?.action}")
+            val isNotificationController = session.isMediaNotificationController(controllerInfo)
+            Logger.d(
+                TAG,
+                " onMediaButtonEvent: action=${intent.action} keyCode=${keyEvent?.keyCode} " +
+                    "keyAction=${keyEvent?.action} notification=$isNotificationController " +
+                    "downTime=${keyEvent?.downTime} eventTime=${keyEvent?.eventTime}"
+            )
             if (keyEvent != null && isMediaButtonKeyCode(keyEvent.keyCode)) {
+                if (shouldTriggerImmediateMediaButtonDown(
+                        action = keyEvent.action,
+                        repeatCount = keyEvent.repeatCount,
+                        isMediaNotificationController = isNotificationController,
+                        downTime = keyEvent.downTime,
+                        eventTime = keyEvent.eventTime,
+                    )
+                ) {
+                    clearPendingMediaButtonPress()
+                    val controlType = resolveMediaButtonControlTypeByKeyCode(keyEvent.keyCode)
+                    if (controlType != null) {
+                        Logger.d(TAG, "🎮 媒体通知/单帧按键控制: $controlType")
+                        performMediaControl(controlType, fromHardwareMediaButton = false)
+                    }
+                    return true
+                }
                 when (keyEvent.action) {
                     KeyEvent.ACTION_DOWN -> {
                         if (keyEvent.repeatCount == 0) {

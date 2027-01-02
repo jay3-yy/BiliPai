@@ -55,6 +55,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -198,6 +199,14 @@ fun ExternalMediaPlayerScreen(
     val uiStyle = LocalAppUiStyle.current
     val screenWidthDp = LocalConfiguration.current.screenWidthDp
     val scope = rememberCoroutineScope()
+    val externalInteractionSettings by remember(context) {
+        com.android.purebilibili.core.store.SettingsManager.getPlayerInteractionSettings(context)
+    }.collectAsStateWithLifecycle(
+        initialValue = remember { com.android.purebilibili.core.store.PlayerInteractionSettings() }
+    )
+    val externalIsDarkTheme = com.android.purebilibili.core.ui.isAppInDarkTheme()
+    val externalVolumeCapHaptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val externalVolumeCapSession = remember { com.android.purebilibili.feature.video.ui.section.VolumeGestureCapSession() }
     val request = remember(launchId) { ExternalMediaLaunchStore.get(launchId) }
 
     val controlHaptic = rememberAppHapticFeedback(AppHapticScene.CONTROLS)
@@ -832,12 +841,13 @@ fun ExternalMediaPlayerScreen(
                             },
                         )
                     }
-                    .pointerInput(player, effectiveIsLive, activity, audioManager, isInPipMode) {
+                    .pointerInput(player, effectiveIsLive, activity, audioManager, isInPipMode, externalInteractionSettings, externalIsDarkTheme) {
                         if (isInPipMode) return@pointerInput
                         var mode = VideoGestureMode.None
                         var pendingSeekMs = 0L
                         var maxVolume = 15
-                        var volumeAccum = 0f
+                        var volumeFraction = 0f
+                        var lastAppliedVolumeStep = -1
                         var currentBrightness = 0.5f
                         detectDragGestures(
                             onDragStart = { offset ->
@@ -849,7 +859,9 @@ fun ExternalMediaPlayerScreen(
                                 pendingSeekMs = player.currentPosition.coerceAtLeast(0L)
                                 maxVolume = audioManager?.getStreamMaxVolume(AudioManager.STREAM_MUSIC)?.coerceAtLeast(1) ?: 15
                                 val startVol = audioManager?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: 0
-                                volumeAccum = startVol.toFloat()
+                                volumeFraction = (startVol.toFloat() / maxVolume.toFloat()).coerceIn(0f, 1f)
+                                lastAppliedVolumeStep = startVol
+                                externalVolumeCapSession.onStart(volumeFraction)
                                 val attrBright = activity?.window?.attributes?.screenBrightness ?: -1f
                                 currentBrightness = if (attrBright in 0f..1f) attrBright else 0.5f
                             },
@@ -889,17 +901,47 @@ fun ExternalMediaPlayerScreen(
                                     }
                                     VideoGestureMode.Volume -> {
                                         val manager = audioManager ?: return@detectDragGestures
-                                        val delta = (-dragAmount.y / size.height.coerceAtLeast(1)) * maxVolume
-                                        volumeAccum = (volumeAccum + delta).coerceIn(0f, maxVolume.toFloat())
-                                        val nextVol = volumeAccum.roundToInt().coerceIn(0, maxVolume)
-                                        manager.setStreamVolume(AudioManager.STREAM_MUSIC, nextVol, 0)
+                                        val proposedFraction = com.android.purebilibili.feature.video.ui.section
+                                            .resolveIncrementalLevelGestureValue(
+                                                currentFraction = volumeFraction,
+                                                dragDeltaY = dragAmount.y,
+                                                gestureHeightPx = size.height.coerceAtLeast(1).toFloat(),
+                                                gestureSensitivity = externalInteractionSettings.gestureSensitivity,
+                                            )
+                                        val capFraction = com.android.purebilibili.feature.video.ui.section
+                                            .resolveEffectiveVolumeGestureCapFraction(
+                                                maxPercent = externalInteractionSettings.volumeGestureMaxPercent,
+                                                darkCapEnabled = externalInteractionSettings.volumeGestureDarkCapEnabled,
+                                                darkMaxPercent = externalInteractionSettings.volumeGestureDarkMaxPercent,
+                                                isDarkTheme = externalIsDarkTheme,
+                                            )
+                                        val nextFraction = externalVolumeCapSession.applyDrag(
+                                            currentFraction = volumeFraction,
+                                            proposedFraction = proposedFraction,
+                                            capFraction = capFraction,
+                                            context = context,
+                                            scope = scope,
+                                            haptic = externalVolumeCapHaptic,
+                                            isStillInVolumeGesture = { mode == VideoGestureMode.Volume },
+                                        )
+                                        volumeFraction = nextFraction
+                                        val nextVol = com.android.purebilibili.feature.video.ui.section
+                                            .resolveVolumeStreamStepFromContinuousFraction(
+                                                volumeFraction = nextFraction,
+                                                maxVolumeStep = maxVolume,
+                                            )
+                                        if (nextVol != lastAppliedVolumeStep) {
+                                            manager.setStreamVolume(AudioManager.STREAM_MUSIC, nextVol, 0)
+                                            lastAppliedVolumeStep = nextVol
+                                        }
                                         activeGestureMode = VideoGestureMode.Volume
-                                        activeGesturePercent = nextVol.toFloat() / maxVolume.toFloat()
+                                        activeGesturePercent = nextFraction
                                     }
                                     else -> Unit
                                 }
                             },
                             onDragEnd = {
+                                externalVolumeCapSession.onEnd(mode == VideoGestureMode.Volume)
                                 if (mode == VideoGestureMode.Seek && !effectiveIsLive) {
                                     seekHaptic.performHapticFeedback(HapticFeedbackType.Confirm)
                                     player.seekTo(pendingSeekMs)
@@ -910,6 +952,7 @@ fun ExternalMediaPlayerScreen(
                                 seekFeedbackText = null
                             },
                             onDragCancel = {
+                                externalVolumeCapSession.onCancel()
                                 mode = VideoGestureMode.None
                                 isScrubbingProgress = false
                                 activeGestureMode = VideoGestureMode.None

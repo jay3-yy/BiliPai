@@ -48,7 +48,15 @@ internal fun denormalizeSystemBrightness(
     return (range.min + clamped * span).roundToInt().coerceIn(range.min, range.max)
 }
 
+enum class SystemBrightnessWriteStatus {
+    SUCCESS,
+    PERMISSION_DENIED,
+    WRITE_FAILED,
+}
+
 object SystemBrightnessController {
+
+    private const val TAG = "SystemBrightness"
 
     private val configuredRange: SystemBrightnessRange by lazy {
         val systemResources = Resources.getSystem()
@@ -103,11 +111,16 @@ object SystemBrightnessController {
     fun writeSystemBrightnessFraction(
         context: Context,
         fraction: Float,
-    ): Boolean {
-        if (!Settings.System.canWrite(context)) return false
+    ): Boolean = writeSystemBrightnessFractionWithStatus(context, fraction) == SystemBrightnessWriteStatus.SUCCESS
+
+    fun writeSystemBrightnessFractionWithStatus(
+        context: Context,
+        fraction: Float,
+    ): SystemBrightnessWriteStatus {
+        if (!Settings.System.canWrite(context)) return SystemBrightnessWriteStatus.PERMISSION_DENIED
         val clamped = fraction.coerceIn(0.01f, 1f)
         val resolver = context.contentResolver
-        return runCatching {
+        return try {
             val currentMode = runCatching {
                 Settings.System.getInt(resolver, Settings.System.SCREEN_BRIGHTNESS_MODE)
             }.getOrNull()
@@ -132,15 +145,21 @@ object SystemBrightnessController {
                 Settings.System.SCREEN_BRIGHTNESS,
                 targetValue,
             )
-            val hasFloatKey = runCatching {
-                Settings.System.getFloat(resolver, KEY_SCREEN_BRIGHTNESS_FLOAT)
-            }.isSuccess
-            if (hasFloatKey) {
-                runCatching {
-                    Settings.System.putFloat(resolver, KEY_SCREEN_BRIGHTNESS_FLOAT, clamped)
-                }
+            val floatWritten = runCatching {
+                Settings.System.putFloat(resolver, KEY_SCREEN_BRIGHTNESS_FLOAT, clamped)
+            }.getOrDefault(false)
+            if (intWritten || floatWritten) {
+                SystemBrightnessWriteStatus.SUCCESS
+            } else {
+                Logger.w(TAG, "writeSystemBrightnessFraction returned false (target=$targetValue, clamped=$clamped)")
+                SystemBrightnessWriteStatus.WRITE_FAILED
             }
-            intWritten
-        }.getOrDefault(false)
+        } catch (error: SecurityException) {
+            Logger.w(TAG, "writeSystemBrightnessFraction denied by system", error)
+            SystemBrightnessWriteStatus.PERMISSION_DENIED
+        } catch (error: Throwable) {
+            Logger.w(TAG, "writeSystemBrightnessFraction failed", error)
+            SystemBrightnessWriteStatus.WRITE_FAILED
+        }
     }
 }

@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- #1665 Saved profile management -->
+    <string name="w20_shr_err_del_unavail">Deleting profiles is unavailable</string>
+    <string name="w20_shr_err_del_file">Unable to delete profile file</string>
+    <string name="w20_shr_overwritten_fmt">Overwritten profile: %1$s</string>
+    <string name="w20_shr_deleting">Deleting profile…</string>
+    <string name="w20_shr_del_fail">Failed to delete profile, please try again</string>
+    <string name="w20_shr_deleted_fmt">Deleted profile: %1$s</string>
+    <string name="w20_shr_saved_at_tap_restore_fmt">Saved %1$s · %2$s</string>
+    <string name="w20_shr_saved_at_restore_dlg_fmt">Saved %1$s\n%2$s</string>
+    <string name="w20_shr_overwrite_hint_time_fmt">A profile with this name already exists (saved %1$s). Saving will overwrite it.</string>
+    <string name="w20_shr_overwrite_hint">A profile with this name already exists. Saving will overwrite it.</string>
+    <string name="w20_shr_overwrite_save">Overwrite</string>
+    <string name="w20_shr_del_dlg_title">Delete saved profile?</string>
+    <string name="w20_shr_del_dlg_msg_time_fmt">Permanently delete “%1$s” (saved %2$s)? This cannot be undone.</string>
+    <string name="w20_shr_del_dlg_msg_fmt">Permanently delete “%1$s”? This cannot be undone.</string>
+
+    <!-- #1666 Background audio without mini player & now playing bar -->
+    <string name="w20_pb_no_ctrl_exit_note_fmt">%1$s (Mini player and bottom bar are both off; pause via system media notification)</string>
+    <string name="w20_pb_no_ctrl_bar_note_fmt">%1$s (Mini player is off; background audio can only be paused from notification)</string>
+    <string name="w20_pb_no_ctrl_dlg_title">Turn off bottom player bar?</string>
+    <string name="w20_pb_no_ctrl_dlg_msg">“When leaving player” is currently set to background audio with in-app mini player off. Turning off the bottom player bar removes the in-app pause control, leaving only the system media notification.\n\nSwitch “When leaving player” to “Stop playback” as well?</string>
+    <string name="w20_pb_no_ctrl_keep_bg">Turn off bar only</string>
+    <string name="w20_pb_no_ctrl_switch_stop">Switch to Stop</string>
+
+    <!-- #1661 System brightness feedback & note -->
+    <string name="w20_pb_sys_bright_on_note_fmt">%1$s (Disables auto-brightness so brightness persists after leaving the app)</string>
+    <string name="w20_pb_sys_bright_perm_denied">Modify system settings permission missing; brightness applies to this player only</string>
+    <string name="w20_pb_sys_bright_write_fail">Failed to write system brightness; applies to this player only</string>
+
+    <!-- #1663 Volume gesture cap -->
+    <string name="w20_pb_vol_cap_title">Single-swipe volume limit</string>
+    <string name="w20_pb_vol_cap_dark_enable_title">Separate dark theme volume limit</string>
+    <string name="w20_pb_vol_cap_dark_val_title">Dark theme volume limit</string>
+    <string name="w20_pb_vol_cap_unlimited">Unlimited</string>
+    <string name="w20_pb_vol_cap_opt_unlimited_desc">No cap when swiping to raise volume</string>
+    <string name="w20_pb_vol_cap_opt_pct_desc_fmt">Cap single upward swipe at %1$d%%; hold or swipe again within 3s to unlock</string>
+    <string name="w20_pb_vol_cap_need_slide">Requires “Swipe for brightness &amp; volume”</string>
+    <string name="w20_pb_vol_cap_sub_unlimited">Unlimited (set a cap to prevent accidental loud volume; hold or swipe again to unlock)</string>
+    <string name="w20_pb_vol_cap_sub_pct_fmt">Capped at %1$d%%; hold or swipe again within 3s to unlock</string>
+    <string name="w20_pb_vol_cap_dark_on_fmt">Use separate limit in dark theme (currently %1$s)</string>
+    <string name="w20_pb_vol_cap_dark_off">When off, light and dark themes share the same volume limit</string>
+    <string name="w20_pb_vol_cap_dark_val_unlimited">Unlimited in dark theme</string>
+    <string name="w20_pb_vol_cap_dark_val_pct_fmt">Cap single upward swipe at %1$d%% in dark theme</string>
+    <string name="w20_pb_vol_cap_hit_toast_fmt">Reached %1$d%% volume cap; hold or swipe up again within 3s to unlock</string>
+    <string name="w20_pb_vol_cap_unlocked_toast">Volume cap temporarily unlocked for this swipe</string>
+
+    <!-- #1654 Local audio removal & file deletion -->
+    <string name="w20_local_remove_from_lib">Remove from library</string>
+    <string name="w20_local_delete_file">Delete local file</string>
+    <string name="w20_local_restore_hidden_fmt">Restore %1$d removed local tracks</string>
+    <string name="w20_local_removed_fmt">Removed “%1$s” from local library</string>
+    <string name="w20_local_remove_fail">Failed to remove local track</string>
+    <string name="w20_local_deleted_fmt">Deleted local file “%1$s”</string>
+    <string name="w20_local_saf_ro_hint">This folder only has read permission. Re-add the folder to grant write access, or choose “Remove from library”.</string>
+    <string name="w20_local_cleanup_fail">Failed to clean up local track entry</string>
+    <string name="w20_local_remove_dlg_title">Remove from local library?</string>
+    <string name="w20_local_remove_dlg_msg_fmt">Remove “%1$s” from BiliPai’s local library without deleting the file on your device. It will stay hidden on rescans and can be restored in Local Manage.</string>
+    <string name="w20_local_remove_confirm">Remove</string>
+    <string name="w20_local_delete_dlg_title">Permanently delete local file?</string>
+    <string name="w20_local_delete_dlg_msg_fmt">Permanently delete audio file “%2$s” (%3$s) from %1$s? This cannot be undone. To only hide it from the list, choose “Remove from library”.</string>
+    <string name="w20_local_delete_dlg_playlist_note_fmt">\n\nThis track is also in %1$d mixed playlist(s); dead entries will be cleaned up after deletion.</string>
+    <string name="w20_local_source_saf">authorized folder</string>
+    <string name="w20_local_source_device">device storage</string>
+    <string name="w20_local_delete_confirm">Delete file</string>
+</resources>

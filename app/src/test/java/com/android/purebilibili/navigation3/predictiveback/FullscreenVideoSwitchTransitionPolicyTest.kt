@@ -1,5 +1,8 @@
 package com.android.purebilibili.navigation3.predictiveback
 
+import com.android.purebilibili.core.ui.motion.AppMotionEasing
+import com.android.purebilibili.feature.video.screen.VIDEO_SWITCH_GESTURE
+import com.android.purebilibili.feature.video.ui.section.PlayerMediaSwitchDirection
 import com.android.purebilibili.navigation3.BiliPaiNavKey
 import top.yukonga.miuix.kmp.nav.transition.NavSettleSpec
 import kotlin.test.Test
@@ -49,10 +52,59 @@ class FullscreenVideoSwitchTransitionPolicyTest {
 
         assertSame(InstantPageNavTransition, reduced)
         assertEquals(0, (reduced.motion.programmatic as NavSettleSpec.Tween).durationMillis)
-        assertEquals(
-            FULLSCREEN_VIDEO_SWITCH_DURATION_MILLIS,
-            (normal.motion.programmatic as NavSettleSpec.Tween).durationMillis,
+        val normalSpec = normal.motion.programmatic as NavSettleSpec.Tween
+        assertEquals(FULLSCREEN_VIDEO_SWITCH_DURATION_MILLIS, normalSpec.durationMillis)
+        assertEquals(AppMotionEasing.Md3EmphasizedDecelerate, normalSpec.easing)
+        assertTrue(normal.handlesOwnClipping)
+    }
+
+    @Test
+    fun `gesture switch uses instant transition and all four directional transitions own clipping`() {
+        assertSame(
+            InstantPageNavTransition,
+            fullscreenVideoSwitchNavTransition(reduceMotion = false, direction = PlayerMediaSwitchDirection.None),
         )
+        listOf(
+            PlayerMediaSwitchDirection.FromRight,
+            PlayerMediaSwitchDirection.FromLeft,
+            PlayerMediaSwitchDirection.FromTop,
+            PlayerMediaSwitchDirection.FromBottom,
+        ).forEach { direction ->
+            assertTrue(fullscreenVideoSwitchNavTransition(reduceMotion = false, direction = direction).handlesOwnClipping)
+        }
+    }
+
+    @Test
+    fun `entry switch direction takes precedence over global store handles gesture and defaults vertically for vertical fullscreen`() {
+        FullscreenVideoSwitchDirectionStore.clear()
+        FullscreenVideoSwitchDirectionStore.record("BV1SAME", "from_left")
+
+        val entryFromTop = BiliPaiNavKey.VideoDetail(
+            bvid = "BV1SAME",
+            fullscreen = true,
+            switchDirection = PlayerMediaSwitchDirection.FromTop.wireValue,
+        )
+        val entryGesture = BiliPaiNavKey.VideoDetail(
+            bvid = "BV1SAME",
+            fullscreen = true,
+            switchDirection = VIDEO_SWITCH_GESTURE,
+        )
+        val verticalDefault = BiliPaiNavKey.VideoDetail(
+            bvid = "BV1VERT",
+            fullscreen = true,
+            initialVertical = true,
+        )
+
+        assertEquals(PlayerMediaSwitchDirection.FromTop, resolveFullscreenVideoSwitchDirection(entryFromTop))
+        assertEquals(PlayerMediaSwitchDirection.None, resolveFullscreenVideoSwitchDirection(entryGesture))
+        assertEquals(PlayerMediaSwitchDirection.FromBottom, resolveFullscreenVideoSwitchDirection(verticalDefault))
+
+        FullscreenVideoSwitchDirectionStore.record("BV1GEST", VIDEO_SWITCH_GESTURE)
+        assertEquals(
+            PlayerMediaSwitchDirection.None,
+            FullscreenVideoSwitchDirectionStore.resolve(BiliPaiNavKey.VideoDetail(bvid = "BV1GEST", fullscreen = true)),
+        )
+        FullscreenVideoSwitchDirectionStore.clear()
     }
 
     @Test

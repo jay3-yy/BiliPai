@@ -5,6 +5,8 @@ import com.android.purebilibili.feature.video.playback.next.PlaybackSwitch
 import com.android.purebilibili.feature.video.screen.resolvePlayerOutputTarget
 import com.android.purebilibili.feature.video.playback.next.PiliPlaybackOrder
 
+import com.android.purebilibili.core.theme.AppUiStyle
+import com.android.purebilibili.core.ui.motion.AppMotionEasing
 import com.android.purebilibili.data.model.response.Page
 import com.android.purebilibili.data.model.response.UgcEpisode
 import com.android.purebilibili.data.model.response.UgcSeason
@@ -408,5 +410,93 @@ class PlayerMediaSwitchMotionTest {
             PlayerMediaSwitchDirection.FromRight,
             resolvePlayerMediaSwitchDirectionFromWireValue("unknown"),
         )
+        assertEquals(
+            PlayerMediaSwitchDirection.None,
+            resolvePlayerMediaSwitchDirectionFromWireValue(
+                com.android.purebilibili.feature.video.screen.VIDEO_SWITCH_GESTURE,
+            ),
+        )
+    }
+
+    @Test
+    fun `pending motion stays visually inactive until cover or frame is ready`() {
+        val a = PlayerMediaOrderSnapshot("A:11", "A", 11L, coverUrl = "https://img/a.jpg")
+        val b = PlayerMediaOrderSnapshot("B:22", "B", 22L, coverUrl = "https://img/b.jpg")
+        val pending = PlayerMediaSwitchTimeline().show(a).show(b)
+        val motion = assertNotNull(pending.motion)
+
+        assertFalse(motion.isVisualActive(frameReady = false))
+        assertTrue(motion.isVisualActive(frameReady = true))
+        motion.onCoverReady()
+        assertTrue(motion.isVisualActive(frameReady = false))
+        motion.markStarted()
+        assertTrue(motion.isVisualActive(frameReady = false))
+    }
+
+    @Test
+    fun `unchanged cover waits for video frame on texture surface but allows cover fallback on SurfaceView`() {
+        val ep1 = buildBangumiMediaOrderSnapshot(1L, 10L, 100L, 0, coverUrl = "https://img/season.jpg")
+        val ep2 = buildBangumiMediaOrderSnapshot(1L, 20L, 200L, 1, coverUrl = "https://img/season.jpg")
+
+        val textureTimeline = PlayerMediaSwitchTimeline()
+            .observe(ep1, landscape = true, fullscreen = true, portraitFullscreen = false, enabled = true, preferVideoFrameWhenCoverUnchanged = true)
+            .observe(ep2, landscape = true, fullscreen = true, portraitFullscreen = false, enabled = true, preferVideoFrameWhenCoverUnchanged = true)
+        val textureMotion = assertNotNull(textureTimeline.motion)
+        textureMotion.onCoverReady()
+        assertFalse(textureMotion.canStart(frameReady = false))
+        assertFalse(textureMotion.isVisualActive(frameReady = false))
+        assertTrue(textureMotion.canStart(frameReady = true))
+        assertTrue(textureMotion.isVisualActive(frameReady = true))
+
+        val surfaceTimeline = PlayerMediaSwitchTimeline()
+            .observe(ep1, landscape = true, fullscreen = true, portraitFullscreen = false, enabled = true, preferVideoFrameWhenCoverUnchanged = false)
+            .observe(ep2, landscape = true, fullscreen = true, portraitFullscreen = false, enabled = true, preferVideoFrameWhenCoverUnchanged = false)
+        val surfaceMotion = assertNotNull(surfaceTimeline.motion)
+        surfaceMotion.onCoverReady()
+        assertTrue(surfaceMotion.canStart(frameReady = false))
+    }
+
+    @Test
+    fun `reversed season fallback flips step sign when explicit kind is absent`() {
+        val ep1 = PlayerMediaOrderSnapshot("A:1", "A", 1L, seasonKey = "ugc:99", seasonIndex = 0, reverseSeason = true)
+        val ep2 = PlayerMediaOrderSnapshot("B:2", "B", 2L, seasonKey = "ugc:99", seasonIndex = 1, reverseSeason = true)
+
+        assertEquals(-1, resolvePlayerMediaSwitchStepSign(ep1, ep2))
+        assertEquals(1, resolvePlayerMediaSwitchStepSign(ep2, ep1))
+    }
+
+    @Test
+    fun `alpha channel settles early travel clamps on wide screens and motion spec follows ui style`() {
+        val mid = resolvePlayerMediaSwitchLayerFrame(
+            direction = PlayerMediaSwitchDirection.FromRight,
+            progress = 0.55f,
+            widthPx = 3000f,
+            heightPx = 1800f,
+            reducedMotion = false,
+            surfaceTransformSupported = true,
+            maxTravelXPx = 120f,
+            maxTravelYPx = 140f,
+        )
+        assertEquals(1f, mid.alpha)
+        assertTrue(mid.translationXPx <= 120f * 0.45f + 0.01f)
+
+        val start = resolvePlayerMediaSwitchLayerFrame(
+            direction = PlayerMediaSwitchDirection.FromRight,
+            progress = 0f,
+            widthPx = 3000f,
+            heightPx = 1800f,
+            reducedMotion = false,
+            surfaceTransformSupported = true,
+            maxTravelXPx = 120f,
+            maxTravelYPx = 140f,
+        )
+        assertEquals(120f, start.translationXPx)
+        assertEquals(PLAYER_MEDIA_SWITCH_START_ALPHA, start.alpha)
+
+        assertEquals(AppMotionEasing.Continuity, resolvePlayerMediaSwitchEasing(AppUiStyle.MIUIX))
+        assertEquals(AppMotionEasing.Md3EmphasizedDecelerate, resolvePlayerMediaSwitchEasing(AppUiStyle.MATERIAL3))
+        assertEquals(PLAYER_MEDIA_SWITCH_MIUIX_DURATION_MS, resolvePlayerMediaSwitchDurationMillis(AppUiStyle.MIUIX, reducedMotion = false))
+        assertEquals(PLAYER_MEDIA_SWITCH_MD3_DURATION_MS, resolvePlayerMediaSwitchDurationMillis(AppUiStyle.MATERIAL3, reducedMotion = false))
+        assertEquals(PLAYER_MEDIA_SWITCH_REDUCED_MOTION_DURATION_MS, resolvePlayerMediaSwitchDurationMillis(AppUiStyle.MATERIAL3, reducedMotion = true))
     }
 }

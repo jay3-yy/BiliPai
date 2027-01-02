@@ -2,6 +2,8 @@
 
 package com.android.purebilibili.feature.video.ui.section
 
+import kotlinx.coroutines.launch
+
 import android.os.Build
 import android.view.SurfaceView
 import android.view.TextureView
@@ -392,6 +394,172 @@ internal fun resolveIncrementalLevelGestureValue(
     }
     val deltaFraction = -dragDeltaY / gestureHeightPx * gestureSensitivity
     return (clampedCurrent + deltaFraction).coerceIn(0f, 1f)
+}
+
+internal const val VOLUME_GESTURE_CAP_REENTER_UNLOCK_WINDOW_MS = 3_000L
+internal const val VOLUME_GESTURE_CAP_HOLD_UNLOCK_MS = 600L
+
+internal data class VolumeGestureCapDecision(
+    val appliedFraction: Float,
+    val hitCap: Boolean = false,
+    val unlockedByReenter: Boolean = false,
+)
+
+/**
+ * 解析当前主题下生效的单次滑动音量上限比例（0.1f..1.0f；1.0f 表示不限制）。
+ */
+internal fun resolveEffectiveVolumeGestureCapFraction(
+    maxPercent: Int,
+    darkCapEnabled: Boolean,
+    darkMaxPercent: Int,
+    isDarkTheme: Boolean,
+): Float {
+    val activePercent = if (isDarkTheme && darkCapEnabled) {
+        darkMaxPercent
+    } else {
+        maxPercent
+    }
+    return (activePercent.coerceIn(10, 100) / 100f).coerceIn(0.1f, 1f)
+}
+
+/**
+ * 计算单次滑动音量上限的钳位与解锁决策：
+ * - 向下调音量永不拦截；
+ * - 起滑时当前音量已高于上限时，不强制拉低，本次手势自由调节；
+ * - 从 <= 上限 上滑触顶时：若距离上次触顶在 [reenterUnlockWindowMs] 内再次上滑则自动解锁；
+ *   否则钳位到上限，等待再次上滑或长按停留解锁。
+ */
+internal fun resolveCappedVolumeGestureFraction(
+    currentFraction: Float,
+    proposedFraction: Float,
+    startFraction: Float,
+    capFraction: Float,
+    isUnlockedForGesture: Boolean,
+    nowMs: Long,
+    lastCapHitAtMs: Long,
+    reenterUnlockWindowMs: Long = VOLUME_GESTURE_CAP_REENTER_UNLOCK_WINDOW_MS,
+): VolumeGestureCapDecision {
+    val clampedCurrent = currentFraction.coerceIn(0f, 1f)
+    val clampedProposed = proposedFraction.coerceIn(0f, 1f)
+    val clampedCap = capFraction.coerceIn(0.1f, 1f)
+    if (clampedCap >= 0.999f || isUnlockedForGesture || startFraction > clampedCap) {
+        return VolumeGestureCapDecision(appliedFraction = clampedProposed)
+    }
+    if (clampedProposed <= clampedCurrent || clampedProposed <= clampedCap) {
+        return VolumeGestureCapDecision(appliedFraction = clampedProposed)
+    }
+    val withinReenterWindow = lastCapHitAtMs > 0L &&
+        nowMs >= lastCapHitAtMs &&
+        (nowMs - lastCapHitAtMs) <= reenterUnlockWindowMs
+    if (withinReenterWindow) {
+        return VolumeGestureCapDecision(
+            appliedFraction = clampedProposed,
+            unlockedByReenter = true,
+        )
+    }
+    return VolumeGestureCapDecision(
+        appliedFraction = clampedCap,
+        hitCap = true,
+    )
+}
+
+/**
+ * 轻量级单次滑动音量上限会话控制器，供番剧/直播/离线/外链等播放器手势宿主共用，
+ * 保持与主播放器一致的触顶钳位、停留 600ms 震动解锁与 3 秒内再次上滑解锁体验。
+ */
+internal class VolumeGestureCapSession {
+    private var lastCapHitAtMs: Long = 0L
+    private var unlockedForGesture: Boolean = false
+    private var hitDuringGesture: Boolean = false
+    private var startFraction: Float = 0f
+    private var holdUnlockJob: kotlinx.coroutines.Job? = null
+
+    fun onStart(initialFraction: Float) {
+        holdUnlockJob?.cancel()
+        holdUnlockJob = null
+        unlockedForGesture = false
+        hitDuringGesture = false
+        startFraction = initialFraction.coerceIn(0f, 1f)
+    }
+
+    fun onEnd(wasVolumeGesture: Boolean) {
+        holdUnlockJob?.cancel()
+        holdUnlockJob = null
+        if (wasVolumeGesture && hitDuringGesture && !unlockedForGesture) {
+            lastCapHitAtMs = android.os.SystemClock.elapsedRealtime()
+        }
+    }
+
+    fun onCancel() {
+        holdUnlockJob?.cancel()
+        holdUnlockJob = null
+    }
+
+    fun applyDrag(
+        currentFraction: Float,
+        proposedFraction: Float,
+        capFraction: Float,
+        context: android.content.Context,
+        scope: kotlinx.coroutines.CoroutineScope,
+        haptic: androidx.compose.ui.hapticfeedback.HapticFeedback,
+        isStillInVolumeGesture: () -> Boolean,
+    ): Float {
+        val nowMs = android.os.SystemClock.elapsedRealtime()
+        val decision = resolveCappedVolumeGestureFraction(
+            currentFraction = currentFraction,
+            proposedFraction = proposedFraction,
+            startFraction = startFraction,
+            capFraction = capFraction,
+            isUnlockedForGesture = unlockedForGesture,
+            nowMs = nowMs,
+            lastCapHitAtMs = lastCapHitAtMs,
+        )
+        if (decision.unlockedByReenter) {
+            unlockedForGesture = true
+            lastCapHitAtMs = 0L
+            holdUnlockJob?.cancel()
+            holdUnlockJob = null
+            haptic.performHapticFeedback(
+                androidx.compose.ui.hapticfeedback.HapticFeedbackType.GestureThresholdActivate
+            )
+            com.android.purebilibili.core.ui.AppStatusPillBus.showOrToast(
+                context,
+                context.getString(com.android.purebilibili.R.string.w20_pb_vol_cap_unlocked_toast),
+            )
+        } else if (decision.hitCap) {
+            if (!hitDuringGesture) {
+                hitDuringGesture = true
+                haptic.performHapticFeedback(
+                    androidx.compose.ui.hapticfeedback.HapticFeedbackType.GestureThresholdActivate
+                )
+                val capPct = (capFraction * 100f).roundToInt()
+                com.android.purebilibili.core.ui.AppStatusPillBus.showOrToast(
+                    context,
+                    context.getString(com.android.purebilibili.R.string.w20_pb_vol_cap_hit_toast_fmt, capPct),
+                )
+            }
+            if (holdUnlockJob?.isActive != true) {
+                holdUnlockJob = scope.launch {
+                    kotlinx.coroutines.delay(VOLUME_GESTURE_CAP_HOLD_UNLOCK_MS)
+                    if (isStillInVolumeGesture() && !unlockedForGesture) {
+                        unlockedForGesture = true
+                        lastCapHitAtMs = 0L
+                        haptic.performHapticFeedback(
+                            androidx.compose.ui.hapticfeedback.HapticFeedbackType.GestureThresholdActivate
+                        )
+                        com.android.purebilibili.core.ui.AppStatusPillBus.showOrToast(
+                            context,
+                            context.getString(com.android.purebilibili.R.string.w20_pb_vol_cap_unlocked_toast),
+                        )
+                    }
+                }
+            }
+        } else if (proposedFraction < capFraction - 0.01f) {
+            holdUnlockJob?.cancel()
+            holdUnlockJob = null
+        }
+        return decision.appliedFraction
+    }
 }
 
 /**

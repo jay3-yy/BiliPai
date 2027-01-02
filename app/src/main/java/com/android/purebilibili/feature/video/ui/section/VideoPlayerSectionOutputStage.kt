@@ -368,13 +368,6 @@ internal fun VideoPlayerOutputStage(
                                 }
                             } else Modifier,
                         )
-                        .graphicsLayer {
-                            val s = params.scaleProvider()
-                            scaleX = if (params.effectiveFlippedHorizontal) -s else s
-                            scaleY = if (params.effectiveFlippedVertical) -s else s
-                            translationX = params.panXProvider()
-                            translationY = params.panYProvider()
-                        }
                         .then(
                             params.mediaSwitchMotionState?.let { switchState ->
                                 Modifier.playerMediaSwitchLayer(
@@ -386,6 +379,13 @@ internal fun VideoPlayerOutputStage(
                                 )
                             } ?: Modifier,
                         )
+                        .graphicsLayer {
+                            val s = params.scaleProvider()
+                            scaleX = if (params.effectiveFlippedHorizontal) -s else s
+                            scaleY = if (params.effectiveFlippedVertical) -s else s
+                            translationX = params.panXProvider()
+                            translationY = params.panYProvider()
+                        }
                 },
             )
 
@@ -448,13 +448,6 @@ internal fun VideoPlayerOutputStage(
                     contentScale = resolvePlayerHandoffContentScale(viewportAspectRatio),
                     modifier = Modifier
                         .playerOutputViewport(viewportAspectRatio, playerVideoSize)
-                        .graphicsLayer {
-                            val s = params.scaleProvider()
-                            scaleX = if (params.effectiveFlippedHorizontal) -s else s
-                            scaleY = if (params.effectiveFlippedVertical) -s else s
-                            translationX = params.panXProvider()
-                            translationY = params.panYProvider()
-                        }
                         .then(
                             params.mediaSwitchMotionState?.let { switchState ->
                                 Modifier.playerMediaSwitchLayer(
@@ -465,7 +458,14 @@ internal fun VideoPlayerOutputStage(
                                     reducedMotionProvider = params.reducedMotionProvider,
                                 )
                             } ?: Modifier,
-                        ),
+                        )
+                        .graphicsLayer {
+                            val s = params.scaleProvider()
+                            scaleX = if (params.effectiveFlippedHorizontal) -s else s
+                            scaleY = if (params.effectiveFlippedVertical) -s else s
+                            translationX = params.panXProvider()
+                            translationY = params.panYProvider()
+                        },
                 )
             }
             // HDR/杜比视界同窗切全屏重建 SurfaceView 期间，用缓存封面短暂垫底至新 Surface 首帧落画，消除黑闪。

@@ -3977,6 +3977,7 @@ fun LandscapeEndDrawer(
                                 contentPadding = PaddingValues(layoutPolicy.listContentPaddingDp.dp),
                                 verticalArrangement = Arrangement.spacedBy(layoutPolicy.listItemSpacingDp.dp)
                             ) {
+                                var runningLazyIndex = 0
                                 seasonSections.forEach { section ->
                                     item {
                                         AppText(
@@ -3986,7 +3987,10 @@ fun LandscapeEndDrawer(
                                             modifier = Modifier.padding(bottom = 8.dp)
                                         )
                                     }
-                                    items(section.episodes, key = { it.id }) { episode ->
+                                    val sectionBaseIndex = runningLazyIndex + 1
+                                    runningLazyIndex += 1 + section.episodes.size
+                                    itemsIndexed(section.episodes, key = { _, ep -> ep.id }) { epOffset, episode ->
+                                        val itemLazyIndex = sectionBaseIndex + epOffset
                                         val isCurrentEpisode = com.android.purebilibili.feature.video.ui.components.isCurrentUgcEpisode(
                                             currentBvid = currentBvid,
                                             currentCid = currentCid,
@@ -4000,10 +4004,16 @@ fun LandscapeEndDrawer(
                                             isCurrent = isCurrentEpisode,
                                             onClick = {
                                                 if (isCurrentEpisode) return@LandscapeEpisodeItem
+                                                val switchDirection = com.android.purebilibili.feature.video.ui.section
+                                                    .resolveVerticalDrawerItemSwitchDirection(
+                                                        targetIndex = itemLazyIndex,
+                                                        currentIndex = currentLazyIndex,
+                                                    )
                                                 onVideoClick(
                                                     episode.bvid,
                                                     com.android.purebilibili.feature.video.screen.buildVideoNavigationOptions(
-                                                        targetCid = episode.cid
+                                                        targetCid = episode.cid,
+                                                        switchDirection = switchDirection.wireValue,
                                                     )
                                                 )
                                             }

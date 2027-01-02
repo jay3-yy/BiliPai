@@ -622,39 +622,52 @@ internal fun BiliPaiNavDisplayHost(
         videoCardTransitionProgress.observe(videoFallbackTransition)
     }
     val navCornerRadius = rememberDeviceCornerRadius(defaultRadius = 0.dp)
-    val latestTargetNavKey = stackSnapshot.lastOrNull()
-    val useFullscreenVideoSwitchTransition =
-        com.android.purebilibili.navigation3.predictiveback.shouldUseFullscreenVideoSwitchTransition(
-            targetKey = latestTargetNavKey,
-            cardMorphAvailable = cardMorphAvailable,
-        )
-    val fullscreenVideoSwitchDirection = remember(latestTargetNavKey, useFullscreenVideoSwitchTransition) {
-        if (useFullscreenVideoSwitchTransition) {
-            com.android.purebilibili.navigation3.predictiveback.FullscreenVideoSwitchDirectionStore
-                .resolve(latestTargetNavKey)
-        } else {
-            com.android.purebilibili.feature.video.ui.section.PlayerMediaSwitchDirection.FromRight
-        }
+    val fullscreenVideoSwitchTransitionCache = remember(reduceMotion, videoCardTransitionProgress) {
+        java.util.EnumMap<
+            com.android.purebilibili.feature.video.ui.section.PlayerMediaSwitchDirection,
+            top.yukonga.miuix.kmp.nav.transition.NavTransition,
+        >(com.android.purebilibili.feature.video.ui.section.PlayerMediaSwitchDirection::class.java)
     }
-    // 路线 A：视频卡片一镜到底由 SettingsSharedContainerTransition 唯一接管，此处仅保留小窗离场、全屏切换与普通回退。
-    val videoCardTransition = remember(
+    // 全屏视频切集方向按具体 VideoDetail entry 绑定，确保 push 与 pop 严格对称、不因栈顶变更或返回非全屏父页跳变。
+    val videoDetailTransitionLookup: (BiliPaiNavKey) -> top.yukonga.miuix.kmp.nav.transition.NavTransition? = remember(
+        navigationContainerTransitionLookup,
         videoMiniPlayerDeparture,
-        useFullscreenVideoSwitchTransition,
-        fullscreenVideoSwitchDirection,
+        cardMorphAvailable,
         reduceMotion,
         videoCardTransitionProgress,
+        fullscreenVideoSwitchTransitionCache,
+    ) {
+        lookup@{ target ->
+            navigationContainerTransitionLookup(target)?.let { return@lookup it }
+            if (videoMiniPlayerDeparture || target !is BiliPaiNavKey.VideoDetail) return@lookup null
+            val targetHasCardMorph = cardMorphAvailable && target == latestBackStack.lastOrNull()
+            if (!com.android.purebilibili.navigation3.predictiveback.shouldUseFullscreenVideoSwitchTransition(
+                    targetKey = target,
+                    cardMorphAvailable = targetHasCardMorph,
+                )
+            ) {
+                return@lookup null
+            }
+            val direction = com.android.purebilibili.navigation3.predictiveback
+                .resolveFullscreenVideoSwitchDirection(target)
+            fullscreenVideoSwitchTransitionCache.getOrPut(direction) {
+                videoCardTransitionProgress.observe(
+                    com.android.purebilibili.navigation3.predictiveback.fullscreenVideoSwitchNavTransition(
+                        reduceMotion = reduceMotion,
+                        direction = direction,
+                    ),
+                )
+            }
+        }
+    }
+    // 路线 A：视频卡片一镜到底由 SettingsSharedContainerTransition 唯一接管，全屏切换由 videoDetailTransitionLookup 按 entry 绑定，此处保留小窗离场与普通回退。
+    val videoCardTransition = remember(
+        videoMiniPlayerDeparture,
         observedVideoFallbackTransition,
     ) {
         if (videoMiniPlayerDeparture) {
             com.android.purebilibili.navigation3.predictiveback.pagePresetNavTransition(
                 BiliPaiPredictiveBackAnimationStyle.FADE_IN,
-            )
-        } else if (useFullscreenVideoSwitchTransition) {
-            videoCardTransitionProgress.observe(
-                com.android.purebilibili.navigation3.predictiveback.fullscreenVideoSwitchNavTransition(
-                    reduceMotion = reduceMotion,
-                    direction = fullscreenVideoSwitchDirection,
-                )
             )
         } else {
             observedVideoFallbackTransition
@@ -1646,6 +1659,7 @@ internal fun BiliPaiNavDisplayHost(
             settingsPersistentPanes,
             settingsContainerTransitionLookup,
             navigationContainerTransitionLookup,
+            videoDetailTransitionLookup,
             settingsPaneMainHostRoute,
             globalTransition,
             predictiveBackExcludedTransition,
@@ -1659,6 +1673,7 @@ internal fun BiliPaiNavDisplayHost(
                     settingsPersistentPanes = settingsPersistentPanes,
                     settingsContainerTransitionForKey = settingsContainerTransitionLookup,
                     navigationContainerTransitionForKey = navigationContainerTransitionLookup,
+                    videoDetailTransitionForKey = videoDetailTransitionLookup,
                     activeMainHostRoute = settingsPaneMainHostRoute,
                     pageTransition = globalTransition,
                     predictiveBackExcludedTransition = predictiveBackExcludedTransition,

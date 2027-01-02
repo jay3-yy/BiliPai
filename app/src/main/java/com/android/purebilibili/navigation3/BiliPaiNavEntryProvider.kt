@@ -16,6 +16,7 @@ internal fun NavEntryBuilder.biliPaiNavEntries(
     navigationContainerTransitions: Map<BiliPaiNavKey, NavTransition> = emptyMap(),
     settingsContainerTransitionForKey: ((BiliPaiNavKey) -> NavTransition?)? = null,
     navigationContainerTransitionForKey: ((BiliPaiNavKey) -> NavTransition?)? = null,
+    videoDetailTransitionForKey: ((BiliPaiNavKey) -> NavTransition?)? = null,
     activeMainHostRoute: String? = null,
     pageTransition: NavTransition,
     predictiveBackExcludedTransition: NavTransition,
@@ -165,7 +166,8 @@ internal fun NavEntryBuilder.biliPaiNavEntries(
         swipeDismiss = NavSwipeDirection.None,
         content = content,
     )
-    sharedControlEntry<BiliPaiNavKey.VideoDetail>(navLookup,
+    sharedControlEntry<BiliPaiNavKey.VideoDetail>(
+        videoDetailTransitionForKey ?: navLookup,
         transition = videoCardTransition,
         swipeDismiss = NavSwipeDirection.None,
         content = content,

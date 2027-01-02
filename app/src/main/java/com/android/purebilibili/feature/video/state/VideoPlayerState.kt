@@ -1557,15 +1557,8 @@ fun rememberVideoPlayerState(
                     }
                 }
             }
-            
-            // Window attributes must be assigned back after mutation. Merely changing the
-            // object returned by Window#getAttributes does not reliably notify WindowManager,
-            // which can leave the player brightness override active after navigation.
-            (context as? ComponentActivity)?.window?.let { window ->
-                val layoutParams = window.attributes
-                layoutParams.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
-                window.attributes = layoutParams
-            }
+            // 不在 player/bvid 重建时重置窗口亮度，避免合集切集或同页切视频时把用户调好的亮度清空；
+            // 真正的播放页退出清理统一由 VideoDetailDisposeCleanupEffect（带 windowSessionId 守卫）执行。
         }
     }
 
@@ -2099,6 +2092,7 @@ fun rememberVideoPlayerState(
             entryClickNs = detailEntryCover?.takeIf { it.bvid == bvid }?.takeLoadClickNs(),
             fallbackResumePositionMs = if (resumeSameRemoteItem) remoteResume?.positionMs ?: fallbackResumePositionMs else fallbackResumePositionMs,
             linkStartPositionMs = linkStartPositionMs,
+            allowResumeSuggestion = true,
             autoPlay = when {
                 forceAutoPlayOnEntry -> true
                 resumeSameRemoteItem -> remoteResume?.playing

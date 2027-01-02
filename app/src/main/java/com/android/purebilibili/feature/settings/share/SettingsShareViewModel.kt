@@ -58,15 +58,29 @@ class SettingsShareViewModel(
         }
     }
 
-    fun saveCurrentProfile(name: String) {
+    fun saveCurrentProfile(
+        name: String,
+        overwriteProfile: SavedSettingsProfile? = null,
+    ) {
+        val isOverwrite = overwriteProfile != null
         runAction(localizedString(R.string.w16a_shr_saving, "正在保存配置…"), localizedString(R.string.w16a_shr_save_fail, "保存配置失败，请稍后重试")) {
-            service.saveCurrentProfile(name).fold(
+            service.saveCurrentProfile(
+                name = name,
+                overwriteFileName = overwriteProfile?.fileName,
+            ).fold(
                 onSuccess = { profile ->
                     _uiState.update { current ->
+                        val updatedProfiles = (listOf(profile) + current.savedProfiles
+                            .filterNot { it.fileName == profile.fileName })
+                            .sortedByDescending { it.exportedAtIso }
+                            .toImmutableList()
                         current.copy(
-                            savedProfiles = (listOf(profile) + current.savedProfiles
-                                .filterNot { it.fileName == profile.fileName }).toImmutableList(),
-                            statusMessage = localizedString(R.string.w16a_shr_saved_fmt, "已保存配置：${profile.name}", profile.name),
+                            savedProfiles = updatedProfiles,
+                            statusMessage = if (isOverwrite) {
+                                localizedString(R.string.w20_shr_overwritten_fmt, "已覆盖配置：${profile.name}", profile.name)
+                            } else {
+                                localizedString(R.string.w16a_shr_saved_fmt, "已保存配置：${profile.name}", profile.name)
+                            },
                         )
                     }
                 },
@@ -74,6 +88,32 @@ class SettingsShareViewModel(
                     if (error is kotlinx.coroutines.CancellationException) throw error
                     _uiState.update {
                         it.copy(statusMessage = error.message ?: localizedString(R.string.w16a_shr_save_fail, "保存配置失败，请稍后重试"))
+                    }
+                },
+            )
+        }
+    }
+
+    fun deleteSavedProfile(profile: SavedSettingsProfile) {
+        runAction(
+            localizedString(R.string.w20_shr_deleting, "正在删除配置…"),
+            localizedString(R.string.w20_shr_del_fail, "删除配置失败，请稍后重试"),
+        ) {
+            service.deleteSavedProfile(profile).fold(
+                onSuccess = {
+                    _uiState.update { current ->
+                        current.copy(
+                            savedProfiles = current.savedProfiles
+                                .filterNot { it.fileName == profile.fileName }
+                                .toImmutableList(),
+                            statusMessage = localizedString(R.string.w20_shr_deleted_fmt, "已删除配置：${profile.name}", profile.name),
+                        )
+                    }
+                },
+                onFailure = { error ->
+                    if (error is kotlinx.coroutines.CancellationException) throw error
+                    _uiState.update {
+                        it.copy(statusMessage = error.message ?: localizedString(R.string.w20_shr_del_fail, "删除配置失败，请稍后重试"))
                     }
                 },
             )

@@ -1429,6 +1429,59 @@ class BackgroundPlaybackPolicyTest {
     }
 
     @Test
+    fun notificationAndSyntheticSingleFrameActionDownShouldTriggerImmediately() {
+        assertTrue(
+            shouldTriggerImmediateMediaButtonDown(
+                action = android.view.KeyEvent.ACTION_DOWN,
+                repeatCount = 0,
+                isMediaNotificationController = true,
+                downTime = 123L,
+                eventTime = 123L,
+            )
+        )
+        assertTrue(
+            shouldTriggerImmediateMediaButtonDown(
+                action = android.view.KeyEvent.ACTION_DOWN,
+                repeatCount = 0,
+                isMediaNotificationController = false,
+                downTime = 0L,
+                eventTime = 0L,
+            )
+        )
+        assertFalse(
+            shouldTriggerImmediateMediaButtonDown(
+                action = android.view.KeyEvent.ACTION_DOWN,
+                repeatCount = 0,
+                isMediaNotificationController = false,
+                downTime = 42L,
+                eventTime = 42L,
+            )
+        )
+        assertFalse(
+            shouldTriggerImmediateMediaButtonDown(
+                action = android.view.KeyEvent.ACTION_DOWN,
+                repeatCount = 1,
+                isMediaNotificationController = true,
+                downTime = 0L,
+                eventTime = 0L,
+            )
+        )
+        assertFalse(
+            shouldTriggerImmediateMediaButtonDown(
+                action = android.view.KeyEvent.ACTION_UP,
+                repeatCount = 0,
+                isMediaNotificationController = true,
+                downTime = 0L,
+                eventTime = 0L,
+            )
+        )
+        assertEquals(
+            MediaControlType.PLAY_PAUSE,
+            resolveMediaButtonControlTypeByKeyCode(android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE),
+        )
+    }
+
+    @Test
     fun controlTypeShouldResolveFromIntentExtra() {
         assertEquals(MediaControlType.PREVIOUS, resolveMediaControlType(MiniPlayerManager.ACTION_PREVIOUS))
         assertEquals(MediaControlType.PLAY_PAUSE, resolveMediaControlType(MiniPlayerManager.ACTION_PLAY_PAUSE))

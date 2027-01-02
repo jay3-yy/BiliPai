@@ -416,11 +416,21 @@ private fun FullscreenPlayerOverlayContent(
     val seekForwardSeconds = playerInteractionSettings.seekForwardSeconds
     val seekBackwardSeconds = playerInteractionSettings.seekBackwardSeconds
 
-    // 亮度状态
+    val isDarkTheme = com.android.purebilibili.core.ui.isAppInDarkTheme()
+    var lastVolumeCapHitAtMs by remember { mutableLongStateOf(0L) }
+    var volumeCapUnlockedForGesture by remember { mutableStateOf(false) }
+    var volumeCapHitDuringCurrentGesture by remember { mutableStateOf(false) }
+    var volumeCapHoldUnlockJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var systemBrightnessDeniedNotified by remember { mutableStateOf(false) }
+
+    // 亮度状态：优先读取当前窗口已生效的覆盖亮度，避免从竖屏调亮后进全屏回落到旧系统亮度。
     var currentBrightness by remember {
         mutableFloatStateOf(
-            com.android.purebilibili.core.util.SystemBrightnessController
-                .readSystemBrightnessFraction(context)
+            context.findHostActivity()?.window?.attributes?.screenBrightness
+                ?.takeIf { it >= 0f && it.isFinite() }
+                ?.coerceIn(0f, 1f)
+                ?: com.android.purebilibili.core.util.SystemBrightnessController
+                    .readSystemBrightnessFraction(context)
         )
     }
 
@@ -1069,13 +1079,38 @@ private fun FullscreenPlayerOverlayContent(
                             } else {
                                 swipeExitAccumulatedY > exitThresholdPx
                             }
+                        volumeCapHoldUnlockJob?.cancel()
+                        volumeCapHoldUnlockJob = null
+                        if (gestureMode == FullscreenGestureMode.Volume &&
+                            volumeCapHitDuringCurrentGesture &&
+                            !volumeCapUnlockedForGesture
+                        ) {
+                            lastVolumeCapHitAtMs = android.os.SystemClock.elapsedRealtime()
+                        }
                         if (gestureMode == FullscreenGestureMode.Brightness &&
                             playerInteractionSettings.setSystemBrightnessEnabled
                         ) {
                             val finalBrightness = currentBrightness.coerceIn(0f, 1f)
-                            scope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                                com.android.purebilibili.core.util.SystemBrightnessController
-                                    .writeSystemBrightnessFraction(context, finalBrightness)
+                            val appContext = context.applicationContext
+                            scope.launch(kotlinx.coroutines.NonCancellable + kotlinx.coroutines.Dispatchers.IO) {
+                                val status = com.android.purebilibili.core.util.SystemBrightnessController
+                                    .writeSystemBrightnessFractionWithStatus(appContext, finalBrightness)
+                                if (status == com.android.purebilibili.core.util.SystemBrightnessWriteStatus.SUCCESS) {
+                                    systemBrightnessDeniedNotified = false
+                                } else {
+                                    val isDenied = status == com.android.purebilibili.core.util.SystemBrightnessWriteStatus.PERMISSION_DENIED
+                                    if (!isDenied || !systemBrightnessDeniedNotified) {
+                                        if (isDenied) systemBrightnessDeniedNotified = true
+                                        val message = if (isDenied) {
+                                            appContext.getString(com.android.purebilibili.R.string.w20_pb_sys_bright_perm_denied)
+                                        } else {
+                                            appContext.getString(com.android.purebilibili.R.string.w20_pb_sys_bright_write_fail)
+                                        }
+                                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
+                                            com.android.purebilibili.core.ui.AppStatusPillBus.showOrToast(appContext, message)
+                                        }
+                                    }
+                                }
                             }
                         }
                         if (triggeredExit) {
@@ -1103,6 +1138,8 @@ private fun FullscreenPlayerOverlayContent(
                         seekCancelPending = false
                     },
                     onDragCancel = {
+                        volumeCapHoldUnlockJob?.cancel()
+                        volumeCapHoldUnlockJob = null
                         dragGestureActive = false
                         gestureMode = FullscreenGestureMode.None
                         seekCancelPending = false
@@ -1130,6 +1167,10 @@ private fun FullscreenPlayerOverlayContent(
                                     }
                                     dragStartX > screenWidth * 0.7f && allowLevelGestures -> {
                                         gestureValue = if (maxVolume > 0) startVolumeStep.toFloat() / maxVolume else 0f
+                                        volumeCapUnlockedForGesture = false
+                                        volumeCapHitDuringCurrentGesture = false
+                                        volumeCapHoldUnlockJob?.cancel()
+                                        volumeCapHoldUnlockJob = null
                                         FullscreenGestureMode.Volume
                                     }
                                     dragStartX in (screenWidth * 0.3f)..(screenWidth * 0.7f) &&
@@ -1167,11 +1208,86 @@ private fun FullscreenPlayerOverlayContent(
                                 }
                             }
                             FullscreenGestureMode.Volume -> {
-                                val deltaPercent = -dragVerticalDelta / screenHeight.coerceAtLeast(1f) *
-                                    playerInteractionSettings.gestureSensitivity
                                 val startPercent = if (maxVolume > 0) startVolumeStep.toFloat() / maxVolume else 0f
-                                val newPercent = (startPercent + deltaPercent).coerceIn(0f, 1f)
-                                val targetStep = kotlin.math.round(newPercent * maxVolume).toInt().coerceIn(0, maxVolume)
+                                val proposedPercent = com.android.purebilibili.feature.video.ui.section
+                                    .resolveIncrementalLevelGestureValue(
+                                        currentFraction = gestureValue,
+                                        dragDeltaY = dragAmount.y,
+                                        gestureHeightPx = screenHeight.coerceAtLeast(1f),
+                                        gestureSensitivity = playerInteractionSettings.gestureSensitivity,
+                                    )
+                                val capFraction = com.android.purebilibili.feature.video.ui.section
+                                    .resolveEffectiveVolumeGestureCapFraction(
+                                        maxPercent = playerInteractionSettings.volumeGestureMaxPercent,
+                                        darkCapEnabled = playerInteractionSettings.volumeGestureDarkCapEnabled,
+                                        darkMaxPercent = playerInteractionSettings.volumeGestureDarkMaxPercent,
+                                        isDarkTheme = isDarkTheme,
+                                    )
+                                val capDecision = com.android.purebilibili.feature.video.ui.section
+                                    .resolveCappedVolumeGestureFraction(
+                                        currentFraction = gestureValue,
+                                        proposedFraction = proposedPercent,
+                                        startFraction = startPercent,
+                                        capFraction = capFraction,
+                                        isUnlockedForGesture = volumeCapUnlockedForGesture,
+                                        nowMs = android.os.SystemClock.elapsedRealtime(),
+                                        lastCapHitAtMs = lastVolumeCapHitAtMs,
+                                    )
+                                if (capDecision.unlockedByReenter) {
+                                    volumeCapUnlockedForGesture = true
+                                    lastVolumeCapHitAtMs = 0L
+                                    volumeCapHoldUnlockJob?.cancel()
+                                    volumeCapHoldUnlockJob = null
+                                    haptic.performHapticFeedback(
+                                        androidx.compose.ui.hapticfeedback.HapticFeedbackType.GestureThresholdActivate
+                                    )
+                                    com.android.purebilibili.core.ui.AppStatusPillBus.showOrToast(
+                                        context,
+                                        context.getString(com.android.purebilibili.R.string.w20_pb_vol_cap_unlocked_toast),
+                                    )
+                                } else if (capDecision.hitCap) {
+                                    if (!volumeCapHitDuringCurrentGesture) {
+                                        volumeCapHitDuringCurrentGesture = true
+                                        haptic.performHapticFeedback(
+                                            androidx.compose.ui.hapticfeedback.HapticFeedbackType.GestureThresholdActivate
+                                        )
+                                        val capPct = kotlin.math.round(capFraction * 100f).toInt()
+                                        com.android.purebilibili.core.ui.AppStatusPillBus.showOrToast(
+                                            context,
+                                            context.getString(com.android.purebilibili.R.string.w20_pb_vol_cap_hit_toast_fmt, capPct),
+                                        )
+                                    }
+                                    if (volumeCapHoldUnlockJob?.isActive != true) {
+                                        volumeCapHoldUnlockJob = scope.launch {
+                                            kotlinx.coroutines.delay(
+                                                com.android.purebilibili.feature.video.ui.section
+                                                    .VOLUME_GESTURE_CAP_HOLD_UNLOCK_MS
+                                            )
+                                            if (gestureMode == FullscreenGestureMode.Volume &&
+                                                !volumeCapUnlockedForGesture
+                                            ) {
+                                                volumeCapUnlockedForGesture = true
+                                                lastVolumeCapHitAtMs = 0L
+                                                haptic.performHapticFeedback(
+                                                    androidx.compose.ui.hapticfeedback.HapticFeedbackType.GestureThresholdActivate
+                                                )
+                                                com.android.purebilibili.core.ui.AppStatusPillBus.showOrToast(
+                                                    context,
+                                                    context.getString(com.android.purebilibili.R.string.w20_pb_vol_cap_unlocked_toast),
+                                                )
+                                            }
+                                        }
+                                    }
+                                } else if (proposedPercent < capFraction - 0.01f) {
+                                    volumeCapHoldUnlockJob?.cancel()
+                                    volumeCapHoldUnlockJob = null
+                                }
+                                val newPercent = capDecision.appliedFraction
+                                val targetStep = com.android.purebilibili.feature.video.ui.section
+                                    .resolveVolumeStreamStepFromContinuousFraction(
+                                        volumeFraction = newPercent,
+                                        maxVolumeStep = maxVolume,
+                                    )
                                 if (targetStep != lastAppliedVolumeStep) {
                                     audioManager.setStreamVolume(
                                         AudioManager.STREAM_MUSIC,

@@ -1391,6 +1391,9 @@ fun AppNavigation(
                     manager.isNavigatingToVideo = true
                     manager.markLeavingByNavigation(expectedBvid = key.bvid, forceStop = true)
                     if (manager.isMiniMode) manager.exitMiniMode(animate = false)
+                    if (targetKey !is BiliPaiNavKey.VideoDetail) {
+                        manager.isNavigatingToVideo = false
+                    }
                 }
                 if (com.android.purebilibili.feature.audio.player.AudioNowPlayingSession.active.value) {
                     com.android.purebilibili.feature.audio.player.AudioNowPlayingSession.dismiss()
@@ -2029,6 +2032,7 @@ fun AppNavigation(
             useRecordedCardSource: Boolean = true,
             pendingTransitionSession: VideoCardTransitionSession? = null,
             fromExternalLink: Boolean = false,
+            switchDirection: String = "",
             onNavigationCommitted: (() -> Unit)? = null,
         ) {
             val parsedKey = legacyRouteToBiliPaiNavKey(route).let { key ->
@@ -2094,6 +2098,7 @@ fun AppNavigation(
                         autoPortrait = parsedKey.autoPortrait || morphDirectPortrait,
                         initialVertical = parsedKey.initialVertical || morphDirectPortrait,
                         directPortraitEntry = morphDirectPortrait,
+                        switchDirection = switchDirection.ifBlank { parsedKey.switchDirection },
                     )
                 }
                 else -> parsedKey
@@ -2267,6 +2272,7 @@ fun AppNavigation(
             pendingTransitionSession: VideoCardTransitionSession?,
             title: String,
             fromExternalLink: Boolean,
+            switchDirection: String,
             onNavigationCommitted: (() -> Unit)?,
         ) {
             // 统一兜底：调用方没有显式给出竖屏结论时，用列表预取缓存补全。
@@ -2279,6 +2285,7 @@ fun AppNavigation(
                     fullscreen = fullscreen, startAudio = startAudio, autoPortrait = autoPortrait,
                     resumePositionMs = resumePositionMs, initialVertical = navigationVertical,
                     directPortraitEntry = directPortraitEntry, sourceRoute = sourceRoute,
+                    switchDirection = switchDirection,
                 ))) {
                 onNavigationCommitted?.invoke()
                 return
@@ -2343,6 +2350,7 @@ fun AppNavigation(
                         pendingTransitionSession = transitionSession,
                         title = title,
                         fromExternalLink = fromExternalLink,
+                        switchDirection = switchDirection,
                         onNavigationCommitted = onNavigationCommitted,
                     )
                 }
@@ -2385,6 +2393,7 @@ fun AppNavigation(
                 useRecordedCardSource = useRecordedCardSource,
                 pendingTransitionSession = transitionSession,
                 fromExternalLink = fromExternalLink,
+                switchDirection = switchDirection,
                 onNavigationCommitted = onNavigationCommitted,
             )
         }
@@ -2406,13 +2415,14 @@ fun AppNavigation(
             pendingTransitionSession: VideoCardTransitionSession? = null,
             title: String = "",
             fromExternalLink: Boolean = false,
+            switchDirection: String = "",
             onNavigationCommitted: (() -> Unit)? = null,
         ) {
             latestNavigateToVideo.value(
                 bvid, cid, coverUrl, fullscreen, startAudio, autoPortrait,
                 resumePositionMs, initialVertical, directPortraitEntry, sourceRoute,
                 skipPortraitStoryResolution, useRecordedCardSource, pendingTransitionSession, title, fromExternalLink,
-                onNavigationCommitted,
+                switchDirection, onNavigationCommitted,
             )
         }
         fun navigateToHomeVideoInNavigation3Impl(
@@ -3825,13 +3835,9 @@ fun AppNavigation(
                         onBack = onBack,
                         onEpisodeClick = { actionSeasonId, episode ->
                             navigateToSystemCardWindowOrPush(
-                                BiliPaiNavKey.BangumiPlayer(
+                                com.android.purebilibili.feature.bangumi.resolveBangumiEpisodeNavKey(
                                     seasonId = actionSeasonId,
-                                    epId = episode.id,
-                                    preferredAid = episode.aid,
-                                    isCourse = episode.from == "pugv" ||
-                                        episode.playable ||
-                                        episode.episodeCanView
+                                    episode = episode,
                                 )
                             )
                         },
@@ -4844,6 +4850,8 @@ fun AppNavigation(
                             // 列表阶段预取到的横竖屏结论，直接用于新详情页首帧布局。
                             val isVertical = com.android.purebilibili.feature.video.screen
                                 .resolveVideoNavigationIsVertical(options)
+                            val switchDirection = com.android.purebilibili.feature.video.screen
+                                .resolveVideoNavigationSwitchDirection(options)
                             navigateToVideoInNavigation3(
                                 bvid = vid,
                                 cid = targetCid,
@@ -4851,6 +4859,7 @@ fun AppNavigation(
                                 fullscreen = startInFullscreen,
                                 initialVertical = isVertical ?: false,
                                 sourceRoute = "video/${videoKey.bvid}",
+                                switchDirection = switchDirection,
                                 onNavigationCommitted = onCommitted,
                             )
                         },
@@ -4887,6 +4896,12 @@ fun AppNavigation(
                     }
                     DisposableEffect(paneViewModelStoreOwner) {
                         onDispose { paneViewModelStoreOwner.viewModelStore.clear() }
+                    }
+                    // 对齐普通详情页：伴随面板进入后清零 isNavigatingToVideo，避免平板横屏退出时小窗与底部播放条被拦掉。
+                    DisposableEffect(videoKey.bvid, hostSessionId) {
+                        miniPlayerManager?.isNavigatingToVideo = false
+                        miniPlayerManager?.resetNavigationFlag()
+                        onDispose { }
                     }
                     CompositionLocalProvider(
                         androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner provides paneViewModelStoreOwner,
@@ -4998,6 +5013,8 @@ fun AppNavigation(
                                         com.android.purebilibili.data.repository.VideoRepository
                                             .getCachedVerticalFlag(vid) == true,
                                     sourceRoute = "video/${videoKey.bvid}",
+                                    switchDirection = com.android.purebilibili.feature.video.screen
+                                        .resolveVideoNavigationSwitchDirection(options),
                                 )
                                 // 分栏由当前宿主同步接管，同一媒体无需触发离场。
                                 if (targetKey.bvid == videoKey.bvid && targetKey.cid == videoKey.cid) return@companionClick

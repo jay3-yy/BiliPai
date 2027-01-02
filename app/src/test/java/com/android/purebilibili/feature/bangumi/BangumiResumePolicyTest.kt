@@ -267,4 +267,58 @@ class BangumiResumePolicyTest {
         )
     }
 
+    @Test
+    fun `section episode routing follows PiliPlus UGC and ep_id rules without misclassifying courses`() {
+        val ugcNoCid = BangumiEpisode(
+            id = 999L,
+            aid = 170001L,
+            bvid = "BV17x411w7KC",
+            cid = 0L,
+            cover = "https://img/cover.jpg",
+        )
+        assertEquals(
+            com.android.purebilibili.navigation3.BiliPaiNavKey.VideoDetail(
+                bvid = "BV17x411w7KC",
+                cid = 0L,
+                coverUrl = "https://img/cover.jpg",
+            ),
+            resolveBangumiEpisodeNavKey(seasonId = 48000L, episode = ugcNoCid),
+        )
+
+        val ugcByLink = BangumiEpisode(
+            id = 888L,
+            epId = 888L,
+            bvid = "BV17x411w7KC",
+            cid = 123456L,
+            link = "https://www.bilibili.com/video/BV1xx411c7mD",
+            playable = true,
+        )
+        assertEquals(
+            com.android.purebilibili.navigation3.BiliPaiNavKey.VideoDetail(
+                bvid = "BV1xx411c7mD",
+                cid = 123456L,
+                coverUrl = "",
+            ),
+            resolveBangumiEpisodeNavKey(seasonId = 48000L, episode = ugcByLink),
+        )
+
+        val pgcSectionEp = BangumiEpisode(
+            id = 1001L,
+            epId = 2002L,
+            aid = 55555L,
+            cid = 66666L,
+            playable = true,
+            episodeCanView = true,
+        )
+        assertEquals(
+            com.android.purebilibili.navigation3.BiliPaiNavKey.BangumiPlayer(
+                seasonId = 48000L,
+                epId = 2002L,
+                preferredAid = 55555L,
+                isCourse = false,
+            ),
+            resolveBangumiEpisodeNavKey(seasonId = 48000L, episode = pgcSectionEp),
+        )
+    }
+
 }

@@ -384,6 +384,16 @@ fun LivePlayerControls(
     val latestOnPan by rememberUpdatedState(onPan)
     val latestScale by rememberUpdatedState(videoScale)
     val liveScope = rememberCoroutineScope()
+    val liveVolumeCapHaptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val liveIsDarkTheme = com.android.purebilibili.core.ui.isAppInDarkTheme()
+    val liveInteractionSettings by remember(context) {
+        com.android.purebilibili.core.store.SettingsManager.getPlayerInteractionSettings(context)
+    }.collectAsStateWithLifecycle(
+        initialValue = remember { com.android.purebilibili.core.store.PlayerInteractionSettings() }
+    )
+    val latestLiveInteractionSettings by rememberUpdatedState(liveInteractionSettings)
+    val latestLiveIsDarkTheme by rememberUpdatedState(liveIsDarkTheme)
+    val liveVolumeCapSession = remember { com.android.purebilibili.feature.video.ui.section.VolumeGestureCapSession() }
     val liveGestureSensitivity by remember(context) {
         com.android.purebilibili.core.store.SettingsManager.getGestureSensitivity(context)
     }.collectAsStateWithLifecycle(initialValue = 1.0f)
@@ -577,6 +587,7 @@ fun LivePlayerControls(
                                                 0f
                                             }
                                             lastAppliedVolumeStep = currentVol
+                                            liveVolumeCapSession.onStart(volumeFraction)
                                             gestureKind = GestureLevelKind.Volume
                                             gesturePercent = volumeFraction
                                         }
@@ -586,6 +597,7 @@ fun LivePlayerControls(
                                         gestureZone == LiveGestureZone.Volume
                                 },
                                 onDragEnd = {
+                                    liveVolumeCapSession.onEnd(gestureZone == LiveGestureZone.Volume)
                                     if (gestureZone == LiveGestureZone.Brightness && latestSetSystemBrightnessEnabled) {
                                         val finalBrightness = brightnessAccumulator.coerceIn(0f, 1f)
                                         liveScope.launch(kotlinx.coroutines.Dispatchers.IO) {
@@ -597,6 +609,7 @@ fun LivePlayerControls(
                                     gestureZone = LiveGestureZone.None
                                 },
                                 onDragCancel = {
+                                    liveVolumeCapSession.onCancel()
                                     isGestureVisible = false
                                     gestureZone = LiveGestureZone.None
                                 },
@@ -633,13 +646,29 @@ fun LivePlayerControls(
                                         LiveGestureZone.Volume -> {
                                             // 调节音量（连续滑动标尺，仅在离散步进变化时写入 AudioManager）
                                             if (maxVolume > 0) {
-                                                val targetFraction = com.android.purebilibili.feature.video.ui.section
+                                                val proposedFraction = com.android.purebilibili.feature.video.ui.section
                                                     .resolveIncrementalLevelGestureValue(
                                                         currentFraction = volumeFraction,
                                                         dragDeltaY = dragAmount,
                                                         gestureHeightPx = sensitivity,
                                                         gestureSensitivity = latestGestureSensitivity,
                                                     )
+                                                val capFraction = com.android.purebilibili.feature.video.ui.section
+                                                    .resolveEffectiveVolumeGestureCapFraction(
+                                                        maxPercent = latestLiveInteractionSettings.volumeGestureMaxPercent,
+                                                        darkCapEnabled = latestLiveInteractionSettings.volumeGestureDarkCapEnabled,
+                                                        darkMaxPercent = latestLiveInteractionSettings.volumeGestureDarkMaxPercent,
+                                                        isDarkTheme = latestLiveIsDarkTheme,
+                                                    )
+                                                val targetFraction = liveVolumeCapSession.applyDrag(
+                                                    currentFraction = volumeFraction,
+                                                    proposedFraction = proposedFraction,
+                                                    capFraction = capFraction,
+                                                    context = context,
+                                                    scope = liveScope,
+                                                    haptic = liveVolumeCapHaptic,
+                                                    isStillInVolumeGesture = { gestureZone == LiveGestureZone.Volume },
+                                                )
                                                 volumeFraction = targetFraction
 
                                                 val newVolInt = com.android.purebilibili.feature.video.ui.section

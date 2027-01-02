@@ -520,6 +520,97 @@ class VideoPlayerSectionPolicyTest {
     }
 
     @Test
+    fun volumeGestureCap_clampsUpwardDragAndUnlocksOnReenterOrDarkModeOverride() {
+        assertEquals(
+            0.5f,
+            resolveEffectiveVolumeGestureCapFraction(
+                maxPercent = 80,
+                darkCapEnabled = true,
+                darkMaxPercent = 50,
+                isDarkTheme = true,
+            ),
+            0.0001f,
+        )
+        assertEquals(
+            0.8f,
+            resolveEffectiveVolumeGestureCapFraction(
+                maxPercent = 80,
+                darkCapEnabled = true,
+                darkMaxPercent = 50,
+                isDarkTheme = false,
+            ),
+            0.0001f,
+        )
+
+        // 首次从低于上限处上滑超上限 -> 钳位并标记 hitCap
+        val clamped = resolveCappedVolumeGestureFraction(
+            currentFraction = 0.4f,
+            proposedFraction = 0.72f,
+            startFraction = 0.4f,
+            capFraction = 0.6f,
+            isUnlockedForGesture = false,
+            nowMs = 10_000L,
+            lastCapHitAtMs = 0L,
+        )
+        assertEquals(0.6f, clamped.appliedFraction, 0.0001f)
+        assertTrue(clamped.hitCap)
+        assertFalse(clamped.unlockedByReenter)
+
+        // 3 秒内再次上滑 -> 解锁放行
+        val reenterUnlocked = resolveCappedVolumeGestureFraction(
+            currentFraction = 0.6f,
+            proposedFraction = 0.75f,
+            startFraction = 0.6f,
+            capFraction = 0.6f,
+            isUnlockedForGesture = false,
+            nowMs = 12_500L,
+            lastCapHitAtMs = 10_000L,
+        )
+        assertEquals(0.75f, reenterUnlocked.appliedFraction, 0.0001f)
+        assertFalse(reenterUnlocked.hitCap)
+        assertTrue(reenterUnlocked.unlockedByReenter)
+
+        // 超过 3 秒后再次上滑 -> 重新拦截
+        val relocked = resolveCappedVolumeGestureFraction(
+            currentFraction = 0.6f,
+            proposedFraction = 0.75f,
+            startFraction = 0.6f,
+            capFraction = 0.6f,
+            isUnlockedForGesture = false,
+            nowMs = 14_000L,
+            lastCapHitAtMs = 10_000L,
+        )
+        assertEquals(0.6f, relocked.appliedFraction, 0.0001f)
+        assertTrue(relocked.hitCap)
+
+        // 起滑时已高于上限 -> 不强制拉低
+        val startedAboveCap = resolveCappedVolumeGestureFraction(
+            currentFraction = 0.8f,
+            proposedFraction = 0.85f,
+            startFraction = 0.8f,
+            capFraction = 0.6f,
+            isUnlockedForGesture = false,
+            nowMs = 20_000L,
+            lastCapHitAtMs = 0L,
+        )
+        assertEquals(0.85f, startedAboveCap.appliedFraction, 0.0001f)
+        assertFalse(startedAboveCap.hitCap)
+
+        // 向下调音量永远不拦截
+        val downward = resolveCappedVolumeGestureFraction(
+            currentFraction = 0.6f,
+            proposedFraction = 0.3f,
+            startFraction = 0.6f,
+            capFraction = 0.6f,
+            isUnlockedForGesture = false,
+            nowMs = 20_000L,
+            lastCapHitAtMs = 0L,
+        )
+        assertEquals(0.3f, downward.appliedFraction, 0.0001f)
+        assertFalse(downward.hitCap)
+    }
+
+    @Test
     fun brightnessWriteGate_throttlesNoiseButAlwaysCommitsZeroAndFullEndpoints() {
         assertFalse(shouldApplyGestureBrightnessUpdate(targetFraction = 0.504f, lastAppliedFraction = 0.50f))
         assertTrue(shouldApplyGestureBrightnessUpdate(targetFraction = 0.511f, lastAppliedFraction = 0.50f))

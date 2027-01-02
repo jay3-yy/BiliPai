@@ -184,6 +184,9 @@ object SettingsManager {
     internal val KEY_GESTURE_SENSITIVITY = floatPreferencesKey("gesture_sensitivity")
     internal val KEY_SLIDE_VOLUME_BRIGHTNESS_ENABLED = booleanPreferencesKey("slide_volume_brightness_enabled")
     internal val KEY_SET_SYSTEM_BRIGHTNESS = booleanPreferencesKey("set_system_brightness")
+    internal val KEY_VOLUME_GESTURE_MAX_PERCENT = intPreferencesKey("volume_gesture_max_percent")
+    internal val KEY_VOLUME_GESTURE_DARK_CAP_ENABLED = booleanPreferencesKey("volume_gesture_dark_cap_enabled")
+    internal val KEY_VOLUME_GESTURE_DARK_MAX_PERCENT = intPreferencesKey("volume_gesture_dark_max_percent")
     internal val KEY_PIP_NO_DANMAKU = booleanPreferencesKey("pip_no_danmaku")
     private val KEY_SHOW_PLAYER_CAST_BUTTON = booleanPreferencesKey("show_player_cast_button")
     private val KEY_SHOW_VIDEO_FOLLOW_BUTTON = booleanPreferencesKey("show_video_follow_button")
@@ -865,6 +868,9 @@ object SettingsManager {
             centerSwipeToFullscreenEnabled = preferences[KEY_CENTER_SWIPE_TO_FULLSCREEN] ?: true,
             slideVolumeBrightnessEnabled = preferences[KEY_SLIDE_VOLUME_BRIGHTNESS_ENABLED] ?: true,
             setSystemBrightnessEnabled = preferences[KEY_SET_SYSTEM_BRIGHTNESS] ?: false,
+            volumeGestureMaxPercent = (preferences[KEY_VOLUME_GESTURE_MAX_PERCENT] ?: 100).coerceIn(10, 100),
+            volumeGestureDarkCapEnabled = preferences[KEY_VOLUME_GESTURE_DARK_CAP_ENABLED] ?: false,
+            volumeGestureDarkMaxPercent = (preferences[KEY_VOLUME_GESTURE_DARK_MAX_PERCENT] ?: 50).coerceIn(10, 100),
             pipNoDanmakuEnabled = preferences[KEY_PIP_NO_DANMAKU] ?: false,
             seekForwardSeconds = (preferences[KEY_SEEK_FORWARD_SECONDS] ?: 10).coerceIn(1, 60),
             seekBackwardSeconds = (preferences[KEY_SEEK_BACKWARD_SECONDS] ?: 10).coerceIn(1, 60),
@@ -2168,6 +2174,36 @@ object SettingsManager {
     suspend fun setSetSystemBrightnessEnabled(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences ->
             preferences[KEY_SET_SYSTEM_BRIGHTNESS] = value
+        }
+    }
+
+    fun getVolumeGestureMaxPercent(context: Context): Flow<Int> = context.settingsDataStore.data
+        .map { preferences -> (preferences[KEY_VOLUME_GESTURE_MAX_PERCENT] ?: 100).coerceIn(10, 100) }
+        .distinctUntilChanged()
+
+    suspend fun setVolumeGestureMaxPercent(context: Context, value: Int) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[KEY_VOLUME_GESTURE_MAX_PERCENT] = value.coerceIn(10, 100)
+        }
+    }
+
+    fun getVolumeGestureDarkCapEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
+        .map { preferences -> preferences[KEY_VOLUME_GESTURE_DARK_CAP_ENABLED] ?: false }
+        .distinctUntilChanged()
+
+    suspend fun setVolumeGestureDarkCapEnabled(context: Context, value: Boolean) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[KEY_VOLUME_GESTURE_DARK_CAP_ENABLED] = value
+        }
+    }
+
+    fun getVolumeGestureDarkMaxPercent(context: Context): Flow<Int> = context.settingsDataStore.data
+        .map { preferences -> (preferences[KEY_VOLUME_GESTURE_DARK_MAX_PERCENT] ?: 50).coerceIn(10, 100) }
+        .distinctUntilChanged()
+
+    suspend fun setVolumeGestureDarkMaxPercent(context: Context, value: Int) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[KEY_VOLUME_GESTURE_DARK_MAX_PERCENT] = value.coerceIn(10, 100)
         }
     }
 

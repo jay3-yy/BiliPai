@@ -2008,6 +2008,12 @@ data class PlayerInteractionSettings(
     val centerSwipeToFullscreenEnabled: Boolean = true,
     val slideVolumeBrightnessEnabled: Boolean = true,
     val setSystemBrightnessEnabled: Boolean = false,
+    /** 单次滑动调音量上限百分比（10..100，100 表示不限制）。 */
+    val volumeGestureMaxPercent: Int = 100,
+    /** 是否在深色模式下使用独立的单次滑动音量上限。 */
+    val volumeGestureDarkCapEnabled: Boolean = false,
+    /** 深色模式下的单次滑动音量上限百分比（10..100，100 表示不限制）。 */
+    val volumeGestureDarkMaxPercent: Int = 50,
     val pipNoDanmakuEnabled: Boolean = false,
     val seekForwardSeconds: Int = 10,
     val seekBackwardSeconds: Int = 10,

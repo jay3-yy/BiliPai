@@ -24,8 +24,12 @@ import androidx.compose.foundation.layout.padding
 import com.android.purebilibili.core.ui.components.AppLazyColumn as LazyColumn
 import com.android.purebilibili.core.ui.AdaptiveLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
+import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppIconButton
+import com.android.purebilibili.core.ui.AppDialogActionTone
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import androidx.compose.material3.MaterialTheme
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextField
@@ -125,6 +129,7 @@ fun SettingsShareScreen(
 
     val bottomContentPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     var pendingRestoreProfile by remember { mutableStateOf<SavedSettingsProfile?>(null) }
+    var pendingDeleteProfile by remember { mutableStateOf<SavedSettingsProfile?>(null) }
 
     SettingsPageScaffold(
         title = screenTitle,
@@ -268,18 +273,41 @@ fun SettingsShareScreen(
                             modifier = Modifier.padding(16.dp),
                         )
                     }
+                    val deleteIcon = rememberSettingsVector(R.drawable.ph_trash_24, R.drawable.ms_delete_outline_24)
+                    val tapRestoreText = stringResource(R.string.w16a_shr_tap_restore)
+                    val deleteLabel = stringResource(R.string.w11_delete)
                     uiState.savedProfiles.forEachIndexed { index, profile ->
                         if (index > 0 || com.android.purebilibili.core.theme.LocalAppUiStyle.current != com.android.purebilibili.core.theme.AppUiStyle.MATERIAL3) {
                             AppPreferenceDivider(startIndent = 66.dp)
+                        }
+                        val savedTimeText = remember(profile.exportedAtIso) {
+                            formatSavedProfileTimestamp(profile.exportedAtIso)
                         }
                         AppPreference(
                             icon = rememberSettingsVector(
                                 settingsIconResource(R.drawable.ph_arrow_u_down_left_24, R.drawable.ms_restore_24),
                             ),
                             title = profile.name,
-                            subtitle = stringResource(R.string.w16a_shr_tap_restore),
+                            subtitle = if (savedTimeText != null) {
+                                stringResource(R.string.w20_shr_saved_at_tap_restore_fmt, savedTimeText, tapRestoreText)
+                            } else {
+                                tapRestoreText
+                            },
                             onClick = if (!uiState.isBusy) ({ pendingRestoreProfile = profile }) else null,
                             iconTint = AppContentColors.secondaryText(),
+                            showChevron = false,
+                            trailingContent = {
+                                AppIconButton(
+                                    enabled = !uiState.isBusy,
+                                    onClick = { pendingDeleteProfile = profile },
+                                ) {
+                                    AppIcon(
+                                        imageVector = deleteIcon,
+                                        contentDescription = "$deleteLabel ${profile.name}",
+                                        tint = AppContentColors.error(),
+                                    )
+                                }
+                            },
                         )
                     }
                 }
@@ -314,27 +342,55 @@ fun SettingsShareScreen(
 
     val pendingImportSession = uiState.pendingImportSession
     if (showSaveProfileDialog) {
+        val trimmedName = profileName.trim()
+        val matchingProfile = remember(trimmedName, uiState.savedProfiles) {
+            if (trimmedName.isBlank()) null
+            else uiState.savedProfiles.firstOrNull { it.name.trim() == trimmedName }
+        }
+        val matchingTime = remember(matchingProfile?.exportedAtIso) {
+            matchingProfile?.exportedAtIso?.let(::formatSavedProfileTimestamp)
+        }
         AppAlertDialog(
             onDismissRequest = { showSaveProfileDialog = false },
             title = { AppText(stringResource(R.string.w16a_shr_save_dlg_title)) },
             text = {
-                AppTextField(
-                    value = profileName,
-                    onValueChange = { profileName = it },
-                    label = localizedString(R.string.w16a_shr_prof_name_lbl, "配置名称"),
-                    placeholder = stringResource(R.string.w16a_shr_prof_name_hint),
-                    singleLine = true,
-                )
+                Column {
+                    AppTextField(
+                        value = profileName,
+                        onValueChange = { profileName = it.take(80) },
+                        label = localizedString(R.string.w16a_shr_prof_name_lbl, "配置名称"),
+                        placeholder = stringResource(R.string.w16a_shr_prof_name_hint),
+                        singleLine = true,
+                    )
+                    if (matchingProfile != null) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        AppText(
+                            text = if (matchingTime != null) {
+                                stringResource(R.string.w20_shr_overwrite_hint_time_fmt, matchingTime)
+                            } else {
+                                stringResource(R.string.w20_shr_overwrite_hint)
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = AppContentColors.warning(),
+                        )
+                    }
+                }
             },
             confirmButton = {
                 AppDialogAction(
-                    enabled = profileName.isNotBlank(),
+                    enabled = trimmedName.isNotBlank(),
                     onClick = {
-                        viewModel.saveCurrentProfile(profileName)
+                        viewModel.saveCurrentProfile(
+                            name = trimmedName,
+                            overwriteProfile = matchingProfile,
+                        )
                         showSaveProfileDialog = false
                     },
                 ) {
-                    AppText(stringResource(R.string.w11_save))
+                    AppText(
+                        if (matchingProfile != null) stringResource(R.string.w20_shr_overwrite_save)
+                        else stringResource(R.string.w11_save)
+                    )
                 }
             },
             dismissButton = {
@@ -345,10 +401,25 @@ fun SettingsShareScreen(
         )
     }
     pendingRestoreProfile?.let { profile ->
+        val savedTimeText = remember(profile.exportedAtIso) {
+            formatSavedProfileTimestamp(profile.exportedAtIso)
+        }
         AppAlertDialog(
             onDismissRequest = { pendingRestoreProfile = null },
             title = { AppText(profile.name) },
-            text = { AppText(stringResource(R.string.w16a_shr_tap_restore)) },
+            text = {
+                AppText(
+                    if (savedTimeText != null) {
+                        stringResource(
+                            R.string.w20_shr_saved_at_restore_dlg_fmt,
+                            savedTimeText,
+                            stringResource(R.string.w16a_shr_tap_restore),
+                        )
+                    } else {
+                        stringResource(R.string.w16a_shr_tap_restore)
+                    }
+                )
+            },
             confirmButton = {
                 AppDialogAction(
                     onClick = {
@@ -359,6 +430,38 @@ fun SettingsShareScreen(
             },
             dismissButton = {
                 AppDialogAction(onClick = { pendingRestoreProfile = null }) {
+                    AppText(cancelLabel)
+                }
+            },
+        )
+    }
+    pendingDeleteProfile?.let { profile ->
+        val savedTimeText = remember(profile.exportedAtIso) {
+            formatSavedProfileTimestamp(profile.exportedAtIso)
+        }
+        AppAlertDialog(
+            onDismissRequest = { pendingDeleteProfile = null },
+            title = { AppText(stringResource(R.string.w20_shr_del_dlg_title)) },
+            text = {
+                AppText(
+                    if (savedTimeText != null) {
+                        stringResource(R.string.w20_shr_del_dlg_msg_time_fmt, profile.name, savedTimeText)
+                    } else {
+                        stringResource(R.string.w20_shr_del_dlg_msg_fmt, profile.name)
+                    }
+                )
+            },
+            confirmButton = {
+                AppDialogAction(
+                    tone = AppDialogActionTone.DESTRUCTIVE,
+                    onClick = {
+                        pendingDeleteProfile = null
+                        viewModel.deleteSavedProfile(profile)
+                    },
+                ) { AppText(stringResource(R.string.w11_delete)) }
+            },
+            dismissButton = {
+                AppDialogAction(onClick = { pendingDeleteProfile = null }) {
                     AppText(cancelLabel)
                 }
             },
@@ -415,6 +518,20 @@ fun SettingsShareScreen(
             }
         )
     }
+}
+
+private val SAVED_PROFILE_TIME_FORMATTER: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+
+internal fun formatSavedProfileTimestamp(
+    exportedAtIso: String,
+    zoneId: ZoneId = ZoneId.systemDefault(),
+): String? {
+    val trimmed = exportedAtIso.trim()
+    if (trimmed.isEmpty()) return null
+    return runCatching {
+        Instant.parse(trimmed).atZone(zoneId).format(SAVED_PROFILE_TIME_FORMATTER)
+    }.getOrNull()
 }
 
 private fun buildImportPreviewSummary(session: SettingsShareImportSession): String {

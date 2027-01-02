@@ -43,11 +43,17 @@ interface SettingsShareServiceContract {
 
     suspend fun listSavedProfiles(): Result<List<SavedSettingsProfile>> = Result.success(emptyList())
 
-    suspend fun saveCurrentProfile(name: String): Result<SavedSettingsProfile> =
+    suspend fun saveCurrentProfile(
+        name: String,
+        overwriteFileName: String? = null,
+    ): Result<SavedSettingsProfile> =
         Result.failure(UnsupportedOperationException(localizedString(R.string.w16a_shr_err_save_unavail, "保存配置不可用")))
 
     suspend fun restoreSavedProfile(profile: SavedSettingsProfile): Result<SettingsShareApplyResult> =
         Result.failure(UnsupportedOperationException(localizedString(R.string.w16a_shr_err_rest_unavail, "恢复配置不可用")))
+
+    suspend fun deleteSavedProfile(profile: SavedSettingsProfile): Result<Unit> =
+        Result.failure(UnsupportedOperationException(localizedString(R.string.w20_shr_err_del_unavail, "删除配置不可用")))
 }
 
 class SettingsShareService(private val context: Context) : SettingsShareServiceContract {
@@ -435,7 +441,21 @@ class SettingsShareService(private val context: Context) : SettingsShareServiceC
             }
         }
 
-    override suspend fun saveCurrentProfile(name: String): Result<SavedSettingsProfile> =
+    private fun savedProfileFile(fileName: String): File {
+        require(fileName.isNotBlank() && !fileName.contains('/') && !fileName.contains('\\')) {
+            localizedString(R.string.w16a_shr_err_prof_inv, "无效的配置文件")
+        }
+        val file = File(savedProfilesDirectory, fileName)
+        require(file.parentFile?.canonicalFile == savedProfilesDirectory.canonicalFile) {
+            localizedString(R.string.w16a_shr_err_prof_inv, "无效的配置文件")
+        }
+        return file
+    }
+
+    override suspend fun saveCurrentProfile(
+        name: String,
+        overwriteFileName: String?,
+    ): Result<SavedSettingsProfile> =
         withContext(Dispatchers.IO) {
             runSuspendCatching {
                 val normalizedName = name.trim().take(80).ifBlank { error(localizedString(R.string.w16a_shr_err_prof_empty, "配置名不能为空")) }
@@ -443,9 +463,21 @@ class SettingsShareService(private val context: Context) : SettingsShareServiceC
                     profileName = normalizedName,
                     includeDeviceDebug = false,
                 )
-                val fileName = "${sanitizeProfileFileName(normalizedName)}-${System.currentTimeMillis()}.json"
-                savedProfilesDirectory.mkdirs()
-                File(savedProfilesDirectory, fileName).writeText(artifact.json, Charsets.UTF_8)
+                check(savedProfilesDirectory.isDirectory || savedProfilesDirectory.mkdirs()) {
+                    localizedString(R.string.w16a_shr_err_write, "无法写入导出文件")
+                }
+                val fileName = overwriteFileName?.takeIf { it.isNotBlank() }
+                    ?: "${sanitizeProfileFileName(normalizedName)}-${System.currentTimeMillis()}.json"
+                val file = savedProfileFile(fileName)
+                val atomicFile = android.util.AtomicFile(file)
+                val output = atomicFile.startWrite()
+                try {
+                    output.write(artifact.json.toByteArray(Charsets.UTF_8))
+                    atomicFile.finishWrite(output)
+                } catch (error: Throwable) {
+                    atomicFile.failWrite(output)
+                    throw error
+                }
                 SavedSettingsProfile(
                     name = normalizedName,
                     fileName = fileName,
@@ -458,16 +490,24 @@ class SettingsShareService(private val context: Context) : SettingsShareServiceC
         profile: SavedSettingsProfile,
     ): Result<SettingsShareApplyResult> = withContext(Dispatchers.IO) {
         runSuspendCatching {
-            val file = File(savedProfilesDirectory, profile.fileName)
-            require(file.parentFile?.canonicalFile == savedProfilesDirectory.canonicalFile) {
-                localizedString(R.string.w16a_shr_err_prof_inv, "无效的配置文件")
-            }
+            val file = savedProfileFile(profile.fileName)
             val saved = decodeProfile(file.readText(Charsets.UTF_8))
             val normalizedSections = normalizeThemeSelectionForImport(saved.sections)
             SettingsManager.applyShareableSettingsSnapshot(
                 context = context,
                 settings = flattenSettingsShareSections(normalizedSections),
             )
+        }
+    }
+
+    override suspend fun deleteSavedProfile(
+        profile: SavedSettingsProfile,
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        runSuspendCatching {
+            val file = savedProfileFile(profile.fileName)
+            check(!file.exists() || file.delete()) {
+                localizedString(R.string.w20_shr_err_del_file, "无法删除配置文件")
+            }
         }
     }
 

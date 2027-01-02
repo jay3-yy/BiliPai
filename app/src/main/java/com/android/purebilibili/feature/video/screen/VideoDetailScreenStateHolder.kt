@@ -1030,9 +1030,12 @@ internal fun VideoDetailScreenStateHolder(
         )
     }
 
-    // 导航 lambda 需要读到「点击那刻」的全屏状态，而 isFullscreenMode 在下方才计算，
-    // 用 state 桥接（由 isFullscreenMode 的 LaunchedEffect 同步）。
+    // 导航 lambda 需要读到「点击那刻」的全屏状态与切集轴向，而 isFullscreenMode 在下方才计算，
+    // 用 state 桥接（由下方 LaunchedEffect 同步）。
     val relatedNavStartInFullscreen = remember { mutableStateOf(false) }
+    val relatedNavSwitchAxis = remember {
+        mutableStateOf(com.android.purebilibili.feature.video.ui.section.PlayerMediaSwitchAxis.Horizontal)
+    }
     val relatedCommit = remember(currentBvid, playbackTargetCid) { RelatedVideoNavigationCommit() }
     DisposableEffect(relatedCommit, isVisible) {
         onDispose { relatedCommit.invalidate() }
@@ -1091,6 +1094,21 @@ internal fun VideoDetailScreenStateHolder(
                 if (!hasCommittedRelatedVideoNavigation) {
                     val recommendation = options?.getBoolean(VIDEO_NAV_FROM_RECOMMENDATION_KEY) == true
                     val parentBvid = success?.info?.bvid ?: currentBvid
+                    val explicitSwitchDirection = resolveVideoNavigationSwitchDirection(options)
+                    val resolvedNavSwitchDirection = when {
+                        explicitSwitchDirection.isNotEmpty() -> explicitSwitchDirection
+                        options?.containsKey(VIDEO_NAV_FORWARD_KEY) == true ->
+                            com.android.purebilibili.feature.video.ui.section.resolveSwitchDirection(
+                                playbackStep(options.getBoolean(VIDEO_NAV_FORWARD_KEY)),
+                                relatedNavSwitchAxis.value,
+                            ).wireValue
+                        relatedNavStartInFullscreen.value ->
+                            com.android.purebilibili.feature.video.ui.section.resolveSwitchDirection(
+                                PlaybackSwitchKind.Forward,
+                                relatedNavSwitchAxis.value,
+                            ).wireValue
+                        else -> ""
+                    }
                     // 全屏中跳下一个视频：新详情页继承全屏意图与目标封面，避免中途掉出全屏、
                     // 也避免首帧前无封面承接。同页切集由上面的分支处理，不受这里影响。
                     val navOptions = buildVideoNavigationOptions(
@@ -1106,6 +1124,7 @@ internal fun VideoDetailScreenStateHolder(
                         // 相关推荐列表加载时已预热过判定，这里同步取缓存，
                         // 让新详情页首帧直接进入正确布局，不再先铺横屏。
                         isVertical = VideoRepository.getCachedVerticalFlag(targetBvid),
+                        switchDirection = resolvedNavSwitchDirection.takeIf { it.isNotEmpty() },
                     )
 
                     // 离线、鉴权取消或请求过期时不会提交，原页继续播放并保留弹幕与滚动状态。
@@ -1135,12 +1154,6 @@ internal fun VideoDetailScreenStateHolder(
                         miniPlayerManager?.isNavigatingToVideo = true
                         viewModel.capturePlaybackIntentBeforeRelatedNavigation(currentBvid, playbackTargetCid)
                         markSecondaryNavigationLeave(expectedBvid = parentBvid)
-                        if (resolveVideoNavigationStartInFullscreen(navOptions)) {
-                            com.android.purebilibili.navigation3.predictiveback.FullscreenVideoSwitchDirectionStore.record(
-                                bvid = targetBvid,
-                                rawDirection = resolveVideoNavigationSwitchDirection(navOptions),
-                            )
-                        }
                     }
                     onVideoClick(targetBvid, navOptions, commit)
                 }
@@ -1233,6 +1246,7 @@ internal fun VideoDetailScreenStateHolder(
                 cid = cid,
                 autoPlay = true,
                 fallbackResumePositionMs = resumePositionMsFromRoute.coerceAtLeast(0L),
+                allowResumeSuggestion = true,
             )
             launch {
                 runCatching { introListState.scrollToItem(0) }
@@ -1439,6 +1453,14 @@ internal fun VideoDetailScreenStateHolder(
         manualPortraitHoldActive = manualPortraitHoldActive,
         isPortraitFullscreen = isPortraitFullscreen,
     )
+
+    LaunchedEffect(isLandscape, isFullscreenMode, isPortraitFullscreen, singleVideoPortraitFullscreen) {
+        relatedNavSwitchAxis.value = com.android.purebilibili.feature.video.ui.section.resolvePlayerMediaSwitchAxis(
+            isLandscapeWindow = isLandscape,
+            isFullscreen = isFullscreenMode,
+            isPortraitFullscreen = isPortraitFullscreen || singleVideoPortraitFullscreen,
+        )
+    }
 
     VideoDetailFullscreenWindowEffects(
         activity = activity,

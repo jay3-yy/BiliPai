@@ -319,7 +319,9 @@ data class NewEpDetail(
 
 @Serializable
 data class BangumiEpisode(
-    val id: Long = 0,                 // ep_id
+    val id: Long = 0,                 // ep_id（部分 section 条目可能仅在 ep_id 字段返回真实 epId）
+    @SerialName("ep_id")
+    val epId: Long = 0,
     val aid: Long = 0,                // 对应的视频 aid
     val bvid: String = "",
     val cid: Long = 0,
@@ -338,10 +340,25 @@ data class BangumiEpisode(
     val episodeCanView: Boolean = false,
     val playCount: Long = 0L,
     val from: String = "",
+    val link: String = "",
+    @SerialName("share_url")
+    val shareUrl: String = "",
     @SerialName("pub_time")
     val pubTime: Long = 0,
     val skip: EpisodeSkip? = null     // 跳过片头片尾信息
-)
+) {
+    /** 对齐 PGC 接口语义：优先取显式 ep_id，缺失时回退 id。 */
+    val resolvedEpId: Long
+        get() = epId.takeIf { it > 0L } ?: id
+
+    fun stableListKey(index: Int = 0): String = when {
+        resolvedEpId > 0L -> "ep:${resolvedEpId}_$index"
+        cid > 0L -> "cid:${cid}_$index"
+        bvid.isNotBlank() -> "bv:${bvid}_$index"
+        aid > 0L -> "av:${aid}_$index"
+        else -> "idx:$index:${title.hashCode()}"
+    }
+}
 
 @Serializable
 data class EpisodeSkip(

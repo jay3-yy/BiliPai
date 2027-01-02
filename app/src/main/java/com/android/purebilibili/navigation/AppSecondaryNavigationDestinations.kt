@@ -324,12 +324,9 @@ internal fun RenderAppSecondaryNavigationDestination(
                 },
                 onPlayEpisode = { seasonId, episode ->
                     actions.onNavigateToSystemCardWindowOrPush(
-                        BiliPaiNavKey.BangumiPlayer(
+                        com.android.purebilibili.feature.bangumi.resolveBangumiEpisodeNavKey(
                             seasonId = seasonId,
-                            epId = episode.id,
-                            preferredAid = episode.aid,
-                            isCourse = episode.from == "pugv" ||
-                                episode.playable || episode.episodeCanView,
+                            episode = episode,
                         )
                     )
                 },

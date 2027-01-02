@@ -22,11 +22,9 @@ internal fun rememberBangumiEpisodeCardTransition(
     episode: BangumiEpisode,
     onClick: () -> Unit,
 ): BangumiCardTransition {
-    val target = BiliPaiNavKey.BangumiPlayer(
+    val target = resolveBangumiEpisodeNavKey(
         seasonId = seasonId,
-        epId = episode.id,
-        preferredAid = episode.aid,
-        isCourse = episode.from == "pugv" || episode.playable || episode.episodeCanView,
+        episode = episode,
     )
     val transition = com.android.purebilibili.core.ui.rememberNativeCardContainerTransition(target, onClick)
     return BangumiCardTransition(transition.modifier, transition.onClick, transition.enabled)

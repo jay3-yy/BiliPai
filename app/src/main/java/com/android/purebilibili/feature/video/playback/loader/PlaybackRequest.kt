@@ -8,7 +8,8 @@ internal data class PlaybackRequest(
     val autoPlay: Boolean? = null,
     val ignoreSavedProgress: Boolean = false,
     val audioLang: String? = null,
-    val videoCodecOverride: String? = null
+    val videoCodecOverride: String? = null,
+    val allowResumeSuggestion: Boolean = false,
 ) {
     fun matchesInFlight(other: PlaybackRequest, resolvedCid: Long): Boolean =
         !other.force && bvid == other.bvid && (bvid.isNotBlank() || aid == other.aid) &&
@@ -52,7 +53,8 @@ internal data class PlaybackRequest(
             autoPlay: Boolean? = null,
             ignoreSavedProgress: Boolean = false,
             audioLang: String? = null,
-            videoCodecOverride: String? = null
+            videoCodecOverride: String? = null,
+            allowResumeSuggestion: Boolean = false,
         ): PlaybackRequest {
             return PlaybackRequest(
                 bvid = bvid,
@@ -62,7 +64,8 @@ internal data class PlaybackRequest(
                 autoPlay = autoPlay,
                 ignoreSavedProgress = ignoreSavedProgress,
                 audioLang = audioLang?.trim()?.takeIf { it.isNotEmpty() },
-                videoCodecOverride = videoCodecOverride?.trim()?.takeIf { it.isNotEmpty() }
+                videoCodecOverride = videoCodecOverride?.trim()?.takeIf { it.isNotEmpty() },
+                allowResumeSuggestion = allowResumeSuggestion,
             )
         }
     }

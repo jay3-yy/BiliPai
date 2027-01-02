@@ -664,6 +664,7 @@ internal sealed interface BiliPaiNavKey : NavKey {
         val linkStartPositionMs: Long? = null,
         val suppressPortraitAutoEnter: Boolean = false,
         val initialAutoPlay: Boolean? = null,
+        val switchDirection: String = "",
     ) : BiliPaiNavKey {
         override val routeBase: String = "video"
         override val wallpaperZone: WallpaperPageZone get() = WallpaperPageZone.EXCLUDED

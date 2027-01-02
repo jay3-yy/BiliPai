@@ -1689,15 +1689,15 @@ internal fun EpisodeSelectionSheet(
             ) {
                 items(
                     count = displayEpisodes.size,
-                    key = { index -> displayEpisodes[index].id },
+                    key = { index -> displayEpisodes[index].stableListKey(index) },
                     contentType = { index ->
-                        if (displayEpisodes[index].id == currentEpisodeId) "playing_episode" else "episode"
+                        if (displayEpisodes[index].matchesEpisodeId(currentEpisodeId)) "playing_episode" else "episode"
                     },
                 ) { index ->
                     val episode = displayEpisodes[index]
                     EpisodeListItem(
                         episode = episode,
-                        isPlaying = episode.id == currentEpisodeId,
+                        isPlaying = episode.matchesEpisodeId(currentEpisodeId),
                         progressFraction = progressLookup(episode),
                         onClick = {
                             selectionHaptic(HapticType.LIGHT)

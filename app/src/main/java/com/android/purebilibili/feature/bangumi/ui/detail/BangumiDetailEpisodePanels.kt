@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.bangumi.ui.detail
 
+import com.android.purebilibili.feature.bangumi.matchesEpisodeId
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -200,7 +202,7 @@ internal fun BangumiSectionPanel(
     var selectedSectionIndex by remember(sectionKeys, currentEpisodeId) {
         mutableIntStateOf(
             visibleSections.indexOfFirst { section ->
-                section.episodes.orEmpty().any { it.id == currentEpisodeId }
+                section.episodes.orEmpty().any { it.matchesEpisodeId(currentEpisodeId) }
             }.coerceAtLeast(0)
         )
     }
@@ -261,7 +263,7 @@ private fun BangumiEpisodeRow(
     onEpisodeClick: (BangumiEpisode) -> Unit,
     showCover: Boolean = false,
 ) {
-    val currentIndex = episodes.indexOfFirst { it.id == currentEpisodeId }
+    val currentIndex = episodes.indexOfFirst { it.matchesEpisodeId(currentEpisodeId) }
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = currentIndex.coerceAtLeast(0))
     LaunchedEffect(episodes, currentEpisodeId) {
         listState.animateScrollToItem(currentIndex.coerceAtLeast(0))
@@ -272,10 +274,14 @@ private fun BangumiEpisodeRow(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        items(episodes, key = { it.id }, contentType = { if (showCover) "bangumi_section_episode" else "bangumi_episode" }) { episode ->
+        itemsIndexed(
+            episodes,
+            key = { index, ep -> ep.stableListKey(index) },
+            contentType = { _, _ -> if (showCover) "bangumi_section_episode" else "bangumi_episode" },
+        ) { _, episode ->
             BangumiEpisodeTile(
                 episode = episode,
-                isCurrent = episode.id == currentEpisodeId,
+                isCurrent = episode.matchesEpisodeId(currentEpisodeId),
                 progressFraction = progressLookup(episode),
                 showCover = showCover,
                 onClick = { onEpisodeClick(episode) },
